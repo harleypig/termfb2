@@ -84,84 +84,91 @@ func sampleBookPath(t *testing.T) string {
 }
 
 func TestResolveBookPath(t *testing.T) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// A name on the command line is relative to the current directory,
+	// wherever the executable is (issue #7).
+	cwd := t.TempDir()
+	t.Chdir(cwd)
 	absBook := filepath.Join(cwd, "books", "a.fb2")
-	relBook := filepath.Join("books", "a.fb2")
-	elsewhere := filepath.Join(cwd, "bin")
 
 	tests := []struct {
 		name     string
 		fileName string
-		currDir  string
-		binPath  string
 		want     string
 	}{
-		{"no file", "", cwd, elsewhere, ""},
-		{"absolute path is kept", absBook, cwd, elsewhere, absBook},
-		{"absolute path is kept next to the executable", absBook, cwd, cwd, absBook},
-		{"relative path is made absolute", relBook, cwd, elsewhere, absBook},
-		// Documents today's behaviour; path handling is reviewed in issue #7.
-		{"relative path is kept when run from the executable's directory", relBook, cwd, cwd, relBook},
+		{"no file", "", ""},
+		{"absolute path is kept", absBook, absBook},
+		{"absolute path is cleaned", rawPath(cwd, "other", "..", "books", ".", "a.fb2"), absBook},
+		{"relative path is made absolute", filepath.Join("books", "a.fb2"), absBook},
+		{"relative path is cleaned", rawPath(".", "books", "..", "books", "a.fb2"), absBook},
+		{"relative path above the current directory", rawPath("..", "a.fb2"), filepath.Join(filepath.Dir(cwd), "a.fb2")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ResolveBookPath(tt.fileName, tt.currDir, tt.binPath); got != tt.want {
-				t.Errorf("ResolveBookPath() = %q, want %q", got, tt.want)
+			if got := ResolveBookPath(tt.fileName); got != tt.want {
+				t.Errorf("ResolveBookPath(%q) = %q, want %q", tt.fileName, got, tt.want)
 			}
 		})
 	}
 }
 
 func TestChooseBook(t *testing.T) {
-	t.Run("no argument opens the last book", func(t *testing.T) {
-		conf := &cf.Config{LastFile: "last.fb2"}
-		fileName, lastFileConf := ChooseBook(conf, "")
-		if fileName != "last.fb2" || lastFileConf != "last.fb2" || conf.LastFile != "last.fb2" {
-			t.Errorf("got file %q, last %q, conf.LastFile %q; want last.fb2 for all",
-				fileName, lastFileConf, conf.LastFile)
+	check := func(t *testing.T, conf *cf.Config, argFile, wantFile, wantLastConf, wantStored string) {
+		t.Helper()
+		fileName, lastFileConf := ChooseBook(conf, argFile)
+		if fileName != wantFile || lastFileConf != wantLastConf || conf.LastFile != wantStored {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q, %q, %q",
+				fileName, lastFileConf, conf.LastFile, wantFile, wantLastConf, wantStored)
 		}
-	})
+	}
 
 	t.Run("no argument and no last book", func(t *testing.T) {
-		conf := &cf.Config{}
-		fileName, lastFileConf := ChooseBook(conf, "")
-		if fileName != "" || lastFileConf != "" || conf.LastFile != "" {
-			t.Errorf("got file %q, last %q, conf.LastFile %q; want all empty",
-				fileName, lastFileConf, conf.LastFile)
-		}
+		check(t, &cf.Config{}, "", "", "", "")
+		check(t, &cf.Config{Portable: true, BinPath: t.TempDir()}, "", "", "", "")
 	})
 
+	// A relative last book was written by an earlier version while running
+	// from the directory of the executable. It is opened from there whatever
+	// the current directory is now, and its stored name becomes canonical.
 	t.Run("relative last book is opened from the executable directory", func(t *testing.T) {
 		binPath := t.TempDir()
-		conf := &cf.Config{LastFile: "last.fb2", BinPath: binPath}
-		fileName, lastFileConf := ChooseBook(conf, "")
-		// The stored name stays relative so that a portable setup can move.
-		if fileName != filepath.Join(binPath, "last.fb2") || lastFileConf != "last.fb2" || conf.LastFile != "last.fb2" {
-			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q, last.fb2, last.fb2",
-				fileName, lastFileConf, conf.LastFile, filepath.Join(binPath, "last.fb2"))
-		}
+		t.Chdir(t.TempDir())
+		last := filepath.Join(binPath, "last.fb2")
+		check(t, &cf.Config{LastFile: "last.fb2", BinPath: binPath}, "", last, "last.fb2", last)
+	})
+
+	t.Run("relative last book stays relative in portable mode", func(t *testing.T) {
+		binPath := t.TempDir()
+		t.Chdir(t.TempDir())
+		conf := &cf.Config{LastFile: "books/last.fb2", BinPath: binPath, Portable: true}
+		check(t, conf, "", filepath.Join(binPath, "books", "last.fb2"), "books/last.fb2", "books/last.fb2")
 	})
 
 	t.Run("absolute last book is opened as it is", func(t *testing.T) {
 		last := filepath.Join(t.TempDir(), "last.fb2")
-		conf := &cf.Config{LastFile: last, BinPath: t.TempDir()}
-		fileName, lastFileConf := ChooseBook(conf, "")
-		if fileName != last || lastFileConf != last || conf.LastFile != last {
-			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q for all",
-				fileName, lastFileConf, conf.LastFile, last)
-		}
+		check(t, &cf.Config{LastFile: last, BinPath: t.TempDir()}, "", last, last, last)
+		check(t, &cf.Config{LastFile: last, BinPath: t.TempDir(), Portable: true}, "", last, last, last)
 	})
 
 	t.Run("argument replaces the last book", func(t *testing.T) {
-		conf := &cf.Config{LastFile: "last.fb2"}
-		fileName, lastFileConf := ChooseBook(conf, "new.fb2")
-		if fileName != "new.fb2" || lastFileConf != "last.fb2" || conf.LastFile != "new.fb2" {
-			t.Errorf("got file %q, last %q, conf.LastFile %q; want new.fb2, last.fb2, new.fb2",
-				fileName, lastFileConf, conf.LastFile)
-		}
+		binPath := t.TempDir()
+		newBook := filepath.Join(t.TempDir(), "new.fb2")
+		check(t, &cf.Config{LastFile: "last.fb2", BinPath: binPath}, newBook, newBook, "last.fb2", newBook)
+	})
+
+	// Before issue #7 a relative argument was kept relative when the
+	// application was started from the directory of the executable.
+	t.Run("argument from the executable directory", func(t *testing.T) {
+		binPath := t.TempDir()
+		t.Chdir(binPath)
+		book := filepath.Join(binPath, "books", "new.fb2")
+		arg := ResolveBookPath(filepath.Join("books", "new.fb2"))
+		check(t, &cf.Config{BinPath: binPath}, arg, book, "", book)
+		check(t, &cf.Config{BinPath: binPath, Portable: true}, arg, book, "", "books/new.fb2")
+	})
+
+	t.Run("argument outside the executable directory in portable mode", func(t *testing.T) {
+		newBook := filepath.Join(t.TempDir(), "new.fb2")
+		check(t, &cf.Config{BinPath: t.TempDir(), Portable: true}, newBook, newBook, "", newBook)
 	})
 }
 

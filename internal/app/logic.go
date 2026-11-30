@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"path/filepath"
 	"unicode/utf8"
 
 	ui "github.com/VladimirMarkelov/clui"
@@ -15,40 +14,19 @@ import (
 // This file holds the application logic that does not need a terminal, so it
 // can be unit tested. The widgets and event handlers in termfb2.go call it.
 
-// ResolveBookPath turns a file name from the command line into the path that
-// is stored for the book. A relative name is made absolute unless the current
-// directory is the directory of the executable.
-func ResolveBookPath(fileName, currDir, binPath string) string {
-	if fileName != "" && !filepath.IsAbs(fileName) {
-		if currDir != binPath {
-			absName, err := filepath.Abs(fileName)
-			if err == nil {
-				fileName = absName
-			}
-		}
-	}
-
-	return fileName
-}
-
 // ChooseBook decides which book to open at startup: the one given on the
-// command line or, without an argument, the last opened one. It returns the
-// file to open and the last opened file as it was read from the configuration.
-//
-// A relative last file was saved while running from the directory of the
-// executable (see ResolveBookPath), so it is opened from there whatever the
-// current directory is now.
+// command line (argFile, see ResolveBookPath) or, without an argument, the
+// last opened one. It returns the open path of the book and the last opened
+// file as it was read from the configuration. conf.LastFile becomes the
+// stored name of the chosen book (see BookStoredPath).
 func ChooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf string) {
-	fileName = argFile
 	lastFileConf = conf.LastFile
-	if fileName == "" {
-		fileName = conf.LastFile
-		if fileName != "" && !filepath.IsAbs(fileName) {
-			fileName = filepath.Join(conf.BinPath, fileName)
-		}
-	} else {
-		conf.LastFile = fileName
+	if argFile == "" {
+		argFile = conf.LastFile
 	}
+
+	fileName = BookOpenPath(conf, argFile)
+	conf.LastFile = BookStoredPath(conf, fileName)
 
 	return fileName, lastFileConf
 }
@@ -94,6 +72,10 @@ func ScalePosition(position, total, lines int) int {
 // the position saved in the library; if the library is off or does not have
 // the book, it starts from the beginning.
 //
+// fileName and lastFileConf may be open paths or stored names in any
+// spelling: the books are compared with SameBook and the library record is
+// looked up with LibraryRecord.
+//
 // If the book could not be loaded there is nothing to restore. The length is
 // cleared so that closing the application saves nothing and the progress
 // saved earlier for that book survives.
@@ -105,13 +87,11 @@ func RestorePosition(conf *cf.Config, fileName, lastFileConf string) {
 	}
 
 	position, total := conf.LastPosition, conf.LastLength
-	if fileName != "" && lastFileConf != conf.LastFile {
+	if fileName != "" && !SameBook(conf, lastFileConf, conf.LastFile) {
 		// not the book the saved position belongs to
 		position, total = 0, 0
-		if conf.UseDb {
-			if b, found := conf.DbDriver.BookByFilePath(fileName); found {
-				position, total = b.LineLast, b.LineTotal
-			}
+		if b, found := LibraryRecord(conf, fileName); found {
+			position, total = b.LineLast, b.LineTotal
 		}
 	}
 
@@ -125,13 +105,13 @@ func RestorePosition(conf *cf.Config, fileName, lastFileConf string) {
 // the book cannot be read an error is returned and the current book is left
 // as it is.
 func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) (int, error) {
-	fileName := b.FilePath
+	fileName := BookOpenPath(conf, b.FilePath)
 
 	if err := OpenBook(conf, fileName, width); err != nil {
 		return 0, err
 	}
 	conf.LastLength = len(conf.Lines)
-	conf.LastFile = fileName
+	conf.LastFile = BookStoredPath(conf, fileName)
 
 	return ScalePosition(b.LineLast, b.LineTotal, conf.LastLength), nil
 }

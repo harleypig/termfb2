@@ -6,7 +6,6 @@ import (
 	"github.com/harleypig/termfb2/internal/app"
 	cf "github.com/harleypig/termfb2/internal/config"
 	term "github.com/nsf/termbox-go"
-	"path/filepath"
 )
 
 const (
@@ -189,7 +188,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			row := controls.bookTable.SelectedRow()
 			if row != -1 {
 				book := conf.DbDriver.FilteredBooks()[row]
-				if book.FilePath != conf.LastFile {
+				if !app.SameBook(conf, book.FilePath, conf.LastFile) {
 					app.CloseBook(conf)
 					if err := loadBook(controls, conf); err != nil {
 						// keep the current book and the dialog open
@@ -259,8 +258,9 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 
 // Run starts the terminal UI, shows the book and returns after the user
 // closes the application. The reading progress is saved before returning.
-// If the book cannot be read, an error is returned and nothing is saved. The
-// terminal is restored before Run returns in either case.
+// fileName is the open path of the book (see app.ChooseBook). If the book
+// cannot be read, an error is returned and nothing is saved. The terminal is
+// restored before Run returns in either case.
 func Run(conf *cf.Config, fileName, lastFileConf string) error {
 	var controls ControlList
 	var width int
@@ -272,8 +272,7 @@ func Run(conf *cf.Config, fileName, lastFileConf string) error {
 	createBookConfirm(&controls)
 	width, _ = controls.reader.Size()
 
-	absFileName, _ := filepath.Abs(fileName)
-	if err := app.OpenBook(conf, absFileName, width); err != nil {
+	if err := app.OpenBook(conf, fileName, width); err != nil {
 		return err
 	}
 

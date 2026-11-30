@@ -13,7 +13,7 @@ import (
 
 func TestGetFilenameFromArgsWithoutArguments(t *testing.T) {
 	// The test binary is started without positional arguments.
-	if got := getFilenameFromArgs(&cf.Config{}); got != "" {
+	if got := getFilenameFromArgs(); got != "" {
 		t.Errorf("getFilenameFromArgs() = %q, want empty", got)
 	}
 }
