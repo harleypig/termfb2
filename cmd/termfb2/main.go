@@ -17,7 +17,7 @@ const (
 	exitUsage = 2
 )
 
-const usageText = `Usage: termfb2 [-config-dir DIR] [book.fb2 | book.zip]
+const usageText = `Usage: termfb2 [-config-dir DIR] [BOOK]
 
 Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
 or gzip, or book.epub. What a file is is told from its content, not from

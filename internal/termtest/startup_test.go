@@ -112,7 +112,7 @@ func TestStartupWithoutArgumentReopensLastBook(t *testing.T) {
 func TestStartupWithoutArgumentAndNothingSaved(t *testing.T) {
 	s := StartProgram(t, ShellOptions{}, binary)
 
-	s.ExpectCleanFailure(2, "termfb2: no book to open", "Usage: termfb2 [-config-dir DIR] [book.fb2 | book.zip]")
+	s.ExpectCleanFailure(2, "termfb2: no book to open", "Usage: termfb2 [-config-dir DIR] [BOOK]")
 	expectNothingSaved(t, s.ConfDir)
 	s.ExpectTerminalGivenBack()
 }
