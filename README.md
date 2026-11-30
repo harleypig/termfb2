@@ -53,6 +53,11 @@ At this moment the reader does not have any command line arguments except file n
 
 # Files used and created by the application
 Note: if application is in portable mode then all files are created inside the directory where the executable is. Otherwise all directories and files are created in a user home directory.
+
+To keep everything in a directory of your choice, start the reader with `-config-dir DIR` or set the environment variable `TERMFB2_CONFIG_DIR`. The option wins if both are given, and either one wins over portable mode. The settings, the last opened book and the library are then read from and written to that directory.
+
+On Windows the home directory is the one in `USERPROFILE`, whatever shell the reader is started from. Earlier versions used the `HOME` variable first, which shells like Git Bash set, so a shell with a different `HOME` had its own settings and library. If such a directory exists, the reader says so once when it closes; nothing is copied or merged automatically.
+
 * sub-directory ".rionnag" - the application keeps everything inside it
 * file **.rionnag/last** - name of the last opened book and position in it
 * sub-directory **.rionnag/book.db/books/** - a book database, one book - one file. The directory is created only if a database is enabled (see information about configuration file below)

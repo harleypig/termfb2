@@ -17,11 +17,31 @@ const (
 	exitUsage = 2
 )
 
-const usageText = `Usage: termfb2 [book.fb2 | book.zip]
+const usageText = `Usage: termfb2 [-config-dir DIR] [book.fb2 | book.zip]
 
 Opens an FB2 book in the terminal. Without an argument the last opened
 book is opened again.
+
+  -config-dir DIR
+        keep the settings, the last opened book and the library in DIR.
+        The environment variable TERMFB2_CONFIG_DIR does the same; the
+        option wins if both are given.
 `
+
+var configDir = flag.String("config-dir", "", "directory of the settings, the last opened book and the library")
+
+// showOldHomeNotice tells the user, once, that data of an earlier version is
+// in a directory that is not read any more. If it cannot be recorded that the
+// note was shown, it is simply shown again next time.
+func showOldHomeNotice(w io.Writer, conf *cf.Config) {
+	notice := conf.OldHomeNotice()
+	if notice == "" {
+		return
+	}
+
+	fmt.Fprintln(w, "termfb2: note:", notice)
+	conf.OldHomeNoticeShown()
+}
 
 // getFilenameFromArgs looks for a file name in the argument list and
 // generates a full path for the book if the path is not absolute
@@ -49,7 +69,8 @@ func main() {
 		fmt.Fprint(flag.CommandLine.Output(), usageText)
 	}
 
-	conf := cf.InitConfig()
+	flag.Parse()
+	conf := cf.InitConfigIn(*configDir)
 
 	// read the last book file name from the configuration file
 	// in case of argument list is empty
@@ -73,6 +94,7 @@ func main() {
 	if warning != nil {
 		fmt.Fprintf(os.Stderr, "termfb2: warning: %v\n", warning)
 	}
+	showOldHomeNotice(os.Stderr, conf)
 	if err != nil {
 		os.Exit(reportError(os.Stderr, err))
 	}

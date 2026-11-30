@@ -10,12 +10,24 @@ import (
 	term "github.com/nsf/termbox-go"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
 
+// ConfigDirEnv is the environment variable that names the directory of the
+// settings, the last opened book and the library.
+const ConfigDirEnv = "TERMFB2_CONFIG_DIR"
+
+// oldHomeNoticeFile marks, in the configuration directory, that the notice
+// about data in another home directory has been shown.
+const oldHomeNoticeFile = "old-home-notice"
+
 type Config struct {
 	confPath string
+	// directory an earlier version used on Windows, if it differs from
+	// confPath and exists; see OldHomeNotice
+	oldHomePath string
 
 	BinPath   string
 	Portable  bool
@@ -37,17 +49,55 @@ type Config struct {
 	Info fbutils.BookInfo
 }
 
+// InitConfig reads the configuration from its default place; see
+// InitConfigIn.
 func InitConfig() *Config {
+	return InitConfigIn("")
+}
+
+// InitConfigIn reads the configuration. The directory of the settings, the
+// last opened book and the library is, in this order:
+//
+//   - configDir, if it is not empty (the -config-dir option);
+//   - the directory named by the environment variable TERMFB2_CONFIG_DIR;
+//   - the directory of the executable, if it holds a configuration file
+//     (portable mode);
+//   - .rionnag/termfb2 in the home directory of the user.
+func InitConfigIn(configDir string) *Config {
 	conf := new(Config)
 
-	conf.detectPaths()
+	conf.detectPaths(configDir)
 	conf.readOptions()
 	conf.ReadLastFileInfo()
 
 	return conf
 }
 
-func (conf *Config) detectPaths() {
+func (conf *Config) detectPaths(configDir string) {
+	execName, _ := os.Executable()
+	conf.BinPath = filepath.Dir(execName)
+
+	if configDir == "" {
+		configDir = os.Getenv(ConfigDirEnv)
+	}
+	if configDir != "" {
+		// A directory that is asked for wins over portable mode, and book
+		// names are not stored relative to the executable.
+		if absDir, err := filepath.Abs(configDir); err == nil {
+			configDir = absDir
+		}
+		conf.confPath = filepath.Clean(configDir)
+		conf.Portable = false
+		return
+	}
+
+	cfile := filepath.Join(conf.BinPath, common.CONFIGFILE)
+	if _, err := os.Stat(cfile); err == nil || !os.IsNotExist(err) {
+		conf.confPath = conf.BinPath
+		conf.Portable = true
+		return
+	}
+
 	hd, homeerr := os.UserHomeDir()
 	if homeerr != nil {
 		hd, homeerr = os.Getwd()
@@ -55,18 +105,66 @@ func (conf *Config) detectPaths() {
 			panic("Failed to get both user and current directory")
 		}
 	}
+	conf.confPath = filepath.Join(hd, common.VENDOR, common.APPNAME)
+	conf.Portable = false
+	conf.oldHomePath = oldHomeConfigDir(runtime.GOOS, os.Getenv("HOME"), conf.confPath)
+}
 
-	execName, _ := os.Executable()
-	conf.BinPath = filepath.Dir(execName)
-
-	cfile := filepath.Join(conf.BinPath, common.CONFIGFILE)
-	if _, err := os.Stat(cfile); os.IsNotExist(err) {
-		conf.confPath = filepath.Join(hd, common.VENDOR, common.APPNAME)
-		conf.Portable = false
-	} else {
-		conf.confPath = conf.BinPath
-		conf.Portable = true
+// oldHomeConfigDir returns the configuration directory that earlier versions
+// used on Windows when it is not the current one, confPath, and exists.
+//
+// Earlier versions looked for the home directory in the HOME environment
+// variable first and in USERPROFILE only without it. Shells like Git Bash
+// set HOME, cmd and PowerShell do not, so with a HOME that differs from
+// USERPROFILE there was one configuration and library per kind of shell.
+// Now USERPROFILE is used everywhere, and what was saved below HOME is no
+// longer read. On other systems HOME is the home directory, then and now.
+func oldHomeConfigDir(goos, homeEnv, confPath string) string {
+	if goos != "windows" || homeEnv == "" {
+		return ""
 	}
+
+	oldPath := filepath.Join(homeEnv, common.VENDOR, common.APPNAME)
+	if absPath, err := filepath.Abs(oldPath); err == nil {
+		oldPath = absPath
+	}
+	if strings.EqualFold(oldPath, filepath.Clean(confPath)) {
+		return ""
+	}
+	if stat, err := os.Stat(oldPath); err != nil || !stat.IsDir() {
+		return ""
+	}
+
+	return oldPath
+}
+
+// OldHomeNotice returns a note for the user if settings or a library of an
+// earlier version are in a directory that is not read any more (see
+// oldHomeConfigDir), and an empty string otherwise. Nothing is copied or
+// merged: the same book can have a different position in each place. After
+// OldHomeNoticeShown the note is not returned again.
+func (conf *Config) OldHomeNotice() string {
+	if conf.oldHomePath == "" {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(conf.confPath, oldHomeNoticeFile)); err == nil {
+		return ""
+	}
+
+	return fmt.Sprintf("settings or a library of an earlier version are in %s, but this version uses %s. "+
+		"Copy the files across to keep them, or set %s (or use -config-dir) to go on using the old place. "+
+		"This note is shown once.", conf.oldHomePath, conf.confPath, ConfigDirEnv)
+}
+
+// OldHomeNoticeShown records that the user has seen the note of
+// OldHomeNotice.
+func (conf *Config) OldHomeNoticeShown() error {
+	if err := os.MkdirAll(conf.confPath, 0755); err != nil {
+		return err
+	}
+
+	text := fmt.Sprintln("The note about", conf.oldHomePath, "has been shown.")
+	return os.WriteFile(filepath.Join(conf.confPath, oldHomeNoticeFile), []byte(text), 0644)
 }
 
 func (conf *Config) ReadLastFileInfo() {

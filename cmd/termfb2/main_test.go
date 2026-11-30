@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -103,5 +105,37 @@ func TestLibraryWarning(t *testing.T) {
 	}
 	if got, want := out.String(), "termfb2: cannot read the library: access denied\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+func TestShowOldHomeNoticeWithoutOldData(t *testing.T) {
+	var out strings.Builder
+	showOldHomeNotice(&out, cf.InitConfigIn(t.TempDir()))
+	if out.Len() != 0 {
+		t.Errorf("a note was printed although there is no old data: %q", out.String())
+	}
+}
+
+func TestShowOldHomeNoticeOnce(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("HOME differs from the home directory only on Windows")
+	}
+	oldHome := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(oldHome, ".rionnag", "termfb2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("HOME", oldHome)
+
+	var out strings.Builder
+	showOldHomeNotice(&out, cf.InitConfig())
+	if !strings.HasPrefix(out.String(), "termfb2: note: ") || !strings.Contains(out.String(), oldHome) {
+		t.Errorf("note = %q", out.String())
+	}
+
+	out.Reset()
+	showOldHomeNotice(&out, cf.InitConfig())
+	if out.Len() != 0 {
+		t.Errorf("the note was printed a second time: %q", out.String())
 	}
 }
