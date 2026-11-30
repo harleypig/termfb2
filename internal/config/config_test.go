@@ -228,8 +228,6 @@ func TestInitConfigUsesHomeDirectory(t *testing.T) {
 }
 
 func TestInitConfigRestoresLastFile(t *testing.T) {
-	t.Skip("known bug: InitConfig never calls ReadLastFileInfo (issue #1)")
-
 	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
 	saved := &Config{confPath: confDir, LastFile: "book.fb2", LastPosition: 5, LastLength: 50}
 	saved.SaveLastFileInfo()
@@ -238,6 +236,39 @@ func TestInitConfigRestoresLastFile(t *testing.T) {
 	conf := InitConfig()
 	if conf.LastFile != "book.fb2" || conf.LastPosition != 5 || conf.LastLength != 50 {
 		t.Errorf("got %q %d/%d, want %q 5/50", conf.LastFile, conf.LastPosition, conf.LastLength, "book.fb2")
+	}
+}
+
+// Reading the options must not discard the last book: both files are read by
+// InitConfig and the order must not matter.
+func TestInitConfigRestoresLastFileWithOptions(t *testing.T) {
+	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")
+	saved := &Config{confPath: confDir, LastFile: "book.fb2", LastPosition: 5, LastLength: 50}
+	saved.SaveLastFileInfo()
+	t.Cleanup(func() {
+		os.Remove(filepath.Join(confDir, common.CONFIGFILE))
+		os.Remove(filepath.Join(confDir, common.LASTFILE))
+	})
+
+	conf := InitConfig()
+	if conf.LastFile != "book.fb2" || conf.LastPosition != 5 || conf.LastLength != 50 {
+		t.Errorf("got %q %d/%d, want %q 5/50", conf.LastFile, conf.LastPosition, conf.LastLength, "book.fb2")
+	}
+	if !conf.Justify || conf.UseDb {
+		t.Errorf("Justify=%v UseDb=%v, want true/false from the config file", conf.Justify, conf.UseDb)
+	}
+}
+
+func TestInitConfigWithoutLastFile(t *testing.T) {
+	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
+		t.Fatalf("a last file is left over from another test (stat error: %v)", err)
+	}
+
+	conf := InitConfig()
+	if conf.LastFile != "" || conf.LastPosition != 0 || conf.LastLength != 0 {
+		t.Errorf("got %q %d/%d, want no last book", conf.LastFile, conf.LastPosition, conf.LastLength)
 	}
 }
 

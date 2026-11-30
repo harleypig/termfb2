@@ -33,11 +33,18 @@ func ResolveBookPath(fileName, currDir, binPath string) string {
 // ChooseBook decides which book to open at startup: the one given on the
 // command line or, without an argument, the last opened one. It returns the
 // file to open and the last opened file as it was read from the configuration.
+//
+// A relative last file was saved while running from the directory of the
+// executable (see ResolveBookPath), so it is opened from there whatever the
+// current directory is now.
 func ChooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf string) {
 	fileName = argFile
 	lastFileConf = conf.LastFile
 	if fileName == "" {
 		fileName = conf.LastFile
+		if fileName != "" && !filepath.IsAbs(fileName) {
+			fileName = filepath.Join(conf.BinPath, fileName)
+		}
 	} else {
 		conf.LastFile = fileName
 	}
@@ -55,7 +62,15 @@ func OpenBook(conf *cf.Config, fileName string, width int) {
 // RestorePosition sets the position to start reading from. The position of
 // the last opened book is scaled to the current number of lines; for any
 // other book the position saved in the library is used.
+//
+// If the book could not be loaded there is nothing to restore. The length is
+// cleared so that closing the application saves nothing and the progress
+// saved earlier for that book survives.
 func RestorePosition(conf *cf.Config, fileName, lastFileConf string) {
+	if len(conf.Lines) == 0 {
+		conf.LastLength = 0
+		return
+	}
 	if conf.LastLength > 0 && conf.LastLength != len(conf.Lines) {
 		conf.LastPosition = conf.LastPosition * len(conf.Lines) / conf.LastLength
 	}

@@ -131,6 +131,27 @@ func TestChooseBook(t *testing.T) {
 		}
 	})
 
+	t.Run("relative last book is opened from the executable directory", func(t *testing.T) {
+		binPath := t.TempDir()
+		conf := &cf.Config{LastFile: "last.fb2", BinPath: binPath}
+		fileName, lastFileConf := ChooseBook(conf, "")
+		// The stored name stays relative so that a portable setup can move.
+		if fileName != filepath.Join(binPath, "last.fb2") || lastFileConf != "last.fb2" || conf.LastFile != "last.fb2" {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q, last.fb2, last.fb2",
+				fileName, lastFileConf, conf.LastFile, filepath.Join(binPath, "last.fb2"))
+		}
+	})
+
+	t.Run("absolute last book is opened as it is", func(t *testing.T) {
+		last := filepath.Join(t.TempDir(), "last.fb2")
+		conf := &cf.Config{LastFile: last, BinPath: t.TempDir()}
+		fileName, lastFileConf := ChooseBook(conf, "")
+		if fileName != last || lastFileConf != last || conf.LastFile != last {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q for all",
+				fileName, lastFileConf, conf.LastFile, last)
+		}
+	})
+
 	t.Run("argument replaces the last book", func(t *testing.T) {
 		conf := &cf.Config{LastFile: "last.fb2"}
 		fileName, lastFileConf := ChooseBook(conf, "new.fb2")
@@ -255,6 +276,120 @@ func TestRestorePosition(t *testing.T) {
 					conf.LastPosition, conf.LastLength, tt.wantPos, tt.wantLen)
 			}
 		})
+	}
+}
+
+// A book that cannot be loaded must not cost the progress saved for it: with
+// the length cleared, CloseBook saves nothing.
+func TestRestorePositionBookNotLoaded(t *testing.T) {
+	inLibrary := common.BookRecord{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}
+
+	tests := []struct {
+		name                   string
+		lastFile, lastFileConf string
+	}{
+		{"last book", "last.fb2", "last.fb2"},
+		{"another book", "library.fb2", "last.fb2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := &cf.Config{
+				LastFile:     tt.lastFile,
+				LastPosition: 50,
+				LastLength:   200,
+				UseDb:        true,
+				DbDriver:     &fakeDb{books: []common.BookRecord{inLibrary}},
+			}
+
+			RestorePosition(conf, tt.lastFile, tt.lastFileConf)
+
+			if conf.LastLength != 0 {
+				t.Errorf("length = %d, want 0 so that nothing is saved on close", conf.LastLength)
+			}
+		})
+	}
+}
+
+// The whole start-up path without the terminal: a book is closed, the
+// application starts again without an argument, and the same book comes back
+// at the saved position.
+func TestStartupReopensLastBook(t *testing.T) {
+	for _, useDb := range []bool{true, false} {
+		name := "library on"
+		if !useDb {
+			name = "library off"
+		}
+		t.Run(name, func(t *testing.T) {
+			first, _ := newTestConfig(t)
+			first.UseDb = useDb
+			first.InitDatabase()
+
+			bookPath := sampleBookPath(t)
+			OpenBook(first, bookPath, 40)
+			total := len(first.Lines)
+			if total < 4 {
+				t.Fatalf("sample book has only %d lines at width 40", total)
+			}
+			first.LastFile = bookPath
+			first.LastPosition = total / 2
+			first.LastLength = total
+			CloseBook(first)
+
+			// Second run, same width.
+			second := cf.InitConfig()
+			second.UseDb = useDb
+			fileName, lastFileConf := ChooseBook(second, "")
+			if fileName != bookPath {
+				t.Fatalf("book to open = %q, want %q", fileName, bookPath)
+			}
+			second.InitDatabase()
+			OpenBook(second, fileName, 40)
+			RestorePosition(second, fileName, lastFileConf)
+			if second.LastPosition != total/2 {
+				t.Errorf("position at the same width = %d, want %d", second.LastPosition, total/2)
+			}
+
+			// Third run in a narrower terminal: same place in the book.
+			third := cf.InitConfig()
+			third.UseDb = useDb
+			fileName, lastFileConf = ChooseBook(third, "")
+			third.InitDatabase()
+			OpenBook(third, fileName, 25)
+			RestorePosition(third, fileName, lastFileConf)
+			if want := (total / 2) * len(third.Lines) / total; third.LastPosition != want {
+				t.Errorf("position at width 25 = %d, want %d", third.LastPosition, want)
+			}
+		})
+	}
+}
+
+// The last book is gone (deleted, or its drive is not mounted): starting and
+// closing the application must keep the progress saved for it.
+func TestStartupKeepsProgressOfMissingLastBook(t *testing.T) {
+	first, _ := newTestConfig(t)
+	first.InitDatabase()
+
+	bookPath := filepath.Join(t.TempDir(), "missing.fb2")
+	first.LastFile = bookPath
+	first.LastPosition = 12
+	first.LastLength = 340
+	CloseBook(first)
+
+	second := cf.InitConfig()
+	fileName, lastFileConf := ChooseBook(second, "")
+	second.InitDatabase()
+	OpenBook(second, fileName, 40)
+	RestorePosition(second, fileName, lastFileConf)
+	CloseBook(second)
+
+	third := cf.InitConfig()
+	if third.LastFile != bookPath || third.LastPosition != 12 || third.LastLength != 340 {
+		t.Errorf("last file info = %q %d/%d, want %q 12/340",
+			third.LastFile, third.LastPosition, third.LastLength, bookPath)
+	}
+	third.InitDatabase()
+	if b, _ := third.DbDriver.BookByFilePath(bookPath); b.LineLast != 12 || b.LineTotal != 340 {
+		t.Errorf("library position = %d/%d, want 12/340", b.LineLast, b.LineTotal)
 	}
 }
 
@@ -491,7 +626,6 @@ func TestCloseBookSavesProgress(t *testing.T) {
 
 	// The "last" file is written ...
 	reread := cf.InitConfig()
-	reread.ReadLastFileInfo()
 	if reread.LastFile != bookPath || reread.LastPosition != 12 || reread.LastLength != 340 {
 		t.Errorf("last file info = %q %d/%d, want %q 12/340",
 			reread.LastFile, reread.LastPosition, reread.LastLength, bookPath)
