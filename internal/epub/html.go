@@ -1,0 +1,517 @@
+package epub
+
+import (
+	"bytes"
+	"strconv"
+	"strings"
+
+	"golang.org/x/net/html"
+)
+
+// The tags of the internal format, see fb2text.ParseBook.
+const (
+	tagSection = "{{section}}"
+	tagTitle   = "{{title}}"
+	tagEpi     = "{{epi}}"
+	tagEpiAuth = "{{epiauth}}"
+	tagEmOn    = "{{emon}}"
+	tagEmOff   = "{{emoff}}"
+)
+
+const noBreakSpace = 0xa0
+
+// What an open element changes, to be undone when it is closed.
+const (
+	fSkip = 1 << iota
+	fEm
+	fTitle
+	fEpi
+	fEpiAuth
+	fPre
+	fList
+	fQuote
+)
+
+// blockTags are the elements that end the line collected so far, at their
+// start and at their end.
+var blockTags = map[string]bool{
+	"address": true, "article": true, "aside": true, "blockquote": true,
+	"body": true, "caption": true, "center": true, "dd": true,
+	"details": true, "dialog": true, "dir": true, "div": true, "dl": true,
+	"dt": true, "fieldset": true, "figcaption": true, "figure": true,
+	"footer": true, "form": true, "h1": true, "h2": true, "h3": true,
+	"h4": true, "h5": true, "h6": true, "header": true, "hgroup": true,
+	"html": true, "li": true, "main": true, "menu": true, "nav": true,
+	"ol": true, "p": true, "pre": true, "section": true, "summary": true,
+	"table": true, "tbody": true, "tfoot": true, "thead": true, "tr": true,
+	"ul": true,
+}
+
+// skipTags are the elements that leave nothing, whatever is in them.
+var skipTags = map[string]bool{
+	"head": true, "title": true, "script": true, "style": true, "svg": true,
+	"math": true, "template": true, "iframe": true, "object": true,
+	"audio": true, "video": true, "canvas": true, "noscript": true,
+	"noembed": true, "noframes": true, "map": true, "select": true,
+	"textarea": true, "button": true, "datalist": true, "rp": true,
+}
+
+// voidTags are the elements that never have content or an end tag.
+var voidTags = map[string]bool{
+	"area": true, "base": true, "br": true, "col": true, "embed": true,
+	"hr": true, "img": true, "input": true, "link": true, "meta": true,
+	"param": true, "source": true, "track": true, "wbr": true,
+}
+
+type element struct {
+	name  string
+	flags uint8
+}
+
+type list struct {
+	ordered bool
+	next    int
+}
+
+// converter turns one HTML document into lines of the internal format.
+type converter struct {
+	lines []string
+
+	// The open elements, innermost last, and how many of each name are open:
+	// an end tag for something that is not open is known at once.
+	stack []element
+	open  map[string]int
+	lists []list
+
+	// How many open elements skip their content, emphasise it and so on.
+	skip, em, title, epi, epiAuth, pre int
+
+	// The line being collected.
+	cur     strings.Builder
+	hasText bool
+	emOpen  bool // an {{emon}} of the line has no {{emoff}} yet
+	// White space that is written only if more text follows.
+	spaces, nbsp int
+	// The line has nothing but non-breaking spaces: an empty line.
+	blank bool
+	// A table cell began after the text of the line.
+	cellSep bool
+	// The marker of the list item that has no text yet.
+	marker string
+	// Right after <pre>: a line break here is not a line.
+	preStart bool
+}
+
+// convertHTML returns the text of an HTML document as lines of the internal
+// format, without a {{section}} at the beginning. It reads to the end
+// whatever the document looks like: the tokenizer knows no error but the
+// end of its input, which is in memory here.
+func convertHTML(data []byte) []string {
+	c := &converter{open: map[string]int{}}
+
+	z := html.NewTokenizer(bytes.NewReader(data))
+	z.AllowCDATA(true)
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			c.flush()
+			c.trimEmpty()
+			return c.lines
+
+		case html.TextToken:
+			if c.skip == 0 {
+				c.text(string(z.Text()))
+			}
+
+		case html.StartTagToken:
+			name, attrs := tagOf(z)
+			c.start(name, attrs, false)
+
+		case html.SelfClosingTagToken:
+			name, attrs := tagOf(z)
+			// <title/> and <script/> are complete in XHTML; the tokenizer
+			// would take all that follows for their content.
+			z.NextIsNotRawText()
+			c.start(name, attrs, true)
+
+		case html.EndTagToken:
+			name, _ := tagOf(z)
+			c.end(name)
+		}
+	}
+}
+
+// tagOf returns the name of the tag the tokenizer is at, without a namespace
+// prefix, and the attributes that matter.
+func tagOf(z *html.Tokenizer) (string, map[string]string) {
+	raw, hasAttr := z.TagName()
+	name := string(raw)
+	if i := strings.LastIndexByte(name, ':'); i >= 0 {
+		name = name[i+1:]
+	}
+
+	var attrs map[string]string
+	for hasAttr {
+		var key, val []byte
+		key, val, hasAttr = z.TagAttr()
+		switch k := string(key); k {
+		case "class", "epub:type", "hidden", "style", "start":
+			if attrs == nil {
+				attrs = map[string]string{}
+			}
+			attrs[k] = strings.ToLower(string(val))
+		}
+	}
+	return name, attrs
+}
+
+// isHidden tells whether an element with these attributes is not shown.
+func isHidden(name string, attrs map[string]string) bool {
+	if attrs == nil {
+		return false
+	}
+	if _, ok := attrs["hidden"]; ok {
+		return true
+	}
+	if style := attrs["style"]; style != "" &&
+		strings.Contains(strings.Join(strings.Fields(style), ""), "display:none") {
+		return true
+	}
+	kind := attrs["epub:type"]
+	if strings.Contains(kind, "pagebreak") {
+		return true
+	}
+	return name == "nav" && (strings.Contains(kind, "page-list") || strings.Contains(kind, "landmarks"))
+}
+
+func (c *converter) push(name string, flags uint8) {
+	c.stack = append(c.stack, element{name, flags})
+	c.open[name]++
+}
+
+// pop closes the innermost open element.
+func (c *converter) pop() {
+	e := c.stack[len(c.stack)-1]
+	c.stack = c.stack[:len(c.stack)-1]
+	c.open[e.name]--
+
+	if e.flags&fSkip != 0 {
+		c.skip--
+	}
+	if c.skip > 0 {
+		return
+	}
+
+	if e.flags&fQuote != 0 {
+		// the mark belongs to the word before it
+		spaces, nbsp := c.spaces, c.nbsp
+		c.spaces, c.nbsp = 0, 0
+		c.put('"')
+		c.spaces, c.nbsp = spaces, nbsp
+	}
+	if blockTags[e.name] {
+		c.flush()
+	}
+	if e.flags&fEm != 0 {
+		c.em--
+		if c.em == 0 && c.emOpen {
+			// before the white space that may follow
+			c.cur.WriteString(tagEmOff)
+			c.emOpen = false
+		}
+	}
+	if e.flags&fTitle != 0 {
+		c.title--
+	}
+	if e.flags&fEpi != 0 {
+		c.epi--
+	}
+	if e.flags&fEpiAuth != 0 {
+		c.epiAuth--
+	}
+	if e.flags&fPre != 0 {
+		c.pre--
+		c.preStart = false
+	}
+	if e.flags&fList != 0 {
+		c.lists = c.lists[:len(c.lists)-1]
+		c.marker = ""
+	}
+	if e.name == "li" {
+		c.marker = ""
+	}
+}
+
+// closeTo closes the open elements down to the innermost one with the given
+// name, which must be open.
+func (c *converter) closeTo(name string) {
+	for {
+		top := c.stack[len(c.stack)-1].name
+		c.pop()
+		if top == name {
+			return
+		}
+	}
+}
+
+func (c *converter) start(name string, attrs map[string]string, selfClosing bool) {
+	// a head that was not closed must not swallow the text
+	if name == "body" && c.open["head"] > 0 {
+		c.closeTo("head")
+	}
+
+	if c.skip > 0 {
+		// The elements inside skipped content are counted, to find the end
+		// tag that belongs to the skipped element.
+		if !selfClosing && !voidTags[name] {
+			c.push(name, 0)
+		}
+		return
+	}
+
+	if blockTags[name] {
+		// <p>one<p>two: a block ends the paragraph that was not closed
+		if c.open["p"] > 0 {
+			c.closeTo("p")
+		}
+		c.flush()
+	}
+
+	switch name {
+	case "br":
+		c.lineBreak()
+		return
+	case "hr":
+		c.flush()
+		c.emit("")
+		return
+	case "td", "th":
+		if c.hasText {
+			c.cellSep = true
+		}
+	}
+	if selfClosing || voidTags[name] {
+		return
+	}
+
+	var flags uint8
+	switch {
+	case skipTags[name] || isHidden(name, attrs):
+		flags = fSkip
+		c.skip++
+		c.push(name, flags)
+		return
+	case name == "em" || name == "i" || name == "strong" || name == "b":
+		flags |= fEm
+		c.em++
+	case len(name) == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6':
+		flags |= fTitle
+		c.title++
+	case name == "pre":
+		flags |= fPre
+		c.pre++
+		c.preStart = true
+	case name == "ul" || name == "ol":
+		flags |= fList
+		l := list{ordered: name == "ol", next: 1}
+		if n, err := strconv.Atoi(strings.TrimSpace(attrs["start"])); err == nil {
+			l.next = n
+		}
+		c.lists = append(c.lists, l)
+	case name == "li":
+		c.marker = "- "
+		if n := len(c.lists); n > 0 && c.lists[n-1].ordered {
+			c.marker = strconv.Itoa(c.lists[n-1].next) + ". "
+			c.lists[n-1].next++
+		}
+	case name == "q":
+		flags |= fQuote
+		c.put('"')
+	}
+
+	marks := attrs["class"] + " " + attrs["epub:type"]
+	// not in a table of contents, where a link to the epigraph is marked so
+	if isEpigraph(marks) && c.open["nav"] == 0 && name != "nav" {
+		flags |= fEpi
+		c.epi++
+	}
+	if c.epi > 0 && (name == "footer" || name == "cite" || strings.Contains(marks, "attribution") ||
+		strings.Contains(marks, "author") || strings.Contains(marks, "source")) {
+		flags |= fEpiAuth
+		c.epiAuth++
+	}
+
+	c.push(name, flags)
+}
+
+// isEpigraph tells whether one of the classes or types of an element, in
+// lower case, names it an epigraph: "epigraph", or a name that begins or ends
+// with the word, as "epigraph-text" and "chapter-epigraph" do. A name with
+// the word in its middle is about something else: "toc-epigraph-entry".
+func isEpigraph(marks string) bool {
+	for _, mark := range strings.Fields(marks) {
+		if strings.HasPrefix(mark, "epigraph") || strings.HasSuffix(mark, "epigraph") {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *converter) end(name string) {
+	if c.open[name] > 0 {
+		c.closeTo(name)
+		return
+	}
+	if c.skip > 0 {
+		return
+	}
+
+	// An end tag without a start tag.
+	switch {
+	case name == "br":
+		c.lineBreak() // as browsers do
+	case blockTags[name]:
+		c.flush()
+	}
+}
+
+func isSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f'
+}
+
+// text adds the text between two tags to the line.
+func (c *converter) text(s string) {
+	for _, r := range s {
+		if c.pre > 0 {
+			first := c.preStart
+			c.preStart = false
+			switch r {
+			case '\n':
+				if !first {
+					c.lineBreak()
+				}
+				continue
+			case '\t':
+				c.spaces += 4
+				continue
+			case ' ':
+				c.spaces++
+				continue
+			}
+		}
+
+		switch {
+		case isSpace(r):
+			if c.hasText {
+				c.spaces = 1
+			}
+		case r == noBreakSpace:
+			if c.hasText || c.pre > 0 {
+				c.nbsp++
+			} else {
+				c.blank = true
+			}
+		case r < ' ' || (r >= 0x7f && r < 0xa0) || r == 0xad || r == 0x200b || r == 0xfeff:
+			// control characters, soft hyphen, zero-width space, byte order mark
+		default:
+			c.put(r)
+		}
+	}
+}
+
+// put adds a visible character to the line, after everything that was
+// waiting for one.
+func (c *converter) put(r rune) {
+	if !c.hasText {
+		c.hasText = true
+		switch {
+		case c.title > 0:
+			c.cur.WriteString(tagTitle)
+		case c.epiAuth > 0:
+			c.cur.WriteString(tagEpiAuth)
+		case c.epi > 0:
+			c.cur.WriteString(tagEpi)
+		}
+		c.cur.WriteString(c.marker)
+		c.marker = ""
+	}
+
+	switch {
+	case c.cellSep:
+		c.cur.WriteString(" | ")
+	case c.spaces > 0:
+		for ; c.spaces > 0; c.spaces-- {
+			c.cur.WriteByte(' ')
+		}
+	default:
+		for ; c.nbsp > 0; c.nbsp-- {
+			c.cur.WriteRune(noBreakSpace)
+		}
+	}
+	c.cellSep, c.spaces, c.nbsp = false, 0, 0
+	if c.em > 0 && !c.emOpen {
+		c.cur.WriteString(tagEmOn)
+		c.emOpen = true
+	}
+
+	c.cur.WriteRune(r)
+}
+
+// flush ends the line that is being collected. Without text there is no
+// line, unless non-breaking spaces asked for an empty one.
+func (c *converter) flush() {
+	switch {
+	case c.hasText:
+		if c.emOpen {
+			c.cur.WriteString(tagEmOff)
+		}
+		c.emit(c.cur.String())
+	case c.blank:
+		c.emit("")
+	}
+
+	c.cur.Reset()
+	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
+	c.spaces, c.nbsp = 0, 0
+}
+
+// lineBreak ends the line; without a line to end it is an empty line.
+func (c *converter) lineBreak() {
+	if c.hasText {
+		c.flush()
+		return
+	}
+	c.flush()
+	c.emit("")
+}
+
+// emit adds a line to the result.
+func (c *converter) emit(line string) {
+	last := ""
+	if n := len(c.lines); n > 0 {
+		last = c.lines[n-1]
+	}
+
+	switch {
+	case line == "":
+		// no empty line at the beginning, after another one, or where the
+		// formatter puts one anyway
+		if len(c.lines) == 0 || last == "" || last == tagSection {
+			return
+		}
+	case strings.HasPrefix(line, tagTitle):
+		// a heading in the middle of a document starts a section
+		if len(c.lines) > 0 && last != tagSection && !strings.HasPrefix(last, tagTitle) {
+			c.trimEmpty()
+			c.lines = append(c.lines, tagSection)
+		}
+	}
+	c.lines = append(c.lines, line)
+}
+
+// trimEmpty removes empty lines from the end of the result.
+func (c *converter) trimEmpty() {
+	for n := len(c.lines); n > 0 && c.lines[n-1] == ""; n-- {
+		c.lines = c.lines[:n-1]
+	}
+}

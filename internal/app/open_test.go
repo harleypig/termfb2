@@ -133,7 +133,7 @@ func TestOpenBookErrors(t *testing.T) {
 		{"gzip without content", writeFile(t, "book.fb2.gz", []byte{0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0xff}), 40, ""},
 		{"gzip of something else", writeGzip(t, "notes.gz", []byte("no book here")), 40, ": no FB2 text found"},
 		{"broken zip", writeFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive")), 40, ": zip: not a valid zip file"},
-		{"zip without an .fb2", writeZip(t, "notes.zip", "notes.txt", []byte("no book here")), 40, ": the archive holds no .fb2 file"},
+		{"zip without an .fb2", writeZip(t, "notes.zip", "notes.txt", []byte("no book here")), 40, ": the archive holds no .fb2 file and is not an EPUB book"},
 		{"reader too narrow", sampleBook, 10, ": the text width is less than 20 characters"},
 		{"zipped book, reader too narrow", writeZip(t, "sample.zip", "sample.fb2", sample), 10, ": the text width is less than 20 characters"},
 	}

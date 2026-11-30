@@ -73,7 +73,7 @@ func TestReadBookErrors(t *testing.T) {
 		{"description only", writeFile(t, "blank.fb2", []byte(
 			`<FictionBook><description><title-info><book-title>Blank</book-title></title-info></description><body></body></FictionBook>`)),
 			": no FB2 text found"},
-		{"zip without a book", writeZip(t, "notes.zip", "notes.txt", []byte("no book here")), ": the archive holds no .fb2 file"},
+		{"zip without a book", writeZip(t, "notes.zip", "notes.txt", []byte("no book here")), ": the archive holds no .fb2 file and is not an EPUB book"},
 		{"broken zip", writeFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive")), ": zip: not a valid zip file"},
 		{"damaged before any text", writeFile(t, "cut.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`)), ""},
 	}

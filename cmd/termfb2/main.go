@@ -19,8 +19,9 @@ const (
 
 const usageText = `Usage: termfb2 [-config-dir DIR] [book.fb2 | book.zip]
 
-Opens an FB2 book in the terminal. Without an argument the last opened
-book is opened again.
+Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
+or gzip, or book.epub. What a file is is told from its content, not from
+its name. Without an argument the last opened book is opened again.
 
   -config-dir DIR
         keep the settings, the last opened book and the library in DIR.

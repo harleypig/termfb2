@@ -1,5 +1,5 @@
 # Termfb2
-It a simple FB2 reader for terminals. The reader does not support all FB2 features but it allows to quickly open and read any FB2 file without running graphical DE - all you need is terminal(in Linux) or cmd(in Windows).
+It a simple FB2 and EPUB reader for terminals. The reader does not support all FB2 and EPUB features but it allows to quickly open and read any FB2 or EPUB file without running graphical DE - all you need is terminal(in Linux) or cmd(in Windows).
 A demo of termfb in action (the application is in portable mode with changed text and background colors):
 
 <img src="./images/termfb2_in_action.gif" alt="TermFB2 in action">
@@ -7,8 +7,8 @@ A demo of termfb in action (the application is in portable mode with changed tex
 
 # Features and limitations
 ## Features
-* Does not requires any external libraries or GUI to open FB2 file
-* The application detects if FB2 file is zipped and unpacks it automatically before reading
+* Does not requires any external libraries or GUI to open FB2 or EPUB file
+* The application detects if FB2 file is zipped and unpacks it automatically before reading. An EPUB file is recognised by its content, whatever its name is
 * Remembers last opened file and position in it (it works always and does not depend on library)
 * Optional (enabled by default) library - a book is added to the library automatically after opening the book. The library stores the following information about every book: author, title, sequence, genre, language, date added, date completed, the last saved position in the book (so you can read a few book in turns and continue every time from the line you stopped the last time), file path (in portable mode, if the book is somewhere in the directory or sub-directory where executable file is then the path is relative to that directory, so the whole directory can be moved; in any other case the path is absolute)
 * The library has simple lookup: incremental filter. Just start typing inside the library and the book list is automatically filtered. You do not need to choose what column to use for filtering - the application looks for the entered text at the same time in columns author, title, sequence, and file path
@@ -22,6 +22,8 @@ A demo of termfb in action (the application is in portable mode with changed tex
 * Only UTF8 FB2 books are supported
 * No colors (besides text color and background color that can be changed by editing termfb.com). The reader understands FB2 tags like **strong** and **emphasis** but does not do anything in this version
 * Footnotes are not supported yet. The reader stops reading FB2 file at the end of the first **body** section
+* Of an EPUB book only the text is shown: no images, styles or tables as tables, and its table of contents is not used for navigation. EPUB books with DRM cannot be read
+* Only FB2 and EPUB books are supported. A PDF, DjVu or Kindle (MOBI, AZW) file is recognised and the reader says what it is instead of opening it
 * No search available in reading mode yet
 * Dynamic console resizing is not fully supported: application windows use the new terminal size but if a book is already opened its text is not reformatted to use the new width. So the book must be reopened to fit it to the new terminal width
 * The terminal must be at least 27 columns wide and 17 lines high. In a smaller terminal the reader shows a notice that says so instead of its windows, and goes on when the terminal is made large enough
@@ -51,6 +53,7 @@ At this moment the reader does not have any command line arguments except file n
 
 # Troubleshooting
 * Book does not open - the reader shows only '--- THE END ---'. Check if the FB2 file is in UTF-8 encoding(I got that issue on files with 'windows-1252' encoding)
+* Book does not open - the reader says 'it is a PDF document; termfb2 reads FB2 and EPUB books' (or a DjVu document, or a Kindle book). The file is not in a format the reader supports: it opens FB2 (plain, zipped or gzipped) and EPUB without DRM
 * The reader shows only 'Terminal too small' - the terminal window is smaller than 27 columns by 17 lines, which the reader and the library dialog need. Make the window larger and the reader goes on where it was
 
 # Files used and created by the application
