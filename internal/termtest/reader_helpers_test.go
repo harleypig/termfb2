@@ -222,10 +222,10 @@ func readerMouseDrag(s *Session, path [][2]int) {
 		if i == 0 {
 			button = 0
 		}
-		s.tmux("send-keys", "-l", fmt.Sprintf("\x1b[<%d;%d;%dM", button, at[0], at[1]))
+		s.Send(fmt.Sprintf("\x1b[<%d;%d;%dM", button, at[0], at[1]))
 	}
 	last := path[len(path)-1]
-	s.tmux("send-keys", "-l", fmt.Sprintf("\x1b[<0;%d;%dm", last[0], last[1]))
+	s.Send(fmt.Sprintf("\x1b[<0;%d;%dm", last[0], last[1]))
 }
 
 // readerCell is the colour of one character on the screen: the numbers of

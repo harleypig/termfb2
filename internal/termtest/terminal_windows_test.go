@@ -248,10 +248,15 @@ func consoleKey(key string) (string, error) {
 	if utf8.RuneCountInString(key) == 1 {
 		return key, nil
 	}
-	// Ctrl with a letter is the control character of that letter.
+	// Ctrl with a letter goes as the key event of a keyboard, in the same
+	// form as Escape: the virtual key of the letter, the control character,
+	// and Ctrl held (8). A terminal would send the control character alone,
+	// but the console host takes some of those for other keys: 0x08 is
+	// Ctrl+Backspace for it, not Ctrl+H.
 	if len(key) == 3 && strings.HasPrefix(key, "C-") {
 		if c := key[2] | 0x20; c >= 'a' && c <= 'z' {
-			return string(rune(c - 'a' + 1)), nil
+			vk, char := int(c-'a'+'A'), int(c-'a'+1)
+			return fmt.Sprintf("\x1b[%d;0;%d;1;8;1_\x1b[%d;0;%d;0;8;1_", vk, char, vk, char), nil
 		}
 	}
 	return "", fmt.Errorf("no escape sequence known for the key %q", key)
