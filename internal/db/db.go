@@ -2,9 +2,10 @@ package db
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/harleypig/termfb2/internal/common"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -35,49 +36,106 @@ type FileDb struct {
 	sortAsc  bool
 }
 
-func InitDb(dbPath string) *FileDb {
+// maxSkippedNames limits how many file names a SkippedRecordsError lists, so
+// that its message stays one readable line.
+const maxSkippedNames = 10
+
+// SkippedRecordsError reports record files that could not be read or parsed
+// when the library was loaded. It is a warning rather than a failure: every
+// other record was loaded and the library can be used. The files are left on
+// disk as they are.
+type SkippedRecordsError struct {
+	// Dir is the directory of the record files.
+	Dir string
+	// Files are the names of the skipped files in Dir.
+	Files []string
+}
+
+func (e *SkippedRecordsError) Error() string {
+	names := e.Files
+	more := ""
+	if len(names) > maxSkippedNames {
+		more = fmt.Sprintf(" and %d more", len(names)-maxSkippedNames)
+		names = names[:maxSkippedNames]
+	}
+	return fmt.Sprintf("skipped %d damaged library record(s) in %s: %s%s",
+		len(e.Files), e.Dir, strings.Join(names, ", "), more)
+}
+
+// InitDb opens the library stored below dbPath and reads it. The returned
+// library is never nil. The error is the one of ReadDatabase.
+func InitDb(dbPath string) (*FileDb, error) {
 	db := new(FileDb)
 	db.sortMode = common.FIELD_AUTHOR
 	db.sortAsc = true
 	db.store = &jsonStore{dir: filepath.Join(dbPath, common.DBFILE, common.DBCOLLECTION)}
+	db.rebuild()
 
-	db.ReadDatabase()
-
-	return db
+	return db, db.ReadDatabase()
 }
 
-func (db *FileDb) ReadDatabase() {
+// ReadDatabase replaces the books in memory with the ones on disk. A library
+// that does not exist yet is empty and not an error.
+//
+// If the library cannot be read at all, the error says why and the books in
+// memory stay as they were. If only some records cannot be read or parsed,
+// the others are loaded and a *SkippedRecordsError names the ones left out.
+func (db *FileDb) ReadDatabase() error {
 	records, err := db.store.readAll()
-	if err != nil {
-		return
+	if err != nil && !db.store.absent(err) {
+		return fmt.Errorf("cannot read the library: %w", err)
 	}
 
+	var skipped []string
 	db.books = make([]*common.BookRecord, 0, len(records))
 	for _, r := range records {
 		b := common.BookRecord{}
-		if err := json.Unmarshal(r, &b); err != nil {
-			fmt.Printf("Failed to parse book list: %v\n", err)
-			os.Exit(1)
+		if r.err != nil || json.Unmarshal(r.data, &b) != nil {
+			skipped = append(skipped, r.name)
+			continue
 		}
 		db.books = append(db.books, &b)
 	}
 	db.rebuild()
+
+	if len(skipped) > 0 {
+		return &SkippedRecordsError{Dir: db.store.dir, Files: skipped}
+	}
+	return nil
 }
 
-func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) {
+// UpdateBookInDb saves the reading position of a book, adding the book to the
+// library, with the details from bookInfo, if it is not there yet. bookInfo is
+// not used for a book that is already in the library.
+//
+// If the record cannot be written, the error is returned and the library in
+// memory is left as it was, so it never shows progress that was not saved.
+func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) error {
 	book, found := db.byPath[bookPath]
 	if found {
 		if book.LineLast == pos && book.LineTotal == length {
-			return
+			return nil
 		}
 
-		book.LineLast = pos
-		book.LineTotal = length
-		if pos+1 == length && book.Completed == "" {
+		// Change a copy: the record in memory is replaced only after the copy
+		// is on disk.
+		updated := *book
+		updated.LineLast = pos
+		updated.LineTotal = length
+		if pos+1 == length && updated.Completed == "" {
 			t := time.Now()
-			book.Completed = t.Format(time.RFC3339)
+			updated.Completed = t.Format(time.RFC3339)
 		}
+
+		if err := db.store.write(updated.Id, &updated); err != nil {
+			return fmt.Errorf("cannot save the progress of %s: %w", bookPath, err)
+		}
+		*book = updated
 	} else {
+		if bookInfo == nil {
+			return fmt.Errorf("cannot add %s to the library: no book details", bookPath)
+		}
+
 		book = &common.BookRecord{}
 		book.Id = newID()
 		book.Title = bookInfo.Title
@@ -91,13 +149,17 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		book.Added = t.Format(time.RFC3339)
 		book.LineLast = pos
 		book.LineTotal = length
+
+		if err := db.store.write(book.Id, book); err != nil {
+			return fmt.Errorf("cannot add %s to the library: %w", bookPath, err)
+		}
 		db.books = append(db.books, book)
 	}
 
-	db.store.write(book.Id, book)
 	// The change can move the book in the sort order, or in or out of the
 	// filtered view.
 	db.rebuild()
+	return nil
 }
 
 // rebuild derives the path index and the filtered, sorted view from books.
@@ -231,14 +293,21 @@ func (db *FileDb) FilteredBooks() []common.BookRecord {
 	return db.filtered
 }
 
-// DeleteBookByIndex deletes a book by its index in FilteredBooks.
-func (db *FileDb) DeleteBookByIndex(index int) {
+// DeleteBookByIndex deletes a book by its index in FilteredBooks. An index
+// outside the list deletes nothing and is not an error.
+//
+// If the record cannot be removed from disk, the error is returned and the
+// book stays in the library. A record that is already gone from disk is not
+// an error: the book is dropped from memory as asked.
+func (db *FileDb) DeleteBookByIndex(index int) error {
 	if index < 0 || index >= len(db.view) {
-		return
+		return nil
 	}
 
 	book := db.view[index]
-	db.store.remove(book.Id)
+	if err := db.store.remove(book.Id); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("cannot remove '%s' from the library: %w", book.Title, err)
+	}
 
 	for i, b := range db.books {
 		if b == book {
@@ -247,6 +316,7 @@ func (db *FileDb) DeleteBookByIndex(index int) {
 		}
 	}
 	db.rebuild()
+	return nil
 }
 
 func (db *FileDb) SetSortMode(field string, asc bool) {

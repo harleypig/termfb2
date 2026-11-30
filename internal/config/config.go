@@ -103,22 +103,24 @@ func (conf *Config) ReadLastFileInfo() {
 	}
 }
 
-func (conf *Config) SaveLastFileInfo() {
+// SaveLastFileInfo writes the name and the position of the open book to the
+// "last file", from which the next start restores them. It writes nothing,
+// and returns nil, if no book is open.
+func (conf *Config) SaveLastFileInfo() error {
 	if conf.LastFile == "" || conf.LastLength == 0 {
-		return
+		return nil
 	}
 
-	os.MkdirAll(conf.confPath, 0755)
-
-	file, err := os.Create(filepath.Join(conf.confPath, common.LASTFILE))
-	if err != nil {
-		return
+	if err := os.MkdirAll(conf.confPath, 0755); err != nil {
+		return fmt.Errorf("cannot save the last opened book: %w", err)
 	}
-	defer file.Close()
 
-	file.WriteString(fmt.Sprintf("%v\n", conf.LastFile))
-	file.WriteString(fmt.Sprintf("%v\n", conf.LastPosition))
-	file.WriteString(fmt.Sprintf("%v\n", conf.LastLength))
+	content := fmt.Sprintf("%v\n%v\n%v\n", conf.LastFile, conf.LastPosition, conf.LastLength)
+	// 0666 is the mode os.Create gives a new file
+	if err := os.WriteFile(filepath.Join(conf.confPath, common.LASTFILE), []byte(content), 0666); err != nil {
+		return fmt.Errorf("cannot save the last opened book: %w", err)
+	}
+	return nil
 }
 
 // parseBool reports whether an option value switches the option on. Anything
@@ -165,10 +167,15 @@ func (conf *Config) readOptions() {
 	}
 }
 
-func (conf *Config) InitDatabase() {
+// InitDatabase opens the library and reads it, if the library is on. The
+// error is the one of db.InitDb: a *db.SkippedRecordsError is a warning and
+// leaves a usable library in DbDriver.
+func (conf *Config) InitDatabase() error {
 	if !conf.UseDb {
-		return
+		return nil
 	}
 
-	conf.DbDriver = db.InitDb(conf.confPath)
+	library, err := db.InitDb(conf.confPath)
+	conf.DbDriver = library
+	return err
 }
