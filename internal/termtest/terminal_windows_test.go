@@ -62,10 +62,11 @@ type consoleTerminal struct {
 	// screen is the emulator; it has a lock of its own.
 	screen vt10x.Terminal
 
-	mu         sync.Mutex // guards cols, rows, raw and written
+	mu         sync.Mutex // guards cols, rows, raw, written and sent
 	cols, rows int
 	raw        []byte
 	written    time.Time // when the console host last wrote something
+	sent       time.Time // when a key or text was last sent
 
 	stop    context.CancelFunc
 	ended   chan struct{} // closed when the command has ended
@@ -272,10 +273,25 @@ func (t *consoleTerminal) Press(key string) error {
 
 func (t *consoleTerminal) Send(text string) error {
 	_, err := t.pty.Write([]byte(text))
+	t.mu.Lock()
+	t.sent = time.Now()
+	t.mu.Unlock()
 	return err
 }
 
 func (t *consoleTerminal) Resize(cols, rows int) error {
+	// Keys and a new size reach the console host through two pipes, and it
+	// may take the size first although the keys were sent before it. The
+	// program has to see them in the order of the test (keys pressed while
+	// the terminal is too small must not arrive when it is large again), so
+	// the keys get a head start.
+	t.mu.Lock()
+	wait := inputSettle - time.Since(t.sent)
+	t.mu.Unlock()
+	if wait > 0 {
+		time.Sleep(wait)
+	}
+
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// The emulator first: the console host draws for the new size at once.
@@ -290,6 +306,9 @@ func (t *consoleTerminal) Resize(cols, rows int) error {
 	time.Sleep(resizeSettle)
 	return err
 }
+
+// inputSettle is the least time between a key and a resize that follows it.
+const inputSettle = 200 * time.Millisecond
 
 // resizeSettle is the pause after a resize of the pseudo-console. Observed
 // without it (Windows 11 23H2): six resizes in a row, ending at 80x24, leave
@@ -359,60 +378,79 @@ func (t *consoleTerminal) Screen() (string, error) {
 	return out.String(), nil
 }
 
-// The bit of vt10x.Glyph.Mode for bold text (attrBold in vt10x, which does
-// not export it).
-const glyphBold = 1 << 2
+// The bits of vt10x.Glyph.Mode for reverse video and bold text (attrReverse
+// and attrBold in vt10x, which does not export them).
+const (
+	glyphReverse = 1 << 0
+	glyphBold    = 1 << 2
+)
 
 // Colours writes the screen the way "tmux capture-pane -e" does, so that
 // the tests can read the colours in one form: when a cell differs from the
-// one before it, the bold attribute comes first (after "\x1b[0m" if it is
-// switched off, and then both colours are written again), then the colour of
-// the text, then the background.
+// one before it, the attributes come first, in one escape sequence (1 for
+// bold, 7 for reverse video; with a 0 in front if one is switched off, and
+// then both colours are written again), then the colour of the text, then
+// the background.
 //
 // A cell of the Windows console has sixteen colours for the text and sixteen
-// for the background, and nothing else. Two things that tmux tells apart are
-// therefore one and the same here, and are written as the program means
-// them:
+// for the background, and nothing else. A pseudo-console starts with white
+// on black (attribute 0x07), which is what the UI library writes for "the
+// terminal's own colours", and the console host reports a cell with that
+// attribute as "the default colours". What the program draws with an
+// attribute is therefore not an attribute here, and is written as the
+// program means it:
 //
-//   - The console has no bold. The UI library sets the intensity bit of the
-//     text colour for bold text, and the console host reports one of the
-//     eight bright colours. That is written as bold text in the plain colour.
-//   - The colours a pseudo-console starts with are white on black (attribute
-//     0x07). The console host reports a cell with that attribute as "the
-//     default colours", whether or not the program chose them. They are
-//     written as white on black.
+//   - White text is the terminal's own text colour, and a black background
+//     the terminal's own background, also next to another colour.
+//   - Bold: the UI library sets the intensity bit of the text colour, and
+//     the console host reports one of the eight bright colours. That is bold
+//     text in the plain colour.
+//   - Reverse video: the UI library swaps the two colours. Black on white is
+//     the terminal's own colours in reverse video. (Other colours that were
+//     swapped cannot be told from colours that were chosen that way.)
 func (t *consoleTerminal) Colours(first, last int) (string, error) {
 	var out strings.Builder
-	bold, fg, bg := false, vt10x.DefaultFG, vt10x.DefaultBG
+	bold, reverse, fg, bg := false, false, vt10x.DefaultFG, vt10x.DefaultBG
 	for _, line := range t.glyphs(first, last) {
 		for i := range line {
 			g := &line[i]
-			if g.FG == vt10x.DefaultFG {
-				g.FG = vt10x.LightGrey
-			}
-			if g.BG == vt10x.DefaultBG {
-				g.BG = vt10x.Black
-			}
 			if g.FG >= vt10x.DarkGrey && g.FG <= vt10x.White {
 				g.FG -= 8
 				g.Mode |= glyphBold
 			}
+			if g.FG == vt10x.Black && g.BG == vt10x.LightGrey {
+				g.FG, g.BG = vt10x.DefaultFG, vt10x.DefaultBG
+				g.Mode |= glyphReverse
+			}
+			if g.FG == vt10x.LightGrey {
+				g.FG = vt10x.DefaultFG
+			}
+			if g.BG == vt10x.Black {
+				g.BG = vt10x.DefaultBG
+			}
 		}
 		// like tmux, leave out the cells after the last character
 		end := len(line)
-		for end > 0 && line[end-1].Char == ' ' && line[end-1].BG == vt10x.Black {
+		for end > 0 && line[end-1].Char == ' ' && line[end-1].BG == vt10x.DefaultBG && line[end-1].Mode&glyphReverse == 0 {
 			end--
 		}
 		for _, g := range line[:end] {
-			gBold := g.Mode&glyphBold != 0
-			reset := bold && !gBold
+			gBold, gReverse := g.Mode&glyphBold != 0, g.Mode&glyphReverse != 0
+			var codes []string
+			reset := bold && !gBold || reverse && !gReverse
 			if reset {
-				out.WriteString("\x1b[0m")
-				bold = false
+				codes = append(codes, "0")
+				bold, reverse = false, false
 			}
 			if gBold && !bold {
-				out.WriteString("\x1b[1m")
-				bold = true
+				codes = append(codes, "1")
+			}
+			if gReverse && !reverse {
+				codes = append(codes, "7")
+			}
+			bold, reverse = gBold, gReverse
+			if len(codes) > 0 {
+				out.WriteString("\x1b[" + strings.Join(codes, ";") + "m")
 			}
 			if reset || g.FG != fg {
 				out.WriteString("\x1b[" + sgrColour(g.FG, 30) + "m")

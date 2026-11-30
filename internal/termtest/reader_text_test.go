@@ -177,6 +177,9 @@ func TestReaderColours(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(strings.ReplaceAll(strings.TrimSpace(tt.conf), "\n", ", "), func(t *testing.T) {
+			if tt.fg != 39 && tt.bg == 49 {
+				skipOnWindows(t, windowsBlankCells)
+			}
 			r := openReader(t, "reader-long.fb2", readerOptions{Conf: tt.conf})
 			// to the end, so that rows with text, empty rows and the end
 			// marker are all on the screen

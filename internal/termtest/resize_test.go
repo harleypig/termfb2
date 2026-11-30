@@ -182,6 +182,9 @@ func TestResizeTooSmallAndBack(t *testing.T) {
 	s, book, before := startAtLine4(t, Options{})
 
 	for _, size := range []struct{ cols, rows int }{{80, 12}, {26, 16}, {20, 24}, {20, 10}, {2, 2}, {1, 1}} {
+		if onWindows && size.rows < 3 {
+			continue // the notice is not whole on the screen: see windowsTinyConsole
+		}
 		s.Resize(size.cols, size.rows)
 		s.waitTooSmall(size.cols, size.rows)
 		s.Press("PageDown", "F2")

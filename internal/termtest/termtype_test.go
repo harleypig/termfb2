@@ -181,6 +181,9 @@ func TestColours(t *testing.T) {
 			"║" + spaces + jane + spaces + "║"},
 	} {
 		t.Run("configured/"+c.name, func(t *testing.T) {
+			if c.name == "text only" {
+				skipOnWindows(t, windowsBlankCells)
+			}
 			dir := t.TempDir()
 			confDir := filepath.Join(dir, "conf")
 			if err := os.MkdirAll(confDir, 0o755); err != nil {

@@ -41,8 +41,9 @@
 //     chmod.
 //   - A cell of the Windows console has sixteen colours for the text and for
 //     the background and nothing else: bold text is text in a bright colour,
-//     and the colours the console starts with cannot be told from white on
-//     black. Session.Colours reports both the way the program means them.
+//     reverse video is the two colours swapped, and the terminal's own
+//     colours are white on black. Session.Colours reports them the way the
+//     program means them (see Colours in terminal_windows_test.go).
 //   - The temporary directory of the tests is put at the top of the drive,
 //     in a directory with only digits in its name: the usual one is below
 //     the home directory, and the filter of the library would find the name

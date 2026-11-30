@@ -177,10 +177,23 @@ func (s *Session) cleanup(more func()) {
 // the tests cannot do.
 func skipOnWindows(t *testing.T, why string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
+	if onWindows {
 		t.Skip("windows: " + why)
 	}
 }
+
+// onWindows tells whether the tests run on the Windows console.
+const onWindows = runtime.GOOS == "windows"
+
+// What happens in a Windows console that is next to nothing.
+const windowsTinyConsole = "in a console of fewer than 4 columns or rows the program crashes when it is closed (panic: The parameter is incorrect, from termbox SetCursor(3, 3) in clui.DeinitLibrary); and for a console of fewer than 3 rows the console host writes three lines, so the first line of the program is not on the screen"
+
+// What the console host does when the program ends in a console that was
+// made larger while it ran.
+const windowsGrownConsole = "when the program ends after the console was made larger, the console host (of Windows 11 23H2) clears only the lines the console had when the program started: the rest of the last window stays on the screen"
+
+// What the console host does with the text colour of a cell without text.
+const windowsBlankCells = "the console host does not send the text colour of a blank cell that has the terminal's own background, so the screen cannot show that the program set it"
 
 // What the Windows console does with characters that are not one cell wide.
 const windowsWideCharacters = "the console host writes a line with wide characters with more characters than the terminal has cells, and a line with combining marks with fewer cells, and no new position for the line after it: everything after such a line is out of place. A terminal that knows wide characters is sent the same bytes, but what a reader sees in it was not checked (the screen of these tests takes every character for one cell)"
