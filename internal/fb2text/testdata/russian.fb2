@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+  <description>
+    <title-info>
+      <genre>prose_classic</genre>
+      <author>
+        <first-name>Лев</first-name>
+        <last-name>Толстой</last-name>
+      </author>
+      <book-title>Образец текста</book-title>
+      <lang>ru</lang>
+      <sequence name="Образцы" number="1"/>
+    </title-info>
+  </description>
+  <body>
+    <title>
+      <p>Образец текста</p>
+    </title>
+    <section>
+      <title>
+        <p>Глава первая</p>
+      </title>
+      <epigraph>
+        <p>Короткий эпиграф.</p>
+        <text-author>Автор эпиграфа</text-author>
+      </epigraph>
+      <p>Все счастливые семьи похожи друг на друга, каждая несчастливая семья несчастлива по-своему. Этот абзац достаточно длинный, чтобы его пришлось переносить при любой разумной ширине терминала.</p>
+      <p>Второй абзац с <emphasis>выделенным</emphasis> и <strong>полужирным</strong> словом.</p>
+      <empty-line/>
+      <p>Коротко.</p>
+    </section>
+  </body>
+</FictionBook>

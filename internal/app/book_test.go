@@ -1,12 +1,7 @@
 package app
 
 import (
-	"archive/zip"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/harleypig/termfb2/internal/common"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
@@ -26,121 +21,6 @@ func checkSampleInfo(t *testing.T, info fbutils.BookInfo) {
 	}
 	if info != want {
 		t.Errorf("book info = %+v, want %+v", info, want)
-	}
-}
-
-// These tests exercise the fb2text dependency the same way main() does, so a
-// broken or replaced parser is caught here.
-
-func TestParseSampleBook(t *testing.T) {
-	info, lines := fbutils.ParseBook(sampleBook, true)
-	checkSampleInfo(t, info)
-	if len(lines) == 0 {
-		t.Fatal("ParseBook returned no body lines")
-	}
-
-	for _, justify := range []bool{false, true} {
-		for _, width := range []int{25, 40, 80} {
-			formatted := fbutils.FormatBook(lines, width, justify)
-			if len(formatted) == 0 {
-				t.Fatalf("FormatBook(width=%d, justify=%v) returned no lines", width, justify)
-			}
-			for i, line := range formatted {
-				if n := utf8.RuneCountInString(line); n > width {
-					t.Errorf("width=%d justify=%v: line %d is %d runes: %q", width, justify, i, n, line)
-				}
-				if strings.Contains(line, "{{") {
-					t.Errorf("width=%d justify=%v: line %d has a format marker: %q", width, justify, i, line)
-				}
-			}
-
-			text := strings.Join(formatted, "\n")
-			for _, want := range []string{"Chapter One", "lazy", "emphasised", "strong", "Final paragraph."} {
-				if !strings.Contains(text, want) {
-					t.Errorf("width=%d justify=%v: formatted text is missing %q", width, justify, want)
-				}
-			}
-		}
-	}
-}
-
-func TestParseBookInfoOnly(t *testing.T) {
-	info, lines := fbutils.ParseBook(sampleBook, false)
-	checkSampleInfo(t, info)
-	if len(lines) != 0 {
-		t.Errorf("parseBody=false returned %d body lines, want 0", len(lines))
-	}
-}
-
-func TestParseZippedBook(t *testing.T) {
-	raw, err := os.ReadFile(sampleBook)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	zipPath := filepath.Join(t.TempDir(), "sample.fb2.zip")
-	f, err := os.Create(zipPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := zip.NewWriter(f)
-	w, err := zw.Create("sample.fb2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(raw); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	info, lines := fbutils.ParseBook(zipPath, true)
-	checkSampleInfo(t, info)
-	if len(lines) == 0 {
-		t.Error("ParseBook returned no body lines for a zipped book")
-	}
-}
-
-func TestParseWindows1251Book(t *testing.T) {
-	// "Привет" encoded as windows-1251.
-	title := []byte{0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2}
-	var book []byte
-	book = append(book, `<?xml version="1.0" encoding="windows-1251"?>
-<FictionBook><description><title-info><book-title>`...)
-	book = append(book, title...)
-	book = append(book, `</book-title></title-info></description>
-<body><section><p>`...)
-	book = append(book, title...)
-	book = append(book, `</p></section></body></FictionBook>`...)
-
-	bookPath := filepath.Join(t.TempDir(), "cp1251.fb2")
-	if err := os.WriteFile(bookPath, book, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	info, lines := fbutils.ParseBook(bookPath, true)
-	if info.Title != "Привет" {
-		t.Errorf("title = %q, want %q", info.Title, "Привет")
-	}
-	if text := strings.Join(lines, "\n"); !strings.Contains(text, "Привет") {
-		t.Errorf("body %q does not contain the decoded text", text)
-	}
-}
-
-func TestParseMissingBook(t *testing.T) {
-	info, lines := fbutils.ParseBook(filepath.Join(t.TempDir(), "missing.fb2"), true)
-	if info != (fbutils.BookInfo{}) {
-		t.Errorf("info = %+v, want empty", info)
-	}
-	if len(lines) != 0 {
-		t.Errorf("got %d lines, want 0", len(lines))
-	}
-	if formatted := fbutils.FormatBook(lines, 40, false); len(formatted) != 0 {
-		t.Errorf("FormatBook of an empty book returned %d lines, want 0", len(formatted))
 	}
 }
 

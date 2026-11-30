@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>sf_history</genre>
+      <author>
+        <first-name>Jane</first-name>
+        <middle-name>Q.</middle-name>
+        <last-name>Doe</last-name>
+      </author>
+      <book-title>The Golden Sample</book-title>
+      <annotation><p>An annotation that is not part of the text.</p></annotation>
+      <lang>en</lang>
+      <sequence name="Samples" number="3"/>
+    </title-info>
+    <document-info>
+      <author><nickname>somebody</nickname></author>
+      <program-used>by hand</program-used>
+    </document-info>
+  </description>
+  <body>
+    <title>
+      <p>Jane Doe</p>
+      <p>The Golden Sample: a title that is rather longer than a narrow terminal is wide</p>
+    </title>
+    <epigraph>
+      <p>A short epigraph.</p>
+      <text-author>Its Author</text-author>
+    </epigraph>
+    <section>
+      <title>
+        <p>Chapter One</p>
+      </title>
+      <epigraph>
+        <p>An epigraph that is so long that it cannot fit into a single line of a narrow terminal and therefore has to be wrapped onto several lines.</p>
+        <text-author>A Very Talkative Author</text-author>
+      </epigraph>
+      <p>The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width.</p>
+      <p>A second paragraph with <emphasis>emphasised</emphasis> and <strong>strong</strong> words, a link<a l:href="#n1" type="note">[1]</a> to a note, and
+      a line break in the source.</p>
+      <empty-line/>
+      <p>Short.</p>
+      <p>Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalcouldeverbe and then some more words after it.</p>
+      <subtitle>* * *</subtitle>
+      <poem>
+        <stanza>
+          <v>First line of a poem,</v>
+          <v>second line of a poem.</v>
+        </stanza>
+      </poem>
+      <cite>
+        <p>A quotation inside the text.</p>
+        <text-author>Quoted Person</text-author>
+      </cite>
+    </section>
+    <section>
+      <title>
+        <p>Chapter Two</p>
+      </title>
+      <p>   Leading and trailing spaces,   and   several   spaces   inside.   </p>
+      <p>The last paragraph of the book.</p>
+    </section>
+  </body>
+  <body name="notes">
+    <title><p>Notes</p></title>
+    <section id="n1">
+      <title><p>1</p></title>
+      <p>The text of the note.</p>
+    </section>
+  </body>
+</FictionBook>

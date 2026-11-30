@@ -46,6 +46,11 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # pinned, so that a new release of the linter cannot fail a pull request
+      # that did not change the code it complains about
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
       - name: Test
         run: go test -coverprofile=coverage.out ./...
 

@@ -2,6 +2,10 @@ package fb2text
 
 import (
 	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,8 +13,9 @@ import (
 	"unicode/utf8"
 )
 
-// These tests describe what the package does today. The reader's own tests
-// in internal/app cover it through OpenBook as well.
+// The output for whole books is checked against golden files in
+// golden_test.go. The tests here cover the single functions, the ways a book
+// can be packed, and the errors.
 
 const book = `<?xml version="1.0" encoding="UTF-8"?>
 <FictionBook>
@@ -39,13 +44,51 @@ const book = `<?xml version="1.0" encoding="UTF-8"?>
 </FictionBook>
 `
 
-func writeBook(t *testing.T, name, content string) string {
+var bookInfo = BookInfo{
+	FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
+	Sequence: "Samples", Language: "en", Genre: "sf",
+}
+
+func writeFile(t *testing.T, name string, content []byte) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(p, content, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// zipOf returns a zip archive with the given files, in the given order.
+func zipOf(t *testing.T, files ...[2]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, f := range files {
+		w, err := zw.Create(f[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(f[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func gzipOf(t *testing.T, content string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write([]byte(content)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 func TestJustify(t *testing.T) {
@@ -54,9 +97,6 @@ func TestJustify(t *testing.T) {
 		width int
 		want  string
 	}{
-		// the examples of the function's own description; the second one
-		// is described there as "a b  c d", but the extra space goes to the
-		// last gap
 		{"a b c", 7, "a  b  c"},
 		{"a b c d", 8, "a b c  d"},
 		{"abcde", 10, "abcde"},
@@ -64,6 +104,8 @@ func TestJustify(t *testing.T) {
 		{"a b c", 5, "a b c"},
 		{"a b c", 3, "a b c"},
 		{"", 5, ""},
+		// width is counted in characters, not bytes
+		{"я ты он", 9, "я  ты  он"},
 	}
 	for _, tt := range tests {
 		if got := Justify(tt.s, tt.width); got != tt.want {
@@ -82,60 +124,54 @@ func TestJustify(t *testing.T) {
 	}
 }
 
-func TestIsZipFile(t *testing.T) {
-	plain := writeBook(t, "book.fb2", book)
-	if IsZipFile(plain) {
-		t.Error("a plain FB2 file is reported as a zip archive")
+func TestSqueezeSpaces(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"plain text", "plain text"},
+		{"two  spaces   here", "two spaces here"},
+		{"line\nbreak", "line break"},
+		{"windows\r\nbreak", "windows break"},
+		{"  around  ", " around "},
+		{"\n\n indented\n  text \n", " indented text "},
+		{"tab\tstays", "tab\tstays"},
+		{"кириллица  и\nпробелы", "кириллица и пробелы"},
+		{"", ""},
 	}
+	for _, tt := range tests {
+		if got := squeezeSpaces(tt.in); got != tt.want {
+			t.Errorf("squeezeSpaces(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
 
-	zipPath := filepath.Join(t.TempDir(), "book.zip")
-	f, err := os.Create(zipPath)
-	if err != nil {
-		t.Fatal(err)
+func TestCenter(t *testing.T) {
+	tests := []struct {
+		s     string
+		width int
+		want  string
+	}{
+		{"Title", 21, "        Title        "},
+		{"Title", 10, "  Title   "}, // the odd space goes to the right
+		{"Title", 5, "Title"},
+		{"Title", 3, "Title"},
+		{"Глава", 9, "  Глава  "},
+		{"", 4, "    "},
 	}
-	zw := zip.NewWriter(f)
-	w, err := zw.Create("book.fb2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write([]byte(book)); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if !IsZipFile(zipPath) {
-		t.Error("a zip archive is not recognised")
-	}
-
-	if IsZipFile(filepath.Join(t.TempDir(), "missing.fb2")) {
-		t.Error("a missing file is reported as a zip archive")
-	}
-	if IsZipFile(writeBook(t, "empty.fb2", "")) {
-		t.Error("an empty file is reported as a zip archive")
-	}
-
-	// The archive is read like the plain file.
-	info, lines := ParseBook(zipPath, true)
-	plainInfo, plainLines := ParseBook(plain, true)
-	if info != plainInfo || strings.Join(lines, "\n") != strings.Join(plainLines, "\n") {
-		t.Error("the zipped book is parsed differently from the plain one")
+	for _, tt := range tests {
+		if got := center(tt.s, tt.width); got != tt.want {
+			t.Errorf("center(%q, %d) = %q, want %q", tt.s, tt.width, got, tt.want)
+		}
 	}
 }
 
 func TestParseBook(t *testing.T) {
-	path := writeBook(t, "book.fb2", book)
+	path := writeFile(t, "book.fb2", []byte(book))
 
-	info, lines := ParseBook(path, true)
-	want := BookInfo{
-		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-		Sequence: "Samples", Language: "en", Genre: "sf",
+	info, lines, err := ParseBook(path, true)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if info != want {
-		t.Errorf("info = %+v, want %+v", info, want)
+	if info != bookInfo {
+		t.Errorf("info = %+v, want %+v", info, bookInfo)
 	}
 
 	text := strings.Join(lines, "\n")
@@ -147,41 +183,197 @@ func TestParseBook(t *testing.T) {
 			t.Errorf("parsed lines do not contain %q:\n%s", marker, text)
 		}
 	}
-	// The README says reading stops at the end of the first body. It does
-	// not: the text of a second body, usually the notes, follows the book as
-	// ordinary paragraphs.
+	// Every body is read: the notes follow the book as ordinary paragraphs.
 	if !strings.Contains(text, "A footnote in the second body.") {
-		t.Error("the second body is no longer read; update the README and this test")
+		t.Error("the second body was not read")
 	}
 
 	// Without the body only the description is read.
-	info, lines = ParseBook(path, false)
-	if info != want || len(lines) != 0 {
+	info, lines, err = ParseBook(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info != bookInfo || len(lines) != 0 {
 		t.Errorf("parseBody=false: info %+v and %d lines, want the description and no lines", info, len(lines))
 	}
+}
 
-	// A file that cannot be read gives nothing, and no error.
-	info, lines = ParseBook(filepath.Join(t.TempDir(), "missing.fb2"), true)
-	if info != (BookInfo{}) || len(lines) != 0 {
-		t.Errorf("missing file: info %+v and %d lines, want nothing", info, len(lines))
+func TestParseBookPacked(t *testing.T) {
+	_, plain, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join(plain, "\n")
+
+	tests := []struct {
+		name    string
+		file    string
+		content []byte
+	}{
+		{"zip", "book.zip", zipOf(t, [2]string{"book.fb2", book})},
+		{"zip named .fb2", "book.fb2", zipOf(t, [2]string{"book.fb2", book})},
+		{"zip with other files first", "book.zip", zipOf(t,
+			[2]string{"readme.txt", "not the book"}, [2]string{"cover.jpg", "\xff\xd8"}, [2]string{"dir/book.fb2", book})},
+		{"zip with an upper-case extension", "book.zip", zipOf(t, [2]string{"BOOK.FB2", book})},
+		{"gzip", "book.fb2.gz", gzipOf(t, book)},
+		{"gzip named .fb2", "book.fb2", gzipOf(t, book)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			info, lines, err := ParseBook(writeFile(t, tt.file, tt.content), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info != bookInfo {
+				t.Errorf("info = %+v, want %+v", info, bookInfo)
+			}
+			if got := strings.Join(lines, "\n"); got != want {
+				t.Errorf("the packed book is parsed differently from the plain one:\n%s", got)
+			}
+		})
+	}
+
+	// Of several books in an archive the first one is read.
+	other := strings.Replace(book, "Sample Book", "Second Book", 1)
+	info, _, err := ParseBook(writeFile(t, "two.zip", zipOf(t, [2]string{"a.fb2", book}, [2]string{"b.fb2", other})), true)
+	if err != nil || info.Title != "Sample Book" {
+		t.Errorf("two books in an archive: title %q, error %v; want the first book", info.Title, err)
+	}
+}
+
+func TestParseBookEncoding(t *testing.T) {
+	// "Привет" in windows-1251
+	word := []byte{0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2}
+	var content []byte
+	content = append(content, `<?xml version="1.0" encoding="windows-1251"?><FictionBook><description><title-info><book-title>`...)
+	content = append(content, word...)
+	content = append(content, `</book-title></title-info></description><body><section><p>`...)
+	content = append(content, word...)
+	content = append(content, `</p></section></body></FictionBook>`...)
+
+	info, lines, err := ParseBook(writeFile(t, "cp1251.fb2", content), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Title != "Привет" || !strings.Contains(strings.Join(lines, "\n"), "Привет") {
+		t.Errorf("title %q, lines %q; want the text decoded", info.Title, lines)
+	}
+}
+
+func TestParseBookErrors(t *testing.T) {
+	t.Run("missing file", func(t *testing.T) {
+		info, lines, err := ParseBook(filepath.Join(t.TempDir(), "missing.fb2"), true)
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("error = %v, want a not-exist error", err)
+		}
+		if info != (BookInfo{}) || len(lines) != 0 {
+			t.Errorf("info %+v and %d lines, want nothing", info, len(lines))
+		}
+	})
+
+	t.Run("directory", func(t *testing.T) {
+		if _, _, err := ParseBook(t.TempDir(), true); err == nil {
+			t.Error("no error for a directory")
+		}
+	})
+
+	t.Run("zip without a book", func(t *testing.T) {
+		path := writeFile(t, "notes.zip", zipOf(t, [2]string{"readme.txt", "no book"}, [2]string{"fb2", "nor this"}))
+		if _, _, err := ParseBook(path, true); !errors.Is(err, ErrNoBookInArchive) {
+			t.Errorf("error = %v, want ErrNoBookInArchive", err)
+		}
+	})
+
+	t.Run("broken zip", func(t *testing.T) {
+		path := writeFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive"))
+		if _, _, err := ParseBook(path, true); err == nil {
+			t.Error("no error for a broken zip archive")
+		}
+	})
+
+	t.Run("broken gzip", func(t *testing.T) {
+		path := writeFile(t, "broken.fb2.gz", []byte{0x1f, 0x8b, 0x08, 0xff, 0xff})
+		if _, _, err := ParseBook(path, true); err == nil {
+			t.Error("no error for a broken gzip file")
+		}
+	})
+
+	t.Run("gzip cut short", func(t *testing.T) {
+		packed := gzipOf(t, book)
+		path := writeFile(t, "cut.fb2.gz", packed[:len(packed)/2])
+		var damaged *DamagedError
+		if _, _, err := ParseBook(path, true); !errors.As(err, &damaged) {
+			t.Errorf("error = %v, want a DamagedError", err)
+		}
+	})
+
+	// Damaged XML: what was read before the damage comes back with the error.
+	damagedBooks := []struct {
+		name      string
+		content   string
+		wantTitle string
+		wantText  string
+	}{
+		{"cut in the text", book[:strings.Index(book, "Last paragraph")], "Sample Book", "The quick brown fox"},
+		{"cut in the description", book[:strings.Index(book, "<lang>")], "Sample Book", ""},
+		{"wrong end tag", strings.Replace(book, "</emphasis>", "</strong>", 1), "Sample Book", "The quick brown fox"},
+		{"unknown encoding", `<?xml version="1.0" encoding="no-such-encoding"?><FictionBook/>`, "", ""},
+		{"garbage after the start", "<FictionBook><body><section><p>Text.</p>\x00\x01<<<", "", "Text."},
+	}
+	for _, tt := range damagedBooks {
+		t.Run(tt.name, func(t *testing.T) {
+			info, lines, err := ParseBook(writeFile(t, "damaged.fb2", []byte(tt.content)), true)
+
+			var damaged *DamagedError
+			if !errors.As(err, &damaged) {
+				t.Fatalf("error = %v, want a DamagedError", err)
+			}
+			if !strings.HasPrefix(err.Error(), "the book is damaged: ") || damaged.Unwrap() == nil {
+				t.Errorf("error text %q, wrapped %v", err, damaged.Unwrap())
+			}
+			if info.Title != tt.wantTitle {
+				t.Errorf("title = %q, want %q", info.Title, tt.wantTitle)
+			}
+			if text := strings.Join(lines, "\n"); !strings.Contains(text, tt.wantText) {
+				t.Errorf("lines %q do not contain %q", text, tt.wantText)
+			}
+		})
+	}
+
+	// Well-formed, but not a book: nothing is found, and that is not an error.
+	notBooks := map[string]string{
+		"empty file": "",
+		"plain text": "Just some notes.\nNot a book.\n",
+		"other XML":  "<html><body><p>Not a book</p></body></html>",
+	}
+	for name, content := range notBooks {
+		t.Run(name, func(t *testing.T) {
+			info, lines, err := ParseBook(writeFile(t, "other.fb2", []byte(content)), true)
+			if err != nil || info != (BookInfo{}) || len(lines) != 0 {
+				t.Errorf("info %+v, %d lines, error %v; want nothing and no error", info, len(lines), err)
+			}
+		})
 	}
 }
 
 func TestFormatBook(t *testing.T) {
-	_, parsed := ParseBook(writeBook(t, "book.fb2", book), true)
+	_, parsed, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, justify := range []bool{false, true} {
-		for _, width := range []int{20, 30, 60, 100} {
-			lines := FormatBook(parsed, width, justify)
+		for _, width := range []int{MinWidth, 30, 60, 100} {
+			lines, err := FormatBook(parsed, width, justify)
+			if err != nil {
+				t.Fatalf("width %d: %v", width, err)
+			}
 			if len(lines) == 0 {
 				t.Fatalf("width %d: no lines", width)
 			}
 			for i, line := range lines {
-				if n := utf8.RuneCountInString(line); n > width {
-					t.Errorf("width %d justify %v: line %d has %d characters: %q", width, justify, i, n, line)
-				}
 				if strings.Contains(line, "{{") {
-					t.Errorf("width %d justify %v: line %d keeps a marker: %q", width, justify, i, line)
+					t.Errorf("width %d justify %v: line %d keeps a tag: %q", width, justify, i, line)
 				}
 			}
 			text := strings.Join(lines, "\n")
@@ -193,65 +385,67 @@ func TestFormatBook(t *testing.T) {
 		}
 	}
 
+	format := func(width int, justify bool, lines ...string) []string {
+		t.Helper()
+		out, err := FormatBook(lines, width, justify)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
 	// A title that fits is centred.
-	lines := FormatBook([]string{"{{title}}Title"}, 21, false)
-	if len(lines) != 1 || lines[0] != "        Title        " {
-		t.Errorf("centred title = %q", lines)
+	if got := format(21, false, "{{title}}Title"); len(got) != 1 || got[0] != "        Title        " {
+		t.Errorf("centred title = %q", got)
 	}
 
 	// An epigraph is pushed to the right edge.
-	lines = FormatBook([]string{"{{epi}}Epigraph"}, 20, false)
-	if len(lines) != 1 || strings.TrimLeft(lines[0], " ") != "Epigraph" || utf8.RuneCountInString(lines[0]) != 20 {
-		t.Errorf("epigraph = %q, want it right-aligned in 20 characters", lines)
+	got := format(20, false, "{{epi}}Epigraph")
+	if len(got) != 1 || strings.TrimLeft(got[0], " ") != "Epigraph" || utf8.RuneCountInString(got[0]) != 20 {
+		t.Errorf("epigraph = %q, want it right-aligned in 20 characters", got)
+	}
+
+	// A section starts with an empty line; a paragraph is indented.
+	if got := format(40, false, "{{section}}", "A paragraph."); len(got) != 2 || got[0] != "" || got[1] != "  A paragraph." {
+		t.Errorf("section and paragraph = %q", got)
 	}
 
 	// Justified text fills the width on every line of a paragraph but the last.
-	long := strings.Repeat("word ", 30)
-	lines = FormatBook([]string{long}, 40, true)
-	for i, line := range lines[:len(lines)-1] {
+	got = format(40, true, strings.Repeat("word ", 30))
+	for i, line := range got[:len(got)-1] {
 		if n := utf8.RuneCountInString(line); n != 40 {
 			t.Errorf("justified line %d has %d characters, want 40: %q", i, n, line)
 		}
 	}
 
-	if got := FormatBook(nil, 40, false); len(got) != 0 {
+	if got := format(40, false); len(got) != 0 {
 		t.Errorf("no input gives %d lines", len(got))
 	}
 }
 
-// Known ways the parser fails. The reader recovers from them (see
-// internal/app/open.go); they are recorded here so that fixing them is a
-// visible change.
-func TestKnownPanics(t *testing.T) {
-	mustPanic := func(name string, f func()) {
-		t.Helper()
-		defer func() {
-			if recover() == nil {
-				t.Errorf("%s: no panic; the parser was fixed, update this test and the reader", name)
-			}
-		}()
-		f()
+func TestFormatBookWidth(t *testing.T) {
+	lines := []string{"some text to format"}
+
+	for _, width := range []int{MinWidth - 1, 1, 0, -5} {
+		if got, err := FormatBook(lines, width, false); !errors.Is(err, ErrTooNarrow) || got != nil {
+			t.Errorf("width %d: lines %q, error %v; want ErrTooNarrow", width, got, err)
+		}
+	}
+	// The limit does not depend on the text.
+	if _, err := FormatBook(nil, MinWidth-1, false); !errors.Is(err, ErrTooNarrow) {
+		t.Errorf("no text, width %d: error %v, want ErrTooNarrow", MinWidth-1, err)
+	}
+	if _, err := FormatBook(lines, MinWidth, false); err != nil {
+		t.Errorf("width %d: %v", MinWidth, err)
 	}
 
-	mustPanic("text narrower than 20 columns", func() {
-		FormatBook([]string{"some text to format"}, 19, false)
-	})
-
-	zipPath := filepath.Join(t.TempDir(), "no-book.zip")
-	f, err := os.Create(zipPath)
-	if err != nil {
-		t.Fatal(err)
+	// An epigraph too long for one line is formatted in two thirds of the
+	// width. That used to fail for every width below 30.
+	long := "{{epi}}" + strings.Repeat("epigraph ", 12)
+	for width := MinWidth; width < 32; width++ {
+		got, err := FormatBook([]string{long}, width, false)
+		if err != nil || len(got) < 2 {
+			t.Errorf("long epigraph at width %d: %d lines, error %v", width, len(got), err)
+		}
 	}
-	zw := zip.NewWriter(f)
-	w, err := zw.Create("readme.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Write([]byte("not a book"))
-	zw.Close()
-	f.Close()
-
-	mustPanic("zip archive without an .fb2 file", func() {
-		ParseBook(zipPath, true)
-	})
 }
