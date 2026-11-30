@@ -394,7 +394,7 @@ var libraryBold = regexp.MustCompile("\x1b\\[(?:[0-9;]*;)?1m")
 // the confirmation dialog is open: that has bold text as well.
 func (s *Session) LibrarySelected() (row, cell string, ok bool) {
 	s.t.Helper()
-	for _, line := range strings.Split(s.tmux("capture-pane", "-p", "-e"), "\n") {
+	for _, line := range strings.Split(s.Colours(), "\n") {
 		loc := libraryBold.FindStringIndex(line)
 		if loc == nil {
 			continue

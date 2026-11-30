@@ -124,7 +124,7 @@ func TestTermTypeMessageNamesTheTerminal(t *testing.T) {
 // sequences for its colours, as tmux reports them.
 func (s *Session) textColours() string {
 	s.t.Helper()
-	lines := strings.Split(s.tmux("capture-pane", "-p", "-e", "-S", "1", "-E", "1"), "\n")
+	lines := strings.Split(s.LineColours(1), "\n")
 	return lines[0]
 }
 

@@ -43,7 +43,7 @@ func libraryPressDelete(s *Session) []string {
 	screen := s.WaitFor("Remove book")
 	deadline := time.Now().Add(waitTimeout)
 	for {
-		colours := s.tmux("capture-pane", "-p", "-e")
+		colours := s.Colours()
 		if strings.Contains(colours, " Remove \x1b[44m") && strings.Contains(colours, " Cancel \x1b[44m") {
 			return screen
 		}

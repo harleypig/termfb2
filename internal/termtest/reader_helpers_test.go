@@ -205,9 +205,9 @@ func frameRows(rows []string) string {
 func readerMouse(s *Session, button, col, row int) {
 	s.t.Helper()
 	at := fmt.Sprintf("%d;%d;%d", button, col, row)
-	s.tmux("send-keys", "-l", "\x1b[<"+at+"M")
+	s.Send("\x1b[<" + at + "M")
 	if button < 64 {
-		s.tmux("send-keys", "-l", "\x1b[<"+at+"m")
+		s.Send("\x1b[<" + at + "m")
 	}
 }
 
@@ -223,7 +223,7 @@ type readerCell struct {
 // from tmux with escape sequences.
 func readerCells(s *Session) [][]readerCell {
 	s.t.Helper()
-	raw := strings.TrimRight(s.tmux("capture-pane", "-e", "-p"), "\n")
+	raw := strings.TrimRight(s.Colours(), "\n")
 
 	var screen [][]readerCell
 	fg, bg := 39, 49

@@ -10,7 +10,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,21 +25,22 @@ const (
 // binary is the termfb2 program under test, set by TestMain.
 var binary string
 
-var sessionCounter atomic.Int64
-
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }
 
 func runTests(m *testing.M) int {
-	if runtime.GOOS == "windows" {
-		fmt.Println("terminal tests need tmux; on Windows run scripts/terminal-tests.sh")
+	if why := noTerminal(); why != "" {
+		fmt.Println("terminal tests skipped: " + why)
 		return 0
 	}
-	if _, err := exec.LookPath("tmux"); err != nil {
-		fmt.Println("terminal tests skipped: tmux is not installed")
-		return 0
+
+	cleanup, err := setUp()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
 	}
+	defer cleanup()
 
 	binary = os.Getenv("TERMFB2_BIN")
 	if binary == "" {
@@ -51,7 +51,7 @@ func runTests(m *testing.M) int {
 		}
 		defer os.RemoveAll(dir)
 
-		binary = filepath.Join(dir, "termfb2")
+		binary = filepath.Join(dir, "termfb2"+exeSuffix)
 		build := exec.Command("go", "build", "-o", binary, "../../cmd/termfb2")
 		if out, err := build.CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr, "cannot build termfb2: %v\n%s", err, out)
@@ -65,15 +65,14 @@ func runTests(m *testing.M) int {
 // Session is one run of termfb2 in a terminal of its own.
 type Session struct {
 	t *testing.T
-	// socket names the private tmux server of this session, so that it never
-	// touches a tmux the developer is using.
-	socket string
+	// term is the terminal the program runs in.
+	term terminal
 	// Dir is a temporary directory for the books of the test.
 	Dir string
 	// ConfDir is where the program keeps its settings, last book and library.
 	ConfDir string
 
-	exitFile, stderrFile string
+	stderrFile string
 }
 
 // Options change how a session is started.
@@ -88,6 +87,7 @@ type Options struct {
 	// Wrap are words put before the program on its command line, to change
 	// what the program itself sees: tmux sets TERM for everything it starts,
 	// so a test of another terminal type runs "env TERM=linux termfb2 ...".
+	// The words are for a POSIX system; the Windows console has no "env".
 	Wrap []string
 }
 
@@ -95,12 +95,14 @@ type Options struct {
 func Start(t *testing.T, opts Options, args ...string) *Session {
 	t.Helper()
 
+	if len(opts.Wrap) > 0 && noWrap != "" {
+		t.Skip(noWrap)
+	}
 	if opts.Cols == 0 {
 		opts.Cols, opts.Rows = 80, 24
 	}
 	s := &Session{
 		t:       t,
-		socket:  fmt.Sprintf("termfb2-test-%d-%d", os.Getpid(), sessionCounter.Add(1)),
 		Dir:     opts.Dir,
 		ConfDir: opts.ConfDir,
 	}
@@ -110,77 +112,130 @@ func Start(t *testing.T, opts Options, args ...string) *Session {
 	if s.ConfDir == "" {
 		s.ConfDir = filepath.Join(s.Dir, "conf")
 	}
-	run := t.TempDir()
-	s.exitFile = filepath.Join(run, "exit")
-	s.stderrFile = filepath.Join(run, "stderr")
+	s.stderrFile = filepath.Join(t.TempDir(), "stderr")
 
 	// The program draws on the terminal directly, so its standard error can
 	// go to a file: that is where its messages before and after the UI are.
-	// When it ends, its exit code is written down and the terminal is kept
-	// open, so that the screen it left can still be read.
+	// When it ends, the terminal is kept open, so that the screen it left
+	// can still be read.
 	words := make([]string, 0, len(opts.Wrap)+len(args)+1)
-	for _, word := range opts.Wrap {
-		words = append(words, quote(word))
-	}
-	words = append(words, quote(binary))
-	for _, arg := range args {
-		words = append(words, quote(arg))
-	}
-	script := fmt.Sprintf("%s 2>%s; echo $? >%s; exec sleep 600",
-		strings.Join(words, " "), quote(s.stderrFile), quote(s.exitFile))
+	words = append(words, opts.Wrap...)
+	words = append(words, binary)
+	words = append(words, args...)
 
-	cmd := exec.Command("tmux", "-L", s.socket, "-f", "/dev/null",
-		"new-session", "-d", "-x", strconv.Itoa(opts.Cols), "-y", strconv.Itoa(opts.Rows),
-		"sh", "-c", script)
-	cmd.Env = append(os.Environ(), "TERMFB2_CONFIG_DIR="+s.ConfDir)
-	cmd.Env = append(cmd.Env, opts.Env...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("cannot start tmux: %v\n%s", err, out)
-	}
-
-	t.Cleanup(func() {
-		if t.Failed() {
-			t.Logf("last screen:\n%s", s.dump())
-			if stderr := s.Stderr(); stderr != "" {
-				t.Logf("standard error:\n%s", stderr)
-			}
-		}
-		exec.Command("tmux", "-L", s.socket, "kill-server").Run()
+	term, err := startTerminal(command{
+		Words:  words,
+		Cols:   opts.Cols,
+		Rows:   opts.Rows,
+		Env:    sessionEnv(s.ConfDir, opts.Env),
+		Stderr: s.stderrFile,
 	})
+	if err != nil {
+		t.Fatalf("cannot start the terminal: %v", err)
+	}
+	s.term = term
+	s.cleanup(nil)
 
 	return s
 }
+
+// sessionEnv is the environment of the program in a session: the one of the
+// tests, the directory for the settings, and what the test adds.
+func sessionEnv(confDir string, extra []string) []string {
+	env := append(os.Environ(), "TERMFB2_CONFIG_DIR="+confDir)
+	return append(env, extra...)
+}
+
+// cleanup closes the terminal when the test ends. If the test failed it
+// logs the last screen and the standard error first, and then calls more,
+// if there is one, for what else there is to log.
+func (s *Session) cleanup(more func()) {
+	s.t.Cleanup(func() {
+		if s.t.Failed() {
+			s.t.Logf("last screen:\n%s", s.dump())
+			if stderr := s.Stderr(); stderr != "" {
+				s.t.Logf("standard error:\n%s", stderr)
+			}
+			if raw, ok := s.term.(interface{ Raw() string }); ok {
+				const most = 4000
+				written := raw.Raw()
+				if len(written) > most {
+					written = written[len(written)-most:]
+				}
+				s.t.Logf("the last bytes written to the terminal:\n%q", written)
+			}
+			if more != nil {
+				more()
+			}
+		}
+		s.term.Close()
+	})
+}
+
+// skipOnWindows skips a test that cannot pass on the Windows console, and
+// says why: what the program does differently there, or what the terminal of
+// the tests cannot do.
+func skipOnWindows(t *testing.T, why string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("windows: " + why)
+	}
+}
+
+// What the Windows console does with characters that are not one cell wide.
+const windowsWideCharacters = "the console host writes a line with wide characters with more characters than the terminal has cells, and a line with combining marks with fewer cells, and no new position for the line after it: everything after such a line is out of place. A terminal that knows wide characters is sent the same bytes, but what a reader sees in it was not checked (the screen of these tests takes every character for one cell)"
 
 // quote makes a string a single word for the shell.
 func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-func (s *Session) tmux(args ...string) string {
-	s.t.Helper()
-	out, err := exec.Command("tmux", append([]string{"-L", s.socket}, args...)...).CombinedOutput()
-	if err != nil {
-		s.t.Fatalf("tmux %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-	return string(out)
-}
-
 // Screen returns the lines of the terminal, without trailing spaces.
 func (s *Session) Screen() []string {
 	s.t.Helper()
-	lines := strings.Split(strings.TrimRight(s.tmux("capture-pane", "-p"), "\n"), "\n")
+	screen, err := s.term.Screen()
+	if err != nil {
+		s.t.Fatalf("cannot read the screen: %v", err)
+	}
+	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i, line := range lines {
 		lines[i] = strings.TrimRight(line, " ")
 	}
 	return lines
 }
 
+// Colours returns the screen with the colours and the bold text of its
+// characters, as tmux writes them for "capture-pane -e": in front of the
+// first character that differs from the one before it there are the escape
+// sequences that select what changed ("\x1b[1m" for bold, "\x1b[30m" for
+// black text, "\x1b[43m" for a yellow background, ...).
+func (s *Session) Colours() string {
+	s.t.Helper()
+	return s.coloursOf(0, -1)
+}
+
+// LineColours is Colours for one line of the screen, counted from 0. The
+// colours of the first character are always written out.
+func (s *Session) LineColours(line int) string {
+	s.t.Helper()
+	return s.coloursOf(line, line)
+}
+
+func (s *Session) coloursOf(first, last int) string {
+	s.t.Helper()
+	colours, err := s.term.Colours(first, last)
+	if err != nil {
+		s.t.Fatalf("cannot read the colours of the screen: %v", err)
+	}
+	return colours
+}
+
 func (s *Session) dump() string {
-	out, err := exec.Command("tmux", "-L", s.socket, "capture-pane", "-p").CombinedOutput()
+	screen, err := s.term.Screen()
 	if err != nil {
 		return fmt.Sprintf("(no screen: %v)", err)
 	}
-	return string(out)
+	return screen
 }
 
 // Title returns the first line of the screen without the frame: the title of
@@ -272,7 +327,9 @@ func (s *Session) WaitTitle(text string) []string {
 func (s *Session) Press(keys ...string) {
 	s.t.Helper()
 	for _, key := range keys {
-		s.tmux("send-keys", key)
+		if err := s.term.Press(key); err != nil {
+			s.t.Fatalf("cannot press %s: %v", key, err)
+		}
 	}
 }
 
@@ -280,14 +337,25 @@ func (s *Session) Press(keys ...string) {
 func (s *Session) Type(text string) {
 	s.t.Helper()
 	for _, c := range text {
-		s.tmux("send-keys", "-l", string(c))
+		s.Send(string(c))
+	}
+}
+
+// Send sends a text to the program in one piece, as a terminal sends the
+// escape sequence of a mouse click.
+func (s *Session) Send(text string) {
+	s.t.Helper()
+	if err := s.term.Send(text); err != nil {
+		s.t.Fatalf("cannot send %q: %v", text, err)
 	}
 }
 
 // Resize changes the size of the terminal while the program runs.
 func (s *Session) Resize(cols, rows int) {
 	s.t.Helper()
-	s.tmux("resize-window", "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows))
+	if err := s.term.Resize(cols, rows); err != nil {
+		s.t.Fatalf("cannot resize the terminal to %dx%d: %v", cols, rows, err)
+	}
 }
 
 // Quit closes the program the way a reader does, Ctrl+Q twice, and returns
@@ -303,11 +371,11 @@ func (s *Session) WaitExit() int {
 	s.t.Helper()
 	deadline := time.Now().Add(waitTimeout)
 	for {
-		if data, err := os.ReadFile(s.exitFile); err == nil && len(strings.TrimSpace(string(data))) > 0 {
-			code, err := strconv.Atoi(strings.TrimSpace(string(data)))
-			if err != nil {
-				s.t.Fatalf("exit code %q: %v", data, err)
-			}
+		code, ended, err := s.term.Exit()
+		if err != nil {
+			s.t.Fatalf("exit code: %v", err)
+		}
+		if ended {
 			return code
 		}
 		if time.Now().After(deadline) {
@@ -319,8 +387,8 @@ func (s *Session) WaitExit() int {
 
 // Running tells whether the program is still running.
 func (s *Session) Running() bool {
-	_, err := os.Stat(s.exitFile)
-	return err != nil
+	_, ended, _ := s.term.Exit()
+	return !ended
 }
 
 // Stderr returns what the program wrote to its standard error so far.

@@ -1,8 +1,10 @@
 name: Terminal tests
 
-# Runs the real program in a real terminal (tmux) and checks the screen; see
-# internal/termtest. Not a required check: these tests are new, and a problem
-# with the terminal of the runner should not block a pull request.
+# Runs the real program in a real terminal and checks the screen; see
+# internal/termtest. The program draws in two ways, so there are two jobs:
+# with escape sequences in tmux on Linux, and through the console API in a
+# pseudo-console on Windows. Not required checks: these tests are new, and a
+# problem with the terminal of the runner should not block a pull request.
 
 on:
   push:
@@ -40,6 +42,30 @@ jobs:
         run: |
           go vet -tags terminal ./internal/termtest
           go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags terminal ./internal/termtest
+
+      - name: Test
+        run: go test -tags terminal -v ./internal/termtest
+
+  windows-console:
+    name: Terminal tests (Windows console)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          # the latest Go release: go.mod only names the oldest supported one,
+          # whose standard library has known vulnerabilities fixed since
+          go-version: stable
+
+      # the Windows terminal of the tests is in files of its own, which the
+      # job on Linux does not compile. (Two steps: PowerShell goes on after a
+      # command that failed.)
+      - name: Vet the tests
+        run: go vet -tags terminal ./internal/termtest
+
+      - name: Lint the tests
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags terminal ./internal/termtest
 
       - name: Test
         run: go test -tags terminal -v ./internal/termtest

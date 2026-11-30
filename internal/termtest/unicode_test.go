@@ -216,6 +216,9 @@ func wideBook(t *testing.T, dir string, paragraphs ...string) string {
 func TestWideCharactersKeepTheFrame(t *testing.T) {
 	for _, text := range wideTexts {
 		t.Run(text.name, func(t *testing.T) {
+			if text.name != "emoji" { // of which the Windows console shows a replacement character, one cell wide
+				skipOnWindows(t, windowsWideCharacters)
+			}
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir}, wideBook(t, dir, text.paragraph))
 			screen := s.waitFrame("[1/", 80, 24)
@@ -240,6 +243,7 @@ func TestWideCharactersAreComplete(t *testing.T) {
 			if text.bug != "" {
 				knownBug(t, text.bug)
 			}
+			skipOnWindows(t, windowsWideCharacters)
 
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir}, wideBook(t, dir, text.paragraph))
@@ -313,6 +317,7 @@ func TestWideCharactersScrolling(t *testing.T) {
 // Wide characters in the names of the author and the book: the title line
 // and the library show them and the frame stays whole.
 func TestWideCharactersInTheTitle(t *testing.T) {
+	skipOnWindows(t, windowsWideCharacters)
 	dir := t.TempDir()
 	book := writeBook(t, dir, "platform-wide-title.fb2", bookSource{
 		First: "伟", Last: "张", Title: "宽字符", Heading: "Plain heading",
