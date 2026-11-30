@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"fmt"
@@ -7,17 +7,17 @@ import (
 
 	ui "github.com/VladimirMarkelov/clui"
 	fbutils "github.com/VladimirMarkelov/fb2text"
-	"github.com/harleypig/termfb2/common"
-	cf "github.com/harleypig/termfb2/config"
+	"github.com/harleypig/termfb2/internal/common"
+	cf "github.com/harleypig/termfb2/internal/config"
 )
 
 // This file holds the application logic that does not need a terminal, so it
 // can be unit tested. The widgets and event handlers in termfb2.go call it.
 
-// resolveBookPath turns a file name from the command line into the path that
+// ResolveBookPath turns a file name from the command line into the path that
 // is stored for the book. A relative name is made absolute unless the current
 // directory is the directory of the executable.
-func resolveBookPath(fileName, currDir, binPath string) string {
+func ResolveBookPath(fileName, currDir, binPath string) string {
 	if fileName != "" && !path.IsAbs(fileName) {
 		if currDir != binPath {
 			absName, err := path.Abs(fileName)
@@ -30,10 +30,10 @@ func resolveBookPath(fileName, currDir, binPath string) string {
 	return fileName
 }
 
-// chooseBook decides which book to open at startup: the one given on the
+// ChooseBook decides which book to open at startup: the one given on the
 // command line or, without an argument, the last opened one. It returns the
 // file to open and the last opened file as it was read from the configuration.
-func chooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf string) {
+func ChooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf string) {
 	fileName = argFile
 	lastFileConf = conf.LastFile
 	if fileName == "" {
@@ -45,17 +45,17 @@ func chooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf 
 	return fileName, lastFileConf
 }
 
-// openBook parses a book and formats it for the given text width.
-func openBook(conf *cf.Config, fileName string, width int) {
+// OpenBook parses a book and formats it for the given text width.
+func OpenBook(conf *cf.Config, fileName string, width int) {
 	var lines []string
 	conf.Info, lines = fbutils.ParseBook(fileName, true)
 	conf.Lines = fbutils.FormatBook(lines, width, conf.Justify)
 }
 
-// restorePosition sets the position to start reading from. The position of
+// RestorePosition sets the position to start reading from. The position of
 // the last opened book is scaled to the current number of lines; for any
 // other book the position saved in the library is used.
-func restorePosition(conf *cf.Config, fileName, lastFileConf string) {
+func RestorePosition(conf *cf.Config, fileName, lastFileConf string) {
 	if conf.LastLength > 0 && conf.LastLength != len(conf.Lines) {
 		conf.LastPosition = conf.LastPosition * len(conf.Lines) / conf.LastLength
 	}
@@ -70,13 +70,13 @@ func restorePosition(conf *cf.Config, fileName, lastFileConf string) {
 	}
 }
 
-// prepareLibraryBook opens a book from the library and makes it the current
+// PrepareLibraryBook opens a book from the library and makes it the current
 // one. It returns the line to show first: the saved position, limited to the
 // length of the formatted book.
-func prepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) int {
+func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) int {
 	fileName := b.FilePath
 
-	openBook(conf, fileName, width)
+	OpenBook(conf, fileName, width)
 	lastPosition := b.LineLast
 	conf.LastLength = len(conf.Lines)
 	conf.LastFile = fileName
@@ -88,37 +88,37 @@ func prepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) int {
 	return lastPosition
 }
 
-// readerTitle generates the reader window title: percent read, the current
+// ReaderTitle generates the reader window title: percent read, the current
 // line out of the total, and a short book description. topLine starts from 0.
-func readerTitle(topLine, totalLines int, info fbutils.BookInfo) string {
+func ReaderTitle(topLine, totalLines int, info fbutils.BookInfo) string {
 	topLine++
 	return fmt.Sprintf("[%v%%] [%v/%v] %s",
 		int(topLine*100/totalLines),
-		topLine, totalLines, titleForBook(info))
+		topLine, totalLines, TitleForBook(info))
 }
 
-// libraryTitle generates the library dialog title that shows the filter.
-func libraryTitle(filter string) string {
+// LibraryTitle generates the library dialog title that shows the filter.
+func LibraryTitle(filter string) string {
 	return fmt.Sprintf("Book list [%s]", filter)
 }
 
-// removeBookPrompt generates the question for the delete confirmation dialog.
-func removeBookPrompt(title string) string {
+// RemoveBookPrompt generates the question for the delete confirmation dialog.
+func RemoveBookPrompt(title string) string {
 	return fmt.Sprintf("Information about book <c:bright green>'%s'<c:> will be removed from the library. Continue?", title)
 }
 
-// filterAddRune appends a typed character to the library filter and returns
+// FilterAddRune appends a typed character to the library filter and returns
 // the new filter.
-func filterAddRune(db common.BookDb, ch rune) string {
+func FilterAddRune(db common.BookDb, ch rune) string {
 	filter := db.Filter() + string(ch)
 	db.SetFilter(filter)
 
 	return filter
 }
 
-// filterBackspace removes the last character of the library filter. It
+// FilterBackspace removes the last character of the library filter. It
 // returns the new filter and whether anything changed.
-func filterBackspace(db common.BookDb) (string, bool) {
+func FilterBackspace(db common.BookDb) (string, bool) {
 	filter := db.Filter()
 	if filter == "" {
 		return filter, false
@@ -131,19 +131,19 @@ func filterBackspace(db common.BookDb) (string, bool) {
 	return filter, true
 }
 
-// libraryCellText returns the text of a library table cell. The second value
+// LibraryCellText returns the text of a library table cell. The second value
 // is false if the row is outside the filtered book list.
-func libraryCellText(db common.BookDb, row, col int) (string, bool) {
+func LibraryCellText(db common.BookDb, row, col int) (string, bool) {
 	filtered := db.FilteredBooks()
 	if row >= len(filtered) {
 		return "", false
 	}
 
-	return getBookColumnText(filtered[row], col), true
+	return GetBookColumnText(filtered[row], col), true
 }
 
-// applySort changes the library sort mode after a click on a column header.
-func applySort(db common.BookDb, col int, sort ui.SortOrder) {
+// ApplySort changes the library sort mode after a click on a column header.
+func ApplySort(db common.BookDb, col int, sort ui.SortOrder) {
 	if col == -1 {
 		return
 	}
@@ -170,8 +170,8 @@ func applySort(db common.BookDb, col int, sort ui.SortOrder) {
 	}
 }
 
-// bookRecordFromInfo copies the book description to a library record.
-func bookRecordFromInfo(info fbutils.BookInfo) common.BookRecord {
+// BookRecordFromInfo copies the book description to a library record.
+func BookRecordFromInfo(info fbutils.BookInfo) common.BookRecord {
 	var brec common.BookRecord
 	brec.FirstName = info.FirstName
 	brec.LastName = info.LastName

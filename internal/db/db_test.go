@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/common"
+	"github.com/harleypig/termfb2/internal/common"
 )
 
 // Tests reopen the database (InitDb on the same directory) before checking

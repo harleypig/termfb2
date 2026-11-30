@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"archive/zip"
@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	fbutils "github.com/VladimirMarkelov/fb2text"
-	"github.com/harleypig/termfb2/common"
+	"github.com/harleypig/termfb2/internal/common"
 )
 
 const sampleBook = "testdata/sample.fb2"
@@ -156,8 +156,8 @@ func TestTitleForBook(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := titleForBook(tt.info); got != tt.want {
-				t.Errorf("titleForBook() = %q, want %q", got, tt.want)
+			if got := TitleForBook(tt.info); got != tt.want {
+				t.Errorf("TitleForBook() = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -188,13 +188,13 @@ func TestGetBookColumnText(t *testing.T) {
 		"", // out of range column
 	}
 	for col, w := range want {
-		if got := getBookColumnText(book, col); got != w {
+		if got := GetBookColumnText(book, col); got != w {
 			t.Errorf("column %d = %q, want %q", col, got, w)
 		}
 	}
 
 	book.LineTotal = 0
-	if got := getBookColumnText(book, 2); got != "0%" {
+	if got := GetBookColumnText(book, 2); got != "0%" {
 		t.Errorf("percent with zero total = %q, want %q", got, "0%")
 	}
 }

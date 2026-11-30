@@ -1,26 +1,15 @@
-package main
+package tui
 
 import (
-	"flag"
 	"fmt"
 	ui "github.com/VladimirMarkelov/clui"
-	fbutils "github.com/VladimirMarkelov/fb2text"
-	"github.com/harleypig/termfb2/common"
-	cf "github.com/harleypig/termfb2/config"
+	"github.com/harleypig/termfb2/internal/app"
+	cf "github.com/harleypig/termfb2/internal/config"
 	term "github.com/nsf/termbox-go"
-	"os"
 	path "path/filepath"
-	"unicode/utf8"
 )
 
 const (
-	CONFIGFILE   = "config"
-	LASTFILE     = "last"
-	DBFILE       = "book.db"
-	DBCOLLECTION = "books"
-	VENDOR       = ".rionnag"
-	APPNAME      = "termfb2"
-
     minWidth = 25
     minHeight = 14
 )
@@ -72,42 +61,13 @@ func mainLoop(controls *ControlList, conf *cf.Config) {
 	ui.MainLoop()
 }
 
-// Generate a text for TableView control that displays book library
-func getBookColumnText(book common.BookRecord, col int) string {
-	text := ""
-	switch col {
-	case 0:
-		text = book.LastName + ", " + book.FirstName
-	case 1:
-		text = book.Title
-	case 2:
-		if book.LineTotal == 0 {
-			text = "0%"
-		} else {
-			text = fmt.Sprintf("%v%%", book.LineLast*100/book.LineTotal)
-		}
-	case 3:
-		text = book.Sequence
-	case 4:
-		text = book.Genre
-	case 5:
-		text = book.Added
-	case 6:
-		text = book.Completed
-	case 7:
-		text = book.FilePath
-	}
-
-	return text
-}
-
 // Opens a book that is currently selected in TableView (book library)
 func loadBook(controls *ControlList, conf *cf.Config) {
 	row := controls.bookTable.SelectedRow()
 	b := conf.DbDriver.FilteredBooks()[row]
 
 	width, _ := controls.reader.Size()
-	lastPosition := prepareLibraryBook(conf, b, width)
+	lastPosition := app.PrepareLibraryBook(conf, b, width)
 	controls.reader.SetLineCount(conf.LastLength)
 	conf.LastPosition = lastPosition
 	controls.reader.SetTopLine(conf.LastPosition)
@@ -185,18 +145,18 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// Escape closes the dialog without doing anything
 	controls.bookListWindow.OnKeyDown(func(ev ui.Event, data interface {}) bool {
 		if ev.Ch != 0 {
-			filter := filterAddRune(conf.DbDriver, ev.Ch)
+			filter := app.FilterAddRune(conf.DbDriver, ev.Ch)
 
 			controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
-			controls.bookListWindow.SetTitle(libraryTitle(filter))
+			controls.bookListWindow.SetTitle(app.LibraryTitle(filter))
 			return true
 		}
 
 		switch ev.Key {
 		case term.KeyBackspace:
-			if filter, changed := filterBackspace(conf.DbDriver); changed {
+			if filter, changed := app.FilterBackspace(conf.DbDriver); changed {
 				controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
-				controls.bookListWindow.SetTitle(libraryTitle(filter))
+				controls.bookListWindow.SetTitle(app.LibraryTitle(filter))
 			}
 			return true
 		case term.KeyEsc:
@@ -207,7 +167,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			if row != -1 {
 				book := conf.DbDriver.FilteredBooks()[row]
 				if book.FilePath != conf.LastFile {
-					closeBook(conf)
+					app.CloseBook(conf)
 					loadBook(controls, conf)
 				}
 			}
@@ -219,7 +179,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 
 	// without overriding this function TableView shows empty values
 	controls.bookTable.OnDrawCell(func(info *ui.ColumnDrawInfo) {
-		if text, ok := libraryCellText(conf.DbDriver, info.Row, info.Col); ok {
+		if text, ok := app.LibraryCellText(conf.DbDriver, info.Row, info.Col); ok {
 			info.Text = text
 		}
 	})
@@ -232,7 +192,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 		}
 		filtered := conf.DbDriver.FilteredBooks()
 		book := filtered[row]
-		controls.bookInfoDetail.SetTitle(getBookColumnText(book, col))
+		controls.bookInfoDetail.SetTitle(app.GetBookColumnText(book, col))
 	})
 
 	// override it to do custom sorting and delete a book from library
@@ -245,7 +205,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 
 			book := filtered[ev.Row]
 			controls.bookListWindow.SetModal(false)
-			controls.askLabel.SetTitle(removeBookPrompt(book.Title))
+			controls.askLabel.SetTitle(app.RemoveBookPrompt(book.Title))
 			controls.askWindow.SetModal(true)
 			controls.askWindow.SetVisible(true)
 			ui.ActivateControl(controls.askWindow, controls.askCancel)
@@ -266,61 +226,14 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			return
 		}
 
-		applySort(conf.DbDriver, ev.Col, ev.Sort)
+		app.ApplySort(conf.DbDriver, ev.Col, ev.Sort)
 	})
 }
 
-// closeBook saves the current reading progress to a database and file
-func closeBook(conf *cf.Config) {
-	conf.SaveLastFileInfo()
-
-	if conf.UseDb && conf.LastFile != "" && conf.LastLength != 0 {
-		brec := bookRecordFromInfo(conf.Info)
-
-		conf.DbDriver.UpdateBookInDb(conf.LastFile, conf.LastPosition, conf.LastLength, &brec)
-	}
-}
-
-// titleForBook generates a short description of a book by its full info
-// Used to show it in a reader title
-func titleForBook(info fbutils.BookInfo) string {
-	var s string
-
-	if info.FirstName != "" {
-		r, _ := utf8.DecodeRuneInString(info.FirstName)
-		s = string(r) + "." + info.LastName
-	} else {
-		s = info.LastName
-	}
-	s += " - " + info.Title
-
-	return s
-}
-
-// getFilenameFromArgs looks for a file name in the argument list and
-// generates a full path for the book if the path is not absolute
-func getFilenameFromArgs(conf *cf.Config) string {
-	flag.Parse()
-
-	currDir, _ := os.Getwd()
-
-	return resolveBookPath(flag.Arg(0), currDir, conf.BinPath)
-}
-
-func main() {
+// Run starts the terminal UI, shows the book and returns after the user
+// closes the application. The reading progress is saved before returning.
+func Run(conf *cf.Config, fileName, lastFileConf string) {
 	var controls ControlList
-	conf := cf.InitConfig()
-
-	// read the last book file name from the configuration file
-	// in case of argument list is empty
-	fileName, lastFileConf := chooseBook(conf, getFilenameFromArgs(conf))
-
-	// read book database if it is ON
-	if conf.UseDb {
-		conf.InitDatabase()
-		conf.DbDriver.ReadDatabase()
-	}
-
 	var width int
 	ui.InitLibrary()
 	defer ui.DeinitLibrary()
@@ -331,11 +244,11 @@ func main() {
 	width, _ = controls.reader.Size()
 
 	absFileName, _ := path.Abs(fileName)
-	openBook(conf, absFileName, width)
+	app.OpenBook(conf, absFileName, width)
 
 	// restore the book position to the latest saved one
 	// it is read from the last file info and database
-	restorePosition(conf, fileName, lastFileConf)
+	app.RestorePosition(conf, fileName, lastFileConf)
 
 	savedPos := conf.LastPosition
 	controls.reader.SetLineCount(len(conf.Lines))
@@ -346,7 +259,7 @@ func main() {
 		conf.LastPosition = topLine
 		conf.LastLength = totalLines
 
-		controls.mainWindow.SetTitle(readerTitle(topLine, totalLines, conf.Info))
+		controls.mainWindow.SetTitle(app.ReaderTitle(topLine, totalLines, conf.Info))
 	})
 
 	controls.reader.SetTopLine(savedPos)
@@ -359,5 +272,5 @@ func main() {
 	mainLoop(&controls, conf)
 
 	// save the current position and the last book file name on app close
-	closeBook(conf)
+	app.CloseBook(conf)
 }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/common"
+	"github.com/harleypig/termfb2/internal/common"
 )
 
 // A record exactly as golang-scribble wrote it in earlier versions.
