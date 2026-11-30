@@ -140,6 +140,18 @@ func RemoveBookPrompt(title string) string {
 	return fmt.Sprintf("Information about book <c:bright green>'%s'<c:> will be removed from the library. Continue?", title)
 }
 
+// CheckBookRemovable tells whether a book may be removed from the library.
+// The book that is open in the reader may not: its progress is saved to the
+// library when it is closed, which would put it straight back. The error is
+// the message to show to the user.
+func CheckBookRemovable(conf *cf.Config, book common.BookRecord) error {
+	if conf.LastFile != "" && SameBook(conf, book.FilePath, conf.LastFile) {
+		return fmt.Errorf("'%s' is open in the reader and cannot be removed from the library", book.Title)
+	}
+
+	return nil
+}
+
 // FilterAddRune appends a typed character to the library filter and returns
 // the new filter.
 func FilterAddRune(db common.BookDb, ch rune) string {
