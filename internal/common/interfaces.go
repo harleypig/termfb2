@@ -2,8 +2,8 @@ package common
 
 type BookRecord struct {
 	// internal
-	FilePath string
-	Id       string
+	FilePath  string
+	Id        string
 	Added     string
 	Completed string
 	LineLast  int
@@ -23,7 +23,6 @@ type BookDb interface {
 	Filter() string
 	FilteredBooks() []BookRecord
 	DeleteBookByIndex(index int)
-	BookList() []BookRecord
 	UpdateBookInDb(bookPath string, position, length int, bookInfo *BookRecord)
 	SetSortMode(field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)

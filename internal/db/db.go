@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"github.com/harleypig/termfb2/internal/common"
 	"os"
-	path "path/filepath"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -27,7 +27,7 @@ func InitDb(dbPath string) *FileDb {
 	db := new(FileDb)
 	db.sortMode = common.FIELD_AUTHOR
 	db.sortAsc = true
-	db.store = &jsonStore{dir: path.Join(dbPath, common.DBFILE, common.DBCOLLECTION)}
+	db.store = &jsonStore{dir: filepath.Join(dbPath, common.DBFILE, common.DBCOLLECTION)}
 
 	db.ReadDatabase()
 
@@ -90,15 +90,6 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 	}
 }
 
-func (db *FileDb) bookMapToArray() []common.BookRecord {
-	arr := make([]common.BookRecord, 0, len(db.bookMap))
-	for _, b := range db.bookMap {
-		arr = append(arr, b)
-	}
-
-	return arr
-}
-
 func (db *FileDb) bookFilter() []common.BookRecord {
 	list := make([]common.BookRecord, 0)
 
@@ -111,11 +102,11 @@ func (db *FileDb) bookFilter() []common.BookRecord {
 		if db.filter == "" {
 			list = append(list, b)
 		} else {
-			if strings.Index(strings.ToLower(b.FirstName), flt) != -1 ||
-				strings.Index(strings.ToLower(b.LastName), flt) != -1 ||
-				strings.Index(strings.ToLower(b.Title), flt) != -1 ||
-				strings.Index(strings.ToLower(b.FilePath), flt) != -1 ||
-				strings.Index(strings.ToLower(b.Sequence), flt) != -1 {
+			if strings.Contains(strings.ToLower(b.FirstName), flt) ||
+				strings.Contains(strings.ToLower(b.LastName), flt) ||
+				strings.Contains(strings.ToLower(b.Title), flt) ||
+				strings.Contains(strings.ToLower(b.FilePath), flt) ||
+				strings.Contains(strings.ToLower(b.Sequence), flt) {
 				list = append(list, b)
 			}
 		}
@@ -124,100 +115,64 @@ func (db *FileDb) bookFilter() []common.BookRecord {
 	return list
 }
 
-func (db *FileDb) compareByAuthorTitleSequence(b1 *common.BookRecord, b2 *common.BookRecord, asc bool) bool {
-	if b1.LastName < b2.LastName {
-		return asc
-	} else if b1.LastName > b2.LastName {
-		return !asc
-	} else if b1.FirstName < b2.FirstName {
-		return asc
-	} else if b1.FirstName > b2.FirstName {
-		return !asc
-	} else if b1.Title < b2.Title {
-		return asc
-	} else if b1.Title > b2.Title {
-		return !asc
-	} else {
-		if (b1.Sequence < b2.Sequence && asc) ||
-			(b1.Sequence > b2.Sequence && !asc) {
-			return true
-		} else {
-			return false
+// compareByAuthorTitleSequence is the default book order: by the author's
+// last and first name, then the title, then the sequence. It reports whether
+// b1 must be placed before b2 for the given direction.
+func compareByAuthorTitleSequence(b1, b2 *common.BookRecord, asc bool) bool {
+	for _, c := range []int{
+		strings.Compare(b1.LastName, b2.LastName),
+		strings.Compare(b1.FirstName, b2.FirstName),
+		strings.Compare(b1.Title, b2.Title),
+		strings.Compare(b1.Sequence, b2.Sequence),
+	} {
+		if c != 0 {
+			return (c < 0) == asc
 		}
 	}
+
+	return false
 }
 
-func (db *FileDb) bookArraySort() {
-	switch db.sortMode {
-	case common.FIELD_GENRE:
-		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-			if db.bookFiltered[i].Genre < db.bookFiltered[j].Genre {
-				return db.sortAsc
-			} else if db.bookFiltered[i].Genre > db.bookFiltered[j].Genre {
-				return !db.sortAsc
-			} else {
-				return db.compareByAuthorTitleSequence(&db.bookFiltered[i], &db.bookFiltered[j], db.sortAsc)
-			}
-		})
-	case common.FIELD_TITLE:
-		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-			if db.bookFiltered[i].Title < db.bookFiltered[j].Title {
-				return db.sortAsc
-			} else if db.bookFiltered[i].Title > db.bookFiltered[j].Title {
-				return !db.sortAsc
-			} else {
-				return db.compareByAuthorTitleSequence(&db.bookFiltered[i], &db.bookFiltered[j], db.sortAsc)
-			}
-		})
-	case common.FIELD_ADDED:
-		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-			if db.bookFiltered[i].Added < db.bookFiltered[j].Added {
-				return db.sortAsc
-			} else if db.bookFiltered[i].Added > db.bookFiltered[j].Added {
-				return !db.sortAsc
-			} else {
-				return db.compareByAuthorTitleSequence(&db.bookFiltered[i], &db.bookFiltered[j], db.sortAsc)
-			}
-		})
-	case common.FIELD_COMPLETED:
-		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-			if db.bookFiltered[i].Completed < db.bookFiltered[j].Completed {
-				return db.sortAsc
-			} else if db.bookFiltered[i].Completed > db.bookFiltered[j].Completed {
-				return !db.sortAsc
-			} else {
-				return db.compareByAuthorTitleSequence(&db.bookFiltered[i], &db.bookFiltered[j], db.sortAsc)
-			}
-		})
-	case common.FIELD_PERCENT:
-		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-			prc1 := 0
-			if db.bookFiltered[i].LineTotal != 0 {
-				prc1 = db.bookFiltered[i].LineLast * 100 / db.bookFiltered[i].LineTotal
-			}
-			prc2 := 0
-			if db.bookFiltered[j].LineTotal != 0 {
-				prc2 = db.bookFiltered[j].LineLast * 100 / db.bookFiltered[j].LineTotal
-			}
-
-			if prc1 < prc2 {
-				return db.sortAsc
-			} else if prc1 > prc2 {
-				return !db.sortAsc
-			} else {
-				return db.compareByAuthorTitleSequence(&db.bookFiltered[i], &db.bookFiltered[j], db.sortAsc)
-			}
-		})
-	case common.FIELD_AUTHOR:
-		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-			return db.compareByAuthorTitleSequence(&db.bookFiltered[i], &db.bookFiltered[j], db.sortAsc)
-		})
-	default:
-		// at this moment default equals FIELD_AUTHOR
-		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-			return db.compareByAuthorTitleSequence(&db.bookFiltered[i], &db.bookFiltered[j], db.sortAsc)
-		})
+// percentRead returns how much of a book is read, from 0 to 100.
+func percentRead(b *common.BookRecord) int {
+	if b.LineTotal == 0 {
+		return 0
 	}
+
+	return b.LineLast * 100 / b.LineTotal
+}
+
+// compareByField compares two books by the field of a sort mode. It returns
+// a negative number, zero or a positive number, like strings.Compare. Sorting
+// by author, and any unknown mode, has no field of its own and returns zero.
+func compareByField(b1, b2 *common.BookRecord, field string) int {
+	switch field {
+	case common.FIELD_GENRE:
+		return strings.Compare(b1.Genre, b2.Genre)
+	case common.FIELD_TITLE:
+		return strings.Compare(b1.Title, b2.Title)
+	case common.FIELD_ADDED:
+		return strings.Compare(b1.Added, b2.Added)
+	case common.FIELD_COMPLETED:
+		return strings.Compare(b1.Completed, b2.Completed)
+	case common.FIELD_PERCENT:
+		return percentRead(b1) - percentRead(b2)
+	}
+
+	return 0
+}
+
+// bookArraySort sorts the filtered list by the current sort mode. Books that
+// are equal in that mode are put in the default order.
+func (db *FileDb) bookArraySort() {
+	sort.SliceStable(db.bookFiltered, func(i, j int) bool {
+		b1, b2 := &db.bookFiltered[i], &db.bookFiltered[j]
+		if c := compareByField(b1, b2, db.sortMode); c != 0 {
+			return (c < 0) == db.sortAsc
+		}
+
+		return compareByAuthorTitleSequence(b1, b2, db.sortAsc)
+	})
 }
 
 func (db *FileDb) SetFilter(filter string) {
@@ -265,10 +220,6 @@ func (db *FileDb) DeleteBookByIndex(index int) {
 			db.bookList = append(db.bookList[:ind], db.bookList[ind+1:]...)
 		}
 	}
-}
-
-func (db *FileDb) BookList() []common.BookRecord {
-	return db.bookList
 }
 
 func (db *FileDb) SetSortMode(field string, asc bool) {

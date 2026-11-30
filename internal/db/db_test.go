@@ -69,9 +69,6 @@ func TestEmptyDatabase(t *testing.T) {
 	if n := len(d.FilteredBooks()); n != 0 {
 		t.Errorf("FilteredBooks has %d entries, want 0", n)
 	}
-	if n := len(d.BookList()); n != 0 {
-		t.Errorf("BookList has %d entries, want 0", n)
-	}
 	if _, found := d.BookByFilePath(pathFoundation); found {
 		t.Error("BookByFilePath found a book in an empty database")
 	}
@@ -202,11 +199,6 @@ func TestFilter(t *testing.T) {
 		checkTitles(t, "filter "+tt.filter, d.FilteredBooks(), tt.want...)
 	}
 
-	// The unfiltered list is not affected by filtering.
-	if n := len(d.BookList()); n != 3 {
-		t.Errorf("BookList has %d books after filtering, want 3", n)
-	}
-
 	// Clearing the filter restores everything, in the current sort order.
 	d.SetFilter("")
 	checkTitles(t, "cleared filter", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
@@ -291,10 +283,6 @@ func TestDeleteBook(t *testing.T) {
 	checkTitles(t, "filtered view after delete", d.FilteredBooks())
 	d.SetFilter("")
 	checkTitles(t, "after delete", d.FilteredBooks(), "Foundation", "Childhood's End")
-	if n := len(d.BookList()); n != 2 {
-		t.Errorf("BookList has %d books after delete, want 2", n)
-	}
-
 	d = InitDb(dir)
 	checkTitles(t, "after delete and reopen", d.FilteredBooks(), "Foundation", "Childhood's End")
 	if _, found := d.BookByFilePath(pathDandelion); found {
@@ -444,5 +432,44 @@ func TestUpdateWhenLibraryCannotBeWritten(t *testing.T) {
 
 	if n := len(InitDb(notADir).FilteredBooks()); n != 0 {
 		t.Errorf("found %d books in a library that cannot be written, want 0", n)
+	}
+}
+
+func TestCompareHelpers(t *testing.T) {
+	book := common.BookRecord{
+		FirstName: "Jane", LastName: "Doe", Title: "Alpha", Sequence: "1",
+		Genre: "sf", Added: "2024-01-01T00:00:00Z", LineLast: 50, LineTotal: 200,
+	}
+	same := book
+
+	// Identical books are never placed before each other, in either direction.
+	if compareByAuthorTitleSequence(&book, &same, true) || compareByAuthorTitleSequence(&book, &same, false) {
+		t.Error("identical books are reported as ordered")
+	}
+	for _, field := range []string{
+		common.FIELD_AUTHOR, common.FIELD_TITLE, common.FIELD_GENRE, common.FIELD_ADDED,
+		common.FIELD_COMPLETED, common.FIELD_PERCENT, "unknown",
+	} {
+		if c := compareByField(&book, &same, field); c != 0 {
+			t.Errorf("compareByField(%s) of identical books = %d, want 0", field, c)
+		}
+	}
+
+	// Sorting by author has no field of its own, even for different authors.
+	other := book
+	other.LastName = "Smith"
+	if c := compareByField(&book, &other, common.FIELD_AUTHOR); c != 0 {
+		t.Errorf("compareByField(author) = %d, want 0", c)
+	}
+
+	if got := percentRead(&book); got != 25 {
+		t.Errorf("percentRead = %d, want 25", got)
+	}
+	unread := common.BookRecord{LineLast: 10}
+	if got := percentRead(&unread); got != 0 {
+		t.Errorf("percentRead with no total = %d, want 0", got)
+	}
+	if c := compareByField(&unread, &book, common.FIELD_PERCENT); c >= 0 {
+		t.Errorf("compareByField(percent) of 0%% and 25%% = %d, want negative", c)
 	}
 }

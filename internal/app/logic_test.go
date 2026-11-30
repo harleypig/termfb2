@@ -40,8 +40,6 @@ func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
 
 func (f *fakeDb) DeleteBookByIndex(index int) { f.deleted = append(f.deleted, index) }
 
-func (f *fakeDb) BookList() []common.BookRecord { return f.books }
-
 func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) {
 }
 

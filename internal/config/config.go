@@ -9,7 +9,7 @@ import (
 	"github.com/harleypig/termfb2/internal/db"
 	term "github.com/nsf/termbox-go"
 	"os"
-	path "path/filepath"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -28,7 +28,6 @@ type Config struct {
 	LastFile     string
 	LastPosition int
 	LastLength   int
-	LastError    int
 
 	Lines []string
 
@@ -57,11 +56,11 @@ func (conf *Config) detectPaths() {
 	}
 
 	execName, _ := os.Executable()
-	conf.BinPath = path.Dir(execName)
+	conf.BinPath = filepath.Dir(execName)
 
-	cfile := path.Join(conf.BinPath, common.CONFIGFILE)
+	cfile := filepath.Join(conf.BinPath, common.CONFIGFILE)
 	if _, err := os.Stat(cfile); os.IsNotExist(err) {
-		conf.confPath = path.Join(hd, common.VENDOR, common.APPNAME)
+		conf.confPath = filepath.Join(hd, common.VENDOR, common.APPNAME)
 		conf.Portable = false
 	} else {
 		conf.confPath = conf.BinPath
@@ -74,7 +73,7 @@ func (conf *Config) ReadLastFileInfo() {
 	conf.LastPosition = 0
 	conf.LastLength = 0
 
-	file, err := os.Open(path.Join(conf.confPath, common.LASTFILE))
+	file, err := os.Open(filepath.Join(conf.confPath, common.LASTFILE))
 	if err != nil {
 		return
 	}
@@ -108,9 +107,9 @@ func (conf *Config) SaveLastFileInfo() {
 		return
 	}
 
-	os.MkdirAll(conf.confPath, os.ModeDir|0777)
+	os.MkdirAll(conf.confPath, 0755)
 
-	file, err := os.Create(path.Join(conf.confPath, common.LASTFILE))
+	file, err := os.Create(filepath.Join(conf.confPath, common.LASTFILE))
 	if err != nil {
 		return
 	}
@@ -121,13 +120,19 @@ func (conf *Config) SaveLastFileInfo() {
 	file.WriteString(fmt.Sprintf("%v\n", conf.LastLength))
 }
 
+// parseBool reports whether an option value switches the option on. Anything
+// other than "1", "on" or "true" (in any letter case) is off.
+func parseBool(value string) bool {
+	return value == "1" || strings.EqualFold(value, "on") || strings.EqualFold(value, "true")
+}
+
 func (conf *Config) readOptions() {
 	conf.BackColor = term.ColorDefault
 	conf.TextColor = term.ColorDefault
 	conf.UseDb = true
 	conf.LastFile = ""
 
-	file, err := os.Open(path.Join(conf.confPath, common.CONFIGFILE))
+	file, err := os.Open(filepath.Join(conf.confPath, common.CONFIGFILE))
 	if err != nil {
 		return
 	}
@@ -149,13 +154,13 @@ func (conf *Config) readOptions() {
 		value := strings.TrimSpace(items[1])
 
 		if strings.EqualFold(name, "useDb") {
-			conf.UseDb = (value == "1" || strings.EqualFold(value, "on") || strings.EqualFold(value, "true"))
+			conf.UseDb = parseBool(value)
 		} else if strings.EqualFold(name, "textColor") {
 			conf.TextColor = ui.StringToColor(value)
 		} else if strings.EqualFold(name, "backColor") {
 			conf.BackColor = ui.StringToColor(value)
 		} else if strings.EqualFold(name, "justify") {
-			conf.Justify = (value == "1" || strings.EqualFold(value, "on") || strings.EqualFold(value, "true"))
+			conf.Justify = parseBool(value)
 		}
 	}
 }

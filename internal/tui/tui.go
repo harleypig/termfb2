@@ -6,12 +6,12 @@ import (
 	"github.com/harleypig/termfb2/internal/app"
 	cf "github.com/harleypig/termfb2/internal/config"
 	term "github.com/nsf/termbox-go"
-	path "path/filepath"
+	"path/filepath"
 )
 
 const (
-    minWidth = 25
-    minHeight = 14
+	minWidth  = 25
+	minHeight = 14
 )
 
 // ControlList is a list of all UI widgets that are managed by
@@ -42,7 +42,7 @@ func createView(controls *ControlList, conf *cf.Config) {
 	controls.mainWindow = ui.AddWindow(0, 0, 12, 7, "TermFB2")
 	controls.mainWindow.SetPack(ui.Vertical)
 
-	controls.mainWindow.OnKeyDown(func(ev ui.Event, data interface {}) bool {
+	controls.mainWindow.OnKeyDown(func(ev ui.Event, data any) bool {
 		if ev.Key == term.KeyF2 && conf.UseDb {
 			createBookListDialog(controls, conf)
 			return true
@@ -55,10 +55,6 @@ func createView(controls *ControlList, conf *cf.Config) {
 	ui.ActivateControl(controls.mainWindow, controls.reader)
 	controls.mainWindow.SetMaximized(true)
 	controls.mainWindow.SetModal(true)
-}
-
-func mainLoop(controls *ControlList, conf *cf.Config) {
-	ui.MainLoop()
 }
 
 // Opens a book that is currently selected in TableView (book library)
@@ -75,7 +71,7 @@ func loadBook(controls *ControlList, conf *cf.Config) {
 
 // Creates a confirmation dialog to use it when asking about
 // deleting a book from the library
-func createBookConfirm(controls *ControlList, conf *cf.Config) {
+func createBookConfirm(controls *ControlList) {
 	cw, ch := term.Size()
 	halfWidth := cw / 2
 	dlgWidth := (halfWidth - 5) * 2
@@ -143,7 +139,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// override OnKeyDown to support incremental search and
 	// opening selected book by pressing Enter
 	// Escape closes the dialog without doing anything
-	controls.bookListWindow.OnKeyDown(func(ev ui.Event, data interface {}) bool {
+	controls.bookListWindow.OnKeyDown(func(ev ui.Event, data any) bool {
 		if ev.Ch != 0 {
 			filter := app.FilterAddRune(conf.DbDriver, ev.Ch)
 
@@ -240,10 +236,10 @@ func Run(conf *cf.Config, fileName, lastFileConf string) {
 
 	// create reader and format a book to fit the reader width
 	createView(&controls, conf)
-	createBookConfirm(&controls, conf)
+	createBookConfirm(&controls)
 	width, _ = controls.reader.Size()
 
-	absFileName, _ := path.Abs(fileName)
+	absFileName, _ := filepath.Abs(fileName)
 	app.OpenBook(conf, absFileName, width)
 
 	// restore the book position to the latest saved one
@@ -269,7 +265,7 @@ func Run(conf *cf.Config, fileName, lastFileConf string) {
 	})
 
 	// start UI loop
-	mainLoop(&controls, conf)
+	ui.MainLoop()
 
 	// save the current position and the last book file name on app close
 	app.CloseBook(conf)
