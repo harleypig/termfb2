@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	fbutils "github.com/VladimirMarkelov/fb2text"
 	cf "github.com/harleypig/termfb2/internal/config"
+	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
 
 // writeFile creates a file with the given content in a temporary directory

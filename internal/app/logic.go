@@ -5,9 +5,9 @@ import (
 	"unicode/utf8"
 
 	ui "github.com/VladimirMarkelov/clui"
-	fbutils "github.com/VladimirMarkelov/fb2text"
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
+	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 	term "github.com/nsf/termbox-go"
 )
 

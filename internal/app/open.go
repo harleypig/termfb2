@@ -6,8 +6,8 @@ import (
 	"io/fs"
 	"os"
 
-	fbutils "github.com/VladimirMarkelov/fb2text"
 	cf "github.com/harleypig/termfb2/internal/config"
+	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
 
 // ErrNoBook is returned when there is nothing to open: no file was given on
