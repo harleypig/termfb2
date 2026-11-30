@@ -130,11 +130,9 @@ func (g *sizeGuard) show() {
 
 	g.window = ui.AddWindow(offScreen, offScreen, 3, 3, "")
 	g.window.SetModal(true)
-	g.window.SetSizable(false)
-	g.window.SetMovable(false)
-	g.window.SetTitleButtons(ui.ButtonDefault)
-	// the command that closes the top window must not close this one
-	g.window.OnClose(func(ui.Event) bool { return false })
+	// no command of clui for the top window may do anything to this one
+	fixWindow(g.window, ui.ButtonDefault)
+	g.window.OnClose(refuseClose)
 	g.window.AddChild(&tooSmallNotice{BaseControl: ui.NewBaseControl()})
 }
 

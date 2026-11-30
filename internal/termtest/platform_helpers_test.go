@@ -65,7 +65,7 @@ func runeWidth(r rune) int {
 // frameProblem tells what is wrong with the frame of the window on a screen
 // of cols x rows cells, or returns "" if the frame is complete: the window
 // fills the terminal, every line is exactly as wide as the terminal, the
-// title line has its corner and buttons, every other line has the border at
+// title line has both corners and no buttons, every other line has the border at
 // both ends, and the last line is the bottom border.
 func frameProblem(screen []string, cols, rows int) string {
 	if len(screen) != rows {
@@ -77,8 +77,11 @@ func frameProblem(screen []string, cols, rows int) string {
 		}
 		switch {
 		case i == 0:
-			if !strings.HasPrefix(line, "╔[") || !strings.HasSuffix(line, "═[■]") {
-				return fmt.Sprintf("the title line is not ╔[...═[■]: %q", line)
+			if !strings.HasPrefix(line, "╔") || !strings.HasSuffix(line, "╗") {
+				return fmt.Sprintf("the title line is not ╔...╗: %q", line)
+			}
+			if strings.Contains(line, "■") || strings.Contains(line, "[_") {
+				return fmt.Sprintf("the title line has window buttons: %q", line)
 			}
 		case i == rows-1:
 			if line != "╚"+strings.Repeat("═", cols-2)+"╝" {

@@ -37,6 +37,8 @@ At this moment the reader does not have any command line arguments except file n
 * Arrow Up or K - scrolls line up
 * Page Up or U - scrolls page up
 * Space or Page Down or D - scrolls page down
+* Mouse wheel - scrolls three lines up or down
+* Left mouse button - scrolls page down if the lower half of the text is clicked, page up if the upper half is
 * F2 - opens the book library (if it is enabled)
 ## Library dialog
 * Escape - closes the library

@@ -63,6 +63,9 @@ func setTerminalColours(control ui.Control) {
 			painters = append(painters, newPainter(func() { paintActiveButton(widget) }))
 		case *ui.TableView:
 			painters = append(painters, newPainter(func() { paintScrollBars(widget) }))
+		case *tableControl:
+			// the table of the library is in its window in this wrapper
+			painters = append(painters, newPainter(func() { paintScrollBars(widget.TableView) }))
 		}
 	}
 	// after the loop: this adds children to control, behind the widgets

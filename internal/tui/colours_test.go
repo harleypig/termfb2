@@ -61,11 +61,15 @@ func TestUseTerminalColours(t *testing.T) {
 	label := ui.CreateLabel(window, 1, 1, "", ui.Fixed)
 	frame := ui.CreateFrame(window, 16, 4, ui.BorderNone, ui.Fixed)
 	button := ui.CreateButton(frame, ui.AutoSize, ui.AutoSize, "Cancel", ui.Fixed)
+	// a table in the wrapper the library dialog uses
+	wrapped := ui.CreateTableView(nil, minWidth, minHeight, 1)
+	wrapped.SetParent(frame)
+	frame.AddChild(&tableControl{TableView: wrapped})
 	minW, minH := window.MinimalSize()
 
 	useTerminalColours(window)
 
-	for name, control := range map[string]ui.Control{"window": window, "table": table, "label": label, "frame": frame, "button": button} {
+	for name, control := range map[string]ui.Control{"window": window, "table": table, "label": label, "frame": frame, "button": button, "wrapped table": wrapped} {
 		if control.TextColor() != termDefault || control.BackColor() != termDefault {
 			t.Errorf("%s: colours %#x on %#x, want termDefault", name, control.TextColor(), control.BackColor())
 		}
@@ -85,8 +89,8 @@ func TestUseTerminalColours(t *testing.T) {
 	if painters(window) != 1 {
 		t.Errorf("the window has %d painters, want one for the table", painters(window))
 	}
-	if painters(frame) != 1 {
-		t.Errorf("the frame has %d painters, want one for the button", painters(frame))
+	if painters(frame) != 2 {
+		t.Errorf("the frame has %d painters, want one for the button and one for the wrapped table", painters(frame))
 	}
 	// The painters take no room.
 	if w, h := window.MinimalSize(); w != minW || h != minH {
