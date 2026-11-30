@@ -90,7 +90,9 @@ func (db *FileDb) ReadDatabase() error {
 	db.books = make([]*common.BookRecord, 0, len(records))
 	for _, r := range records {
 		b := common.BookRecord{}
-		if r.err != nil || json.Unmarshal(r.data, &b) != nil {
+		// A record without an ID cannot be saved or removed again, so it is
+		// as damaged as one that cannot be parsed.
+		if r.err != nil || json.Unmarshal(r.data, &b) != nil || b.Id == "" {
 			skipped = append(skipped, r.name)
 			continue
 		}

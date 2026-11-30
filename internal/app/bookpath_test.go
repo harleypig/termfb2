@@ -323,7 +323,7 @@ func TestPrepareLibraryBookRelativePath(t *testing.T) {
 // It returns the configuration with the book open and the position restored.
 func startBook(t *testing.T, argFile string, useDb bool) *cf.Config {
 	t.Helper()
-	conf := cf.InitConfig()
+	conf := mustInitConfig(t)
 	conf.UseDb = useDb
 	fileName, lastFileConf := ChooseBook(conf, ResolveBookPath(argFile))
 	if err := CheckBookFile(fileName); err != nil {
@@ -352,7 +352,7 @@ func readTo(t *testing.T, conf *cf.Config, position int) {
 // libraryBooks reads the library from the disk.
 func libraryBooks(t *testing.T) []common.BookRecord {
 	t.Helper()
-	conf := cf.InitConfig()
+	conf := mustInitConfig(t)
 	conf.InitDatabase()
 	return conf.DbDriver.FilteredBooks()
 }
@@ -565,7 +565,7 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	}
 
 	// A filter that hides the book does not hide its record from the search.
-	conf := cf.InitConfig()
+	conf := mustInitConfig(t)
 	conf.InitDatabase()
 	conf.DbDriver.SetFilter("no such book")
 	if b, found := LibraryRecord(conf, relBook); !found || b.FilePath != oldRelName {

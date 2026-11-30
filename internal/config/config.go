@@ -51,7 +51,7 @@ type Config struct {
 
 // InitConfig reads the configuration from its default place; see
 // InitConfigIn.
-func InitConfig() *Config {
+func InitConfig() (*Config, error) {
 	return InitConfigIn("")
 }
 
@@ -63,19 +63,28 @@ func InitConfig() *Config {
 //   - the directory of the executable, if it holds a configuration file
 //     (portable mode);
 //   - .rionnag/termfb2 in the home directory of the user.
-func InitConfigIn(configDir string) *Config {
+//
+// An error means that no directory could be determined; the configuration is
+// not usable then.
+func InitConfigIn(configDir string) (*Config, error) {
 	conf := new(Config)
 
-	conf.detectPaths(configDir)
+	if err := conf.detectPaths(configDir); err != nil {
+		return nil, err
+	}
 	conf.readOptions()
 	conf.ReadLastFileInfo()
 
-	return conf
+	return conf, nil
 }
 
-func (conf *Config) detectPaths(configDir string) {
-	execName, _ := os.Executable()
-	conf.BinPath = filepath.Dir(execName)
+func (conf *Config) detectPaths(configDir string) error {
+	// Without the path of the executable BinPath stays empty: there is no
+	// portable mode then, and nothing is looked for in the current directory
+	// by mistake.
+	if execName, err := os.Executable(); err == nil {
+		conf.BinPath = filepath.Dir(execName)
+	}
 
 	if configDir == "" {
 		configDir = os.Getenv(ConfigDirEnv)
@@ -88,26 +97,32 @@ func (conf *Config) detectPaths(configDir string) {
 		}
 		conf.confPath = filepath.Clean(configDir)
 		conf.Portable = false
-		return
+		return nil
 	}
 
-	cfile := filepath.Join(conf.BinPath, common.CONFIGFILE)
-	if _, err := os.Stat(cfile); err == nil || !os.IsNotExist(err) {
-		conf.confPath = conf.BinPath
-		conf.Portable = true
-		return
+	if conf.BinPath != "" {
+		cfile := filepath.Join(conf.BinPath, common.CONFIGFILE)
+		if _, err := os.Stat(cfile); err == nil || !os.IsNotExist(err) {
+			conf.confPath = conf.BinPath
+			conf.Portable = true
+			return nil
+		}
 	}
 
 	hd, homeerr := os.UserHomeDir()
 	if homeerr != nil {
-		hd, homeerr = os.Getwd()
-		if homeerr != nil {
-			panic("Failed to get both user and current directory")
+		var cwderr error
+		hd, cwderr = os.Getwd()
+		if cwderr != nil {
+			return fmt.Errorf("cannot find a directory for the settings: no home directory (%v) and no current directory (%v); use -config-dir or %s",
+				homeerr, cwderr, ConfigDirEnv)
 		}
 	}
 	conf.confPath = filepath.Join(hd, common.VENDOR, common.APPNAME)
 	conf.Portable = false
 	conf.oldHomePath = oldHomeConfigDir(runtime.GOOS, os.Getenv("HOME"), conf.confPath)
+
+	return nil
 }
 
 // oldHomeConfigDir returns the configuration directory that earlier versions
@@ -214,8 +229,16 @@ func (conf *Config) SaveLastFileInfo() error {
 	}
 
 	content := fmt.Sprintf("%v\n%v\n%v\n", conf.LastFile, conf.LastPosition, conf.LastLength)
-	// 0666 is the mode os.Create gives a new file
-	if err := os.WriteFile(filepath.Join(conf.confPath, common.LASTFILE), []byte(content), 0666); err != nil {
+	// Written to a temporary file that then replaces the old one, so that an
+	// interrupted write cannot leave a truncated file behind. 0666 is the
+	// mode os.Create gives a new file.
+	lastPath := filepath.Join(conf.confPath, common.LASTFILE)
+	tmpPath := lastPath + ".tmp"
+	if err := os.WriteFile(tmpPath, []byte(content), 0666); err != nil {
+		return fmt.Errorf("cannot save the last opened book: %w", err)
+	}
+	if err := os.Rename(tmpPath, lastPath); err != nil {
+		os.Remove(tmpPath)
 		return fmt.Errorf("cannot save the last opened book: %w", err)
 	}
 	return nil

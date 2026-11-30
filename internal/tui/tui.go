@@ -4,6 +4,7 @@ import (
 	"fmt"
 	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	term "github.com/nsf/termbox-go"
 )
@@ -63,13 +64,10 @@ func createView(controls *ControlList, conf *cf.Config) {
 	controls.mainWindow.SetModal(true)
 }
 
-// Opens a book that is currently selected in TableView (book library).
+// Opens a book of the book library.
 // If the book cannot be read, the current book stays open and the error is
 // returned.
-func loadBook(controls *ControlList, conf *cf.Config) error {
-	row := controls.bookTable.SelectedRow()
-	b := conf.DbDriver.FilteredBooks()[row]
-
+func loadBook(controls *ControlList, conf *cf.Config, b common.BookRecord) error {
 	width, _ := controls.reader.Size()
 	lastPosition, err := app.PrepareLibraryBook(conf, b, width)
 	if err != nil {
@@ -108,6 +106,17 @@ func showBook(controls *ControlList, conf *cf.Config, position int) {
 	controls.mainWindow.SetTitle(app.ReaderTitle(position, lines, conf.Info))
 }
 
+// setLibraryRowCount tells the library table how many books there are now.
+//
+// clui's SetRowCount leaves the selected row where it was, so after a filter
+// or a delete has shortened the list the selection can point past its end.
+// SetSelectedRow limits a row to the list (and does nothing else in clui
+// v1.2.1), so setting the selected row to itself brings it back inside.
+func setLibraryRowCount(table *ui.TableView, count int) {
+	table.SetRowCount(count)
+	table.SetSelectedRow(table.SelectedRow())
+}
+
 // Creates a confirmation dialog to use it when asking about
 // deleting a book from the library
 func createBookConfirm(controls *ControlList, conf *cf.Config) {
@@ -136,7 +145,7 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 	controls.askRemove.OnClick(func(ev ui.Event) {
 		err := conf.DbDriver.DeleteBookByIndex(controls.askRow)
 		// the real length: the book is still there if deleting failed
-		controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
+		setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
 
 		controls.askWindow.SetModal(false)
 		controls.askWindow.SetVisible(false)
@@ -175,7 +184,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	controls.bookTable.SetShowRowNumber(true)
 	controls.bookListWindow.SetMaximized(true)
 
-	controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
+	setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
 	controls.bookListWindow.SetTitle(fmt.Sprintf("Book list [%s]", conf.DbDriver.Filter()))
 
 	cols := []ui.Column{
@@ -200,19 +209,20 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 		case app.LibraryKeyHandled:
 			return true
 		case app.LibraryKeyFilterChanged:
-			controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
+			setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
 			controls.bookListWindow.SetTitle(app.LibraryTitle(conf.DbDriver.Filter()))
 			return true
 		case app.LibraryKeyClose:
 			go ui.PutEvent(ui.Event{Type: ui.EventCloseWindow})
 			return true
 		case app.LibraryKeyOpen:
-			row := controls.bookTable.SelectedRow()
-			if row != -1 {
-				book := conf.DbDriver.FilteredBooks()[row]
+			// The book is taken before the current one is saved: saving
+			// can move rows if the list is sorted by progress.
+			book, ok := app.LibraryBookAt(conf.DbDriver, controls.bookTable.SelectedRow())
+			if ok {
 				if !app.SameBook(conf, book.FilePath, conf.LastFile) {
 					saveErr := app.CloseBook(conf)
-					if err := loadBook(controls, conf); err != nil {
+					if err := loadBook(controls, conf, book); err != nil {
 						// keep the current book and the dialog open
 						controls.bookInfoDetail.SetTitle(err.Error())
 						return true
@@ -243,23 +253,22 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// override onSelect to display full cell text in a 'statusbar' - the
 	// widget at the bottom of the dialog
 	controls.bookTable.OnSelectCell(func(col, row int) {
-		if col == -1 || row == -1 {
+		if col == -1 {
 			return
 		}
-		filtered := conf.DbDriver.FilteredBooks()
-		book := filtered[row]
-		controls.bookInfoDetail.SetTitle(app.GetBookColumnText(book, col))
+		if book, ok := app.LibraryBookAt(conf.DbDriver, row); ok {
+			controls.bookInfoDetail.SetTitle(app.GetBookColumnText(book, col))
+		}
 	})
 
 	// override it to do custom sorting and delete a book from library
 	controls.bookTable.OnAction(func(ev ui.TableEvent) {
-		filtered := conf.DbDriver.FilteredBooks()
 		if ev.Action == ui.TableActionDelete {
-			if ev.Row == -1 {
+			book, ok := app.LibraryBookAt(conf.DbDriver, ev.Row)
+			if !ok {
 				return
 			}
 
-			book := filtered[ev.Row]
 			if err := app.CheckBookRemovable(conf, book); err != nil {
 				// no confirmation dialog: say why in the status line
 				controls.bookInfoDetail.SetTitle(err.Error())

@@ -243,6 +243,18 @@ func HandleLibraryKey(db common.BookDb, key term.Key, ch rune) LibraryKeyAction 
 	return LibraryKeyIgnored
 }
 
+// LibraryBookAt returns the book in a row of the library table. The second
+// value is false if there is no such row: the table can still point at a row
+// that a filter or a delete has just removed.
+func LibraryBookAt(db common.BookDb, row int) (common.BookRecord, bool) {
+	filtered := db.FilteredBooks()
+	if row < 0 || row >= len(filtered) {
+		return common.BookRecord{}, false
+	}
+
+	return filtered[row], true
+}
+
 // LibraryCellText returns the text of a library table cell. The second value
 // is false if the row is outside the filtered book list.
 func LibraryCellText(db common.BookDb, row, col int) (string, bool) {

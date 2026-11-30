@@ -110,7 +110,7 @@ func TestLibraryWarning(t *testing.T) {
 
 func TestShowOldHomeNoticeWithoutOldData(t *testing.T) {
 	var out strings.Builder
-	showOldHomeNotice(&out, cf.InitConfigIn(t.TempDir()))
+	showOldHomeNotice(&out, mustInitConfigIn(t, t.TempDir()))
 	if out.Len() != 0 {
 		t.Errorf("a note was printed although there is no old data: %q", out.String())
 	}
@@ -128,14 +128,23 @@ func TestShowOldHomeNoticeOnce(t *testing.T) {
 	t.Setenv("HOME", oldHome)
 
 	var out strings.Builder
-	showOldHomeNotice(&out, cf.InitConfig())
+	showOldHomeNotice(&out, mustInitConfigIn(t, ""))
 	if !strings.HasPrefix(out.String(), "termfb2: note: ") || !strings.Contains(out.String(), oldHome) {
 		t.Errorf("note = %q", out.String())
 	}
 
 	out.Reset()
-	showOldHomeNotice(&out, cf.InitConfig())
+	showOldHomeNotice(&out, mustInitConfigIn(t, ""))
 	if out.Len() != 0 {
 		t.Errorf("the note was printed a second time: %q", out.String())
 	}
+}
+
+func mustInitConfigIn(t *testing.T, dir string) *cf.Config {
+	t.Helper()
+	conf, err := cf.InitConfigIn(dir)
+	if err != nil {
+		t.Fatalf("InitConfigIn: %v", err)
+	}
+	return conf
 }

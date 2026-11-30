@@ -78,14 +78,33 @@ func (s *jsonStore) readAll() ([]storedRecord, error) {
 }
 
 // absent reports whether an error of readAll only means that the directory
-// does not exist yet. Windows reports a file in place of the directory with
-// the same error as a missing directory, so the error alone is not enough.
+// does not exist yet, so the library is empty.
+//
+// It is not absent if a file is in the place of the directory or of one of
+// its parents: nothing can ever be saved there. Linux and macOS report that
+// with an error of its own, but Windows reports it as "not found", so the
+// error alone is not enough and the nearest thing that does exist is looked
+// at.
 func (s *jsonStore) absent(err error) bool {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return false
 	}
-	_, statErr := os.Stat(s.dir)
-	return errors.Is(statErr, fs.ErrNotExist)
+
+	for dir := s.dir; ; {
+		stat, statErr := os.Stat(dir)
+		if statErr == nil {
+			return stat.IsDir()
+		}
+		if !errors.Is(statErr, fs.ErrNotExist) {
+			return false
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return true
+		}
+		dir = parent
+	}
 }
 
 // remove deletes the record with the given ID.
