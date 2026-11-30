@@ -62,9 +62,10 @@ type consoleTerminal struct {
 	// screen is the emulator; it has a lock of its own.
 	screen vt10x.Terminal
 
-	mu         sync.Mutex // guards cols, rows and raw
+	mu         sync.Mutex // guards cols, rows, raw and written
 	cols, rows int
 	raw        []byte
+	written    time.Time // when the console host last wrote something
 
 	stop    context.CancelFunc
 	ended   chan struct{} // closed when the command has ended
@@ -136,6 +137,10 @@ func startConsole(cols, rows int, env []string, line string) (*consoleTerminal, 
 				}
 				t.screen.Write(data[:whole])
 				rest = append([]byte(nil), data[whole:]...)
+
+				t.mu.Lock()
+				t.written = time.Now()
+				t.mu.Unlock()
 			}
 			if err != nil {
 				return
@@ -287,8 +292,35 @@ func (t *consoleTerminal) Resize(cols, rows int) error {
 // but nothing is drawn until the next resize.
 const resizeSettle = 100 * time.Millisecond
 
+// The console host writes a frame in several pieces, and the program may
+// draw a window with several calls that end up in two frames. A screen that
+// is read between two pieces has the title of the new window and the text of
+// the old one. So the screen is read when nothing has been written for
+// screenQuiet, a few frames of the console host; if the writing does not
+// stop, it is read after screenWait all the same.
+const (
+	screenQuiet = 50 * time.Millisecond
+	screenWait  = time.Second
+)
+
+// settle waits until the console host has stopped writing.
+func (t *consoleTerminal) settle() {
+	deadline := time.Now().Add(screenWait)
+	for {
+		t.mu.Lock()
+		quiet := time.Since(t.written)
+		t.mu.Unlock()
+		if quiet >= screenQuiet || time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(screenQuiet - quiet)
+	}
+}
+
 // glyphs returns the cells of the lines first to last of the screen.
 func (t *consoleTerminal) glyphs(first, last int) [][]vt10x.Glyph {
+	t.settle()
+
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.screen.Lock()
