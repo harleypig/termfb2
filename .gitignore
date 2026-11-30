@@ -21,3 +21,6 @@ termfb2.conf
 # Coverage reports
 coverage.out
 coverage.txt
+
+# Linux builds for running the terminal tests through WSL
+/internal/termtest/.wsl/

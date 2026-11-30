@@ -1,0 +1,45 @@
+name: Terminal tests
+
+# Runs the real program in a real terminal (tmux) and checks the screen; see
+# internal/termtest. Not a required check: these tests are new, and a problem
+# with the terminal of the runner should not block a pull request.
+
+on:
+  push:
+    branches: [harleypig]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terminal:
+    name: Terminal tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          # the latest Go release: go.mod only names the oldest supported one,
+          # whose standard library has known vulnerabilities fixed since
+          go-version: stable
+
+      - name: Install tmux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux
+
+      # the tests are behind a build tag, so the other checks do not see them
+      - name: Vet and lint the tests
+        run: |
+          go vet -tags terminal ./internal/termtest
+          go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags terminal ./internal/termtest
+
+      - name: Test
+        run: go test -tags terminal -v ./internal/termtest
