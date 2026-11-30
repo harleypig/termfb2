@@ -34,6 +34,13 @@ type ControlList struct {
 	askLabel  *ui.Label
 	askRemove *ui.Button
 	askCancel *ui.Button
+	// The row of the book the confirmation dialog asks about
+	askRow int
+
+	// Failures to save the progress of a book that was replaced by another
+	// one from the library. Nothing can be printed while the UI is active, so
+	// they are kept until Run returns.
+	saveErrors []error
 }
 
 // createView creates the main Window - a book reader view
@@ -103,7 +110,7 @@ func showBook(controls *ControlList, conf *cf.Config, position int) {
 
 // Creates a confirmation dialog to use it when asking about
 // deleting a book from the library
-func createBookConfirm(controls *ControlList) {
+func createBookConfirm(controls *ControlList, conf *cf.Config) {
 	cw, ch := term.Size()
 	halfWidth := cw / 2
 	dlgWidth := (halfWidth - 5) * 2
@@ -124,6 +131,21 @@ func createBookConfirm(controls *ControlList) {
 	ui.CreateFrame(frm1, 1, 1, ui.BorderNone, 1)
 	controls.askRemove = ui.CreateButton(frm1, ui.AutoSize, ui.AutoSize, "Remove", ui.Fixed)
 	controls.askCancel = ui.CreateButton(frm1, ui.AutoSize, ui.AutoSize, "Cancel", ui.Fixed)
+	// The dialog is shown only from the library, so the library is ON here.
+	// The row to delete is set when the dialog is shown.
+	controls.askRemove.OnClick(func(ev ui.Event) {
+		err := conf.DbDriver.DeleteBookByIndex(controls.askRow)
+		// the real length: the book is still there if deleting failed
+		controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
+
+		controls.askWindow.SetModal(false)
+		controls.askWindow.SetVisible(false)
+		ui.ActivateControl(controls.bookListWindow, controls.bookTable)
+
+		if err != nil {
+			controls.bookInfoDetail.SetTitle(err.Error())
+		}
+	})
 	controls.askCancel.OnClick(func(ev ui.Event) {
 		controls.askWindow.SetModal(false)
 		controls.askWindow.SetVisible(false)
@@ -189,10 +211,18 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			if row != -1 {
 				book := conf.DbDriver.FilteredBooks()[row]
 				if !app.SameBook(conf, book.FilePath, conf.LastFile) {
-					app.CloseBook(conf)
+					saveErr := app.CloseBook(conf)
 					if err := loadBook(controls, conf); err != nil {
 						// keep the current book and the dialog open
 						controls.bookInfoDetail.SetTitle(err.Error())
+						return true
+					}
+					if saveErr != nil {
+						// the new book is open, but the progress of the
+						// previous one is lost: keep the dialog open to
+						// show that, and report it again on exit
+						controls.saveErrors = append(controls.saveErrors, saveErr)
+						controls.bookInfoDetail.SetTitle(saveErr.Error())
 						return true
 					}
 				}
@@ -231,19 +261,11 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 
 			book := filtered[ev.Row]
 			controls.bookListWindow.SetModal(false)
+			controls.askRow = ev.Row
 			controls.askLabel.SetTitle(app.RemoveBookPrompt(book.Title))
 			controls.askWindow.SetModal(true)
 			controls.askWindow.SetVisible(true)
 			ui.ActivateControl(controls.askWindow, controls.askCancel)
-
-			controls.askRemove.OnClick(func(evBtn ui.Event) {
-				conf.DbDriver.DeleteBookByIndex(ev.Row)
-				controls.bookTable.SetRowCount(controls.bookTable.RowCount() - 1)
-
-				controls.askWindow.SetModal(false)
-				controls.askWindow.SetVisible(false)
-				ui.ActivateControl(controls.bookListWindow, controls.bookTable)
-			})
 
 			return
 		}
@@ -259,8 +281,10 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 // Run starts the terminal UI, shows the book and returns after the user
 // closes the application. The reading progress is saved before returning.
 // fileName is the open path of the book (see app.ChooseBook). If the book
-// cannot be read, an error is returned and nothing is saved. The terminal is
-// restored before Run returns in either case.
+// cannot be read, an error is returned and nothing is saved. If the progress
+// of a book could not be saved, now or when another book was opened from the
+// library, an error tells what was lost. The terminal is restored before Run
+// returns in every case, so the caller can print the error.
 func Run(conf *cf.Config, fileName, lastFileConf string) error {
 	var controls ControlList
 	var width int
@@ -269,7 +293,7 @@ func Run(conf *cf.Config, fileName, lastFileConf string) error {
 
 	// create reader and format a book to fit the reader width
 	createView(&controls, conf)
-	createBookConfirm(&controls)
+	createBookConfirm(&controls, conf)
 	width, _ = controls.reader.Size()
 
 	if err := app.OpenBook(conf, fileName, width); err != nil {
@@ -298,7 +322,7 @@ func Run(conf *cf.Config, fileName, lastFileConf string) error {
 	ui.MainLoop()
 
 	// save the current position and the last book file name on app close
-	app.CloseBook(conf)
+	controls.saveErrors = append(controls.saveErrors, app.CloseBook(conf))
 
-	return nil
+	return app.JoinErrors(controls.saveErrors...)
 }

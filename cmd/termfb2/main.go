@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/harleypig/termfb2/internal/app"
 	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termfb2/internal/db"
 	"github.com/harleypig/termfb2/internal/tui"
 	"io"
 	"os"
@@ -60,13 +61,30 @@ func main() {
 	}
 
 	// read book database if it is ON
-	if conf.UseDb {
-		conf.InitDatabase()
-		conf.DbDriver.ReadDatabase()
+	warning, err := libraryWarning(conf.InitDatabase())
+	if err != nil {
+		os.Exit(reportError(os.Stderr, err))
 	}
 
 	// the terminal is restored when Run returns
-	if err := tui.Run(conf, fileName, lastFileConf); err != nil {
+	err = tui.Run(conf, fileName, lastFileConf)
+
+	// shown after the UI has closed, so that the UI does not draw over it
+	if warning != nil {
+		fmt.Fprintf(os.Stderr, "termfb2: warning: %v\n", warning)
+	}
+	if err != nil {
 		os.Exit(reportError(os.Stderr, err))
 	}
+}
+
+// libraryWarning sorts the result of opening the library. Records that were
+// skipped because they are damaged are a warning: the rest of the library is
+// loaded and the application can run. Anything else stops the start-up.
+func libraryWarning(err error) (warning, fatal error) {
+	var skipped *db.SkippedRecordsError
+	if errors.As(err, &skipped) {
+		return err, nil
+	}
+	return nil, err
 }

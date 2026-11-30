@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/harleypig/termfb2/internal/app"
 	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termfb2/internal/db"
 )
 
 func TestGetFilenameFromArgsWithoutArguments(t *testing.T) {
@@ -73,5 +75,33 @@ func TestReportErrorBadFile(t *testing.T) {
 			strings.Count(got, "\n") != 1 {
 			t.Errorf("%s: output = %q, want one line that names the book", path, got)
 		}
+	}
+}
+
+func TestLibraryWarning(t *testing.T) {
+	if warning, fatal := libraryWarning(nil); warning != nil || fatal != nil {
+		t.Errorf("no error: warning %v, fatal %v; want neither", warning, fatal)
+	}
+
+	// Damaged records do not stop the application.
+	skipped := &db.SkippedRecordsError{Dir: "books", Files: []string{"corrupt.json"}}
+	for _, err := range []error{skipped, fmt.Errorf("start: %w", skipped)} {
+		if warning, fatal := libraryWarning(err); warning != err || fatal != nil {
+			t.Errorf("%v: warning %v, fatal %v; want it as a warning only", err, warning, fatal)
+		}
+	}
+
+	// Anything else does, with the usual one-line message.
+	failure := errors.New("cannot read the library: access denied")
+	warning, fatal := libraryWarning(failure)
+	if warning != nil || fatal != failure {
+		t.Errorf("failure: warning %v, fatal %v; want it as fatal only", warning, fatal)
+	}
+	var out bytes.Buffer
+	if code := reportError(&out, fatal); code != exitError {
+		t.Errorf("exit code = %d, want %d", code, exitError)
+	}
+	if got, want := out.String(), "termfb2: cannot read the library: access denied\n"; got != want {
+		t.Errorf("output = %q, want %q", got, want)
 	}
 }

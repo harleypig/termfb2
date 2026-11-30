@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -23,6 +24,9 @@ type fakeDb struct {
 	setFilterCalls int
 	sortCalls      []sortCall
 	deleted        []int
+	updates        int
+	// updateErr is returned by UpdateBookInDb
+	updateErr error
 }
 
 type sortCall struct {
@@ -30,7 +34,7 @@ type sortCall struct {
 	asc   bool
 }
 
-func (f *fakeDb) ReadDatabase() {}
+func (f *fakeDb) ReadDatabase() error { return nil }
 
 func (f *fakeDb) SetFilter(filter string) {
 	f.filter = filter
@@ -41,9 +45,14 @@ func (f *fakeDb) Filter() string { return f.filter }
 
 func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
 
-func (f *fakeDb) DeleteBookByIndex(index int) { f.deleted = append(f.deleted, index) }
+func (f *fakeDb) DeleteBookByIndex(index int) error {
+	f.deleted = append(f.deleted, index)
+	return nil
+}
 
-func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) {
+func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) error {
+	f.updates++
+	return f.updateErr
 }
 
 func (f *fakeDb) SetSortMode(field string, asc bool) {
@@ -1070,5 +1079,128 @@ func TestCloseBookWithNothingOpen(t *testing.T) {
 				t.Errorf("library has %d books, want 0", n)
 			}
 		})
+	}
+}
+
+// The tests below check that a failed save is reported (issue #6).
+
+func openBookForClose(conf *cf.Config) {
+	conf.LastFile = "book.fb2"
+	conf.LastPosition = 5
+	conf.LastLength = 50
+}
+
+func TestCloseBookSucceeds(t *testing.T) {
+	conf, _ := newTestConfig(t)
+	if err := conf.InitDatabase(); err != nil {
+		t.Fatalf("InitDatabase: %v", err)
+	}
+	openBookForClose(conf)
+	if err := CloseBook(conf); err != nil {
+		t.Errorf("CloseBook: %v", err)
+	}
+
+	// Nothing open: nothing to save and nothing to report.
+	conf, _ = newTestConfig(t)
+	fake := &fakeDb{updateErr: errors.New("must not be called")}
+	conf.DbDriver = fake
+	if err := CloseBook(conf); err != nil || fake.updates != 0 {
+		t.Errorf("CloseBook with nothing open: error %v, %d library updates; want neither", err, fake.updates)
+	}
+}
+
+func TestCloseBookReportsLibraryFailure(t *testing.T) {
+	conf, confDir := newTestConfig(t)
+	libraryErr := errors.New("library is read-only")
+	conf.DbDriver = &fakeDb{updateErr: libraryErr}
+	openBookForClose(conf)
+
+	if err := CloseBook(conf); !errors.Is(err, libraryErr) {
+		t.Errorf("CloseBook error = %v, want the error of the library", err)
+	}
+	// The other half of the progress is still saved.
+	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); err != nil {
+		t.Errorf("last file was not written: %v", err)
+	}
+}
+
+func TestCloseBookReportsEveryFailure(t *testing.T) {
+	// A file where the configuration directory must be: neither the last
+	// file nor the library can be written.
+	conf, confDir := newTestConfig(t)
+	if err := os.MkdirAll(filepath.Dir(confDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(confDir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// The last file fails first; the library is still tried.
+	libraryErr := errors.New("library is read-only")
+	fake := &fakeDb{updateErr: libraryErr}
+	conf.DbDriver = fake
+	openBookForClose(conf)
+	err := CloseBook(conf)
+	if err == nil || fake.updates != 1 {
+		t.Fatalf("CloseBook error = %v with %d library updates, want an error and 1 update", err, fake.updates)
+	}
+	if !errors.Is(err, libraryErr) {
+		t.Errorf("error %v does not include the error of the library", err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "cannot save the last opened book") || !strings.Contains(msg, libraryErr.Error()) ||
+		strings.Contains(msg, "\n") {
+		t.Errorf("error = %q, want both failures on one line", msg)
+	}
+
+	// The same with the real library. Whether opening it already fails
+	// depends on the platform; saving must fail on all of them.
+	conf.InitDatabase()
+	err = CloseBook(conf)
+	if err == nil {
+		t.Fatal("CloseBook with nothing writable returned no error")
+	}
+	msg = err.Error()
+	if !strings.Contains(msg, "cannot save the last opened book") || !strings.Contains(msg, "to the library") ||
+		strings.Contains(msg, "\n") {
+		t.Errorf("error = %q, want both failures on one line", msg)
+	}
+	if _, found := conf.DbDriver.BookByFilePath("book.fb2"); found {
+		t.Error("a book that was not saved is in the library")
+	}
+
+	// With the library off only the last file is reported.
+	conf.UseDb = false
+	conf.DbDriver = nil
+	if err := CloseBook(conf); err == nil || strings.Contains(err.Error(), "library") {
+		t.Errorf("CloseBook with the library off: error = %v, want only the last file", err)
+	}
+}
+
+func TestJoinErrors(t *testing.T) {
+	first, second, third := errors.New("first"), errors.New("second"), errors.New("third")
+
+	if err := JoinErrors(); err != nil {
+		t.Errorf("JoinErrors() = %v, want nil", err)
+	}
+	if err := JoinErrors(nil, nil); err != nil {
+		t.Errorf("JoinErrors(nil, nil) = %v, want nil", err)
+	}
+	// A single error is passed through as it is.
+	if err := JoinErrors(nil, second, nil); err != second {
+		t.Errorf("JoinErrors(nil, second, nil) = %v, want second itself", err)
+	}
+
+	err := JoinErrors(first, nil, second, third)
+	if got, want := err.Error(), "first; second; third"; got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+	for _, e := range []error{first, second, third} {
+		if !errors.Is(err, e) {
+			t.Errorf("joined error does not match %v", e)
+		}
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Error("joined error matches an error that is not in it")
 	}
 }
