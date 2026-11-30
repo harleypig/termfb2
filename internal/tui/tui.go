@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/app"
@@ -292,25 +293,46 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	})
 }
 
+// ErrNoTerminal is returned by Run when the terminal UI cannot be started:
+// there is no terminal to draw on, for example because the output is
+// redirected to a file or the program is not run from a terminal at all.
+var ErrNoTerminal = errors.New("cannot start the terminal UI: no terminal to draw on (is the output redirected?)")
+
+// startUI and stopUI switch the terminal to the UI and back. They are
+// variables so that tests can run without a terminal.
+var (
+	startUI = ui.InitLibrary
+	stopUI  = ui.DeinitLibrary
+)
+
 // Run starts the terminal UI, shows the book and returns after the user
 // closes the application. The reading progress is saved before returning.
-// fileName is the open path of the book (see app.ChooseBook). If the book
-// cannot be read, an error is returned and nothing is saved. If the progress
-// of a book could not be saved, now or when another book was opened from the
-// library, an error tells what was lost. The terminal is restored before Run
-// returns in every case, so the caller can print the error.
-func Run(conf *cf.Config, fileName, lastFileConf string) error {
+// book is the book to show; it is read before the UI starts (app.ReadBook),
+// its FileName is the open path of the book (see app.ChooseBook).
+//
+// If there is no terminal, ErrNoTerminal is returned. If the book cannot be
+// shown, an error is returned and nothing is saved. If the progress of a book
+// could not be saved, now or when another book was opened from the library,
+// an error tells what was lost. The terminal is restored before Run returns
+// in every case, so the caller can print the error.
+func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	var controls ControlList
 	var width int
-	ui.InitLibrary()
-	defer ui.DeinitLibrary()
+	// clui reports a terminal that cannot be set up only by this result;
+	// creating a window after that would crash, and so would closing the
+	// terminal that was never opened
+	if !startUI() {
+		return ErrNoTerminal
+	}
+	defer stopUI()
 
 	// create reader and format a book to fit the reader width
 	createView(&controls, conf)
 	createBookConfirm(&controls, conf)
 	width, _ = controls.reader.Size()
 
-	if err := app.OpenBook(conf, fileName, width); err != nil {
+	fileName := book.FileName
+	if err := app.SetBook(conf, book, width); err != nil {
 		return err
 	}
 

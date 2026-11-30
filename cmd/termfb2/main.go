@@ -79,8 +79,10 @@ func main() {
 	// in case of argument list is empty
 	fileName, lastFileConf := app.ChooseBook(conf, getFilenameFromArgs())
 
-	// stop before the terminal UI starts if there is nothing to show
-	if err := app.CheckBookFile(fileName); err != nil {
+	// read the book before the terminal UI starts: a file that is missing or
+	// is not a book is reported without touching the terminal
+	book, err := app.ReadBook(fileName)
+	if err != nil {
 		os.Exit(reportError(os.Stderr, err))
 	}
 
@@ -91,7 +93,7 @@ func main() {
 	}
 
 	// the terminal is restored when Run returns
-	err = tui.Run(conf, fileName, lastFileConf)
+	err = tui.Run(conf, book, lastFileConf)
 
 	// shown after the UI has closed, so that the UI does not draw over it
 	if warning != nil {
