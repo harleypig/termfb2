@@ -74,16 +74,18 @@ func TestTermTypesThatWork(t *testing.T) {
 }
 
 // A terminal the UI cannot be drawn on gives a message and an error, not a
-// broken screen. Nothing is saved: the book was not shown.
+// broken screen. The message is one line that names what is known: the
+// value of TERM. Nothing is saved: the book was not shown.
 func TestTermTypesThatCannotWork(t *testing.T) {
 	for _, c := range []struct {
-		name string
-		wrap []string
+		name   string
+		wrap   []string
+		reason string
 	}{
-		{"dumb", []string{"env", "TERM=dumb"}},
-		{"unset", []string{"env", "-u", "TERM"}},
-		{"empty", []string{"env", "TERM="}},
-		{"unknown", []string{"env", "TERM=no-such-terminal"}},
+		{"dumb", []string{"env", "TERM=dumb"}, `TERM is "dumb"`},
+		{"unset", []string{"env", "-u", "TERM"}, "TERM is not set"},
+		{"empty", []string{"env", "TERM="}, "TERM is not set"},
+		{"unknown", []string{"env", "TERM=no-such-terminal"}, `TERM is "no-such-terminal"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -92,8 +94,9 @@ func TestTermTypesThatCannotWork(t *testing.T) {
 			if code := s.WaitExit(); code != 1 {
 				t.Errorf("exit code = %d, want 1", code)
 			}
-			if stderr := s.Stderr(); !strings.HasPrefix(stderr, "termfb2: cannot start the terminal UI") || strings.Count(stderr, "\n") != 1 {
-				t.Errorf("standard error = %q, want one line that the UI cannot be started", stderr)
+			want := "termfb2: cannot start the terminal UI: no usable terminal: " + c.reason + "\n"
+			if stderr := s.Stderr(); stderr != want {
+				t.Errorf("standard error = %q, want %q", stderr, want)
 			}
 			s.checkNoCrash()
 			s.checkNoUI()
@@ -104,12 +107,10 @@ func TestTermTypesThatCannotWork(t *testing.T) {
 	}
 }
 
-// The message for a terminal type that cannot be used should name the
-// reason. Today it is the message for a missing terminal, which asks whether
-// the output is redirected.
+// The message for a terminal type that cannot be used names the type. It
+// does not ask whether the output is redirected: that does not stop the
+// program (TestStartupRedirectedInATerminal).
 func TestTermTypeMessageNamesTheTerminal(t *testing.T) {
-	knownBug(t, "for an unusable TERM the message is the one for a missing terminal (\"is the output redirected?\") and does not name TERM")
-
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir, Wrap: []string{"env", "TERM=dumb"}}, Book(t, dir, "english.fb2"))
 	if code := s.WaitExit(); code != 1 {
@@ -128,20 +129,21 @@ func (s *Session) textColours() string {
 	return lines[0]
 }
 
-// Colours: without settings the text has the colours of the theme of the
-// widget library (black on yellow), whatever the terminal type is; the
-// settings textColor and backColor change them.
+// Colours: without settings the text and the frame have the terminal's own
+// colours, that is, the program selects none, whatever the terminal type is.
+// The settings textColor and backColor change the colours of the text; one
+// of them alone leaves the other colour to the terminal.
 func TestColours(t *testing.T) {
 	const (
-		esc           = "\x1b["
-		frame         = esc + "37m" + esc + "40m" // white on black
-		blackOnYellow = esc + "30m" + esc + "43m"
-		greenOnBlue   = esc + "32m" + esc + "44m"
+		esc    = "\x1b["
+		fgNone = esc + "39m" // back to the terminal's text colour
+		bgNone = esc + "49m" // back to the terminal's background
+		jane   = "Jane Doe"
 	)
-	check := func(t *testing.T, s *Session, colours string) {
+	spaces := strings.Repeat(" ", 35)
+	check := func(t *testing.T, s *Session, want string) {
 		t.Helper()
 		s.waitFrame("[1/33]", 80, 24)
-		want := frame + "║" + colours + strings.Repeat(" ", 35) + "Jane Doe" + strings.Repeat(" ", 35) + frame + "║"
 		if got := s.textColours(); got != want {
 			t.Errorf("the first line of text with its colours is\n%q\nwant\n%q", got, want)
 		}
@@ -160,19 +162,34 @@ func TestColours(t *testing.T) {
 		}
 		t.Run("default/"+name, func(t *testing.T) {
 			dir := t.TempDir()
-			check(t, Start(t, Options{Dir: dir, Wrap: wrap}, Book(t, dir, "english.fb2")), blackOnYellow)
+			// no escape sequence at all: nothing but the terminal's colours
+			check(t, Start(t, Options{Dir: dir, Wrap: wrap}, Book(t, dir, "english.fb2")),
+				"║"+spaces+jane+spaces+"║")
 		})
 	}
 
-	t.Run("configured", func(t *testing.T) {
-		dir := t.TempDir()
-		confDir := filepath.Join(dir, "conf")
-		if err := os.MkdirAll(confDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(confDir, "termfb2.conf"), []byte("textColor=green\nbackColor=blue\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		check(t, Start(t, Options{Dir: dir, ConfDir: confDir}, Book(t, dir, "english.fb2")), greenOnBlue)
-	})
+	for _, c := range []struct {
+		name, conf, want string
+	}{
+		{"both", "textColor=green\nbackColor=blue\n",
+			"║" + esc + "32m" + esc + "44m" + spaces + jane + spaces + fgNone + bgNone + "║"},
+		{"text only", "textColor=green\n",
+			"║" + esc + "32m" + spaces + jane + spaces + fgNone + "║"},
+		{"background only", "backColor=blue\n",
+			"║" + esc + "44m" + spaces + jane + spaces + bgNone + "║"},
+		{"default by name", "textColor=default\nbackColor=default\n",
+			"║" + spaces + jane + spaces + "║"},
+	} {
+		t.Run("configured/"+c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			if err := os.MkdirAll(confDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(confDir, "termfb2.conf"), []byte(c.conf), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			check(t, Start(t, Options{Dir: dir, ConfDir: confDir}, Book(t, dir, "english.fb2")), c.want)
+		})
+	}
 }

@@ -161,7 +161,8 @@ func TestReaderLastLineIsNotStretchedWithoutJustify(t *testing.T) {
 }
 
 // The colours of the configuration are the colours of the text area, and of
-// nothing else: the frame keeps its own.
+// nothing else: the frame keeps the terminal's own colours (39 and 49). A
+// colour that is not configured is the terminal's own as well.
 func TestReaderColours(t *testing.T) {
 	tests := []struct {
 		conf   string
@@ -170,6 +171,9 @@ func TestReaderColours(t *testing.T) {
 		{"textColor = red\nbackColor = blue\n", 31, 44},
 		{"textColor = cyan\nbackColor = magenta\n", 36, 45},
 		{"backColor = green\ntextColor = black\n", 30, 42},
+		{"textColor = red\n", 31, 49},
+		{"backColor = blue\n", 39, 44},
+		{"textColor = default\nbackColor = blue\n", 39, 44},
 	}
 	for _, tt := range tests {
 		t.Run(strings.ReplaceAll(strings.TrimSpace(tt.conf), "\n", ", "), func(t *testing.T) {
@@ -188,14 +192,13 @@ func TestReaderColours(t *testing.T) {
 					t.Fatalf("row %d has %d characters, want 80", y+1, len(row))
 				}
 				for x, cell := range row {
-					inside := y > 0 && y < len(screen)-1 && x > 0 && x < len(row)-1
-					isText := cell.Fg == tt.fg && cell.Bg == tt.bg
-					if inside && !isText {
-						t.Fatalf("row %d, column %d (%q) has the colours %d on %d, want %d on %d",
-							y+1, x+1, cell.Char, cell.Fg, cell.Bg, tt.fg, tt.bg)
+					wantFg, wantBg := 39, 49
+					if y > 0 && y < len(screen)-1 && x > 0 && x < len(row)-1 {
+						wantFg, wantBg = tt.fg, tt.bg
 					}
-					if !inside && isText {
-						t.Fatalf("row %d, column %d (%q) of the frame has the colours of the text", y+1, x+1, cell.Char)
+					if cell.Fg != wantFg || cell.Bg != wantBg {
+						t.Fatalf("row %d, column %d (%q) has the colours %d on %d, want %d on %d",
+							y+1, x+1, cell.Char, cell.Fg, cell.Bg, wantFg, wantBg)
 					}
 				}
 			}
@@ -203,25 +206,34 @@ func TestReaderColours(t *testing.T) {
 	}
 }
 
-// Without colours in the configuration the text area has the colours of the
-// UI library's theme, whatever they are: the same for every cell, and not
-// the ones another configuration asks for.
+// Without colours in the configuration everything has the terminal's own
+// colours: the text, the empty rows and the frame, in the reader and in the
+// library dialog. Only reverse video is used there, for the selected cell.
 func TestReaderDefaultColours(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
-	screen := readerCells(r.Session)
-
-	first := screen[1][1]
-	for y := 1; y < len(screen)-1; y++ {
-		for x := 1; x < len(screen[y])-1; x++ {
-			if cell := screen[y][x]; cell.Fg != first.Fg || cell.Bg != first.Bg {
-				t.Fatalf("row %d, column %d has the colours %d on %d, the first cell of the text %d on %d",
-					y+1, x+1, cell.Fg, cell.Bg, first.Fg, first.Bg)
+	check := func(where string) {
+		t.Helper()
+		screen := readerCells(r.Session)
+		if len(screen) != 24 {
+			t.Fatalf("%s: the screen has %d rows, want 24", where, len(screen))
+		}
+		for y, row := range screen {
+			for x, cell := range row {
+				if cell.Fg != 39 || cell.Bg != 49 {
+					t.Fatalf("%s: row %d, column %d (%q) has the colours %d on %d, want the terminal's own (39 on 49)",
+						where, y+1, x+1, cell.Char, cell.Fg, cell.Bg)
+				}
 			}
 		}
 	}
-	if first.Fg == 31 && first.Bg == 44 {
-		t.Errorf("the text is red on blue without a configuration")
-	}
+
+	check("reader")
+	r.Press("End", "Up", "Up")
+	r.WaitAt(r.Last() - 2)
+	check("end of the book")
+	r.Press("F2")
+	r.WaitTitle("Book list")
+	check("library")
 }
 
 // The notes, the second <body> of a book, follow the text of the first one.

@@ -7,13 +7,13 @@
 #useDb = 0
 
 ## color of the text for reader
-## Set color to 'default' if you want to use the color from
-## the current theme (default is 'black')
+## Set color to 'default', or leave the option out, to use the
+## default text color of the terminal
 #textColor = white
 
 ## color of the background for reader
-## Set color to 'default' if you want to use the color from
-## the current theme (default is 'white')
+## Set color to 'default', or leave the option out, to use the
+## default background color of the terminal
 #backColor = black
 
 ## add spaces to make all book lines the same size

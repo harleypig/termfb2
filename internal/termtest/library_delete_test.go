@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -33,10 +34,11 @@ func libraryBooksExist(t *testing.T, lib *library) {
 // libraryPressDelete presses Delete on a row that can be deleted and waits
 // for the confirmation to be ready. It returns the screen.
 //
-// Ready means that both buttons are drawn at rest, each with its shadow
-// (blue) behind it: a button that was pressed stays down for a tenth of a
-// second and takes no second press in that time. A person cannot be back at
-// the same button that fast, but a test that deletes two books in a row can.
+// Ready means that both buttons are drawn at rest, side by side in one row,
+// and that Cancel, which has the focus, is in reverse video: a button that
+// was pressed is drawn one row lower for a tenth of a second and takes no
+// second press in that time. A person cannot be back at the same button that
+// fast, but a test that deletes two books in a row can.
 func libraryPressDelete(s *Session) []string {
 	s.t.Helper()
 	s.Press("DC")
@@ -44,7 +46,7 @@ func libraryPressDelete(s *Session) []string {
 	deadline := time.Now().Add(waitTimeout)
 	for {
 		colours := s.Colours()
-		if strings.Contains(colours, " Remove \x1b[44m") && strings.Contains(colours, " Cancel \x1b[44m") {
+		if libraryButtonsAtRest.MatchString(colours) {
 			return screen
 		}
 		if time.Now().After(deadline) {
@@ -53,6 +55,11 @@ func libraryPressDelete(s *Session) []string {
 		time.Sleep(pollInterval)
 	}
 }
+
+// libraryButtonsAtRest matches a row of the screen, with its escape
+// sequences, that has the button Remove and after it the button Cancel in
+// reverse video.
+var libraryButtonsAtRest = regexp.MustCompile(` Remove [^\n]*\x1b\[(?:[0-9;]*;)?7m Cancel `)
 
 // libraryAskRemove selects the row (from 1) of a list that has the selection
 // in its first row, presses Delete and waits for the confirmation, which
