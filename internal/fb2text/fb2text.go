@@ -2,21 +2,49 @@ package fb2text
 
 import (
 	"archive/zip"
+	"bytes"
+	"compress/gzip"
 	"encoding/xml"
-	xs "github.com/huandu/xstrings"
-	"net/http"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html/charset"
 )
 
-/*
-BookInfo is a short information about FB2 book. It supports few tags
-only: book title, first and last author names, sequence, genre, and
-text language (not the original book language)
-*/
+// MinWidth is the narrowest text width FormatBook accepts.
+const MinWidth = 20
+
+// ErrTooNarrow is returned by FormatBook for a width below MinWidth.
+var ErrTooNarrow = fmt.Errorf("the text width is less than %d characters", MinWidth)
+
+// ErrNoBookInArchive is returned by ParseBook for a zip archive that holds no
+// file with the extension .fb2.
+var ErrNoBookInArchive = errors.New("the archive holds no .fb2 file")
+
+// DamagedError is returned by ParseBook when the XML of a book cannot be read
+// to the end. The description and the lines read before the damage are
+// returned together with it, so a caller may decide to show them.
+type DamagedError struct {
+	// Err is the error of the XML decoder.
+	Err error
+}
+
+func (e *DamagedError) Error() string {
+	return "the book is damaged: " + e.Err.Error()
+}
+
+func (e *DamagedError) Unwrap() error {
+	return e.Err
+}
+
+// BookInfo is a short description of an FB2 book. Only a few tags are read:
+// the title, the first and last name of the author, the sequence, the genre
+// and the language of the text (not the original language of the book).
 type BookInfo struct {
 	FirstName string
 	LastName  string
@@ -26,51 +54,89 @@ type BookInfo struct {
 	Genre     string
 }
 
-/*
-IsZipFile checks if the file is ZIP archive.
-Returns true is the file is ZIP or GZIP archive and false otherwise
-*/
-func IsZipFile(filePath string) bool {
-	file, err := os.Open(filePath)
+// The first bytes of the archive formats a book can be packed in.
+var (
+	zipMagic  = []byte("PK\x03\x04")
+	gzipMagic = []byte{0x1f, 0x8b, 0x08}
+)
+
+// openBook opens a book file for reading its XML, unpacking a zip archive
+// (the first .fb2 file in it) or a gzip file. The returned function closes
+// everything that was opened.
+func openBook(fileName string) (io.Reader, func(), error) {
+	file, err := os.Open(fileName)
 	if err != nil {
-		return false
+		return nil, nil, err
 	}
 
-	defer file.Close()
-	buff := make([]byte, 512)
-	if _, err = file.Read(buff); err != nil {
+	head := make([]byte, len(zipMagic))
+	n, _ := io.ReadFull(file, head)
+	head = head[:n]
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		return nil, nil, err
 	}
 
-	fileType := http.DetectContentType(buff)
-	switch fileType {
-	case "application/x-gzip", "application/zip":
-		return true
-	default:
-		return false
+	switch {
+	case bytes.HasPrefix(head, zipMagic):
+		file.Close()
+
+		archive, err := zip.OpenReader(fileName)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, f := range archive.File {
+			if strings.EqualFold(extension(f.Name), ".fb2") {
+				packed, err := f.Open()
+				if err != nil {
+					archive.Close()
+					return nil, nil, err
+				}
+				return packed, func() { packed.Close(); archive.Close() }, nil
+			}
+		}
+		archive.Close()
+		return nil, nil, ErrNoBookInArchive
+
+	case bytes.HasPrefix(head, gzipMagic):
+		unpacked, err := gzip.NewReader(file)
+		if err != nil {
+			file.Close()
+			return nil, nil, err
+		}
+		return unpacked, func() { unpacked.Close(); file.Close() }, nil
 	}
+
+	return file, func() { file.Close() }, nil
 }
 
-/*
-Justify expand a string up to maxWidth length by adding spaces between words.
-Words are separate by spaces. If the string is longer than maxWidth or contains
-no spaces than the original string is returned.
-Examples:
+// extension returns the last four bytes of a file name, where ".fb2" is.
+func extension(name string) string {
+	if len(name) < 4 {
+		return ""
+	}
+	return name[len(name)-4:]
+}
 
-	Justify("a b c", 7)  ==> "a  b  c"
-	Justify("a b c d", 8) ==> "a b  c d"
-	Justify("abcde", 10) ==> "abcde"
-*/
+// Justify expands a string to maxWidth characters by adding spaces between
+// its words. Words are separated by spaces. A string that is maxWidth
+// characters or longer, or has no spaces, is returned as it is. Extra spaces
+// that cannot be spread evenly go to the gaps at the end.
+//
+//	Justify("a b c", 7)   == "a  b  c"
+//	Justify("a b c d", 8) == "a b c  d"
+//	Justify("abcde", 10)  == "abcde"
 func Justify(s string, maxWidth int) string {
 	if s == "" {
 		return s
 	}
 
-	strLen := xs.Len(s)
+	strLen := utf8.RuneCountInString(s)
 	if strLen >= maxWidth {
 		return s
 	}
 
-	spNo := xs.Count(s, " ")
+	spNo := strings.Count(s, " ")
 	if spNo == 0 {
 		return s
 	}
@@ -160,110 +226,105 @@ func isInside(path []string, sectionName string) bool {
 	return false
 }
 
-/*
-ParseBook converts FB2 file to a simple list of strings with some extra
-information to display the text correctly. So, the parsed text is not for
-immediate display. It should be preformatted before showing to a user.
+// squeezeSpaces turns line breaks into spaces and every run of spaces into a
+// single one.
+func squeezeSpaces(s string) string {
+	var out strings.Builder
+	out.Grow(len(s))
 
-fileName - path to file contains FB2 formatted text. It can be ZIP archive,
+	afterSpace := false
+	for _, c := range s {
+		if c == '\n' || c == '\r' {
+			c = ' '
+		}
+		if c == ' ' {
+			if afterSpace {
+				continue
+			}
+			afterSpace = true
+		} else {
+			afterSpace = false
+		}
+		out.WriteRune(c)
+	}
 
-	the function automatically unpack zip files
+	return out.String()
+}
 
-parseBody - if parseBody is false the function stops right after it hits the
-
-	first 'body' tag. By this time all book information is read. The parameter
-	can be used for quick read of book properties without parsing the entire
-	file
-
-Returns information about book[see BookInfo structure] and (if parseBody equals
-
-	true) the parsed FB2 text in internal format. Please read more about format
-	below.
-
-All tags are enclosed in double curly brackets, like "{{section}}"
-Since terminal is not rich with GUI features, only few FB2 tags are added
-to output text. Existing internal tags:
-The following tags are always at the very beginning of the line:
-{{section}} - defines section start. Default format adds extra empty line
-{{title}} - defines title line. There can be several title lines in a row.
-
-	Default format justify the title in the center of screen if title length is
-	smaller than screen width. Otherwise it is displayed as regular paragraph
-
-{{epi}} - defines ephigraph start. Default format takes all consecutive epigraph
-
-	lines, calculates the maximal width and then format all epigraph lines to make
-	them right justified in such way that the longest string ends at the right
-	edge of the screen
-
-{{epiauth}} - defines author of the epigraph text start. Default format treats
-
-	this tag as if it is {{epi}} one.
-
-The following tags can be in any place of the string, that is why thay have
-starting and ending markers:
-{{emon}} and {{emoff}} - defines emphasized text started. Default format skips
-these tags and does nothing. In original FB2 two tags are mapped to {{emon}}:
-<strong> and <emphasis>
-
-If a parsed string does not start with "{{" it means the string is regular
-paragraph of text. Default format separates the section to lines not longer
-than screen width. If a string is longer and do not have spaces then the string
-just divided at screen width position. If option 'justify' is set then all
-string of the paragraph(except the last one) are expanded with extra spaces to
-make all string the same width
-*/
-func ParseBook(fileName string, parseBody bool) (BookInfo, []string) {
-	isZip := IsZipFile(fileName)
-
+// ParseBook reads an FB2 file and returns its description and its text as a
+// list of lines in an internal format. The lines are not meant to be shown
+// as they are: FormatBook turns them into text of a given width.
+//
+// fileName is the FB2 file. It can be packed as a zip archive, of which the
+// first .fb2 file is read, or with gzip. The encoding named in the XML
+// declaration is honoured.
+//
+// If parseBody is false, reading stops at the first <body> tag, when the
+// whole description has been read. That is a quick way to get the
+// description alone. Otherwise the text of every <body> is read, one after
+// the other; in most books the second one holds the notes.
+//
+// An error is returned if the file cannot be opened or unpacked
+// (ErrNoBookInArchive for an archive without a book), or if its XML is
+// damaged (a *DamagedError, together with what was read before the damage).
+// A file that is well-formed XML but not an FB2 book gives no lines and no
+// error.
+//
+// # The internal format
+//
+// A line is one paragraph. Tags of the internal format are in double curly
+// brackets. Only a few FB2 tags are kept, as a terminal cannot show more.
+//
+// These tags are always at the very beginning of a line:
+//
+//   - {{section}} starts a section. FormatBook puts an empty line there.
+//   - {{title}} is a line of a title; there can be several in a row.
+//     FormatBook centres a title that fits the width and formats a longer
+//     one as a paragraph.
+//   - {{epi}} is a line of an epigraph. FormatBook takes all consecutive
+//     epigraph lines and shifts them to the right, so that the longest one
+//     ends at the right edge.
+//   - {{epiauth}} is the author of an epigraph. FormatBook treats it as
+//     {{epi}}.
+//
+// These tags can be anywhere in a line:
+//
+//   - {{emon}} and {{emoff}} are around emphasised text, <emphasis> or
+//     <strong> in FB2. FormatBook removes them.
+//
+// A line without a tag at its beginning is an ordinary paragraph. FormatBook
+// breaks it into lines no longer than the width, at spaces; a word longer
+// than the width is cut. With justification on, every line of a paragraph
+// but the last is stretched to the full width with extra spaces.
+func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 	lines := make([]string, 0)
 	var binfo BookInfo
 	tags := make([]string, 0, 10)
 
-	var decoder *xml.Decoder
-
-	if isZip {
-		zp, err := zip.OpenReader(fileName)
-		if err != nil {
-			return binfo, lines
-		}
-
-		defer zp.Close()
-
-		for _, f := range zp.File {
-			if strings.HasSuffix(f.Name, ".fb2") {
-				zipFb2, err := f.Open()
-				if err != nil {
-					return binfo, lines
-				}
-				decoder = xml.NewDecoder(zipFb2)
-				defer zipFb2.Close()
-				break
-			}
-		}
-	} else {
-		xmlFile, err := os.Open(fileName)
-		if err != nil {
-			return binfo, lines
-		}
-		defer xmlFile.Close()
-		decoder = xml.NewDecoder(xmlFile)
+	reader, closeBook, err := openBook(fileName)
+	if err != nil {
+		return binfo, lines, err
 	}
+	defer closeBook()
 
+	decoder := xml.NewDecoder(reader)
 	decoder.CharsetReader = charset.NewReaderLabel
 
 	var currLine string
 	for {
-		t, _ := decoder.Token()
-		if t == nil {
+		t, err := decoder.Token()
+		if err == io.EOF {
 			break
+		}
+		if err != nil {
+			return binfo, lines, &DamagedError{Err: err}
 		}
 
 		// Inspect the type of the token just read.
 		switch se := t.(type) {
 		case xml.StartElement:
 			if !parseBody && se.Name.Local == "body" {
-				return binfo, lines
+				return binfo, lines, nil
 			}
 
 			if se.Name.Local == "empty-line" {
@@ -297,8 +358,10 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string) {
 			}
 			tags = append(tags, se.Name.Local)
 		case xml.EndElement:
-			if tags[len(tags)-1] != se.Name.Local {
-				panic("Invalid fb2")
+			// The decoder reports an end tag that does not match; this
+			// keeps the bookkeeping safe if it ever does not.
+			if len(tags) == 0 || tags[len(tags)-1] != se.Name.Local {
+				return binfo, lines, &DamagedError{Err: fmt.Errorf("unexpected end tag </%s>", se.Name.Local)}
 			}
 			tags = tags[:len(tags)-1]
 			if isInBookInfo(tags) {
@@ -314,9 +377,7 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string) {
 					binfo.Language = currLine
 				}
 			} else if isInBookContent(tags) {
-				if se.Name.Local == "body" {
-					return binfo, lines
-				} else if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
+				if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
 					currLine += "{{emoff}}"
 				} else {
 					if currLine != "" {
@@ -329,20 +390,20 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string) {
 			}
 		case xml.CharData:
 			ss := string(se)
-			newLines := xs.Count(ss, "\n\r ")
-			if newLines != len(ss) {
-				ss = xs.Squeeze(xs.Translate(ss, "\n\r", "  "), " ")
-				currLine += ss
+			if strings.Trim(ss, "\n\r ") != "" {
+				currLine += squeezeSpaces(ss)
 			}
 		}
 	}
 
-	return binfo, lines
+	return binfo, lines, nil
 }
 
+var formatTag = regexp.MustCompile(`\{\{[^\{]*\}\}`)
+
+// clearFormat removes the tags of the internal format from a line.
 func clearFormat(line string) string {
-	regClear := regexp.MustCompile(`\{\{[^\{]*\}\}`)
-	return regClear.ReplaceAllString(line, "")
+	return formatTag.ReplaceAllString(line, "")
 }
 
 func epiMaxWidth(parsed []string, lineStart int) int {
@@ -366,17 +427,12 @@ func epiMaxWidth(parsed []string, lineStart int) int {
 }
 
 func formatSection(text string, maxWidth int, justify bool, newLine bool) []string {
-	if maxWidth < 20 {
-		panic("Too narrow terminal")
-	}
 	lines := make([]string, 0)
 
 	const indent = 2
 	indentStr := ""
 	if newLine {
-		for i := 0; i < indent; i++ {
-			indentStr += " "
-		}
+		indentStr = strings.Repeat(" ", indent)
 	}
 
 	if len(text) <= maxWidth {
@@ -455,34 +511,30 @@ func formatSection(text string, maxWidth int, justify bool, newLine bool) []stri
 	return lines
 }
 
-func prependSpaces(s string, num int) string {
-	ss := ""
-	for num > 0 {
-		ss += " "
-		num--
+// center puts s in the middle of width characters. If the spaces cannot be
+// split evenly, the extra one goes to the right.
+func center(s string, width int) string {
+	remains := width - utf8.RuneCountInString(s)
+	if remains <= 0 {
+		return s
 	}
 
-	return ss + s
+	return strings.Repeat(" ", remains/2) + s + strings.Repeat(" ", (remains+1)/2)
 }
 
-/*
-FormatBook is a default converter a book from internal format to simple text one.
-Rules of internal representaion and how default format converts it
+// FormatBook turns the lines ParseBook returns into the text to show: lines
+// of at most maxWidth characters. How each kind of line is formatted is
+// described with ParseBook.
+//
+// With justify set, extra spaces are added between the words of every line
+// of a paragraph but the last, so that they all have the same width.
+//
+// ErrTooNarrow is returned if maxWidth is less than MinWidth.
+func FormatBook(parsed []string, maxWidth int, justify bool) ([]string, error) {
+	if maxWidth < MinWidth {
+		return nil, ErrTooNarrow
+	}
 
-	please read in the description of function 'ParseBook'
-
-parsed - a book in internal format
-maxWidth - 'screen width', a maximum width of text line in resulting
-
-	text
-
-justify - whether add extra space between words to make every string except
-
-	the last strings of every paragraph the same width
-
-Retuns a text ready to display for reading
-*/
-func FormatBook(parsed []string, maxWidth int, justify bool) []string {
 	formatted := make([]string, 0)
 	inEpi := false
 	epiWidth := 0
@@ -495,7 +547,7 @@ func FormatBook(parsed []string, maxWidth int, justify bool) []string {
 			inEpi = false
 			s := clearFormat(line)
 			if len(s) <= maxWidth {
-				formatted = append(formatted, xs.Center(s, maxWidth, " "))
+				formatted = append(formatted, center(s, maxWidth))
 			} else {
 				lines := formatSection(s, maxWidth, false, false)
 				formatted = append(formatted, lines...)
@@ -509,13 +561,14 @@ func FormatBook(parsed []string, maxWidth int, justify bool) []string {
 			s := clearFormat(line)
 			if epiWidth < maxWidth {
 				spNo := maxWidth - epiWidth
-				formatted = append(formatted, prependSpaces(s, spNo))
+				formatted = append(formatted, strings.Repeat(" ", spNo)+s)
 			} else {
+				// A long epigraph takes the right two thirds of the width.
 				mx := int(maxWidth * 2 / 3)
 				lines := formatSection(s, mx, justify, false)
 				for _, ss := range lines {
 					spNo := maxWidth - mx
-					formatted = append(formatted, prependSpaces(ss, spNo))
+					formatted = append(formatted, strings.Repeat(" ", spNo)+ss)
 				}
 			}
 		} else {
@@ -528,5 +581,5 @@ func FormatBook(parsed []string, maxWidth int, justify bool) []string {
 		}
 	}
 
-	return formatted
+	return formatted, nil
 }

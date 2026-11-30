@@ -6,5 +6,7 @@
 // original MIT licence (see the LICENSE file in this directory), so that it
 // can be tested and changed together with the reader.
 //
-// fb2text.go is that code with gofmt applied and nothing else changed.
+// Since then it reports errors instead of panicking, reads gzip files, and
+// uses only the standard library besides the charset decoder. The text it
+// produces for a valid book is the same; testdata holds the proof.
 package fb2text

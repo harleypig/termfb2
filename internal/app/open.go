@@ -51,31 +51,30 @@ func CheckBookFile(fileName string) error {
 	return nil
 }
 
-// readBook parses a book and formats it for the given text width. The parser
-// reports nothing for a file it cannot read and panics on some input, so both
-// cases are turned into an error here. A book without any text is an error as
-// well: that is what the parser returns for a file that is not FB2.
+// readBook parses a book and formats it for the given text width.
+//
+// A book whose XML is damaged is still opened if some text could be read
+// before the damage: many FB2 files in circulation are slightly broken, and
+// most of such a book is better than none. Without any text the damage is
+// the error. A file that is not an FB2 book at all has no text either, and
+// that is an error as well.
 func readBook(fileName string, width int, justify bool) (info fbutils.BookInfo, lines []string, err error) {
 	if err = CheckBookFile(fileName); err != nil {
 		return info, nil, err
 	}
 
-	defer func() {
-		if r := recover(); r != nil {
-			info, lines = fbutils.BookInfo{}, nil
-			// The parser panics with a text for the problems it detects;
-			// anything else is a failure inside it (for example a zip
-			// archive without a .fb2 file).
-			reason, ok := r.(string)
-			if !ok {
-				reason = "not a valid FB2 book"
-			}
-			err = bookError(fileName, errors.New(reason))
+	info, parsed, err := fbutils.ParseBook(fileName, true)
+	if err != nil {
+		var damaged *fbutils.DamagedError
+		if !errors.As(err, &damaged) || len(parsed) == 0 {
+			return fbutils.BookInfo{}, nil, bookError(fileName, err)
 		}
-	}()
+	}
 
-	info, parsed := fbutils.ParseBook(fileName, true)
-	lines = fbutils.FormatBook(parsed, width, justify)
+	lines, err = fbutils.FormatBook(parsed, width, justify)
+	if err != nil {
+		return fbutils.BookInfo{}, nil, bookError(fileName, err)
+	}
 	if len(lines) == 0 {
 		return fbutils.BookInfo{}, nil, bookError(fileName, errors.New("no FB2 text found"))
 	}
