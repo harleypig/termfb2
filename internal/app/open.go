@@ -51,49 +51,72 @@ func CheckBookFile(fileName string) error {
 	return nil
 }
 
-// readBook parses a book and formats it for the given text width.
+// Book is a book that was read from a file and is not formatted yet. Reading
+// needs no terminal, so a file that is not a usable book can be reported
+// before the terminal UI starts; formatting needs the width of the reader.
+type Book struct {
+	// FileName is the name the book was read from.
+	FileName string
+	// Info is the description of the book.
+	Info fbutils.BookInfo
+
+	// the text in the parser's internal format
+	parsed []string
+}
+
+// ReadBook reads and parses a book.
 //
-// A book whose XML is damaged is still opened if some text could be read
+// A book whose XML is damaged is still read if some text could be read
 // before the damage: many FB2 files in circulation are slightly broken, and
 // most of such a book is better than none. Without any text the damage is
 // the error. A file that is not an FB2 book at all has no text either, and
-// that is an error as well.
-func readBook(fileName string, width int, justify bool) (info fbutils.BookInfo, lines []string, err error) {
-	if err = CheckBookFile(fileName); err != nil {
-		return info, nil, err
+// that is an error as well. An empty file name gives ErrNoBook.
+func ReadBook(fileName string) (*Book, error) {
+	if err := CheckBookFile(fileName); err != nil {
+		return nil, err
 	}
 
 	info, parsed, err := fbutils.ParseBook(fileName, true)
 	if err != nil {
 		var damaged *fbutils.DamagedError
 		if !errors.As(err, &damaged) || len(parsed) == 0 {
-			return fbutils.BookInfo{}, nil, bookError(fileName, err)
+			return nil, bookError(fileName, err)
 		}
 	}
-
-	lines, err = fbutils.FormatBook(parsed, width, justify)
-	if err != nil {
-		return fbutils.BookInfo{}, nil, bookError(fileName, err)
-	}
-	if len(lines) == 0 {
-		return fbutils.BookInfo{}, nil, bookError(fileName, errors.New("no FB2 text found"))
+	if len(parsed) == 0 {
+		return nil, bookError(fileName, errors.New("no FB2 text found"))
 	}
 
-	return info, lines, nil
+	return &Book{FileName: fileName, Info: info, parsed: parsed}, nil
 }
 
-// OpenBook parses a book and formats it for the given text width. If the book
+// SetBook formats a book for the given text width and makes it the book that
+// is shown. If the book cannot be formatted, an error is returned and the
+// current book is left as it is.
+func SetBook(conf *cf.Config, book *Book, width int) error {
+	lines, err := fbutils.FormatBook(book.parsed, width, conf.Justify)
+	if err != nil {
+		return bookError(book.FileName, err)
+	}
+	if len(lines) == 0 {
+		return bookError(book.FileName, errors.New("no FB2 text found"))
+	}
+
+	conf.Info = book.Info
+	conf.Lines = lines
+
+	return nil
+}
+
+// OpenBook reads a book and formats it for the given text width. If the book
 // cannot be read an error is returned and the current book is left as it is.
 func OpenBook(conf *cf.Config, fileName string, width int) error {
-	info, lines, err := readBook(fileName, width, conf.Justify)
+	book, err := ReadBook(fileName)
 	if err != nil {
 		return err
 	}
 
-	conf.Info = info
-	conf.Lines = lines
-
-	return nil
+	return SetBook(conf, book, width)
 }
 
 // BookLine returns the formatted line of the current book to draw. A line
