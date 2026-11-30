@@ -1,12 +1,15 @@
 package app
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 
 	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termfb2/internal/epub"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
 
@@ -64,19 +67,92 @@ type Book struct {
 	parsed []string
 }
 
-// ReadBook reads and parses a book.
+// The first bytes of the files that are told apart before a parser is
+// chosen.
+var (
+	zipMagic  = []byte("PK\x03\x04")
+	pdfMagic  = []byte("%PDF-")
+	djvuMagic = []byte("AT&TFORM")
+	// at byte 60 of a Mobipocket file, which is what Kindle books are
+	mobiMagic  = []byte("BOOKMOBI")
+	mobiOffset = 60
+)
+
+// UnsupportedFormatError is returned by ReadBook for a file of a known
+// format that is not a book format the reader understands.
+type UnsupportedFormatError struct {
+	// Format names what the file is, with its article: "a PDF document".
+	Format string
+}
+
+func (e *UnsupportedFormatError) Error() string {
+	return "it is " + e.Format + "; termfb2 reads FB2 and EPUB books"
+}
+
+// sniff reads the beginning of a file and tells what can be told from it:
+// whether it is a zip archive, and the name of its format if it is one the
+// reader knows but cannot read.
+func sniff(fileName string) (isZip bool, other string) {
+	file, err := os.Open(fileName)
+	if err != nil {
+		return false, ""
+	}
+	defer file.Close()
+
+	head := make([]byte, mobiOffset+len(mobiMagic))
+	n, _ := io.ReadFull(file, head)
+	head = head[:n]
+
+	switch {
+	case bytes.HasPrefix(head, zipMagic):
+		return true, ""
+	case bytes.HasPrefix(head, pdfMagic):
+		return false, "a PDF document"
+	case bytes.HasPrefix(head, djvuMagic):
+		return false, "a DjVu document"
+	case len(head) > mobiOffset && bytes.Equal(head[mobiOffset:], mobiMagic):
+		return false, "a Kindle book (MOBI or AZW)"
+	}
+	return false, ""
+}
+
+// ReadBook reads and parses a book, FB2 or EPUB. Which of the two a file is
+// is told from its content, not from its name: a zip archive that is an EPUB
+// is read as one, any other file is left to the FB2 parser, which reads
+// plain, zipped and gzipped FB2.
 //
-// A book whose XML is damaged is still read if some text could be read
-// before the damage: many FB2 files in circulation are slightly broken, and
-// most of such a book is better than none. Without any text the damage is
-// the error. A file that is not an FB2 book at all has no text either, and
-// that is an error as well. An empty file name gives ErrNoBook.
+// A book that is damaged is still read if some text could be read: many
+// books in circulation are slightly broken, and most of such a book is
+// better than none. Without any text the damage is the error. A file that is
+// not a book at all has no text either, and that is an error as well; a PDF,
+// DjVu or Kindle file is named as what it is (*UnsupportedFormatError). An
+// empty file name gives ErrNoBook.
 func ReadBook(fileName string) (*Book, error) {
 	if err := CheckBookFile(fileName); err != nil {
 		return nil, err
 	}
 
-	info, parsed, err := fbutils.ParseBook(fileName, true)
+	isZip, other := sniff(fileName)
+	if other != "" {
+		return nil, bookError(fileName, &UnsupportedFormatError{Format: other})
+	}
+
+	format := "FB2"
+	var info fbutils.BookInfo
+	var parsed []string
+	err := epub.ErrNotEPUB
+	if isZip {
+		info, parsed, err = epub.ParseBook(fileName, true)
+	}
+	if errors.Is(err, epub.ErrNotEPUB) {
+		info, parsed, err = fbutils.ParseBook(fileName, true)
+		if errors.Is(err, fbutils.ErrNoBookInArchive) {
+			err = fmt.Errorf("%w and is not an EPUB book", err)
+		}
+	} else {
+		format = "EPUB"
+	}
+
 	if err != nil {
 		var damaged *fbutils.DamagedError
 		if !errors.As(err, &damaged) || len(parsed) == 0 {
@@ -84,7 +160,7 @@ func ReadBook(fileName string) (*Book, error) {
 		}
 	}
 	if len(parsed) == 0 {
-		return nil, bookError(fileName, errors.New("no FB2 text found"))
+		return nil, bookError(fileName, fmt.Errorf("no %s text found", format))
 	}
 
 	return &Book{FileName: fileName, Info: info, parsed: parsed}, nil
