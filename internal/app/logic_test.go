@@ -221,8 +221,18 @@ func TestOpenBook(t *testing.T) {
 }
 
 func TestRestorePosition(t *testing.T) {
-	inLibrary := common.BookRecord{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}
+	// The book is formatted to 200 lines in every case. After the call the
+	// saved length is always those 200 lines: the position is a line of the
+	// book as it is formatted now.
 	lines := make([]string, 200)
+	library := []common.BookRecord{
+		{FilePath: "library.fb2", LineLast: 30, LineTotal: 300},
+		{FilePath: "same.fb2", LineLast: 120, LineTotal: 200},
+		{FilePath: "finished.fb2", LineLast: 299, LineTotal: 300},
+		{FilePath: "past.fb2", LineLast: 900, LineTotal: 300},
+		{FilePath: "negative.fb2", LineLast: -3, LineTotal: 300},
+		{FilePath: "nototal.fb2", LineLast: 12, LineTotal: 0},
+	}
 
 	tests := []struct {
 		name string
@@ -241,24 +251,87 @@ func TestRestorePosition(t *testing.T) {
 			fileName: "last.fb2", wantPos: 50, wantLen: 200,
 		},
 		{
-			name:     "last book, different width: position is scaled",
+			// 50 * 199 / 99 = 100.5
+			name:     "last book, narrower terminal: position is scaled up",
 			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 100, useDb: true,
-			fileName: "last.fb2", wantPos: 100, wantLen: 100,
+			fileName: "last.fb2", wantPos: 100, wantLen: 200,
 		},
 		{
-			name:     "last book, scaled down",
+			// 300 * 199 / 399 = 149.6
+			name:     "last book, wider terminal: position is scaled down",
 			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 300, lastLen: 400, useDb: true,
-			fileName: "last.fb2", wantPos: 150, wantLen: 400,
+			fileName: "last.fb2", wantPos: 149, wantLen: 200,
+		},
+		{
+			name:     "last book, library off: position is scaled",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 100, useDb: false,
+			fileName: "last.fb2", wantPos: 100, wantLen: 200,
+		},
+		{
+			name:     "last book reopened without an argument: position is scaled",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 100, useDb: false,
+			fileName: "", wantPos: 100, wantLen: 200,
+		},
+		{
+			name:     "last book on its last line stays on the last line",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 99, lastLen: 100, useDb: true,
+			fileName: "last.fb2", wantPos: 199, wantLen: 200,
 		},
 		{
 			name:     "no saved length: position is kept",
 			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 7, lastLen: 0, useDb: true,
-			fileName: "last.fb2", wantPos: 7, wantLen: 0,
+			fileName: "last.fb2", wantPos: 7, wantLen: 200,
 		},
 		{
-			name:     "another book found in the library: its position is used",
+			name:     "no saved length, position past the end: last line",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 200, lastLen: 0, useDb: true,
+			fileName: "last.fb2", wantPos: 199, wantLen: 200,
+		},
+		{
+			name:     "saved position past the saved length: last line",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 5000, lastLen: 100, useDb: true,
+			fileName: "last.fb2", wantPos: 199, wantLen: 200,
+		},
+		{
+			name:     "negative saved position: first line",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: -50, lastLen: 100, useDb: false,
+			fileName: "last.fb2", wantPos: 0, wantLen: 200,
+		},
+		{
+			name:     "negative saved length: position is only limited",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: -100, useDb: false,
+			fileName: "last.fb2", wantPos: 50, wantLen: 200,
+		},
+		{
+			// 30 * 199 / 299 = 19.9
+			name:     "another book found in the library: its position is scaled",
 			lastFile: "library.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: true,
-			fileName: "library.fb2", wantPos: 30, wantLen: 300,
+			fileName: "library.fb2", wantPos: 19, wantLen: 200,
+		},
+		{
+			name:     "another book, library position at the same width",
+			lastFile: "same.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 100, useDb: true,
+			fileName: "same.fb2", wantPos: 120, wantLen: 200,
+		},
+		{
+			name:     "another book, library position on the last line",
+			lastFile: "finished.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: true,
+			fileName: "finished.fb2", wantPos: 199, wantLen: 200,
+		},
+		{
+			name:     "another book, library position past the end: last line",
+			lastFile: "past.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: true,
+			fileName: "past.fb2", wantPos: 199, wantLen: 200,
+		},
+		{
+			name:     "another book, negative library position: first line",
+			lastFile: "negative.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: true,
+			fileName: "negative.fb2", wantPos: 0, wantLen: 200,
+		},
+		{
+			name:     "another book, library record without a length: position is only limited",
+			lastFile: "nototal.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 100, useDb: true,
+			fileName: "nototal.fb2", wantPos: 12, wantLen: 200,
 		},
 		{
 			name:     "another book not in the library: starts from the beginning",
@@ -266,16 +339,26 @@ func TestRestorePosition(t *testing.T) {
 			fileName: "new.fb2", wantPos: 0, wantLen: 200,
 		},
 		{
-			// Documents today's behaviour: without the library a new book
-			// starts at the previous book's position.
-			name:     "another book with the library off: position is not reset",
+			name:     "another book with the library off: starts from the beginning",
 			lastFile: "new.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: false,
-			fileName: "new.fb2", wantPos: 50, wantLen: 200,
+			fileName: "new.fb2", wantPos: 0, wantLen: 200,
 		},
 		{
-			name:     "no book at all",
+			// the library is not asked when it is off, even about a book
+			// that would be found in it
+			name:     "another book with the library off, different width: starts from the beginning",
+			lastFile: "library.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 100, useDb: false,
+			fileName: "library.fb2", wantPos: 0, wantLen: 200,
+		},
+		{
+			name:     "first start: no last book, book not in the library",
+			lastFile: "new.fb2", lastFileConf: "", lastPos: 0, lastLen: 0, useDb: true,
+			fileName: "new.fb2", wantPos: 0, wantLen: 200,
+		},
+		{
+			name:     "no file name and nothing saved",
 			lastFile: "", lastFileConf: "", lastPos: 0, lastLen: 0, useDb: true,
-			fileName: "", wantPos: 0, wantLen: 0,
+			fileName: "", wantPos: 0, wantLen: 200,
 		},
 	}
 	for _, tt := range tests {
@@ -288,7 +371,7 @@ func TestRestorePosition(t *testing.T) {
 				Lines:        lines,
 			}
 			if tt.useDb {
-				conf.DbDriver = &fakeDb{books: []common.BookRecord{inLibrary}}
+				conf.DbDriver = &fakeDb{books: library}
 			}
 
 			RestorePosition(conf, tt.fileName, tt.lastFileConf)
@@ -329,6 +412,91 @@ func TestRestorePositionBookNotLoaded(t *testing.T) {
 				t.Errorf("length = %d, want 0 so that nothing is saved on close", conf.LastLength)
 			}
 		})
+	}
+}
+
+func TestScalePosition(t *testing.T) {
+	tests := []struct {
+		name                   string
+		position, total, lines int
+		want                   int
+	}{
+		{"same width", 50, 200, 200, 50},
+		{"same width, first line", 0, 200, 200, 0},
+		{"same width, last line", 199, 200, 200, 199},
+		{"narrower terminal: more lines", 30, 300, 600, 60},    // 30*599/299 = 60.1
+		{"narrower terminal, rounded down", 50, 100, 200, 100}, // 50*199/99 = 100.5
+		{"wider terminal: fewer lines", 300, 400, 200, 149},    // 300*199/399 = 149.6
+		{"wider terminal, exact", 100, 201, 101, 50},           // 100*100/200
+		{"first line stays first", 0, 100, 250, 0},
+		{"last line stays last, more lines", 99, 100, 250, 249},
+		{"last line stays last, fewer lines", 249, 250, 100, 99},
+		{"line before the last is not the end", 98, 100, 250, 246}, // 98*249/99 = 246.5
+		{"line before the last is not the end, fewer lines", 248, 250, 100, 98},
+		{"second line of a long book in a short one", 1, 1000, 10, 0},
+		{"past the end", 100, 100, 250, 249},
+		{"far past the end", 1 << 40, 100, 250, 249},
+		{"negative position", -1, 100, 250, 0},
+		{"very negative position", -1 << 40, 100, 250, 0},
+		{"total of 0: position is kept", 7, 0, 250, 7},
+		{"total of 0, position past the end", 250, 0, 250, 249},
+		{"total of 0, negative position", -7, 0, 250, 0},
+		{"negative total: position is kept", 7, -100, 250, 7},
+		{"total of 1", 0, 1, 250, 0},
+		{"total of 1, position past the end", 1, 1, 250, 249},
+		{"total of 2, second line is the last", 1, 2, 250, 249},
+		{"book of one line", 50, 100, 1, 0},
+		{"book of one line, last line", 99, 100, 1, 0},
+		{"book of two lines", 50, 100, 2, 0},
+		{"book of two lines, last line", 99, 100, 2, 1},
+		{"no lines", 50, 100, 0, 0},
+		{"negative lines", 50, 100, -5, 0},
+		{"nothing at all", 0, 0, 0, 0},
+		{"huge book does not overflow", 1 << 30, 1 << 31, 1 << 31, 1 << 30},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ScalePosition(tt.position, tt.total, tt.lines); got != tt.want {
+				t.Errorf("ScalePosition(%d, %d, %d) = %d, want %d",
+					tt.position, tt.total, tt.lines, got, tt.want)
+			}
+		})
+	}
+}
+
+// The rule as a whole, for every position of small books: the result is a
+// line of the book, the ends map to the ends, the order of positions is
+// kept, and nothing changes at the same width.
+func TestScalePositionProperties(t *testing.T) {
+	for total := -1; total <= 40; total++ {
+		for lines := 1; lines <= 40; lines++ {
+			prev := 0
+			for position := -3; position <= total+3; position++ {
+				got := ScalePosition(position, total, lines)
+				if got < 0 || got > lines-1 {
+					t.Fatalf("ScalePosition(%d, %d, %d) = %d, outside 0..%d", position, total, lines, got, lines-1)
+				}
+				if got < prev {
+					t.Fatalf("ScalePosition(%d, %d, %d) = %d, less than %d for the line before",
+						position, total, lines, got, prev)
+				}
+				prev = got
+
+				if position <= 0 && got != 0 {
+					t.Fatalf("ScalePosition(%d, %d, %d) = %d, want 0", position, total, lines, got)
+				}
+				if total > 0 && position >= total-1 && position > 0 && got != lines-1 {
+					t.Fatalf("ScalePosition(%d, %d, %d) = %d, want the last line %d", position, total, lines, got, lines-1)
+				}
+				if total > 2 && lines > 1 && position > 0 && position < total-1 && lines >= total && got == lines-1 {
+					t.Fatalf("ScalePosition(%d, %d, %d) = %d: a line before the last became the last",
+						position, total, lines, got)
+				}
+				if total == lines && position >= 0 && position < total && got != position {
+					t.Fatalf("ScalePosition(%d, %d, %d) = %d, want it unchanged", position, total, lines, got)
+				}
+			}
+		}
 	}
 }
 
@@ -378,8 +546,15 @@ func TestStartupReopensLastBook(t *testing.T) {
 			third.InitDatabase()
 			OpenBook(third, fileName, 25)
 			RestorePosition(third, fileName, lastFileConf)
-			if want := (total / 2) * len(third.Lines) / total; third.LastPosition != want {
+			narrow := len(third.Lines)
+			if narrow <= total {
+				t.Fatalf("sample book has %d lines at width 25 and %d at width 40, want more", narrow, total)
+			}
+			if want := (total / 2) * (narrow - 1) / (total - 1); third.LastPosition != want {
 				t.Errorf("position at width 25 = %d, want %d", third.LastPosition, want)
+			}
+			if third.LastLength != narrow {
+				t.Errorf("length at width 25 = %d, want %d", third.LastLength, narrow)
 			}
 		})
 	}
@@ -416,8 +591,6 @@ func TestStartupKeepsProgressOfMissingLastBook(t *testing.T) {
 }
 
 func TestRestorePositionScalesLibraryPosition(t *testing.T) {
-	t.Skip("known bug: a position from the library is not scaled to the current width (issue #4)")
-
 	conf := &cf.Config{
 		LastFile: "library.fb2",
 		UseDb:    true,
@@ -469,6 +642,53 @@ func TestPrepareLibraryBook(t *testing.T) {
 	// A negative saved position starts from the first line.
 	if pos, err = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: -5}, 40); err != nil || pos != 0 {
 		t.Errorf("negative saved position: start = %d (error %v), want 0", pos, err)
+	}
+}
+
+// A position saved in the library at another width is scaled to the book as
+// it is formatted for the reader now.
+func TestPrepareLibraryBookScalesPosition(t *testing.T) {
+	bookPath := sampleBookPath(t)
+
+	conf := &cf.Config{}
+	if err := OpenBook(conf, bookPath, 40); err != nil {
+		t.Fatalf("OpenBook: %v", err)
+	}
+	total := len(conf.Lines)
+	if total < 4 {
+		t.Fatalf("sample book has only %d lines at width 40", total)
+	}
+
+	tests := []struct {
+		name             string
+		lineLast, saved  int
+		wantPos, wantLen int
+	}{
+		{"same width", total / 2, total, total / 2, total},
+		{"saved in a narrower terminal", total, 2*total - 1, total / 2, total},
+		{"saved in a wider terminal", 1, 3, (total - 1) / 2, total},
+		{"first line", 0, 5 * total, 0, total},
+		{"last line, saved in a narrower terminal", 5*total - 1, 5 * total, total - 1, total},
+		{"last line, saved in a wider terminal", 1, 2, total - 1, total},
+		{"past the end of the saved length", 7 * total, 5 * total, total - 1, total},
+		{"negative", -1, 5 * total, 0, total},
+		{"no saved length", 2, 0, 2, total},
+		{"no saved length, past the end", total + 3, 0, total - 1, total},
+		{"negative saved length", 2, -10, 2, total},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := &cf.Config{LastFile: "previous.fb2", LastPosition: 77, LastLength: 999}
+			b := common.BookRecord{FilePath: bookPath, LineLast: tt.lineLast, LineTotal: tt.saved}
+			pos, err := PrepareLibraryBook(conf, b, 40)
+			if err != nil {
+				t.Fatalf("PrepareLibraryBook: %v", err)
+			}
+			if pos != tt.wantPos || conf.LastLength != tt.wantLen {
+				t.Errorf("saved %d/%d: start = %d of %d, want %d of %d",
+					tt.lineLast, tt.saved, pos, conf.LastLength, tt.wantPos, tt.wantLen)
+			}
+		})
 	}
 }
 

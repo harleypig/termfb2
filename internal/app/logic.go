@@ -53,54 +53,87 @@ func ChooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf 
 	return fileName, lastFileConf
 }
 
-// RestorePosition sets the position to start reading from. The position of
-// the last opened book is scaled to the current number of lines; for any
-// other book the position saved in the library is used.
+// ScalePosition converts a saved reading position to the book as it is
+// formatted now. position is the line that was at the top of the reader when
+// the book had total lines; lines is the number of lines the book has at the
+// current width. The result is always a valid line: from 0 to lines-1, or 0
+// if the book has no lines.
+//
+// The first line maps to the first line and the last line to the last one;
+// the lines between them are spread evenly:
+//
+//	position * (lines-1) / (total-1)
+//
+// rounded down, so rounding never moves the reader forward and a position
+// that is not on the last line never becomes "the end". With total == lines
+// the position does not change.
+//
+// A saved position outside the saved book (negative, or total and more) is
+// limited to its first or last line before scaling. If total is not known
+// (0 or less) the position is used as a line of the current book and only
+// limited to it.
+func ScalePosition(position, total, lines int) int {
+	if lines <= 0 || position <= 0 {
+		return 0
+	}
+	if total <= 0 {
+		return min(position, lines-1)
+	}
+	if position >= total-1 {
+		return lines - 1
+	}
+
+	// here 0 < position < total-1, so total-1 is at least 2; int64 keeps the
+	// product from overflowing where int is 32 bits wide
+	return int(int64(position) * int64(lines-1) / int64(total-1))
+}
+
+// RestorePosition sets the position to start reading from, scaled to the
+// current number of lines (see ScalePosition). The last opened book
+// continues from the position saved with it. Any other book continues from
+// the position saved in the library; if the library is off or does not have
+// the book, it starts from the beginning.
 //
 // If the book could not be loaded there is nothing to restore. The length is
 // cleared so that closing the application saves nothing and the progress
 // saved earlier for that book survives.
 func RestorePosition(conf *cf.Config, fileName, lastFileConf string) {
-	if len(conf.Lines) == 0 {
+	lines := len(conf.Lines)
+	if lines == 0 {
 		conf.LastLength = 0
 		return
 	}
-	if conf.LastLength > 0 && conf.LastLength != len(conf.Lines) {
-		conf.LastPosition = conf.LastPosition * len(conf.Lines) / conf.LastLength
-	}
-	if fileName != "" && lastFileConf != conf.LastFile && conf.UseDb {
-		b, found := conf.DbDriver.BookByFilePath(fileName)
-		if found {
-			conf.LastPosition = b.LineLast
-			conf.LastLength = b.LineTotal
-		} else {
-			conf.LastPosition = 0
+
+	position, total := conf.LastPosition, conf.LastLength
+	if fileName != "" && lastFileConf != conf.LastFile {
+		// not the book the saved position belongs to
+		position, total = 0, 0
+		if conf.UseDb {
+			if b, found := conf.DbDriver.BookByFilePath(fileName); found {
+				position, total = b.LineLast, b.LineTotal
+			}
 		}
 	}
+
+	conf.LastPosition = ScalePosition(position, total, lines)
+	conf.LastLength = lines
 }
 
 // PrepareLibraryBook opens a book from the library and makes it the current
-// one. It returns the line to show first: the saved position, limited to the
-// length of the formatted book. If the book cannot be read an error is
-// returned and the current book is left as it is.
+// one. It returns the line to show first: the position saved in the library
+// record, scaled to the length of the formatted book (see ScalePosition). If
+// the book cannot be read an error is returned and the current book is left
+// as it is.
 func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) (int, error) {
 	fileName := b.FilePath
 
 	if err := OpenBook(conf, fileName, width); err != nil {
 		return 0, err
 	}
-	lastPosition := b.LineLast
 	conf.LastLength = len(conf.Lines)
 	conf.LastFile = fileName
 
-	if lastPosition >= conf.LastLength {
-		lastPosition = conf.LastLength - 1
-	}
-	if lastPosition < 0 {
-		lastPosition = 0
-	}
-
-	return lastPosition, nil
+	return ScalePosition(b.LineLast, b.LineTotal, conf.LastLength), nil
 }
 
 // ReaderTitle generates the reader window title: percent read, the current
