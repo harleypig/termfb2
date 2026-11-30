@@ -8,7 +8,7 @@ import (
 
 	term "github.com/nsf/termbox-go"
 
-	"github.com/harleypig/termfb2/common"
+	"github.com/harleypig/termfb2/internal/common"
 )
 
 // testHome is a fake home directory shared by the whole package. It is set

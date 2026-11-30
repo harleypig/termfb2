@@ -3,7 +3,7 @@ package db
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/harleypig/termfb2/common"
+	"github.com/harleypig/termfb2/internal/common"
 	"os"
 	path "path/filepath"
 	"sort"
