@@ -25,6 +25,9 @@ type fakeDb struct {
 	sortCalls      []sortCall
 	deleted        []int
 	updates        int
+	// what the last UpdateBookInDb was called with
+	lastPath                 string
+	lastPosition, lastLength int
 	// updateErr is returned by UpdateBookInDb
 	updateErr error
 }
@@ -52,6 +55,7 @@ func (f *fakeDb) DeleteBookByIndex(index int) error {
 
 func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) error {
 	f.updates++
+	f.lastPath, f.lastPosition, f.lastLength = bookPath, position, length
 	return f.updateErr
 }
 
@@ -967,7 +971,7 @@ func TestLibraryCellText(t *testing.T) {
 	}{
 		{0, 0, "Asimov, Isaac", true},
 		{0, 1, "Foundation", true},
-		{0, 2, "50%", true},
+		{0, 2, "51%", true},
 		{1, 1, "Dandelion Wine", true},
 		{1, 99, "", true}, // unknown column of an existing row
 		{2, 0, "", false}, // the table can ask for rows that were just filtered out

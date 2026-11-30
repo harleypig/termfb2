@@ -224,11 +224,11 @@ func libraryFB2(b libBook) string {
 }
 
 // libraryDone is the text of the Done column for a record: the line the book
-// was left at (from 0) as a percentage of its lines, rounded down. The reader
-// counts the same line from 1 in its title, so the two disagree; see
+// was left at (from 0 in the record, counted from 1 here) as a percentage of
+// its lines, rounded down. It is the percent of the reader's title; see
 // TestLibraryDoneAgreesWithReader.
 func libraryDone(lineLast, lineTotal int) string {
-	return fmt.Sprintf("%d%%", lineLast*100/lineTotal)
+	return fmt.Sprintf("%d%%", (lineLast+1)*100/lineTotal)
 }
 
 // The columns of the library table, as indexes into a row of libraryView.
@@ -511,7 +511,9 @@ const (
 )
 
 // libraryExtraBook is a book that is not in the standard library: the one to
-// read when the open book must not be in the list.
+// read when the open book must be new to the library. It is added to the
+// library when it is opened, between Dickens and Tolstoy in the default
+// order.
 func libraryExtraBook() libBook {
 	return libBook{File: "extra.fb2", First: "Mary", Last: "Shelley", Title: "Frankenstein", Genre: "horror"}
 }

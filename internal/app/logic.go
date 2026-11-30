@@ -118,16 +118,16 @@ func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) (int, e
 
 // ReaderTitle generates the reader window title: percent read, the current
 // line out of the total, and a short book description. topLine starts from 0.
-// Without a book (no lines) the position is shown as 0 of 0.
+// Without a book (no lines) the position is shown as 0 of 0. The percent is
+// common.PercentRead, the same as in the library.
 func ReaderTitle(topLine, totalLines int, info fbutils.BookInfo) string {
 	if totalLines <= 0 {
 		return fmt.Sprintf("[0%%] [0/0] %s", TitleForBook(info))
 	}
 
-	topLine++
 	return fmt.Sprintf("[%v%%] [%v/%v] %s",
-		int(topLine*100/totalLines),
-		topLine, totalLines, TitleForBook(info))
+		common.PercentRead(topLine, totalLines),
+		topLine+1, totalLines, TitleForBook(info))
 }
 
 // LibraryTitle generates the library dialog title that shows the filter.
@@ -141,9 +141,10 @@ func RemoveBookPrompt(title string) string {
 }
 
 // CheckBookRemovable tells whether a book may be removed from the library.
-// The book that is open in the reader may not: its progress is saved to the
-// library when it is closed, which would put it straight back. The error is
-// the message to show to the user.
+// The book that is open in the reader may not: it is in the library from the
+// moment it is opened, and its progress is saved there when it is closed,
+// which would put it straight back. The error is the message to show to the
+// user.
 func CheckBookRemovable(conf *cf.Config, book common.BookRecord) error {
 	if conf.LastFile != "" && SameBook(conf, book.FilePath, conf.LastFile) {
 		return fmt.Errorf("'%s' is open in the reader and cannot be removed from the library", book.Title)

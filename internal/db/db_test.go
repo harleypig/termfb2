@@ -1060,3 +1060,210 @@ func TestLibraryDirectoryMissingOrBlocked(t *testing.T) {
 		t.Error("a file in place of the books directory returned no error")
 	}
 }
+
+// A book that is at its last line when its record is created is completed
+// (issue #70): Completed used to be set only when an existing record was
+// updated.
+func TestNewBookAtTheLastLineIsCompleted(t *testing.T) {
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 99, 100)
+	addBook(d, pathDandelion, "Ray", "Bradbury", "Dandelion Wine", "prose", "", 98, 100)
+	addBook(d, pathChildhood, "Arthur", "Clarke", "Childhood's End", "sf", "", 0, 1)
+
+	for _, lib := range []*FileDb{d, openDb(t, dir)} {
+		b, _ := lib.BookByFilePath(pathFoundation)
+		if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
+			t.Errorf("new book at its last line: Completed = %q is not RFC 3339: %v", b.Completed, err)
+		}
+		if b.Completed != b.Added {
+			t.Errorf("Completed = %q, Added = %q; want the same time, both are now", b.Completed, b.Added)
+		}
+		if b, _ := lib.BookByFilePath(pathDandelion); b.Completed != "" {
+			t.Errorf("new book at the line before the last: Completed = %q, want it empty", b.Completed)
+		}
+		if b, _ := lib.BookByFilePath(pathChildhood); b.Completed == "" {
+			t.Error("new book of one line: Completed is empty")
+		}
+	}
+}
+
+// writeRecord puts a record file into the library, as an earlier version of
+// the program left it.
+func writeRecord(t *testing.T, dir string, b common.BookRecord) {
+	t.Helper()
+	if err := (&jsonStore{dir: booksDir(dir)}).write(b.Id, &b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A record that is at its last line without a completion time - saved by a
+// version that did not set it for a new record - gets the time the next time
+// the book is saved, although its position has not changed (issue #70).
+func TestUnchangedPositionAtTheLastLineIsCompleted(t *testing.T) {
+	dir := t.TempDir()
+	old := common.BookRecord{
+		Id: "00000000-0000-4000-8000-000000000001", FilePath: pathFoundation, Title: "Foundation",
+		Added: "2020-01-02T03:04:05Z", LineLast: 99, LineTotal: 100,
+	}
+	writeRecord(t, dir, old)
+
+	d := openDb(t, dir)
+	if err := d.UpdateBookInDb(pathFoundation, 99, 100, &common.BookRecord{}); err != nil {
+		t.Fatalf("UpdateBookInDb: %v", err)
+	}
+
+	for _, lib := range []*FileDb{d, openDb(t, dir)} {
+		b, _ := lib.BookByFilePath(pathFoundation)
+		if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
+			t.Fatalf("Completed = %q is not RFC 3339: %v", b.Completed, err)
+		}
+		want := old
+		want.Completed = b.Completed
+		if b != want {
+			t.Errorf("record = %+v, want only Completed set: %+v", b, want)
+		}
+	}
+}
+
+// Once set, the completion time is never changed: not by saving the same
+// position again, not by reading the book again, and not by a new length.
+func TestCompletedIsNeverChanged(t *testing.T) {
+	const completed = "2020-06-06T10:00:00Z"
+	dir := t.TempDir()
+	writeRecord(t, dir, common.BookRecord{
+		Id: "00000000-0000-4000-8000-000000000001", FilePath: pathFoundation, Title: "Foundation",
+		Added: "2020-01-02T03:04:05Z", Completed: completed, LineLast: 99, LineTotal: 100,
+	})
+	recordPath := filepath.Join(booksDir(dir), "00000000-0000-4000-8000-000000000001.json")
+	onDisk, err := os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	d := openDb(t, dir)
+	// the same position: nothing to save, the file is not written again
+	if err := d.UpdateBookInDb(pathFoundation, 99, 100, &common.BookRecord{}); err != nil {
+		t.Fatalf("UpdateBookInDb: %v", err)
+	}
+	if data, err := os.ReadFile(recordPath); err != nil || string(data) != string(onDisk) {
+		t.Errorf("the record file changed although nothing did (error %v):\n%s", err, data)
+	}
+
+	for _, step := range []struct{ pos, length int }{
+		{0, 100}, {99, 100}, {40, 80}, {79, 80}, {79, 80}, {10, 80},
+	} {
+		if err := d.UpdateBookInDb(pathFoundation, step.pos, step.length, &common.BookRecord{}); err != nil {
+			t.Fatalf("UpdateBookInDb(%d, %d): %v", step.pos, step.length, err)
+		}
+		for _, lib := range []*FileDb{d, openDb(t, dir)} {
+			b, _ := lib.BookByFilePath(pathFoundation)
+			if b.Completed != completed || b.LineLast != step.pos || b.LineTotal != step.length {
+				t.Fatalf("at %d/%d: record is at %d/%d with Completed = %q, want it kept as %q",
+					step.pos, step.length, b.LineLast, b.LineTotal, b.Completed, completed)
+			}
+		}
+	}
+}
+
+// A book that is not at its last line is not completed by being saved, new
+// or not.
+func TestUnfinishedBookIsNotCompleted(t *testing.T) {
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
+	for _, pos := range []int{0, 50, 98, 98} {
+		if err := d.UpdateBookInDb(pathFoundation, pos, 100, &common.BookRecord{}); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := openDb(t, dir).BookByFilePath(pathFoundation); b.Completed != "" {
+			t.Fatalf("at line %d of 100: Completed = %q, want it empty", pos+1, b.Completed)
+		}
+	}
+}
+
+// The sort key of the "Done" column is the number the column shows
+// (common.PercentRead): the line is counted from 1, as in the reader's title.
+func TestPercentReadIsTheNumberOfTheDoneColumn(t *testing.T) {
+	for _, tt := range []struct{ line, total, want int }{
+		{31, 63, 50}, {62, 63, 100}, {61, 63, 98}, {0, 63, 1}, {0, 0, 0}, {10, 0, 0}, {0, 1, 100},
+	} {
+		b := common.BookRecord{LineLast: tt.line, LineTotal: tt.total}
+		if got := percentRead(&b); got != tt.want {
+			t.Errorf("percentRead(line %d of %d) = %d, want %d", tt.line, tt.total, got, tt.want)
+		}
+		if got := common.PercentRead(tt.line, tt.total); got != tt.want {
+			t.Errorf("common.PercentRead(%d, %d) = %d, want %d", tt.line, tt.total, got, tt.want)
+		}
+	}
+
+	// a finished book sorts after one that is at the line before the last
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 62, 63)
+	addBook(d, pathDandelion, "Ray", "Bradbury", "Dandelion Wine", "prose", "", 61, 63)
+	addBook(d, pathChildhood, "Arthur", "Clarke", "Childhood's End", "sf", "", 0, 63)
+	d.SetSortMode(common.FIELD_PERCENT, true)
+	checkTitles(t, "by percent", d.FilteredBooks(), "Childhood's End", "Dandelion Wine", "Foundation")
+}
+
+// A save that fails names the book and the library, not the temporary file
+// the record is written to first (issue #70).
+func TestFailedSaveDoesNotNameTheTemporaryFile(t *testing.T) {
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+	book, _ := d.BookByFilePath(pathDandelion)
+
+	// A directory in the place of the temporary file makes the write fail.
+	tmpPath := filepath.Join(booksDir(dir), book.Id+".json.tmp")
+	if err := os.Mkdir(tmpPath, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	err := d.UpdateBookInDb(pathDandelion, 40, 100, &common.BookRecord{})
+	if err == nil {
+		t.Fatal("update that cannot be written returned no error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, ".tmp") || strings.Contains(msg, book.Id) {
+		t.Errorf("error %q names the temporary file or the record ID", msg)
+	}
+	if want := "cannot save the progress of " + pathDandelion + ": cannot write to " + booksDir(dir) + ": "; !strings.HasPrefix(msg, want) {
+		t.Errorf("error = %q, want it to begin with %q", msg, want)
+	}
+	if strings.Contains(msg, "\n") {
+		t.Errorf("error %q is more than one line", msg)
+	}
+}
+
+// The same for the last step of a write, putting the temporary file in the
+// place of the record, and the reason stays in the chain of the error.
+func TestStoreWriteErrorNamesTheDirectory(t *testing.T) {
+	s := &jsonStore{dir: filepath.Join(t.TempDir(), "books")}
+	// A directory that is not empty in the place of the record: the
+	// temporary file is written but cannot replace it.
+	if err := os.MkdirAll(filepath.Join(s.dir, "id.json", "in the way"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	err := s.write("id", struct{}{})
+	if err == nil {
+		t.Fatal("write over a directory returned no error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, ".tmp") || strings.Contains(msg, "id.json") || strings.Contains(msg, "rename") {
+		t.Errorf("error %q names the files or the system call of the write", msg)
+	}
+	if want := "cannot write to " + s.dir + ": "; !strings.HasPrefix(msg, want) {
+		t.Errorf("error = %q, want it to begin with %q", msg, want)
+	}
+
+	var pathErr *os.PathError
+	var linkErr *os.LinkError
+	if errors.As(err, &pathErr) || errors.As(err, &linkErr) {
+		t.Errorf("error %q still carries the path of the temporary file", msg)
+	}
+	if errors.Unwrap(err) == nil {
+		t.Errorf("error %q has no reason in its chain", msg)
+	}
+}

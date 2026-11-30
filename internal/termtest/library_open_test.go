@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The library dialog (F2): how it opens and looks, and opening a book from
@@ -56,7 +57,7 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 	want := [][]string{
 		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor", "sf", "2023-03-03T10:00:00Z", "", lib.Path("found.fb2")},
 		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", "2020-04-04T10:00:00Z", "2020-06-06T10:00:00Z", lib.Path("zzz.fb2")},
-		{"3", "Dickens, Charles", "Bleak House", "0%", "Chancery", "prose", "2022-02-02T10:00:00Z", "", lib.Path("bleak.fb2")},
+		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", "2022-02-02T10:00:00Z", "", lib.Path("bleak.fb2")},
 		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", "2024-01-01T10:00:00Z", "2019-09-09T10:00:00Z", lib.Path("anna.fb2")},
 		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", "2021-05-05T10:00:00Z", "", lib.Path("peace.fb2")},
 	}
@@ -71,8 +72,6 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 // The Done column and the title of the reader show how much of a book is
 // read; they must agree, and a book that was read to its end is 100% done.
 func TestLibraryDoneAgreesWithReader(t *testing.T) {
-	t.Skip("known bug: the Done column counts the line from 0 and the reader from 1, so a book left at line 32 of 63 is 50% in the reader and 49% in the library, and a finished book is 98% done")
-
 	_, s := startStandardLibrary(t, Options{})
 	v := s.WaitLibrary("open", nil)
 	if got := v.Row("Foundation")[libColDone]; got != "50%" {
@@ -81,35 +80,53 @@ func TestLibraryDoneAgreesWithReader(t *testing.T) {
 	if got := v.Row("Villette")[libColDone]; got != "100%" {
 		t.Errorf("Done of a book that was read to its last line = %q, want 100%%", got)
 	}
+	// a book at its first line is 1% in the reader ("[1%] [1/63]")
+	if got := v.Row("Bleak House")[libColDone]; got != "1%" {
+		t.Errorf("Done of a book at its first line = %q, want the 1%% of the reader's title", got)
+	}
 }
 
-// A new library shows only the header. The book that is being read is added
-// to the library when it is closed, so it is not in the list on the first
-// run, and it is on the second.
-//
-// This pins what the program does. Whether the open book should rather be
-// listed at once is a question of issue #59; see the pull request.
-func TestLibraryIsEmptyOnTheFirstRun(t *testing.T) {
+// The book that is being read is in the library from the moment it is
+// opened (issue #73): on the very first run the dialog lists it, at the line
+// it was opened at, and its record is on disk while the book is still open.
+// Where the book is left is saved when it is closed, to the same record.
+func TestLibraryListsTheOpenBookOnTheFirstRun(t *testing.T) {
+	started := time.Now()
 	lib := newLibrary(t)
 	lib.AddFile(libraryExtraBook())
 	s := lib.Start("extra.fb2", Options{})
 	s.WaitTitle("[1%] [1/63] M.Shelley - Frankenstein")
 
 	v := s.OpenLibrary()
-	if len(v.Rows) != 0 {
-		t.Errorf("the library of a first run has rows: %q", v.Rows)
+	want := []string{"1", "Shelley, Mary", "Frankenstein", "1%", "", "horror"}
+	if len(v.Rows) != 1 || !reflect.DeepEqual(v.Rows[0][:len(want)], want) {
+		t.Errorf("the library of a first run = %q, want one row beginning with %q", v.Rows, want)
 	}
 	if got := strings.Join(v.Header, " "); !strings.HasPrefix(got, "# Author Title Done Sequence Genre Added") {
 		t.Errorf("the header = %q", got)
 	}
-	if v.Status != "" {
-		t.Errorf("the bottom line = %q, want it empty", v.Status)
+	s.WaitLibrarySelected("1", "Shelley, Mary")
+
+	// on disk while the book is still open
+	if got := lib.RecordFiles(); got != "extra.fb2" {
+		t.Fatalf("records while the first book is open: %q, want the book", got)
 	}
-	if _, _, ok := s.LibrarySelected(); ok {
-		t.Error("a cell is selected in an empty list")
+	opened := lib.Records()["extra.fb2"]
+	if opened.LineLast != 0 || opened.LineTotal != 63 || opened.Completed != "" {
+		t.Errorf("the record of the open book: line %d of %d, Completed %q; want line 0 of 63, not completed",
+			opened.LineLast, opened.LineTotal, opened.Completed)
 	}
-	if got := lib.RecordFiles(); got != "" {
-		t.Errorf("records on disk while the first book is still open: %q", got)
+	if opened.Title != "Frankenstein" || opened.LastName != "Shelley" || opened.FilePath != lib.Path("extra.fb2") {
+		t.Errorf("the record of the open book = %+v", opened)
+	}
+	expectRecentTime(t, "Added", opened.Added, started)
+
+	// it is the open book, so it cannot be removed, on the first run as on
+	// any other
+	s.Press("DC")
+	s.WaitLibraryStatus("'Frankenstein' is open in the reader and cannot be removed from the library")
+	if got := lib.RecordFiles(); got != "extra.fb2" {
+		t.Errorf("records after Delete on the open book: %q", got)
 	}
 
 	s.Press("Escape")
@@ -118,33 +135,64 @@ func TestLibraryIsEmptyOnTheFirstRun(t *testing.T) {
 	s.WaitTitle("[22/63]")
 	s.LibraryQuit()
 
-	// closing the book added it
+	// closing the book saved where it was left, to the record it has
 	if got := lib.RecordFiles(); got != "extra.fb2" {
 		t.Fatalf("records after the first run: %q, want the book that was read", got)
+	}
+	closed := lib.Records()["extra.fb2"]
+	wantClosed := opened
+	wantClosed.LineLast = 21
+	if closed != wantClosed {
+		t.Errorf("the record after the first run =\n%+v, want the one of the open book at line 21:\n%+v", closed, wantClosed)
 	}
 
 	s = lib.Start("extra.fb2", Options{})
 	s.WaitTitle("[22/63] M.Shelley - Frankenstein")
 	v = s.OpenLibrary()
-	want := []string{"1", "Shelley, Mary", "Frankenstein", libraryDone(21, 63), "", "horror"}
+	want = []string{"1", "Shelley, Mary", "Frankenstein", libraryDone(21, 63), "", "horror"}
 	if len(v.Rows) != 1 || !reflect.DeepEqual(v.Rows[0][:len(want)], want) {
 		t.Errorf("the library of the second run = %q, want one row beginning with %q", v.Rows, want)
+	}
+	// opening it again is not adding it again
+	if again := lib.Records()["extra.fb2"]; again != wantClosed {
+		t.Errorf("the record in the second run =\n%+v, want it unchanged:\n%+v", again, wantClosed)
 	}
 }
 
 // The keys of the dialog do no harm in an empty list, and Enter only closes
 // it.
+//
+// The book that is open is in the library from the moment it is opened
+// (issue #73), so the list is empty only if the library cannot be written.
+// That is how the test gets its empty list, and why the program ends with an
+// error.
 func TestLibraryKeysInAnEmptyList(t *testing.T) {
+	SkipIfRoot(t)
 	lib := newLibrary(t)
-	lib.AddFile(libraryExtraBook())
+	book := lib.AddFile(libraryExtraBook())
+	if err := os.MkdirAll(lib.recordsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(lib.recordsDir(), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(lib.recordsDir(), 0o755) })
+
 	s := lib.Start("extra.fb2", Options{})
 	reader := s.WaitTitle("[1%] [1/63] M.Shelley - Frankenstein")
 
-	s.OpenLibrary()
+	v := s.OpenLibrary()
+	if len(v.Rows) != 0 || v.Status != "" {
+		t.Errorf("the library that cannot be written: rows %q, bottom line %q; want neither", v.Rows, v.Status)
+	}
+	if _, _, ok := s.LibrarySelected(); ok {
+		t.Error("a cell is selected in an empty list")
+	}
+
 	s.Press("Down", "Up", "PageDown", "PageUp", "Left", "DC", "BSpace", "C-u", "Right", "F4")
 	// the last key sorts by the title; that the mark is there shows that all
 	// the keys were taken
-	v := s.WaitLibrary("the sort mark on Title", func(v libraryView) bool {
+	v = s.WaitLibrary("the sort mark on Title", func(v libraryView) bool {
 		return len(v.Header) > libColTitle && strings.HasSuffix(v.Header[libColTitle], libMarkAscending)
 	})
 	if len(v.Rows) != 0 || v.Title != "Book list []" || v.Status != "" {
@@ -156,7 +204,19 @@ func TestLibraryKeysInAnEmptyList(t *testing.T) {
 
 	s.Press("Enter")
 	s.WaitLibraryScreen(reader)
-	s.LibraryQuit()
+
+	// the book that could not be added is reported, once, at exit
+	if code := s.Quit(); code != 1 {
+		t.Errorf("exit code = %d, want 1: the book could not be added to the library", code)
+	}
+	stderr := s.Stderr()
+	if !strings.HasPrefix(stderr, "termfb2: cannot add "+book+" to the library: ") ||
+		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("standard error = %q, want one line that says that %s could not be added to the library, and why", stderr, book)
+	}
+	if got := lib.RecordFiles(); got != "" {
+		t.Errorf("records = %q, want none: the library cannot be written", got)
+	}
 }
 
 // Enter with a filter that left no book in the list only closes the dialog.
@@ -188,7 +248,7 @@ func TestLibraryBottomLineFollowsSelection(t *testing.T) {
 		{"Down", "2", "Bronte, Charlotte"},
 		{"Right", "2", "Villette"},
 		{"Right", "2", libraryDone(62, 63)},
-		{"Down", "3", "0%"},
+		{"Down", "3", libraryDone(0, 63)},
 		{"Up", "2", libraryDone(62, 63)},
 		{"Left", "2", "Villette"},
 		{"End", "2", lib.Path("zzz.fb2")},
@@ -390,8 +450,8 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	if got := v.Row("Foundation")[libColDone]; got != libraryDone(52, 63) {
 		t.Errorf("Done of the book that was open = %q, want %q", got, libraryDone(52, 63))
 	}
-	if got := v.Row("Bleak House")[libColDone]; got != "0%" {
-		t.Errorf("Done of the book that is open now = %q, want 0%%", got)
+	if got := v.Row("Bleak House")[libColDone]; got != "1%" {
+		t.Errorf("Done of the book that is open now = %q, want the 1%% of the reader's title", got)
 	}
 
 	// and going back continues where the first book was left
