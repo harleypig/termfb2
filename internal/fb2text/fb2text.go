@@ -206,6 +206,24 @@ func isInBookContent(path []string) bool {
 		path[1] == "body"
 }
 
+// isInline reports whether an FB2 tag sits inside a line of text: a link or
+// a footnote reference (a), sub, sup, strikethrough, code, style, and image.
+// Such a tag does not start or end a paragraph. Its text, if any, is a part
+// of the paragraph around it; an image has none and leaves no trace.
+//
+// An image can also stand between paragraphs. It needs nothing special there:
+// no line is being collected at that place.
+//
+// emphasis and strong are inline as well, but they leave marks in the line
+// and are dealt with separately.
+func isInline(tag string) bool {
+	switch tag {
+	case "a", "sub", "sup", "strikethrough", "code", "style", "image":
+		return true
+	}
+	return false
+}
+
 func isInside(path []string, sectionName string) bool {
 	n := len(path) - 1
 	if n < 0 {
@@ -292,6 +310,11 @@ func squeezeSpaces(s string) string {
 //   - {{emon}} and {{emoff}} are around emphasised text, <emphasis> or
 //     <strong> in FB2. FormatBook removes them.
 //
+// The other FB2 tags that sit inside a line of text (a, sub, sup,
+// strikethrough, code, style) leave only their text, in its place: a
+// footnote reference [1] stays where the author put it. An image inside a
+// paragraph leaves nothing.
+//
 // A line without a tag at its beginning is an ordinary paragraph. FormatBook
 // breaks it into lines no longer than the width, at spaces; a word longer
 // than the width is cut. With justification on, every line of a paragraph
@@ -335,6 +358,8 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 				currLine = ""
 			} else if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
 				currLine += "{{emon}}"
+			} else if isInline(se.Name.Local) {
+				// the line collected so far goes on
 			} else if se.Name.Local == "sequence" {
 				for i := 0; i < len(se.Attr); i++ {
 					if se.Attr[i].Name.Local == "name" {
@@ -364,7 +389,9 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 				return binfo, lines, &DamagedError{Err: fmt.Errorf("unexpected end tag </%s>", se.Name.Local)}
 			}
 			tags = tags[:len(tags)-1]
-			if isInBookInfo(tags) {
+			if isInline(se.Name.Local) {
+				// the block the tag is in ends the line
+			} else if isInBookInfo(tags) {
 				if se.Name.Local == "genre" {
 					binfo.Genre = currLine
 				} else if se.Name.Local == "first-name" && isInside(tags, "author") {
@@ -391,7 +418,13 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 		case xml.CharData:
 			ss := string(se)
 			if strings.Trim(ss, "\n\r ") != "" {
-				currLine += squeezeSpaces(ss)
+				ss = squeezeSpaces(ss)
+				// Text after a tag that left nothing, like an image between
+				// two words, must not double the space before it.
+				if strings.HasSuffix(currLine, " ") {
+					ss = strings.TrimPrefix(ss, " ")
+				}
+				currLine += ss
 			}
 		}
 	}
