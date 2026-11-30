@@ -3,7 +3,7 @@ package db
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/VladimirMarkelov/termfb2/common"
+	"github.com/harleypig/termfb2/common"
 	scribble "github.com/nanobox-io/golang-scribble"
 	"github.com/nu7hatch/gouuid"
 	"os"
