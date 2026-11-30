@@ -16,4 +16,6 @@ const (
 	FIELD_COMPLETED = "completed"
 	FIELD_GENRE     = "genre"
 	FIELD_PERCENT   = "percent"
+	FIELD_SEQUENCE  = "sequence"
+	FIELD_FILEPATH  = "filepath"
 )

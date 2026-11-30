@@ -11,12 +11,24 @@ import (
 	"time"
 )
 
+// FileDb is the library: the books that were opened, with their reading
+// progress, stored as one file per book.
+//
+// books is the only place the records live in memory. byPath, view and
+// filtered are derived from it by rebuild, which every change to books, the
+// filter or the sort mode must call; nothing else may write to them.
 type FileDb struct {
 	store *jsonStore
 
-	bookMap      map[string]common.BookRecord
-	bookList     []common.BookRecord
-	bookFiltered []common.BookRecord
+	// books holds every record, in the order it was loaded or added.
+	books []*common.BookRecord
+
+	// byPath finds a record of books by its file path.
+	byPath map[string]*common.BookRecord
+	// view is the records of books that match the filter, in sort order.
+	view []*common.BookRecord
+	// filtered is a copy of the records of view, handed out to callers.
+	filtered []common.BookRecord
 
 	filter   string
 	sortMode string
@@ -40,36 +52,33 @@ func (db *FileDb) ReadDatabase() {
 		return
 	}
 
-	db.bookMap = make(map[string]common.BookRecord, 0)
-	db.bookList = make([]common.BookRecord, 0)
-	db.bookFiltered = make([]common.BookRecord, 0)
+	db.books = make([]*common.BookRecord, 0, len(records))
 	for _, r := range records {
 		b := common.BookRecord{}
 		if err := json.Unmarshal(r, &b); err != nil {
 			fmt.Printf("Failed to parse book list: %v\n", err)
 			os.Exit(1)
 		}
-		db.bookMap[b.FilePath] = b
-		db.bookList = append(db.bookList, b)
-		db.bookFiltered = append(db.bookFiltered, b)
+		db.books = append(db.books, &b)
 	}
-	db.bookArraySort()
+	db.rebuild()
 }
 
 func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) {
-	book, found := db.bookMap[bookPath]
+	book, found := db.byPath[bookPath]
 	if found {
-		if book.LineLast != pos || book.LineTotal != length {
-			book.LineLast = pos
-			book.LineTotal = length
-			if pos+1 == length && book.Completed == "" {
-				t := time.Now()
-				book.Completed = t.Format(time.RFC3339)
-			}
-			db.store.write(book.Id, &book)
+		if book.LineLast == pos && book.LineTotal == length {
+			return
+		}
+
+		book.LineLast = pos
+		book.LineTotal = length
+		if pos+1 == length && book.Completed == "" {
+			t := time.Now()
+			book.Completed = t.Format(time.RFC3339)
 		}
 	} else {
-		var book common.BookRecord
+		book = &common.BookRecord{}
 		book.Id = newID()
 		book.Title = bookInfo.Title
 		book.FirstName = bookInfo.FirstName
@@ -82,23 +91,43 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		book.Added = t.Format(time.RFC3339)
 		book.LineLast = pos
 		book.LineTotal = length
-		if db.bookMap == nil {
-			db.bookMap = make(map[string]common.BookRecord, 0)
-		}
-		db.bookMap[book.FilePath] = book
-		db.store.write(book.Id, &book)
+		db.books = append(db.books, book)
+	}
+
+	db.store.write(book.Id, book)
+	// The change can move the book in the sort order, or in or out of the
+	// filtered view.
+	db.rebuild()
+}
+
+// rebuild derives the path index and the filtered, sorted view from books.
+func (db *FileDb) rebuild() {
+	db.byPath = make(map[string]*common.BookRecord, len(db.books))
+	for _, b := range db.books {
+		db.byPath[b.FilePath] = b
+	}
+
+	db.view = db.bookFilter()
+	db.bookArraySort()
+
+	// Callers get copies, so they cannot change the library through them, and
+	// a new slice every time, so one they still hold is not changed under them.
+	db.filtered = make([]common.BookRecord, 0, len(db.view))
+	for _, b := range db.view {
+		db.filtered = append(db.filtered, *b)
 	}
 }
 
-func (db *FileDb) bookFilter() []common.BookRecord {
-	list := make([]common.BookRecord, 0)
+// bookFilter returns the books that match the current filter.
+func (db *FileDb) bookFilter() []*common.BookRecord {
+	list := make([]*common.BookRecord, 0)
 
-	if len(db.bookList) == 0 {
+	if len(db.books) == 0 {
 		return list
 	}
 
 	flt := strings.ToLower(db.filter)
-	for _, b := range db.bookList {
+	for _, b := range db.books {
 		if db.filter == "" {
 			list = append(list, b)
 		} else {
@@ -106,7 +135,8 @@ func (db *FileDb) bookFilter() []common.BookRecord {
 				strings.Contains(strings.ToLower(b.LastName), flt) ||
 				strings.Contains(strings.ToLower(b.Title), flt) ||
 				strings.Contains(strings.ToLower(b.FilePath), flt) ||
-				strings.Contains(strings.ToLower(b.Sequence), flt) {
+				strings.Contains(strings.ToLower(b.Sequence), flt) ||
+				strings.Contains(strings.ToLower(b.Genre), flt) {
 				list = append(list, b)
 			}
 		}
@@ -157,16 +187,22 @@ func compareByField(b1, b2 *common.BookRecord, field string) int {
 		return strings.Compare(b1.Completed, b2.Completed)
 	case common.FIELD_PERCENT:
 		return percentRead(b1) - percentRead(b2)
+	case common.FIELD_SEQUENCE:
+		// Sequence is the name of the series. The number of the book in the
+		// series is not stored, so there is nothing numeric to order by.
+		return strings.Compare(b1.Sequence, b2.Sequence)
+	case common.FIELD_FILEPATH:
+		return strings.Compare(b1.FilePath, b2.FilePath)
 	}
 
 	return 0
 }
 
-// bookArraySort sorts the filtered list by the current sort mode. Books that
-// are equal in that mode are put in the default order.
+// bookArraySort sorts the view by the current sort mode. Books that are equal
+// in that mode are put in the default order.
 func (db *FileDb) bookArraySort() {
-	sort.SliceStable(db.bookFiltered, func(i, j int) bool {
-		b1, b2 := &db.bookFiltered[i], &db.bookFiltered[j]
+	sort.SliceStable(db.view, func(i, j int) bool {
+		b1, b2 := db.view[i], db.view[j]
 		if c := compareByField(b1, b2, db.sortMode); c != 0 {
 			return (c < 0) == db.sortAsc
 		}
@@ -181,59 +217,50 @@ func (db *FileDb) SetFilter(filter string) {
 	}
 
 	db.filter = filter
-	db.bookFiltered = db.bookFilter()
-	db.bookArraySort()
+	db.rebuild()
 }
 
 func (db *FileDb) Filter() string {
 	return db.filter
 }
 
+// FilteredBooks returns the books that match the filter, in sort order. The
+// result is a snapshot: a change to the library replaces it and leaves a
+// slice returned earlier as it was.
 func (db *FileDb) FilteredBooks() []common.BookRecord {
-	return db.bookFiltered
+	return db.filtered
 }
 
+// DeleteBookByIndex deletes a book by its index in FilteredBooks.
 func (db *FileDb) DeleteBookByIndex(index int) {
-	if index < 0 || index >= len(db.bookFiltered) {
+	if index < 0 || index >= len(db.view) {
 		return
 	}
 
-	book := db.bookFiltered[index]
+	book := db.view[index]
 	db.store.remove(book.Id)
-	if index == len(db.bookFiltered)-1 {
-		db.bookFiltered = db.bookFiltered[:index]
-	} else {
-		db.bookFiltered = append(db.bookFiltered[:index], db.bookFiltered[index+1:]...)
-	}
 
-	ind := -1
-	for i, b := range db.bookList {
-		if b.Id == book.Id {
-			ind = i
+	for i, b := range db.books {
+		if b == book {
+			db.books = append(db.books[:i], db.books[i+1:]...)
 			break
 		}
 	}
-	if ind != -1 {
-		if ind == len(db.bookList)-1 {
-			db.bookList = db.bookList[:ind]
-		} else {
-			db.bookList = append(db.bookList[:ind], db.bookList[ind+1:]...)
-		}
-	}
+	db.rebuild()
 }
 
 func (db *FileDb) SetSortMode(field string, asc bool) {
 	if field != db.sortMode || asc != db.sortAsc {
 		db.sortMode = field
 		db.sortAsc = asc
-
-		if len(db.bookFiltered) > 0 {
-			db.bookArraySort()
-		}
+		db.rebuild()
 	}
 }
 
 func (db *FileDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
-	b, found := db.bookMap[filePath]
-	return b, found
+	b, found := db.byPath[filePath]
+	if !found {
+		return common.BookRecord{}, false
+	}
+	return *b, true
 }

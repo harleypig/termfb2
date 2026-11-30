@@ -13,6 +13,7 @@ import (
 	fbutils "github.com/VladimirMarkelov/fb2text"
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
+	term "github.com/nsf/termbox-go"
 )
 
 // fakeDb is an in-memory common.BookDb that records how it was called.
@@ -130,6 +131,27 @@ func TestChooseBook(t *testing.T) {
 		if fileName != "" || lastFileConf != "" || conf.LastFile != "" {
 			t.Errorf("got file %q, last %q, conf.LastFile %q; want all empty",
 				fileName, lastFileConf, conf.LastFile)
+		}
+	})
+
+	t.Run("relative last book is opened from the executable directory", func(t *testing.T) {
+		binPath := t.TempDir()
+		conf := &cf.Config{LastFile: "last.fb2", BinPath: binPath}
+		fileName, lastFileConf := ChooseBook(conf, "")
+		// The stored name stays relative so that a portable setup can move.
+		if fileName != filepath.Join(binPath, "last.fb2") || lastFileConf != "last.fb2" || conf.LastFile != "last.fb2" {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q, last.fb2, last.fb2",
+				fileName, lastFileConf, conf.LastFile, filepath.Join(binPath, "last.fb2"))
+		}
+	})
+
+	t.Run("absolute last book is opened as it is", func(t *testing.T) {
+		last := filepath.Join(t.TempDir(), "last.fb2")
+		conf := &cf.Config{LastFile: last, BinPath: t.TempDir()}
+		fileName, lastFileConf := ChooseBook(conf, "")
+		if fileName != last || lastFileConf != last || conf.LastFile != last {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q for all",
+				fileName, lastFileConf, conf.LastFile, last)
 		}
 	})
 
@@ -267,6 +289,120 @@ func TestRestorePosition(t *testing.T) {
 					conf.LastPosition, conf.LastLength, tt.wantPos, tt.wantLen)
 			}
 		})
+	}
+}
+
+// A book that cannot be loaded must not cost the progress saved for it: with
+// the length cleared, CloseBook saves nothing.
+func TestRestorePositionBookNotLoaded(t *testing.T) {
+	inLibrary := common.BookRecord{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}
+
+	tests := []struct {
+		name                   string
+		lastFile, lastFileConf string
+	}{
+		{"last book", "last.fb2", "last.fb2"},
+		{"another book", "library.fb2", "last.fb2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := &cf.Config{
+				LastFile:     tt.lastFile,
+				LastPosition: 50,
+				LastLength:   200,
+				UseDb:        true,
+				DbDriver:     &fakeDb{books: []common.BookRecord{inLibrary}},
+			}
+
+			RestorePosition(conf, tt.lastFile, tt.lastFileConf)
+
+			if conf.LastLength != 0 {
+				t.Errorf("length = %d, want 0 so that nothing is saved on close", conf.LastLength)
+			}
+		})
+	}
+}
+
+// The whole start-up path without the terminal: a book is closed, the
+// application starts again without an argument, and the same book comes back
+// at the saved position.
+func TestStartupReopensLastBook(t *testing.T) {
+	for _, useDb := range []bool{true, false} {
+		name := "library on"
+		if !useDb {
+			name = "library off"
+		}
+		t.Run(name, func(t *testing.T) {
+			first, _ := newTestConfig(t)
+			first.UseDb = useDb
+			first.InitDatabase()
+
+			bookPath := sampleBookPath(t)
+			OpenBook(first, bookPath, 40)
+			total := len(first.Lines)
+			if total < 4 {
+				t.Fatalf("sample book has only %d lines at width 40", total)
+			}
+			first.LastFile = bookPath
+			first.LastPosition = total / 2
+			first.LastLength = total
+			CloseBook(first)
+
+			// Second run, same width.
+			second := cf.InitConfig()
+			second.UseDb = useDb
+			fileName, lastFileConf := ChooseBook(second, "")
+			if fileName != bookPath {
+				t.Fatalf("book to open = %q, want %q", fileName, bookPath)
+			}
+			second.InitDatabase()
+			OpenBook(second, fileName, 40)
+			RestorePosition(second, fileName, lastFileConf)
+			if second.LastPosition != total/2 {
+				t.Errorf("position at the same width = %d, want %d", second.LastPosition, total/2)
+			}
+
+			// Third run in a narrower terminal: same place in the book.
+			third := cf.InitConfig()
+			third.UseDb = useDb
+			fileName, lastFileConf = ChooseBook(third, "")
+			third.InitDatabase()
+			OpenBook(third, fileName, 25)
+			RestorePosition(third, fileName, lastFileConf)
+			if want := (total / 2) * len(third.Lines) / total; third.LastPosition != want {
+				t.Errorf("position at width 25 = %d, want %d", third.LastPosition, want)
+			}
+		})
+	}
+}
+
+// The last book is gone (deleted, or its drive is not mounted): starting and
+// closing the application must keep the progress saved for it.
+func TestStartupKeepsProgressOfMissingLastBook(t *testing.T) {
+	first, _ := newTestConfig(t)
+	first.InitDatabase()
+
+	bookPath := filepath.Join(t.TempDir(), "missing.fb2")
+	first.LastFile = bookPath
+	first.LastPosition = 12
+	first.LastLength = 340
+	CloseBook(first)
+
+	second := cf.InitConfig()
+	fileName, lastFileConf := ChooseBook(second, "")
+	second.InitDatabase()
+	OpenBook(second, fileName, 40)
+	RestorePosition(second, fileName, lastFileConf)
+	CloseBook(second)
+
+	third := cf.InitConfig()
+	if third.LastFile != bookPath || third.LastPosition != 12 || third.LastLength != 340 {
+		t.Errorf("last file info = %q %d/%d, want %q 12/340",
+			third.LastFile, third.LastPosition, third.LastLength, bookPath)
+	}
+	third.InitDatabase()
+	if b, _ := third.DbDriver.BookByFilePath(bookPath); b.LineLast != 12 || b.LineTotal != 340 {
+		t.Errorf("library position = %d/%d, want 12/340", b.LineLast, b.LineTotal)
 	}
 }
 
@@ -446,6 +582,87 @@ func TestFilterEditing(t *testing.T) {
 	}
 }
 
+func TestFilterClear(t *testing.T) {
+	db := &fakeDb{}
+
+	if FilterClear(db) || db.setFilterCalls != 0 {
+		t.Errorf("clearing an empty filter: calls=%d, want no change", db.setFilterCalls)
+	}
+
+	db.filter = "war and"
+	if !FilterClear(db) || db.filter != "" || db.setFilterCalls != 1 {
+		t.Errorf("clearing: stored %q, calls=%d; want empty filter set once", db.filter, db.setFilterCalls)
+	}
+}
+
+func TestHandleLibraryKey(t *testing.T) {
+	// The key codes are part of the terminal protocol. If these change, the
+	// two Backspace cases below no longer test two different keys.
+	if term.KeyBackspace != 0x08 || term.KeyBackspace2 != 0x7F {
+		t.Fatalf("unexpected Backspace codes %#x and %#x", term.KeyBackspace, term.KeyBackspace2)
+	}
+
+	tests := []struct {
+		name       string
+		filter     string // the filter before the key press
+		key        term.Key
+		ch         rune
+		want       LibraryKeyAction
+		wantFilter string
+		wantCalls  int // how many times the filter must be set
+	}{
+		{"printable character", "wa", 0, 'r', LibraryKeyFilterChanged, "war", 1},
+		{"multi-byte character", "во", 0, 'й', LibraryKeyFilterChanged, "вой", 1},
+		{"first character", "", 0, 'w', LibraryKeyFilterChanged, "w", 1},
+		{"space", "war", term.KeySpace, 0, LibraryKeyFilterChanged, "war ", 1},
+		{"space inside a phrase", "war and", term.KeySpace, 0, LibraryKeyFilterChanged, "war and ", 1},
+		{"backspace 0x08", "war", term.KeyBackspace, 0, LibraryKeyFilterChanged, "wa", 1},
+		{"backspace 0x7F", "war", term.KeyBackspace2, 0, LibraryKeyFilterChanged, "wa", 1},
+		{"backspace 0x7F removes a whole multi-byte character", "вой", term.KeyBackspace2, 0, LibraryKeyFilterChanged, "во", 1},
+		{"backspace removes a space", "war ", term.KeyBackspace2, 0, LibraryKeyFilterChanged, "war", 1},
+		{"backspace 0x08 on an empty filter", "", term.KeyBackspace, 0, LibraryKeyHandled, "", 0},
+		{"backspace 0x7F on an empty filter", "", term.KeyBackspace2, 0, LibraryKeyHandled, "", 0},
+		{"clear", "war and peace", term.KeyCtrlU, 0, LibraryKeyFilterChanged, "", 1},
+		{"clear on an empty filter", "", term.KeyCtrlU, 0, LibraryKeyHandled, "", 0},
+		{"escape keeps the filter", "war", term.KeyEsc, 0, LibraryKeyClose, "war", 0},
+		{"enter keeps the filter", "war", term.KeyEnter, 0, LibraryKeyOpen, "war", 0},
+		{"unhandled key", "war", term.KeyF5, 0, LibraryKeyIgnored, "war", 0},
+		{"table navigation key", "war", term.KeyArrowDown, 0, LibraryKeyIgnored, "war", 0},
+		{"sort key", "war", term.KeyF4, 0, LibraryKeyIgnored, "war", 0},
+		{"delete key", "war", term.KeyDelete, 0, LibraryKeyIgnored, "war", 0},
+		{"event without key and character", "war", 0, 0, LibraryKeyIgnored, "war", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &fakeDb{filter: tt.filter}
+			if got := HandleLibraryKey(db, tt.key, tt.ch); got != tt.want {
+				t.Errorf("HandleLibraryKey() = %d, want %d", got, tt.want)
+			}
+			if db.filter != tt.wantFilter {
+				t.Errorf("filter = %q, want %q", db.filter, tt.wantFilter)
+			}
+			if db.setFilterCalls != tt.wantCalls {
+				t.Errorf("SetFilter called %d times, want %d", db.setFilterCalls, tt.wantCalls)
+			}
+		})
+	}
+}
+
+// Typing "war and", as in the issue, must give a filter with the space in it.
+func TestHandleLibraryKeyTypesPhrase(t *testing.T) {
+	db := &fakeDb{}
+	for _, ch := range "war and" {
+		if ch == ' ' {
+			HandleLibraryKey(db, term.KeySpace, 0)
+		} else {
+			HandleLibraryKey(db, 0, ch)
+		}
+	}
+	if db.filter != "war and" {
+		t.Errorf("filter = %q, want %q", db.filter, "war and")
+	}
+}
+
 func TestLibraryCellText(t *testing.T) {
 	db := &fakeDb{books: []common.BookRecord{
 		{FirstName: "Isaac", LastName: "Asimov", Title: "Foundation", LineLast: 50, LineTotal: 100},
@@ -495,10 +712,12 @@ func TestApplySort(t *testing.T) {
 		{"added descending", 5, ui.SortDesc, []sortCall{{common.FIELD_ADDED, false}}},
 		{"completed", 6, ui.SortAsc, []sortCall{{common.FIELD_COMPLETED, true}}},
 		{"sorting switched off returns to the default", 1, ui.SortNone, []sortCall{{author, true}}},
-		// The next three document today's behaviour; see issue #5.
-		{"sequence column sorts by author", 3, ui.SortAsc, []sortCall{{author, true}}},
-		{"sequence column descending sorts by author descending", 3, ui.SortDesc, []sortCall{{author, false}}},
-		{"file path column ignores the direction", 7, ui.SortDesc, []sortCall{{author, true}}},
+		{"sequence ascending", 3, ui.SortAsc, []sortCall{{common.FIELD_SEQUENCE, true}}},
+		{"sequence descending", 3, ui.SortDesc, []sortCall{{common.FIELD_SEQUENCE, false}}},
+		{"file path ascending", 7, ui.SortAsc, []sortCall{{common.FIELD_FILEPATH, true}}},
+		{"file path descending", 7, ui.SortDesc, []sortCall{{common.FIELD_FILEPATH, false}}},
+		{"file path switched off returns to the default", 7, ui.SortNone, []sortCall{{author, true}}},
+		{"column outside the table returns to the default", 8, ui.SortDesc, []sortCall{{author, true}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -545,7 +764,6 @@ func TestCloseBookSavesProgress(t *testing.T) {
 
 	// The "last" file is written ...
 	reread := cf.InitConfig()
-	reread.ReadLastFileInfo()
 	if reread.LastFile != bookPath || reread.LastPosition != 12 || reread.LastLength != 340 {
 		t.Errorf("last file info = %q %d/%d, want %q 12/340",
 			reread.LastFile, reread.LastPosition, reread.LastLength, bookPath)

@@ -42,6 +42,7 @@ func InitConfig() *Config {
 
 	conf.detectPaths()
 	conf.readOptions()
+	conf.ReadLastFileInfo()
 
 	return conf
 }
@@ -130,7 +131,6 @@ func (conf *Config) readOptions() {
 	conf.BackColor = term.ColorDefault
 	conf.TextColor = term.ColorDefault
 	conf.UseDb = true
-	conf.LastFile = ""
 
 	file, err := os.Open(filepath.Join(conf.confPath, common.CONFIGFILE))
 	if err != nil {
