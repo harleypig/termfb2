@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	ui "github.com/VladimirMarkelov/clui"
+	term "github.com/nsf/termbox-go"
 )
 
 // The reader widget keeps its lines and top line without a terminal, so the
@@ -78,5 +79,46 @@ func TestReaderSetLineCountQuirk(t *testing.T) {
 	if reader.LineCount() != 500 {
 		t.Errorf("line count = %d, want 500: clui no longer ignores SetLineCount(n) at top line n",
 			reader.LineCount())
+	}
+}
+
+// The table keeps its row count and selection without a terminal.
+func TestSetLibraryRowCount(t *testing.T) {
+	tests := []struct {
+		name            string
+		rows, selected  int
+		newRows         int
+		wantSelectedRow int
+	}{
+		{"list gets shorter than the selection", 10, 9, 3, 2},
+		{"last row deleted", 5, 4, 4, 3},
+		{"selection still inside", 10, 2, 5, 2},
+		{"list gets longer", 3, 2, 10, 2},
+		{"list becomes empty", 4, 2, 0, -1},
+		{"only row deleted", 1, 0, 0, -1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			table := ui.CreateTableView(nil, minWidth, minHeight, 1)
+			table.SetRowCount(tt.rows)
+			// clui has no call that selects a given row, so the selection is
+			// moved down with the arrow key
+			for table.SelectedRow() < tt.selected {
+				before := table.SelectedRow()
+				table.ProcessEvent(ui.Event{Type: ui.EventKey, Key: term.KeyArrowDown})
+				if table.SelectedRow() == before {
+					t.Skipf("cannot move the selection without a terminal (stuck at %d)", before)
+				}
+			}
+
+			setLibraryRowCount(table, tt.newRows)
+
+			if got := table.RowCount(); got != tt.newRows {
+				t.Errorf("row count = %d, want %d", got, tt.newRows)
+			}
+			if got := table.SelectedRow(); got != tt.wantSelectedRow {
+				t.Errorf("selected row = %d, want %d", got, tt.wantSelectedRow)
+			}
+		})
 	}
 }

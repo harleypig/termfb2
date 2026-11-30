@@ -68,6 +68,17 @@ func (f *fakeDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
 	return common.BookRecord{}, false
 }
 
+// mustInitConfig reads the configuration from the home directory set up by
+// newTestConfig.
+func mustInitConfig(t *testing.T) *cf.Config {
+	t.Helper()
+	conf, err := cf.InitConfig()
+	if err != nil {
+		t.Fatalf("InitConfig: %v", err)
+	}
+	return conf
+}
+
 // newTestConfig returns a configuration whose files live under a temporary
 // home directory, which is also returned.
 func newTestConfig(t *testing.T) (*cf.Config, string) {
@@ -76,7 +87,7 @@ func newTestConfig(t *testing.T) (*cf.Config, string) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	conf := cf.InitConfig()
+	conf := mustInitConfig(t)
 	if conf.Portable {
 		t.Fatal("test configuration is portable: a termfb2.conf sits next to the test binary")
 	}
@@ -533,7 +544,7 @@ func TestStartupReopensLastBook(t *testing.T) {
 			CloseBook(first)
 
 			// Second run, same width.
-			second := cf.InitConfig()
+			second := mustInitConfig(t)
 			second.UseDb = useDb
 			fileName, lastFileConf := ChooseBook(second, "")
 			if fileName != bookPath {
@@ -547,7 +558,7 @@ func TestStartupReopensLastBook(t *testing.T) {
 			}
 
 			// Third run in a narrower terminal: same place in the book.
-			third := cf.InitConfig()
+			third := mustInitConfig(t)
 			third.UseDb = useDb
 			fileName, lastFileConf = ChooseBook(third, "")
 			third.InitDatabase()
@@ -579,14 +590,14 @@ func TestStartupKeepsProgressOfMissingLastBook(t *testing.T) {
 	first.LastLength = 340
 	CloseBook(first)
 
-	second := cf.InitConfig()
+	second := mustInitConfig(t)
 	fileName, lastFileConf := ChooseBook(second, "")
 	second.InitDatabase()
 	OpenBook(second, fileName, 40)
 	RestorePosition(second, fileName, lastFileConf)
 	CloseBook(second)
 
-	third := cf.InitConfig()
+	third := mustInitConfig(t)
 	if third.LastFile != bookPath || third.LastPosition != 12 || third.LastLength != 340 {
 		t.Errorf("last file info = %q %d/%d, want %q 12/340",
 			third.LastFile, third.LastPosition, third.LastLength, bookPath)
@@ -1043,7 +1054,7 @@ func TestCloseBookSavesProgress(t *testing.T) {
 	CloseBook(conf)
 
 	// The "last" file is written ...
-	reread := cf.InitConfig()
+	reread := mustInitConfig(t)
 	if reread.LastFile != bookPath || reread.LastPosition != 12 || reread.LastLength != 340 {
 		t.Errorf("last file info = %q %d/%d, want %q 12/340",
 			reread.LastFile, reread.LastPosition, reread.LastLength, bookPath)
@@ -1069,7 +1080,7 @@ func TestCloseBookSavesProgress(t *testing.T) {
 	reread.LastLength = 340
 	CloseBook(reread)
 
-	again := cf.InitConfig()
+	again := mustInitConfig(t)
 	again.InitDatabase()
 	if n := len(again.DbDriver.FilteredBooks()); n != 1 {
 		t.Errorf("library has %d books after closing the same book twice, want 1", n)
@@ -1117,7 +1128,7 @@ func TestCloseBookWithNothingOpen(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
 				t.Errorf("last file was written (stat error: %v), want nothing saved", err)
 			}
-			reread := cf.InitConfig()
+			reread := mustInitConfig(t)
 			reread.InitDatabase()
 			if n := len(reread.DbDriver.FilteredBooks()); n != 0 {
 				t.Errorf("library has %d books, want 0", n)
@@ -1246,5 +1257,24 @@ func TestJoinErrors(t *testing.T) {
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		t.Error("joined error matches an error that is not in it")
+	}
+}
+
+func TestLibraryBookAt(t *testing.T) {
+	db := &fakeDb{books: []common.BookRecord{{Title: "First"}, {Title: "Second"}}}
+
+	for row, want := range []string{"First", "Second"} {
+		if b, ok := LibraryBookAt(db, row); !ok || b.Title != want {
+			t.Errorf("row %d = %q, %v; want %q, true", row, b.Title, ok, want)
+		}
+	}
+	// -1 is "no selection"; 2 is a row that a filter or delete just removed.
+	for _, row := range []int{-1, -5, 2, 100} {
+		if b, ok := LibraryBookAt(db, row); ok || b != (common.BookRecord{}) {
+			t.Errorf("row %d = %+v, %v; want nothing", row, b, ok)
+		}
+	}
+	if _, ok := LibraryBookAt(&fakeDb{}, 0); ok {
+		t.Error("a row was found in an empty library")
 	}
 }

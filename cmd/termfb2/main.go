@@ -70,7 +70,10 @@ func main() {
 	}
 
 	flag.Parse()
-	conf := cf.InitConfigIn(*configDir)
+	conf, err := cf.InitConfigIn(*configDir)
+	if err != nil {
+		os.Exit(reportError(os.Stderr, err))
+	}
 
 	// read the last book file name from the configuration file
 	// in case of argument list is empty

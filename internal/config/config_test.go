@@ -226,7 +226,7 @@ func TestInitConfigUsesHomeDirectory(t *testing.T) {
 	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")
 	t.Cleanup(func() { os.Remove(filepath.Join(confDir, common.CONFIGFILE)) })
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 
 	if conf.Portable {
 		t.Error("Portable = true, want false when no config sits next to the executable")
@@ -246,7 +246,7 @@ func TestInitConfigRestoresLastFile(t *testing.T) {
 	saved.SaveLastFileInfo()
 	t.Cleanup(func() { os.Remove(filepath.Join(confDir, common.LASTFILE)) })
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 	if conf.LastFile != "book.fb2" || conf.LastPosition != 5 || conf.LastLength != 50 {
 		t.Errorf("got %q %d/%d, want %q 5/50", conf.LastFile, conf.LastPosition, conf.LastLength, "book.fb2")
 	}
@@ -264,7 +264,7 @@ func TestInitConfigRestoresLastFileWithOptions(t *testing.T) {
 		os.Remove(filepath.Join(confDir, common.LASTFILE))
 	})
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 	if conf.LastFile != "book.fb2" || conf.LastPosition != 5 || conf.LastLength != 50 {
 		t.Errorf("got %q %d/%d, want %q 5/50", conf.LastFile, conf.LastPosition, conf.LastLength, "book.fb2")
 	}
@@ -279,7 +279,7 @@ func TestInitConfigWithoutLastFile(t *testing.T) {
 		t.Fatalf("a last file is left over from another test (stat error: %v)", err)
 	}
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 	if conf.LastFile != "" || conf.LastPosition != 0 || conf.LastLength != 0 {
 		t.Errorf("got %q %d/%d, want no last book", conf.LastFile, conf.LastPosition, conf.LastLength)
 	}
@@ -320,7 +320,7 @@ func TestInitConfigPortable(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Remove(confFile) })
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 
 	if !conf.Portable {
 		t.Error("Portable = false, want true with a config next to the executable")
@@ -345,7 +345,7 @@ func TestInitConfigWithoutHomeDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 
 	if want := filepath.Join(cwd, common.VENDOR, common.APPNAME); conf.confPath != want {
 		t.Errorf("confPath = %q, want %q", conf.confPath, want)
@@ -395,6 +395,36 @@ func TestSaveLastFileInfoWhenFileCannotBeWritten(t *testing.T) {
 	conf := &Config{confPath: dir, LastFile: "book.fb2", LastPosition: 1, LastLength: 10}
 	if err := conf.SaveLastFileInfo(); err == nil {
 		t.Error("saving over a directory returned no error")
+	}
+	if _, err := os.Stat(filepath.Join(dir, common.LASTFILE+".tmp")); !os.IsNotExist(err) {
+		t.Errorf("the temporary file was left behind (stat error: %v)", err)
+	}
+}
+
+func TestSaveLastFileInfoReplacesTheOldFile(t *testing.T) {
+	dir := t.TempDir()
+	first := &Config{confPath: dir, LastFile: "first.fb2", LastPosition: 1, LastLength: 10}
+	if err := first.SaveLastFileInfo(); err != nil {
+		t.Fatal(err)
+	}
+	second := &Config{confPath: dir, LastFile: "second.fb2", LastPosition: 2, LastLength: 20}
+	if err := second.SaveLastFileInfo(); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := &Config{confPath: dir}
+	loaded.ReadLastFileInfo()
+	if loaded.LastFile != "second.fb2" || loaded.LastPosition != 2 || loaded.LastLength != 20 {
+		t.Errorf("read back %q %d/%d, want second.fb2 2/20", loaded.LastFile, loaded.LastPosition, loaded.LastLength)
+	}
+
+	// Only the file itself is left: the write goes through a temporary file.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != common.LASTFILE {
+		t.Errorf("directory holds %d entries, want only %q", len(entries), common.LASTFILE)
 	}
 }
 
@@ -449,7 +479,7 @@ func TestInitConfigInGivenDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conf := InitConfigIn(dir)
+	conf := mustInitConfigIn(t, dir)
 
 	if conf.confPath != dir || conf.Portable {
 		t.Errorf("confPath = %q, Portable = %v; want %q, false", conf.confPath, conf.Portable, dir)
@@ -471,7 +501,7 @@ func TestInitConfigInRelativeDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conf := InitConfigIn(filepath.Join("a", "..", "conf"))
+	conf := mustInitConfigIn(t, filepath.Join("a", "..", "conf"))
 
 	if want := filepath.Join(cwd, "conf"); conf.confPath != want {
 		t.Errorf("confPath = %q, want %q", conf.confPath, want)
@@ -483,7 +513,7 @@ func TestInitConfigDirectoryFromEnvironment(t *testing.T) {
 	writeConfig(t, envDir, "justify = 1\n")
 	t.Setenv(ConfigDirEnv, envDir)
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 	if conf.confPath != envDir || !conf.Justify || conf.Portable {
 		t.Errorf("confPath = %q, Justify = %v, Portable = %v; want %q, true, false",
 			conf.confPath, conf.Justify, conf.Portable, envDir)
@@ -491,7 +521,7 @@ func TestInitConfigDirectoryFromEnvironment(t *testing.T) {
 
 	// The directory given to InitConfigIn (the -config-dir option) wins.
 	optDir := t.TempDir()
-	conf = InitConfigIn(optDir)
+	conf = mustInitConfigIn(t, optDir)
 	if conf.confPath != optDir || conf.Justify {
 		t.Errorf("confPath = %q, Justify = %v; want %q, false", conf.confPath, conf.Justify, optDir)
 	}
@@ -509,7 +539,7 @@ func TestInitConfigGivenDirectoryWinsOverPortable(t *testing.T) {
 	t.Cleanup(func() { os.Remove(confFile) })
 
 	dir := t.TempDir()
-	conf := InitConfigIn(dir)
+	conf := mustInitConfigIn(t, dir)
 
 	if conf.Portable || conf.confPath != dir || conf.Justify {
 		t.Errorf("Portable = %v, confPath = %q, Justify = %v; want false, %q, false",
@@ -624,7 +654,7 @@ func TestInitConfigDetectsOldHomeOnWindows(t *testing.T) {
 	t.Setenv("USERPROFILE", profile)
 	t.Setenv("HOME", oldHome)
 
-	conf := InitConfig()
+	conf := mustInitConfigIn(t, "")
 
 	if want := filepath.Join(profile, common.VENDOR, common.APPNAME); conf.confPath != want {
 		t.Errorf("confPath = %q, want %q below USERPROFILE", conf.confPath, want)
@@ -632,4 +662,13 @@ func TestInitConfigDetectsOldHomeOnWindows(t *testing.T) {
 	if !strings.Contains(conf.OldHomeNotice(), oldHome) {
 		t.Errorf("note %q does not name the directory below HOME", conf.OldHomeNotice())
 	}
+}
+
+func mustInitConfigIn(t *testing.T, dir string) *Config {
+	t.Helper()
+	conf, err := InitConfigIn(dir)
+	if err != nil {
+		t.Fatalf("InitConfigIn: %v", err)
+	}
+	return conf
 }

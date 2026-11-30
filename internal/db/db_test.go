@@ -725,14 +725,17 @@ func TestUpdateWhenLibraryCannotBeWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Whether a directory below a file "does not exist" or "cannot be read"
-	// depends on the platform, so the error of InitDb is not checked here.
-	d, _ := InitDb(notADir)
+	// That is reported when the library is opened, on every platform, and the
+	// library that is returned is empty but usable.
+	d, err := InitDb(notADir)
+	if err == nil {
+		t.Error("opening a library below a file returned no error")
+	}
 	if d == nil {
 		t.Fatal("InitDb returned no library")
 	}
 
-	err := d.UpdateBookInDb(pathFoundation, 0, 100, &common.BookRecord{Title: "Foundation"})
+	err = d.UpdateBookInDb(pathFoundation, 0, 100, &common.BookRecord{Title: "Foundation"})
 	if err == nil {
 		t.Fatal("adding a book to a library that cannot be written returned no error")
 	}
@@ -985,5 +988,75 @@ func TestCompareHelpers(t *testing.T) {
 	}
 	if c := compareByField(&unread, &book, common.FIELD_PERCENT); c >= 0 {
 		t.Errorf("compareByField(percent) of 0%% and 25%% = %d, want negative", c)
+	}
+}
+
+func TestRecordWithoutIDIsSkipped(t *testing.T) {
+	dir := newLibrary(t)
+	booksDir := filepath.Join(dir, common.DBFILE, common.DBCOLLECTION)
+	for name, content := range map[string]string{
+		"empty-object.json": "{}",
+		"no-id.json":        "{\"FilePath\": \"/books/no-id.fb2\", \"Title\": \"No ID\"}",
+	} {
+		if err := os.WriteFile(filepath.Join(booksDir, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	d, err := InitDb(dir)
+
+	var skipped *SkippedRecordsError
+	if !errors.As(err, &skipped) {
+		t.Fatalf("InitDb error = %v, want a SkippedRecordsError", err)
+	}
+	if got := strings.Join(skipped.Files, " "); got != "empty-object.json no-id.json" {
+		t.Errorf("skipped files = %q, want the two records without an ID", got)
+	}
+	checkTitles(t, "books next to records without an ID", d.FilteredBooks(),
+		"Foundation", "Dandelion Wine", "Childhood's End")
+	if _, found := d.BookByFilePath("/books/no-id.fb2"); found {
+		t.Error("a record without an ID is in the library")
+	}
+}
+
+func TestLibraryDirectoryMissingOrBlocked(t *testing.T) {
+	base := t.TempDir()
+	file := filepath.Join(base, "file")
+	if err := os.WriteFile(file, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		dir     string
+		wantErr bool
+	}{
+		{"nothing there yet", filepath.Join(base, "new"), false},
+		{"nothing there yet, several levels down", filepath.Join(base, "a", "b", "c"), false},
+		{"the configuration directory is a file", file, true},
+		{"a parent of the configuration directory is a file", filepath.Join(file, "conf"), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, err := InitDb(tt.dir)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("InitDb error = %v, want an error: %v", err, tt.wantErr)
+			}
+			if d == nil || len(d.FilteredBooks()) != 0 {
+				t.Error("want an empty library in every case")
+			}
+		})
+	}
+
+	// The books directory itself is a file.
+	conf := filepath.Join(base, "conf")
+	if err := os.MkdirAll(filepath.Join(conf, common.DBFILE), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(conf, common.DBFILE, common.DBCOLLECTION), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InitDb(conf); err == nil {
+		t.Error("a file in place of the books directory returned no error")
 	}
 }
