@@ -57,16 +57,23 @@ func createView(controls *ControlList, conf *cf.Config) {
 	controls.mainWindow.SetModal(true)
 }
 
-// Opens a book that is currently selected in TableView (book library)
-func loadBook(controls *ControlList, conf *cf.Config) {
+// Opens a book that is currently selected in TableView (book library).
+// If the book cannot be read, the current book stays open and the error is
+// returned.
+func loadBook(controls *ControlList, conf *cf.Config) error {
 	row := controls.bookTable.SelectedRow()
 	b := conf.DbDriver.FilteredBooks()[row]
 
 	width, _ := controls.reader.Size()
-	lastPosition := app.PrepareLibraryBook(conf, b, width)
+	lastPosition, err := app.PrepareLibraryBook(conf, b, width)
+	if err != nil {
+		return err
+	}
 	controls.reader.SetLineCount(conf.LastLength)
 	conf.LastPosition = lastPosition
 	controls.reader.SetTopLine(conf.LastPosition)
+
+	return nil
 }
 
 // Creates a confirmation dialog to use it when asking about
@@ -164,7 +171,11 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 				book := conf.DbDriver.FilteredBooks()[row]
 				if book.FilePath != conf.LastFile {
 					app.CloseBook(conf)
-					loadBook(controls, conf)
+					if err := loadBook(controls, conf); err != nil {
+						// keep the current book and the dialog open
+						controls.bookInfoDetail.SetTitle(err.Error())
+						return true
+					}
 				}
 			}
 			go ui.PutEvent(ui.Event{Type: ui.EventCloseWindow})
@@ -228,7 +239,9 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 
 // Run starts the terminal UI, shows the book and returns after the user
 // closes the application. The reading progress is saved before returning.
-func Run(conf *cf.Config, fileName, lastFileConf string) {
+// If the book cannot be read, an error is returned and nothing is saved. The
+// terminal is restored before Run returns in either case.
+func Run(conf *cf.Config, fileName, lastFileConf string) error {
 	var controls ControlList
 	var width int
 	ui.InitLibrary()
@@ -240,7 +253,9 @@ func Run(conf *cf.Config, fileName, lastFileConf string) {
 	width, _ = controls.reader.Size()
 
 	absFileName, _ := filepath.Abs(fileName)
-	app.OpenBook(conf, absFileName, width)
+	if err := app.OpenBook(conf, absFileName, width); err != nil {
+		return err
+	}
 
 	// restore the book position to the latest saved one
 	// it is read from the last file info and database
@@ -261,7 +276,7 @@ func Run(conf *cf.Config, fileName, lastFileConf string) {
 	controls.reader.SetTopLine(savedPos)
 	controls.reader.SetLineCount(len(conf.Lines))
 	controls.reader.OnDrawLine(func(ind int) string {
-		return conf.Lines[ind]
+		return app.BookLine(conf, ind)
 	})
 
 	// start UI loop
@@ -269,4 +284,6 @@ func Run(conf *cf.Config, fileName, lastFileConf string) {
 
 	// save the current position and the last book file name on app close
 	app.CloseBook(conf)
+
+	return nil
 }
