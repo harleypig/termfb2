@@ -333,49 +333,53 @@ func TestLibraryDeleteThatFails(t *testing.T) {
 	s.WaitTitle("[100%] [63/63] C.Bronte - Villette")
 }
 
-// Escape and Enter do not answer the confirmation: the list and the records
-// stay as they are. So Escape leaves the list unchanged, as issue #59 says.
+// Enter presses the button that has the focus: Cancel, the default, removes
+// nothing; after Tab it is Remove.
 //
-// This pins what the program does: both keys do nothing at all, and the
-// question stays open until a button is pressed with Space. See the next
-// test for Escape.
-func TestLibraryDeleteEscapeAndEnterRemoveNothing(t *testing.T) {
+// (Until issue #69 Enter did nothing in the confirmation: the buttons of the
+// UI library react to Space only.)
+func TestLibraryDeleteEnterPressesTheFocusedButton(t *testing.T) {
 	lib, s := startStandardLibrary(t, Options{})
 
-	libraryAskRemove(s, 2, "Villette")
-	asked := s.Screen()
-
 	// on Cancel, the default
+	libraryAskRemove(s, 2, "Villette")
 	s.Press("Enter")
-	s.LibraryUnchanged(asked)
-	s.Press("Escape")
-	s.LibraryUnchanged(asked)
-
-	// on Remove (the focus is shown by colour only, so the text of the
-	// screen is still the same)
-	s.Press("Tab", "Enter")
-	s.LibraryUnchanged(asked)
-	s.Press("Escape")
-	s.LibraryUnchanged(asked)
-	if joined := strings.Join(s.Screen(), "\n"); !strings.Contains(joined, "Remove book") {
-		t.Errorf("the confirmation was closed:\n%s", joined)
-	}
-	if got := lib.RecordFiles(); got != libraryStandardFiles {
-		t.Errorf("records = %q, want %q", got, libraryStandardFiles)
-	}
-
-	s.Press("Tab", "Space")
 	s.WaitGone("Remove book")
 	s.WaitLibraryTitles(libraryStandardOrder)
+	s.WaitLibrarySelected("2", "Bronte, Charlott")
 	if got := lib.RecordFiles(); got != libraryStandardFiles {
-		t.Errorf("records after Cancel = %q, want %q", got, libraryStandardFiles)
+		t.Errorf("records after Enter on Cancel = %q, want %q", got, libraryStandardFiles)
+	}
+
+	// the library has the keyboard again, and Enter was used up: it did
+	// not open the selected book as well
+	s.Press("Right")
+	s.WaitLibraryStatus("Villette")
+	s.Press("Left")
+	s.WaitLibraryStatus("Bronte, Charlotte")
+
+	// on Remove (the focus is shown by colour only)
+	libraryAskRemove(s, 1, "Villette")
+	s.Press("Tab", "Enter")
+	s.WaitGone("Remove book")
+	s.WaitLibraryTitles("Foundation, Bleak House, Anna Karenina, War and Peace")
+	if got := lib.RecordFiles(); got != "anna.fb2 bleak.fb2 found.fb2 peace.fb2" {
+		t.Errorf("records after Tab, Enter = %q, want all but zzz.fb2", got)
+	}
+	libraryBooksExist(t, lib)
+
+	// Tab twice is Cancel again
+	libraryAskRemove(s, 1, "Bleak House")
+	s.Press("Tab", "Tab", "Enter")
+	s.WaitGone("Remove book")
+	s.WaitLibraryTitles("Foundation, Bleak House, Anna Karenina, War and Peace")
+	if got := lib.RecordFiles(); got != "anna.fb2 bleak.fb2 found.fb2 peace.fb2" {
+		t.Errorf("records after Tab, Tab, Enter = %q, want all but zzz.fb2", got)
 	}
 }
 
 // Escape closes the confirmation without removing anything, like Cancel.
 func TestLibraryDeleteEscapeCancels(t *testing.T) {
-	t.Skip("known bug: Escape does nothing in the \"Remove book\" confirmation; it can only be closed with Space on one of its buttons")
-
 	lib, s := startStandardLibrary(t, Options{})
 
 	libraryAskRemove(s, 2, "Villette")
@@ -394,4 +398,10 @@ func TestLibraryDeleteEscapeCancels(t *testing.T) {
 	if got := lib.RecordFiles(); got != libraryStandardFiles {
 		t.Errorf("records after Tab, Escape = %q, want %q", got, libraryStandardFiles)
 	}
+
+	// Escape closed the confirmation only: the library is still open, has
+	// the keyboard and its selection
+	s.WaitLibrarySelected("2", "Bronte, Charlott")
+	s.Press("Right")
+	s.WaitLibraryStatus("Villette")
 }

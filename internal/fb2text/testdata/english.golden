@@ -10,8 +10,7 @@
 |{{epi}}An epigraph that is so long that it cannot fit into a single line of a narrow terminal and therefore has to be wrapped onto several lines.|
 |{{epiauth}}A Very Talkative Author|
 |The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width.|
-|[1]|
-| to a note, and a line break in the source.|
+|A second paragraph with {{emon}}emphasised{{emoff}} and {{emon}}strong{{emoff}} words, a link[1] to a note, and a line break in the source.|
 ||
 |Short.|
 |Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalcouldeverbe and then some more words after it.|
@@ -53,9 +52,10 @@
 |forest until the paragraph is|
 |long enough to need wrapping|
 |at any sensible terminal width.|
-|  [1]|
-|  to a note, and a line break|
-|in the source.|
+|  A second paragraph with|
+|emphasised and strong words,|
+|a link[1] to a note, and a|
+|line break in the source.|
 |  |
 |  Short.|
 |  |
@@ -105,9 +105,10 @@
 |forest until the paragraph  is|
 |long enough  to need  wrapping|
 |at any sensible terminal width.|
-|  [1]|
-|  to a note, and a line  break|
-|in the source.|
+|  A  second   paragraph   with|
+|emphasised and  strong  words,|
+|a link[1]  to  a note,  and  a|
+|line break in the source.|
 |  |
 |  Short.|
 |  |
@@ -155,9 +156,10 @@
 |the paragraph is long enough to|
 |need wrapping at any sensible|
 |terminal width.|
-|  [1]|
-|  to a note, and a line break in|
-|the source.|
+|  A second paragraph with|
+|emphasised and strong words, a|
+|link[1] to a note, and a line|
+|break in the source.|
 |  |
 |  Short.|
 |  |
@@ -202,9 +204,10 @@
 |the paragraph is  long enough  to|
 |need  wrapping  at  any  sensible|
 |terminal width.|
-|  [1]|
-|  to a note, and a line break  in|
-|the source.|
+|  A   second    paragraph    with|
+|emphasised and  strong  words,  a|
+|link[1] to  a  note, and  a  line|
+|break in the source.|
 |  |
 |  Short.|
 |  |
@@ -240,8 +243,8 @@
 |  The quick brown fox jumps over the lazy dog, and then keeps running through|
 |the forest until the paragraph is long enough to need wrapping at any sensible|
 |terminal width.|
-|  [1]|
-|   to a note, and a line break in the source.|
+|  A second paragraph with emphasised and strong words, a link[1] to a note, and|
+|a line break in the source.|
 |  |
 |  Short.|
 |  |
@@ -274,8 +277,8 @@
 |  The quick brown fox jumps  over the lazy dog,  and then keeps running  through|
 |the forest until the paragraph is long  enough to need wrapping at any  sensible|
 |terminal width.|
-|  [1]|
-|   to a note, and a line break in the source.|
+|  A second paragraph with emphasised and strong words, a link[1] to a note,  and|
+|a line break in the source.|
 |  |
 |  Short.|
 |  |
@@ -329,10 +332,13 @@
 |need wrapping at|
 |any sensible|
 |terminal width.|
-|  [1]|
-|  to a note, and a|
-|line  break  in  the|
-|source.|
+|  A second|
+|paragraph with|
+|emphasised and|
+|strong words, a|
+|link[1] to a note,|
+|and a line break in|
+|the source.|
 |  |
 |  Short.|
 |  |
@@ -400,10 +406,13 @@
 |need   wrapping   at|
 |any         sensible|
 |terminal width.|
-|  [1]|
-|  to a  note, and  a|
-|line  break  in  the|
-|source.|
+|  A           second|
+|paragraph       with|
+|emphasised       and|
+|strong   words,    a|
+|link[1] to  a  note,|
+|and a line break  in|
+|the source.|
 |  |
 |  Short.|
 |  |
@@ -464,8 +473,10 @@
 |enough to need wrapping|
 |at any sensible  terminal|
 |width.|
-|  [1]|
-|  to a note, and a line|
+|  A second paragraph|
+|with emphasised and|
+|strong words, a link[1]|
+|to a note, and a line|
 |break in the source.|
 |  |
 |  Short.|
@@ -520,8 +531,10 @@
 |enough to  need  wrapping|
 |at any sensible  terminal|
 |width.|
-|  [1]|
-|  to a note,  and a  line|
+|  A   second    paragraph|
+|with    emphasised    and|
+|strong words,  a  link[1]|
+|to a  note,  and  a  line|
 |break in the source.|
 |  |
 |  Short.|

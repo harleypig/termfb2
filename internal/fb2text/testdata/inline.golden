@@ -1,0 +1,738 @@
+== info
+{FirstName:Ann LastName:Inline Title:Tags Inside a Line Sequence:Inline Language:en Genre:reference}
+== parsed
+|{{title}}Tags Inside a Line[1]|
+|{{epi}}An epigraph with a note[2] in it.|
+|{{epiauth}}Its Author3|
+|{{section}}|
+|{{title}}[1] Links|
+|A link starts this paragraph.|
+|In the middle of this paragraph there is a note[1] and the text goes on after it.|
+|This paragraph ends with a note[2]|
+|Two notes in one paragraph: the first[1] and the second[2], and some text after them.|
+|[1]|
+|A link {{emon}}inside[1] emphasis{{emoff}}, and a link with {{emon}}strong{{emoff}} words in it.|
+|A paragraph after a picture that stands between paragraphs.|
+|{{section}}|
+|{{title}}Other tags|
+|Sub at the start, H2O in the middle, and at the end xi|
+|Sup at the start, E = mc2 in the middle, and at the end xn|
+|Struck at the start, a struck out word in the middle, and at the end struck|
+|Code at the start, a call of ParseBook(name, true) in the middle, and at the end nil|
+|Style at the start, a lorem ipsum in the middle, and at the end finis|
+|All of them {{emon}}inside emphasis: x1, y2, struck, code, style{{emoff}} and after it.|
+|Tags in tags: ai2, and that is all.|
+||
+|A picture starts this paragraph.|
+|A picture in the middle of a paragraph, and a picture, right before a comma.|
+|A picture ends this paragraph.|
+|A subtitle with a note[2]|
+|A line of a poem with a note,[1]|
+|and a {{emon}}second{{emoff}} line with x2 in it.|
+|The Poet[2]|
+|A quotation[1] inside the text.|
+|Quoted Person Author|
+|The last paragraph of the book.|
+|{{title}}Notes|
+|{{section}}|
+|{{title}}1|
+|The first note, with a link in it.|
+|{{section}}|
+|{{title}}2|
+|The second note.|
+== width 30 justify false
+|    Tags Inside a Line[1]     |
+|          An epigraph with a|
+|          note[2] in it.|
+|          Its Author3|
+||
+|          [1] Links           |
+|A link starts this paragraph.|
+|  In the middle of this|
+|paragraph there is a note[1]|
+|and the text goes on after it.|
+|This paragraph  ends with  a|
+|note[2]|
+|  Two notes in one paragraph:|
+|the first[1] and the|
+|second[2], and some text|
+|after them.|
+|  [1]|
+|  A link inside[1] emphasis,|
+|and a link with strong words|
+|in it.|
+|  A paragraph after a picture|
+|that stands between paragraphs.|
+||
+|          Other tags          |
+|  Sub at the start, H2O in|
+|the middle, and at the end xi|
+|  Sup at the start, E = mc2|
+|in the middle, and at the  end|
+|xn|
+|  Struck at the start, a|
+|struck out word in the|
+|middle, and at the end struck|
+|  Code at the start, a call|
+|of ParseBook(name, true) in|
+|the middle, and at the end nil|
+|  Style at the start, a lorem|
+|ipsum in the middle, and at|
+|the end finis|
+|  All of them inside|
+|emphasis: x1, y2, struck,|
+|code, style and after it.|
+|  Tags in tags: ai2, and that|
+|is all.|
+|  |
+|A   picture   starts    this|
+|paragraph.|
+|  A picture in the middle of|
+|a paragraph, and a picture,|
+|right before a comma.|
+|A picture ends this paragraph.|
+|  A subtitle with a note[2]|
+|A line  of  a  poem  with  a|
+|note,[1]|
+|  and a second line with x2|
+|in it.|
+|  The Poet[2]|
+|A  quotation[1]  inside  the|
+|text.|
+|  Quoted Person Author|
+|The last  paragraph  of  the|
+|book.|
+|            Notes             |
+||
+|              1               |
+|  The first note, with a link|
+|in it.|
+||
+|              2               |
+|  The second note.|
+== width 30 justify true
+|    Tags Inside a Line[1]     |
+|          An epigraph  with  a|
+|          note[2] in it.|
+|          Its Author3|
+||
+|          [1] Links           |
+|A link starts this paragraph.|
+|  In  the   middle   of   this|
+|paragraph there  is a  note[1]|
+|and the text goes on after it.|
+|This paragraph  ends with  a|
+|note[2]|
+|  Two notes in one  paragraph:|
+|the    first[1]    and     the|
+|second[2],   and   some   text|
+|after them.|
+|  [1]|
+|  A link  inside[1]  emphasis,|
+|and a link  with strong  words|
+|in it.|
+|  A paragraph after a  picture|
+|that stands between paragraphs.|
+||
+|          Other tags          |
+|  Sub at  the  start,  H2O  in|
+|the middle, and at the end xi|
+|  Sup at  the start,  E =  mc2|
+|in the middle, and at the  end|
+|xn|
+|  Struck  at   the  start,   a|
+|struck   out   word   in   the|
+|middle, and at the end struck|
+|  Code at  the start,  a  call|
+|of  ParseBook(name,  true)  in|
+|the middle, and at the end nil|
+|  Style at the start, a  lorem|
+|ipsum in  the middle,  and  at|
+|the end finis|
+|  All    of    them     inside|
+|emphasis:  x1,   y2,   struck,|
+|code, style and after it.|
+|  Tags in tags: ai2, and  that|
+|is all.|
+|  |
+|A   picture   starts    this|
+|paragraph.|
+|  A picture in  the middle  of|
+|a paragraph,  and  a  picture,|
+|right before a comma.|
+|A picture ends this paragraph.|
+|  A subtitle with a note[2]|
+|A line  of  a  poem  with  a|
+|note,[1]|
+|  and a  second line  with  x2|
+|in it.|
+|  The Poet[2]|
+|A  quotation[1]  inside  the|
+|text.|
+|  Quoted Person Author|
+|The last  paragraph  of  the|
+|book.|
+|            Notes             |
+||
+|              1               |
+|  The first note, with a  link|
+|in it.|
+||
+|              2               |
+|  The second note.|
+== width 33 justify false
+|      Tags Inside a Line[1]      |
+|           An epigraph with a|
+|           note[2] in it.|
+|           Its Author3|
+||
+|            [1] Links            |
+|  A link starts this paragraph.|
+|  In the middle of this|
+|paragraph there is a note[1] and|
+|the text goes on after it.|
+|This  paragraph  ends  with   a|
+|note[2]|
+|  Two notes in one paragraph:|
+|the first[1] and the second[2],|
+|and some text after them.|
+|  [1]|
+|  A link inside[1] emphasis, and|
+|a link with strong words in it.|
+|  A paragraph after a picture|
+|that stands between paragraphs.|
+||
+|           Other tags            |
+|  Sub at the start, H2O in the|
+|middle, and at the end xi|
+|  Sup at the start, E = mc2 in|
+|the middle, and at the end xn|
+|  Struck at the start, a struck|
+|out word in the middle, and at|
+|the end struck|
+|  Code at the start, a call of|
+|ParseBook(name, true) in the|
+|middle, and at the end nil|
+|  Style at the start, a lorem|
+|ipsum in the middle, and at the|
+|end finis|
+|  All of them inside emphasis:|
+|x1, y2, struck, code, style and|
+|after it.|
+|Tags in tags: ai2, and that  is|
+|all.|
+|  |
+|A picture starts this paragraph.|
+|  A picture in the middle of a|
+|paragraph, and a picture, right|
+|before a comma.|
+|  A picture ends this paragraph.|
+|  A subtitle with a note[2]|
+|A line of a poem with a note,[1]|
+|and a second line with x2 in it.|
+|  The Poet[2]|
+|  A quotation[1] inside the text.|
+|  Quoted Person Author|
+|  The last paragraph of the book.|
+|              Notes              |
+||
+|                1                |
+|The first note, with a link  in|
+|it.|
+||
+|                2                |
+|  The second note.|
+== width 33 justify true
+|      Tags Inside a Line[1]      |
+|           An  epigraph  with   a|
+|           note[2] in it.|
+|           Its Author3|
+||
+|            [1] Links            |
+|  A link starts this paragraph.|
+|  In   the    middle   of    this|
+|paragraph there is a note[1]  and|
+|the text goes on after it.|
+|This  paragraph  ends  with   a|
+|note[2]|
+|  Two  notes  in  one  paragraph:|
+|the first[1]  and the  second[2],|
+|and some text after them.|
+|  [1]|
+|  A link inside[1] emphasis,  and|
+|a link with strong words in it.|
+|  A  paragraph  after  a  picture|
+|that stands between paragraphs.|
+||
+|           Other tags            |
+|  Sub at  the start,  H2O in  the|
+|middle, and at the end xi|
+|  Sup at the  start, E  = mc2  in|
+|the middle, and at the end xn|
+|  Struck at the  start, a  struck|
+|out word  in the  middle, and  at|
+|the end struck|
+|  Code at  the start,  a call  of|
+|ParseBook(name,  true)   in   the|
+|middle, and at the end nil|
+|  Style at  the  start,  a  lorem|
+|ipsum in the  middle, and at  the|
+|end finis|
+|  All of  them  inside  emphasis:|
+|x1, y2, struck,  code, style  and|
+|after it.|
+|Tags in tags: ai2, and that  is|
+|all.|
+|  |
+|A picture starts this paragraph.|
+|  A picture  in the  middle of  a|
+|paragraph, and  a picture,  right|
+|before a comma.|
+|  A picture ends this paragraph.|
+|  A subtitle with a note[2]|
+|A line of a poem with a note,[1]|
+|and a second line with x2 in it.|
+|  The Poet[2]|
+|  A quotation[1] inside the text.|
+|  Quoted Person Author|
+|  The last paragraph of the book.|
+|              Notes              |
+||
+|                1                |
+|The first note, with a link  in|
+|it.|
+||
+|                2                |
+|  The second note.|
+== width 80 justify false
+|                             Tags Inside a Line[1]                              |
+|                                               An epigraph with a note[2] in it.|
+|                                               Its Author3|
+||
+|                                   [1] Links                                    |
+|  A link starts this paragraph.|
+|In the middle of this paragraph there is a note[1] and the text goes on  after|
+|it.|
+|  This paragraph ends with a note[2]|
+|  Two notes in one paragraph: the first[1] and the second[2], and some text|
+|after them.|
+|  [1]|
+|  A link inside[1] emphasis, and a link with strong words in it.|
+|  A paragraph after a picture that stands between paragraphs.|
+||
+|                                   Other tags                                   |
+|  Sub at the start, H2O in the middle, and at the end xi|
+|  Sup at the start, E = mc2 in the middle, and at the end xn|
+|  Struck at the start, a struck out word in the middle, and at the end struck|
+|  Code at the start, a call of ParseBook(name, true) in the middle, and at the|
+|end nil|
+|  Style at the start, a lorem ipsum in the middle, and at the end finis|
+|  All of them inside emphasis: x1, y2, struck, code, style and after it.|
+|  Tags in tags: ai2, and that is all.|
+|  |
+|  A picture starts this paragraph.|
+|  A picture in the middle of a paragraph, and a picture, right before a comma.|
+|  A picture ends this paragraph.|
+|  A subtitle with a note[2]|
+|  A line of a poem with a note,[1]|
+|  and a second line with x2 in it.|
+|  The Poet[2]|
+|  A quotation[1] inside the text.|
+|  Quoted Person Author|
+|  The last paragraph of the book.|
+|                                     Notes                                      |
+||
+|                                       1                                        |
+|  The first note, with a link in it.|
+||
+|                                       2                                        |
+|  The second note.|
+== width 80 justify true
+|                             Tags Inside a Line[1]                              |
+|                                               An epigraph with a note[2] in it.|
+|                                               Its Author3|
+||
+|                                   [1] Links                                    |
+|  A link starts this paragraph.|
+|In the middle of this paragraph there is a note[1] and the text goes on  after|
+|it.|
+|  This paragraph ends with a note[2]|
+|  Two notes in  one paragraph:  the first[1] and  the second[2],  and some  text|
+|after them.|
+|  [1]|
+|  A link inside[1] emphasis, and a link with strong words in it.|
+|  A paragraph after a picture that stands between paragraphs.|
+||
+|                                   Other tags                                   |
+|  Sub at the start, H2O in the middle, and at the end xi|
+|  Sup at the start, E = mc2 in the middle, and at the end xn|
+|  Struck at the start, a struck out word in the middle, and at the end struck|
+|  Code at the start, a call of  ParseBook(name, true) in the middle, and at  the|
+|end nil|
+|  Style at the start, a lorem ipsum in the middle, and at the end finis|
+|  All of them inside emphasis: x1, y2, struck, code, style and after it.|
+|  Tags in tags: ai2, and that is all.|
+|  |
+|  A picture starts this paragraph.|
+|  A picture in the middle of a paragraph, and a picture, right before a comma.|
+|  A picture ends this paragraph.|
+|  A subtitle with a note[2]|
+|  A line of a poem with a note,[1]|
+|  and a second line with x2 in it.|
+|  The Poet[2]|
+|  A quotation[1] inside the text.|
+|  Quoted Person Author|
+|  The last paragraph of the book.|
+|                                     Notes                                      |
+||
+|                                       1                                        |
+|  The first note, with a link in it.|
+||
+|                                       2                                        |
+|  The second note.|
+== width 20 justify false
+|Tags Inside a Line[1]|
+|       An epigraph|
+|       with a note[2]|
+|       in it.|
+|       Its Author3|
+||
+|     [1] Links      |
+|  A link starts|
+|this paragraph.|
+|  In the middle of|
+|this paragraph|
+|there is a note[1]|
+|and the text goes|
+|on after it.|
+|  This paragraph|
+|ends with a note[2]|
+|  Two notes in one|
+|paragraph: the|
+|first[1] and the|
+|second[2], and some|
+|text after them.|
+|  [1]|
+|  A link inside[1]|
+|emphasis, and a|
+|link with strong|
+|words in it.|
+|  A paragraph after|
+|a picture that|
+|stands       between|
+|paragraphs.|
+||
+|     Other tags     |
+|  Sub at the start,|
+|H2O in the middle,|
+|and at the end xi|
+|  Sup at the start,|
+|E = mc2 in the|
+|middle, and at the|
+|end xn|
+|  Struck at the|
+|start, a struck out|
+|word in the middle,|
+|and at the end struck|
+|  Code at the|
+|start, a call of|
+|ParseBook(name,|
+|true) in the|
+|middle, and at the|
+|end nil|
+|  Style at the|
+|start, a lorem|
+|ipsum in the|
+|middle, and at the|
+|end finis|
+|  All of them|
+|inside emphasis:|
+|x1, y2, struck,|
+|code, style and|
+|after it.|
+|  Tags in tags:|
+|ai2, and that is all.|
+|  |
+|  A picture starts|
+|this paragraph.|
+|  A picture in the|
+|middle of a|
+|paragraph, and a|
+|picture, right|
+|before a comma.|
+|  A picture ends|
+|this paragraph.|
+|A subtitle with  a|
+|note[2]|
+|  A line of a poem|
+|with a note,[1]|
+|  and a second line|
+|with x2 in it.|
+|  The Poet[2]|
+|  A quotation[1]|
+|inside the text.|
+|Quoted Person Author|
+|  The last|
+|paragraph   of   the|
+|book.|
+|       Notes        |
+||
+|         1          |
+|  The first note,|
+|with a link in it.|
+||
+|         2          |
+|  The second note.|
+== width 20 justify true
+|Tags Inside a Line[1]|
+|       An   epigraph|
+|       with a note[2]|
+|       in it.|
+|       Its Author3|
+||
+|     [1] Links      |
+|  A   link    starts|
+|this paragraph.|
+|  In the  middle  of|
+|this       paragraph|
+|there is  a  note[1]|
+|and  the  text  goes|
+|on after it.|
+|  This     paragraph|
+|ends with a note[2]|
+|  Two notes  in  one|
+|paragraph:       the|
+|first[1]   and   the|
+|second[2], and  some|
+|text after them.|
+|  [1]|
+|  A  link  inside[1]|
+|emphasis,   and    a|
+|link   with   strong|
+|words in it.|
+|  A paragraph  after|
+|a    picture    that|
+|stands       between|
+|paragraphs.|
+||
+|     Other tags     |
+|  Sub at the  start,|
+|H2O in  the  middle,|
+|and at the end xi|
+|  Sup at the  start,|
+|E  =   mc2  in   the|
+|middle, and  at  the|
+|end xn|
+|  Struck   at    the|
+|start, a struck  out|
+|word in the  middle,|
+|and at the end struck|
+|  Code    at     the|
+|start,  a  call   of|
+|ParseBook(name,|
+|true)     in     the|
+|middle, and  at  the|
+|end nil|
+|  Style    at    the|
+|start,    a    lorem|
+|ipsum     in     the|
+|middle, and  at  the|
+|end finis|
+|  All    of     them|
+|inside     emphasis:|
+|x1,   y2,    struck,|
+|code,   style    and|
+|after it.|
+|  Tags   in    tags:|
+|ai2, and that is all.|
+|  |
+|  A  picture  starts|
+|this paragraph.|
+|  A picture  in  the|
+|middle     of      a|
+|paragraph,   and   a|
+|picture,       right|
+|before a comma.|
+|  A   picture   ends|
+|this paragraph.|
+|A subtitle with  a|
+|note[2]|
+|  A line  of a  poem|
+|with a note,[1]|
+|  and a second  line|
+|with x2 in it.|
+|  The Poet[2]|
+|  A     quotation[1]|
+|inside the text.|
+|Quoted Person Author|
+|  The           last|
+|paragraph   of   the|
+|book.|
+|       Notes        |
+||
+|         1          |
+|  The  first   note,|
+|with a link in it.|
+||
+|         2          |
+|  The second note.|
+== width 25 justify false
+|  Tags Inside a Line[1]  |
+|         An epigraph with|
+|         a note[2] in it.|
+|         Its Author3|
+||
+|        [1] Links        |
+|A  link   starts   this|
+|paragraph.|
+|  In the middle of this|
+|paragraph there is a|
+|note[1] and the text|
+|goes on after it.|
+|  This paragraph ends|
+|with a note[2]|
+|  Two notes in one|
+|paragraph: the first[1]|
+|and the second[2], and|
+|some text after them.|
+|  [1]|
+|  A link inside[1]|
+|emphasis, and a link|
+|with strong words in it.|
+|  A paragraph after a|
+|picture that stands|
+|between paragraphs.|
+||
+|       Other tags        |
+|  Sub at the start, H2O|
+|in the middle, and at|
+|the end xi|
+|  Sup at the start, E =|
+|mc2 in the middle, and|
+|at the end xn|
+|  Struck at the start, a|
+|struck out word in the|
+|middle, and  at  the  end|
+|struck|
+|  Code at the start, a|
+|call of ParseBook(name,|
+|true) in the middle, and|
+|at the end nil|
+|  Style at the start, a|
+|lorem ipsum in the|
+|middle, and  at  the  end|
+|finis|
+|  All of them inside|
+|emphasis: x1, y2,|
+|struck, code, style and|
+|after it.|
+|  Tags in tags: ai2, and|
+|that is all.|
+|  |
+|A picture  starts  this|
+|paragraph.|
+|  A picture in the|
+|middle of a paragraph,|
+|and a picture, right|
+|before a comma.|
+|A  picture  ends   this|
+|paragraph.|
+|A subtitle with a note[2]|
+|  A line of a poem with|
+|a note,[1]|
+|  and a second line with|
+|x2 in it.|
+|  The Poet[2]|
+|  A quotation[1] inside|
+|the text.|
+|  Quoted Person Author|
+|  The last paragraph of|
+|the book.|
+|          Notes          |
+||
+|            1            |
+|  The first note, with a|
+|link in it.|
+||
+|            2            |
+|  The second note.|
+== width 25 justify true
+|  Tags Inside a Line[1]  |
+|         An epigraph with|
+|         a note[2] in it.|
+|         Its Author3|
+||
+|        [1] Links        |
+|A  link   starts   this|
+|paragraph.|
+|  In the  middle of  this|
+|paragraph  there   is   a|
+|note[1]  and   the   text|
+|goes on after it.|
+|  This   paragraph   ends|
+|with a note[2]|
+|  Two   notes   in    one|
+|paragraph:  the  first[1]|
+|and  the  second[2],  and|
+|some text after them.|
+|  [1]|
+|  A    link     inside[1]|
+|emphasis,  and   a   link|
+|with strong words in it.|
+|  A  paragraph  after   a|
+|picture    that    stands|
+|between paragraphs.|
+||
+|       Other tags        |
+|  Sub at  the start,  H2O|
+|in  the  middle,  and  at|
+|the end xi|
+|  Sup at the  start, E  =|
+|mc2 in  the  middle,  and|
+|at the end xn|
+|  Struck at the start,  a|
+|struck out  word  in  the|
+|middle, and  at  the  end|
+|struck|
+|  Code at  the  start,  a|
+|call  of  ParseBook(name,|
+|true) in the middle,  and|
+|at the end nil|
+|  Style at  the start,  a|
+|lorem   ipsum   in    the|
+|middle, and  at  the  end|
+|finis|
+|  All  of   them   inside|
+|emphasis:     x1,     y2,|
+|struck, code,  style  and|
+|after it.|
+|  Tags in tags: ai2,  and|
+|that is all.|
+|  |
+|A picture  starts  this|
+|paragraph.|
+|  A   picture   in    the|
+|middle  of  a  paragraph,|
+|and  a   picture,   right|
+|before a comma.|
+|A  picture  ends   this|
+|paragraph.|
+|A subtitle with a note[2]|
+|  A line of  a poem  with|
+|a note,[1]|
+|  and a second line  with|
+|x2 in it.|
+|  The Poet[2]|
+|  A  quotation[1]  inside|
+|the text.|
+|  Quoted Person Author|
+|  The last  paragraph  of|
+|the book.|
+|          Notes          |
+||
+|            1            |
+|  The first note, with  a|
+|link in it.|
+||
+|            2            |
+|  The second note.|

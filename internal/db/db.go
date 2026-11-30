@@ -337,6 +337,12 @@ func (db *FileDb) SetSortMode(field string, asc bool) {
 	}
 }
 
+// SortMode returns the field the books are sorted by and whether the order
+// is ascending, as set with SetSortMode.
+func (db *FileDb) SortMode() (field string, asc bool) {
+	return db.sortMode, db.sortAsc
+}
+
 func (db *FileDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
 	b, found := db.byPath[filePath]
 	if !found {

@@ -117,9 +117,7 @@ func TestLibrarySortByEveryColumn(t *testing.T) {
 		}
 		s.Press("F4")
 		v := librarySorted(s, c.col, libMarkAscending, c.ascending)
-		// (Done and Sequence lose a letter to the mark, see
-		// TestLibrarySortedColumnKeepsItsHeader)
-		if !strings.HasPrefix(v.Header[c.col], c.name) && c.name != "Done" && c.name != "Sequence" {
+		if !strings.HasPrefix(v.Header[c.col], c.name) {
 			t.Errorf("column %d is headed %q, want %s", c.col, v.Header[c.col], c.name)
 		}
 
@@ -134,8 +132,6 @@ func TestLibrarySortByEveryColumn(t *testing.T) {
 
 // The header of a sorted column keeps its name next to the mark.
 func TestLibrarySortedColumnKeepsItsHeader(t *testing.T) {
-	t.Skip("known bug: the Done and Sequence columns are as wide as their names, so the sort mark takes the place of a letter: the headers read \"one▼\" and \"Sequenc▼\"")
-
 	_, s := startStandardLibrary(t, Options{})
 	s.Press("Right", "Right", "F4")
 	v := librarySorted(s, libColDone, libMarkAscending, "Bleak House, War and Peace, Anna Karenina, Foundation, Villette")
@@ -204,10 +200,9 @@ func TestLibraryEnterAfterSorting(t *testing.T) {
 }
 
 // The filter and the sort order are kept when the dialog is closed and
-// opened again, in the same run of the program.
-//
-// This pins what the program does; whether a reopened dialog should start
-// afresh is not said anywhere. See also the next test.
+// opened again, in the same run of the program, and the header shows the
+// sort mark of that order (issue #69: a reopened dialog keeps its state
+// rather than starting afresh). See also the next test.
 func TestLibraryKeepsFilterAndOrderWhenReopened(t *testing.T) {
 	_, s := startStandardLibrary(t, Options{})
 
@@ -218,18 +213,18 @@ func TestLibraryKeepsFilterAndOrderWhenReopened(t *testing.T) {
 	s.Press("Escape")
 	s.WaitTitle(libraryFoundationTitle)
 
-	v := s.OpenLibrary()
-	if v.Title != "Book list [le]" || v.Titles() != "War and Peace, Villette, Bleak House, Anna Karenina" {
-		t.Errorf("the reopened library shows %q %q, want the filter and the order it was closed with", v.Title, v.Titles())
+	s.OpenLibrary()
+	v := librarySorted(s, libColTitle, libMarkDescending, "War and Peace, Villette, Bleak House, Anna Karenina")
+	if v.Title != "Book list [le]" {
+		t.Errorf("the reopened library shows %q, want the filter it was closed with", v.Title)
 	}
 	// the selection starts at the first cell again
 	s.WaitLibrarySelected("1", "Tolstoy, Leo")
+	s.WaitLibraryStatus("Tolstoy, Leo")
 }
 
 // A reopened dialog that is still sorted says so in its header.
 func TestLibraryReopenedShowsItsSortMark(t *testing.T) {
-	t.Skip("known bug: a reopened library keeps its sort order but shows no sort mark, and the first F4 on that column then changes nothing but the mark")
-
 	_, s := startStandardLibrary(t, Options{})
 	s.Press("Right", "F4", "F4")
 	librarySorted(s, libColTitle, libMarkDescending, "War and Peace, Villette, Foundation, Bleak House, Anna Karenina")
@@ -238,6 +233,13 @@ func TestLibraryReopenedShowsItsSortMark(t *testing.T) {
 
 	s.OpenLibrary()
 	librarySorted(s, libColTitle, libMarkDescending, "War and Peace, Villette, Foundation, Bleak House, Anna Karenina")
+
+	// mark and order agree, so the next F4 goes on from there: descending
+	// is followed by the default order without a mark
+	s.Press("Right", "F4")
+	librarySorted(s, libColTitle, "", libraryStandardOrder)
+	s.Press("F4")
+	librarySorted(s, libColTitle, libMarkAscending, "Anna Karenina, Bleak House, Foundation, Villette, War and Peace")
 }
 
 // Sorting does not depend on the case of the letters.
