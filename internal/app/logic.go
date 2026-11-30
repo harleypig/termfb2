@@ -53,13 +53,6 @@ func ChooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf 
 	return fileName, lastFileConf
 }
 
-// OpenBook parses a book and formats it for the given text width.
-func OpenBook(conf *cf.Config, fileName string, width int) {
-	var lines []string
-	conf.Info, lines = fbutils.ParseBook(fileName, true)
-	conf.Lines = fbutils.FormatBook(lines, width, conf.Justify)
-}
-
 // RestorePosition sets the position to start reading from. The position of
 // the last opened book is scaled to the current number of lines; for any
 // other book the position saved in the library is used.
@@ -88,11 +81,14 @@ func RestorePosition(conf *cf.Config, fileName, lastFileConf string) {
 
 // PrepareLibraryBook opens a book from the library and makes it the current
 // one. It returns the line to show first: the saved position, limited to the
-// length of the formatted book.
-func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) int {
+// length of the formatted book. If the book cannot be read an error is
+// returned and the current book is left as it is.
+func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) (int, error) {
 	fileName := b.FilePath
 
-	OpenBook(conf, fileName, width)
+	if err := OpenBook(conf, fileName, width); err != nil {
+		return 0, err
+	}
 	lastPosition := b.LineLast
 	conf.LastLength = len(conf.Lines)
 	conf.LastFile = fileName
@@ -100,13 +96,21 @@ func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) int {
 	if lastPosition >= conf.LastLength {
 		lastPosition = conf.LastLength - 1
 	}
+	if lastPosition < 0 {
+		lastPosition = 0
+	}
 
-	return lastPosition
+	return lastPosition, nil
 }
 
 // ReaderTitle generates the reader window title: percent read, the current
 // line out of the total, and a short book description. topLine starts from 0.
+// Without a book (no lines) the position is shown as 0 of 0.
 func ReaderTitle(topLine, totalLines int, info fbutils.BookInfo) string {
+	if totalLines <= 0 {
+		return fmt.Sprintf("[0%%] [0/0] %s", TitleForBook(info))
+	}
+
 	topLine++
 	return fmt.Sprintf("[%v%%] [%v/%v] %s",
 		int(topLine*100/totalLines),

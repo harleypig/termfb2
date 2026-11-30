@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -165,7 +167,9 @@ func TestChooseBook(t *testing.T) {
 
 func TestOpenBook(t *testing.T) {
 	conf := &cf.Config{}
-	OpenBook(conf, sampleBook, 40)
+	if err := OpenBook(conf, sampleBook, 40); err != nil {
+		t.Fatalf("OpenBook: %v", err)
+	}
 	checkSampleInfo(t, conf.Info)
 	if len(conf.Lines) == 0 {
 		t.Fatal("OpenBook produced no lines")
@@ -179,24 +183,32 @@ func TestOpenBook(t *testing.T) {
 
 	// The justify option is passed on to the formatter.
 	conf = &cf.Config{Justify: true}
-	OpenBook(conf, sampleBook, 40)
+	if err := OpenBook(conf, sampleBook, 40); err != nil {
+		t.Fatalf("OpenBook: %v", err)
+	}
 	if reflect.DeepEqual(conf.Lines, plain) {
 		t.Error("justified text is identical to plain text")
 	}
 
 	// A narrower reader needs more lines.
 	conf = &cf.Config{}
-	OpenBook(conf, sampleBook, 25)
+	if err := OpenBook(conf, sampleBook, 25); err != nil {
+		t.Fatalf("OpenBook: %v", err)
+	}
 	if len(conf.Lines) <= len(plain) {
 		t.Errorf("width 25 gives %d lines, width 40 gives %d; want more for the narrower width",
 			len(conf.Lines), len(plain))
 	}
 
-	// A book that cannot be read replaces the previous one with an empty book.
-	OpenBook(conf, filepath.Join(t.TempDir(), "missing.fb2"), 40)
-	if len(conf.Lines) != 0 || conf.Info != (fbutils.BookInfo{}) {
-		t.Errorf("missing book left %d lines and info %+v, want an empty book", len(conf.Lines), conf.Info)
+	// A book that cannot be read is an error and the previous book stays.
+	narrow := conf.Lines
+	if err := OpenBook(conf, filepath.Join(t.TempDir(), "missing.fb2"), 40); err == nil {
+		t.Error("OpenBook of a missing book returned no error")
 	}
+	if !reflect.DeepEqual(conf.Lines, narrow) {
+		t.Errorf("missing book changed the lines of the current book")
+	}
+	checkSampleInfo(t, conf.Info)
 }
 
 func TestRestorePosition(t *testing.T) {
@@ -413,7 +425,10 @@ func TestPrepareLibraryBook(t *testing.T) {
 	bookPath := sampleBookPath(t)
 
 	conf := &cf.Config{LastFile: "previous.fb2", LastPosition: 77, LastLength: 999}
-	pos := PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: 3}, 40)
+	pos, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: 3}, 40)
+	if err != nil {
+		t.Fatalf("PrepareLibraryBook: %v", err)
+	}
 
 	if pos != 3 {
 		t.Errorf("start position = %d, want the saved position 3", pos)
@@ -433,23 +448,57 @@ func TestPrepareLibraryBook(t *testing.T) {
 	// A saved position past the end is limited to the last line.
 	total := len(conf.Lines)
 	for _, saved := range []int{total, total + 100} {
-		pos = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: saved}, 40)
-		if pos != total-1 {
-			t.Errorf("saved position %d of %d lines: start = %d, want %d", saved, total, pos, total-1)
+		pos, err = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: saved}, 40)
+		if err != nil || pos != total-1 {
+			t.Errorf("saved position %d of %d lines: start = %d (error %v), want %d", saved, total, pos, err, total-1)
 		}
 	}
-	if pos = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: total - 1}, 40); pos != total-1 {
-		t.Errorf("saved position on the last line: start = %d, want %d", pos, total-1)
+	if pos, err = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: total - 1}, 40); err != nil || pos != total-1 {
+		t.Errorf("saved position on the last line: start = %d (error %v), want %d", pos, err, total-1)
+	}
+
+	// A negative saved position starts from the first line.
+	if pos, err = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: -5}, 40); err != nil || pos != 0 {
+		t.Errorf("negative saved position: start = %d (error %v), want 0", pos, err)
 	}
 }
 
 func TestPrepareLibraryBookMissingFile(t *testing.T) {
-	t.Skip("known bug: a book that cannot be read gives the start position -1 (issue #2)")
-
 	conf := &cf.Config{}
 	missing := filepath.Join(t.TempDir(), "missing.fb2")
-	if pos := PrepareLibraryBook(conf, common.BookRecord{FilePath: missing, LineLast: 10}, 40); pos < 0 {
+	pos, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: missing, LineLast: 10}, 40)
+	if pos < 0 {
 		t.Errorf("start position = %d, want 0 or more", pos)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("error = %v, want one that reports a missing file", err)
+	}
+}
+
+func TestPrepareLibraryBookKeepsCurrentBookOnError(t *testing.T) {
+	bookPath := sampleBookPath(t)
+	conf := &cf.Config{}
+	if _, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath}, 40); err != nil {
+		t.Fatalf("PrepareLibraryBook: %v", err)
+	}
+	conf.LastPosition = 4
+	lines, length := conf.Lines, conf.LastLength
+
+	notBook := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(notBook, []byte("just some text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filepath.Join(t.TempDir(), "missing.fb2"), t.TempDir(), notBook} {
+		pos, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: path, LineLast: 10}, 40)
+		if err == nil || pos != 0 {
+			t.Errorf("%s: start = %d, error = %v; want 0 and an error", path, pos, err)
+		}
+		if conf.LastFile != bookPath || conf.LastPosition != 4 || conf.LastLength != length ||
+			!reflect.DeepEqual(conf.Lines, lines) {
+			t.Errorf("%s: the current book was changed: file %q, position %d/%d, %d lines",
+				path, conf.LastFile, conf.LastPosition, conf.LastLength, len(conf.Lines))
+		}
+		checkSampleInfo(t, conf.Info)
 	}
 }
 
@@ -474,9 +523,14 @@ func TestReaderTitle(t *testing.T) {
 }
 
 func TestReaderTitleEmptyBook(t *testing.T) {
-	t.Skip("known bug: an empty book divides by zero (issue #2)")
-
 	ReaderTitle(0, 0, fbutils.BookInfo{}) // must not panic
+
+	info := fbutils.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample"}
+	for _, top := range []int{0, -1, 5} {
+		if got, want := ReaderTitle(top, 0, info), "[0%] [0/0] J.Doe - Sample"; got != want {
+			t.Errorf("ReaderTitle(%d, 0) = %q, want %q", top, got, want)
+		}
+	}
 }
 
 func TestLibraryTitle(t *testing.T) {
