@@ -291,14 +291,12 @@ func TestReaderWideLineIsNotCut(t *testing.T) {
 	}
 }
 
-// #61: the text before a footnote link is dropped, and the link becomes a
-// paragraph of its own. The second paragraph of english.fb2 is shown as
+// #61: the text before a footnote link was dropped, and the link became a
+// paragraph of its own. The second paragraph of english.fb2 was shown as
 //
 //	[1]
 //	 to a note, and a line break in the source.
 func TestReaderTextBeforeAFootnoteLinkIsShown(t *testing.T) {
-	t.Skip("known bug: #61 - the text before a footnote link or other inline tag is dropped")
-
 	r := openReader(t, "english.fb2", readerOptions{Cols: 82, Rows: 24})
 	rows := r.WaitAt(0)
 

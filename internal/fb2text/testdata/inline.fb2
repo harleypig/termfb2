@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>reference</genre>
+      <author>
+        <first-name>Ann</first-name>
+        <last-name>Inline</last-name>
+      </author>
+      <book-title>Tags Inside a Line</book-title>
+      <annotation><p>An annotation with a link<a l:href="#n1" type="note">[1]</a> that is not part of the text.</p></annotation>
+      <coverpage><image l:href="#cover.png"/></coverpage>
+      <lang>en</lang>
+      <sequence name="Inline" number="1"/>
+    </title-info>
+  </description>
+  <body>
+    <title>
+      <p>Tags Inside a Line<a l:href="#n1" type="note">[1]</a></p>
+    </title>
+    <epigraph>
+      <p>An epigraph with a note<a l:href="#n2" type="note">[2]</a> in it.</p>
+      <text-author>Its Author<sup>3</sup></text-author>
+    </epigraph>
+    <section>
+      <title>
+        <p><a l:href="#n1" type="note">[1]</a> Links</p>
+      </title>
+      <p><a l:href="http://example.com/">A link</a> starts this paragraph.</p>
+      <p>In the middle of this paragraph there is a note<a l:href="#n1" type="note">[1]</a> and the text goes on after it.</p>
+      <p>This paragraph ends with a note<a l:href="#n2" type="note">[2]</a></p>
+      <p>Two notes in one paragraph: the first<a l:href="#n1" type="note">[1]</a> and the second<a l:href="#n2" type="note">[2]</a>, and some text after them.</p>
+      <p><a l:href="#n1" type="note">[1]</a></p>
+      <p>A link <emphasis>inside<a l:href="#n1" type="note">[1]</a> emphasis</emphasis>, and <a l:href="http://example.com/">a link with <strong>strong</strong> words</a> in it.</p>
+      <image l:href="#picture.png"/>
+      <p>A paragraph after a picture that stands between paragraphs.</p>
+    </section>
+    <section>
+      <title>
+        <p>Other tags</p>
+      </title>
+      <p><sub>Sub</sub> at the start, H<sub>2</sub>O in the middle, and at the end x<sub>i</sub></p>
+      <p><sup>Sup</sup> at the start, E = mc<sup>2</sup> in the middle, and at the end x<sup>n</sup></p>
+      <p><strikethrough>Struck</strikethrough> at the start, a <strikethrough>struck out</strikethrough> word in the middle, and at the end <strikethrough>struck</strikethrough></p>
+      <p><code>Code</code> at the start, a call of <code>ParseBook(name, true)</code> in the middle, and at the end <code>nil</code></p>
+      <p><style name="foreign lang" xml:lang="la">Style</style> at the start, a <style name="foreign lang" xml:lang="la">lorem ipsum</style> in the middle, and at the end <style name="foreign lang" xml:lang="la">finis</style></p>
+      <p>All of them <emphasis>inside emphasis: x<sub>1</sub>, y<sup>2</sup>, <strikethrough>struck</strikethrough>, <code>code</code>, <style name="s">style</style></emphasis> and after it.</p>
+      <p>Tags in tags: <code>a<sub>i<sup>2</sup></sub></code>, and that is all.</p>
+      <empty-line/>
+      <p><image l:href="#picture.png"/>A picture starts this paragraph.</p>
+      <p>A picture <image l:href="#picture.png"/> in the middle of a paragraph, and a picture<image l:href="#picture.png"/>, right before a comma.</p>
+      <p>A picture ends this paragraph.<image l:href="#picture.png"/></p>
+      <subtitle>A subtitle with a note<a l:href="#n2" type="note">[2]</a></subtitle>
+      <poem>
+        <stanza>
+          <v>A line of a poem with a note,<a l:href="#n1" type="note">[1]</a></v>
+          <v>and a <emphasis>second</emphasis> line with x<sup>2</sup> in it.</v>
+        </stanza>
+        <text-author>The Poet<a l:href="#n2" type="note">[2]</a></text-author>
+      </poem>
+      <cite>
+        <p>A quotation<a l:href="#n1" type="note">[1]</a> inside the text.</p>
+        <text-author>Quoted <strikethrough>Person</strikethrough> Author</text-author>
+      </cite>
+      <p>The last paragraph of the book.</p>
+    </section>
+  </body>
+  <body name="notes">
+    <title><p>Notes</p></title>
+    <section id="n1">
+      <title><p>1</p></title>
+      <p>The first note, with a <a l:href="http://example.com/">link</a> in it.</p>
+    </section>
+    <section id="n2">
+      <title><p>2</p></title>
+      <p>The second note.</p>
+    </section>
+  </body>
+  <binary id="picture.png" content-type="image/png">iVBORw0KGgo=</binary>
+</FictionBook>
