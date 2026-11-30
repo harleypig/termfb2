@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	path "path/filepath"
+	"path/filepath"
 	"unicode/utf8"
 
 	ui "github.com/VladimirMarkelov/clui"
@@ -18,9 +18,9 @@ import (
 // is stored for the book. A relative name is made absolute unless the current
 // directory is the directory of the executable.
 func ResolveBookPath(fileName, currDir, binPath string) string {
-	if fileName != "" && !path.IsAbs(fileName) {
+	if fileName != "" && !filepath.IsAbs(fileName) {
 		if currDir != binPath {
-			absName, err := path.Abs(fileName)
+			absName, err := filepath.Abs(fileName)
 			if err == nil {
 				fileName = absName
 			}

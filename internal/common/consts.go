@@ -17,4 +17,3 @@ const (
 	FIELD_GENRE     = "genre"
 	FIELD_PERCENT   = "percent"
 )
-
