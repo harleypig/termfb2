@@ -24,7 +24,9 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          # the latest Go release: go.mod only names the oldest supported one,
+          # whose standard library has known vulnerabilities fixed since
+          go-version: stable
 
       - name: Verify dependencies
         run: go mod verify
