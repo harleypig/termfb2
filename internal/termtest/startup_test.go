@@ -1,0 +1,625 @@
+//go:build terminal
+
+package termtest
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// How the reader starts: which book it opens, what it says when it cannot,
+// and where it keeps its files.
+
+// The title of the sample book at its first line in a terminal of 80x24.
+const sampleTitle = "[3%] [1/33] J.Doe - The Golden Sample"
+
+// expectNothingSaved checks that a start that failed left no files behind.
+func expectNothingSaved(t *testing.T, confDir string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(confDir, "last")); err == nil {
+		t.Errorf("a last file was written although no book was opened")
+	}
+	if records := SavedRecords(t, confDir); len(records) != 0 {
+		t.Errorf("the library has records although no book was opened: %+v", records)
+	}
+}
+
+// expectNoDir checks that the program did not create or use a directory.
+func expectNoDir(t *testing.T, dir string) {
+	t.Helper()
+	if entries, err := os.ReadDir(dir); err == nil {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Errorf("%s was created, with %v in it; nothing should be written there", dir, names)
+	}
+}
+
+func TestStartupBookFromCommandLine(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, book)
+
+	// The title line: percent read, line of total, initial and last name of
+	// the author, title of the book.
+	s.WaitTitle(sampleTitle)
+	if got := s.Title(); got != sampleTitle {
+		t.Errorf("title = %q, want %q", got, sampleTitle)
+	}
+
+	// The first lines of the text, from the top of the window.
+	text := s.Text()
+	if got := strings.TrimSpace(text[0]); got != "Jane Doe" {
+		t.Errorf("first line of text = %q, want %q", got, "Jane Doe")
+	}
+	if got := strings.TrimSpace(text[1]); !strings.HasPrefix(got, "The Golden Sample: a title that is rather longer") {
+		t.Errorf("second line of text = %q, want the long title of the book", got)
+	}
+	joined := strings.Join(text, "\n")
+	for _, want := range []string{"A short epigraph.", "Chapter One", "The quick brown fox jumps over the lazy dog"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("%q is not on the first screen:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "An annotation that is not part of the text") {
+		t.Errorf("the annotation is shown as text:\n%s", joined)
+	}
+
+	// The UI is on the alternate screen. This is also what shows that the
+	// tests which expect no UI at all can tell the difference.
+	if raw := s.RawSoFar(); !strings.Contains(raw, enterUI) {
+		t.Errorf("the terminal was not switched to the alternate screen; written to it:\n%q", raw)
+	}
+	if got := s.Flag("alternate_on"); got != "1" {
+		t.Errorf("alternate_on = %s while the UI is shown, want 1", got)
+	}
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}
+
+func TestStartupWithoutArgumentReopensLastBook(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+
+	first := Start(t, Options{Dir: dir}, book)
+	first.WaitTitle(sampleTitle)
+	first.Press("Down", "Down", "Down", "Down", "Down")
+	first.WaitTitle("[18%] [6/33] J.Doe - The Golden Sample")
+	topLine := first.Text()[0]
+	if code := first.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+
+	// No argument: the same book, at the line it was left at.
+	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
+	second.WaitTitle("[18%] [6/33] J.Doe - The Golden Sample")
+	if got := second.Text()[0]; got != topLine {
+		t.Errorf("first line of text = %q, want the line the book was left at: %q", got, topLine)
+	}
+	if code := second.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if gotBook, line, total := second.LastFile(); gotBook != book || line != 5 || total != 33 {
+		t.Errorf("last file = %q %d/%d, want %q 5/33", gotBook, line, total, book)
+	}
+}
+
+func TestStartupWithoutArgumentAndNothingSaved(t *testing.T) {
+	s := StartProgram(t, ShellOptions{}, binary)
+
+	s.ExpectCleanFailure(2, "termfb2: no book to open", "Usage: termfb2 [-config-dir DIR] [book.fb2 | book.zip]")
+	expectNothingSaved(t, s.ConfDir)
+	s.ExpectTerminalGivenBack()
+}
+
+// The last book is gone: that is an error like a missing book on the command
+// line, and what was saved for the book stays.
+func TestStartupWithoutArgumentAndLastBookGone(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+
+	first := Start(t, Options{Dir: dir}, book)
+	first.WaitTitle(sampleTitle)
+	first.Press("Down")
+	first.WaitTitle("[2/33]")
+	if code := first.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if err := os.Remove(book); err != nil {
+		t.Fatal(err)
+	}
+
+	second := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: first.ConfDir}}, binary)
+	second.ExpectCleanFailure(1, "cannot open book "+book, "no such file or directory")
+	if gotBook, line, total := second.LastFile(); gotBook != book || line != 1 || total != 33 {
+		t.Errorf("last file = %q %d/%d, want it unchanged: %q 1/33", gotBook, line, total, book)
+	}
+}
+
+func TestStartupFileThatCannotBeOpened(t *testing.T) {
+	tests := []struct {
+		name   string
+		make   func(t *testing.T, dir string) string
+		reason string
+	}{
+		{
+			name: "missing file",
+			make: func(t *testing.T, dir string) string {
+				return filepath.Join(dir, "no-such-book.fb2")
+			},
+			reason: "no such file or directory",
+		},
+		{
+			name: "directory",
+			make: func(t *testing.T, dir string) string {
+				path := filepath.Join(dir, "a-directory.fb2")
+				if err := os.Mkdir(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			},
+			reason: "it is a directory",
+		},
+		{
+			name: "unreadable file",
+			make: func(t *testing.T, dir string) string {
+				SkipIfRoot(t)
+				path := Book(t, dir, "english.fb2")
+				if err := os.Chmod(path, 0); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			},
+			reason: "permission denied",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := test.make(t, dir)
+			s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, path)
+
+			s.ExpectCleanFailure(1, "termfb2: cannot open book "+path+": "+test.reason)
+			if lines := strings.Count(s.Stderr(), "\n"); lines != 1 {
+				t.Errorf("the message has %d lines, want one:\n%s", lines, s.Stderr())
+			}
+			expectNothingSaved(t, s.ConfDir)
+		})
+	}
+}
+
+func TestStartupFileThatIsNotABook(t *testing.T) {
+	tests := []struct {
+		name   string
+		make   func(t *testing.T, dir string) string
+		reason string
+	}{
+		{
+			name: "text file",
+			make: func(t *testing.T, dir string) string {
+				return PutFile(t, filepath.Join(dir, "notes.txt"), []byte("Just some notes.\nNot a book.\n"))
+			},
+			reason: "no FB2 text found",
+		},
+		{
+			name: "empty file",
+			make: func(t *testing.T, dir string) string {
+				return PutFile(t, filepath.Join(dir, "empty.fb2"), nil)
+			},
+			reason: "no FB2 text found",
+		},
+		{
+			name: "other XML",
+			make: func(t *testing.T, dir string) string {
+				return PutFile(t, filepath.Join(dir, "page.fb2"),
+					[]byte(`<?xml version="1.0"?><html><body><p>A web page.</p></body></html>`))
+			},
+			reason: "no FB2 text found",
+		},
+		{
+			name: "archive without a book",
+			make: func(t *testing.T, dir string) string {
+				return PutZip(t, filepath.Join(dir, "papers.zip"),
+					"readme.txt", "Nothing to read here.\n", "cover.jpg", "not a picture either")
+			},
+			reason: "the archive holds no .fb2 file",
+		},
+		{
+			name: "damaged book with no text",
+			make: func(t *testing.T, dir string) string {
+				// cut off inside the description, before any text
+				book := TestdataText(t, "english.fb2")
+				return PutFile(t, filepath.Join(dir, "damaged.fb2"),
+					[]byte(book[:strings.Index(book, "</book-title>")]))
+			},
+			reason: "the book is damaged",
+		},
+		{
+			name: "damaged archive",
+			make: func(t *testing.T, dir string) string {
+				whole, err := os.ReadFile(PutGzip(t, filepath.Join(dir, "whole.fb2.gz"), TestdataText(t, "english.fb2")))
+				if err != nil {
+					t.Fatal(err)
+				}
+				// only the header of the gzip file and a few bytes
+				return PutFile(t, filepath.Join(dir, "cut.fb2.gz"), whole[:20])
+			},
+			reason: "the book is damaged",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := test.make(t, dir)
+			s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, path)
+
+			// Since #50 the book is read before the UI starts, so the
+			// terminal is not touched at all; the screen is clean.
+			s.ExpectCleanFailure(1, "termfb2: cannot open book "+path+": "+test.reason)
+			if lines := strings.Count(s.Stderr(), "\n"); lines != 1 {
+				t.Errorf("the message has %d lines, want one:\n%s", lines, s.Stderr())
+			}
+			expectNothingSaved(t, s.ConfDir)
+			s.ExpectTerminalGivenBack()
+		})
+	}
+}
+
+// A file that is not a book does not cost the place in the book that was
+// read before.
+func TestStartupFileThatIsNotABookKeepsWhatWasSaved(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+
+	first := Start(t, Options{Dir: dir}, book)
+	first.WaitTitle(sampleTitle)
+	first.Press("Down", "Down")
+	first.WaitTitle("[3/33]")
+	if code := first.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+
+	notes := PutFile(t, filepath.Join(dir, "notes.txt"), []byte("Not a book.\n"))
+	second := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: first.ConfDir}}, binary, notes)
+	second.ExpectCleanFailure(1, "cannot open book "+notes)
+
+	if gotBook, line, total := second.LastFile(); gotBook != book || line != 2 || total != 33 {
+		t.Errorf("last file = %q %d/%d, want it unchanged: %q 2/33", gotBook, line, total, book)
+	}
+	if record := OnlySavedRecord(t, second.ConfDir); record.FilePath != book || record.LineLast != 2 {
+		t.Errorf("library record = %+v, want it unchanged: %q at line 2", record, book)
+	}
+}
+
+func TestStartupPlainZippedAndGzippedBooksOpen(t *testing.T) {
+	tests := []struct {
+		name string
+		make func(t *testing.T, dir string) string
+	}{
+		{"plain", func(t *testing.T, dir string) string {
+			return Book(t, dir, "english.fb2")
+		}},
+		{"zipped", func(t *testing.T, dir string) string {
+			return PutZip(t, filepath.Join(dir, "english.fb2.zip"), "english.fb2", TestdataText(t, "english.fb2"))
+		}},
+		{"zipped, the book is not the first file", func(t *testing.T, dir string) string {
+			return PutZip(t, filepath.Join(dir, "english.zip"),
+				"readme.txt", "Read the book.\n", "books/ENGLISH.FB2", TestdataText(t, "english.fb2"))
+		}},
+		{"gzipped", func(t *testing.T, dir string) string {
+			return PutGzip(t, filepath.Join(dir, "english.fb2.gz"), TestdataText(t, "english.fb2"))
+		}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := test.make(t, dir)
+			s := Start(t, Options{Dir: dir}, path)
+
+			s.WaitTitle(sampleTitle)
+			if got := s.Title(); got != sampleTitle {
+				t.Errorf("title = %q, want %q", got, sampleTitle)
+			}
+			text := s.Text()
+			if got := strings.TrimSpace(text[0]); got != "Jane Doe" {
+				t.Errorf("first line of text = %q, want %q", got, "Jane Doe")
+			}
+			if joined := strings.Join(text, "\n"); !strings.Contains(joined, "The quick brown fox jumps over the lazy dog") {
+				t.Errorf("the beginning of the book is not on the screen:\n%s", joined)
+			}
+
+			if code := s.Quit(); code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+			if stderr := s.Stderr(); stderr != "" {
+				t.Errorf("standard error is not empty:\n%s", stderr)
+			}
+			// It is the packed file that is remembered, not what was in it.
+			if gotBook, line, total := s.LastFile(); gotBook != path || line != 0 || total != 33 {
+				t.Errorf("last file = %q %d/%d, want %q 0/33", gotBook, line, total, path)
+			}
+			if record := OnlySavedRecord(t, s.ConfDir); record.FilePath != path || record.Title != "The Golden Sample" {
+				t.Errorf("library record = %+v, want %q, The Golden Sample", record, path)
+			}
+		})
+	}
+}
+
+// readAndQuit opens a book, reads on by three lines and closes the program.
+func readAndQuit(t *testing.T, s *Session) {
+	t.Helper()
+	s.WaitTitle(sampleTitle)
+	s.Press("Down", "Down", "Down")
+	s.WaitTitle("[12%] [4/33]")
+	if code := s.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if stderr := s.Stderr(); stderr != "" {
+		t.Errorf("standard error is not empty:\n%s", stderr)
+	}
+}
+
+// expectSavedIn checks that the last file and the one library record are in
+// a directory, for the book under the given name and at the fourth line.
+func expectSavedIn(t *testing.T, confDir, storedName string) {
+	t.Helper()
+	s := &Session{t: t, ConfDir: confDir}
+	if gotBook, line, total := s.LastFile(); gotBook != storedName || line != 3 || total != 33 {
+		t.Errorf("last file in %s = %q %d/%d, want %q 3/33", confDir, gotBook, line, total, storedName)
+	}
+	record := OnlySavedRecord(t, confDir)
+	if record.FilePath != storedName || record.LineLast != 3 || record.LineTotal != 33 {
+		t.Errorf("library record in %s = %q %d/%d, want %q 3/33",
+			confDir, record.FilePath, record.LineLast, record.LineTotal, storedName)
+	}
+}
+
+func TestStartupConfigDir(t *testing.T) {
+	t.Run("TERMFB2_CONFIG_DIR", func(t *testing.T) {
+		dir := t.TempDir()
+		home := filepath.Join(dir, "home")
+		envDir := filepath.Join(dir, "from-env")
+		book := Book(t, dir, "english.fb2")
+
+		// Start sets TERMFB2_CONFIG_DIR to ConfDir.
+		s := Start(t, Options{Dir: dir, ConfDir: envDir, Env: []string{"HOME=" + home}}, book)
+		readAndQuit(t, s)
+
+		expectSavedIn(t, envDir, book)
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+	})
+
+	t.Run("-config-dir wins over TERMFB2_CONFIG_DIR", func(t *testing.T) {
+		dir := t.TempDir()
+		home := filepath.Join(dir, "home")
+		envDir := filepath.Join(dir, "from-env")
+		optionDir := filepath.Join(dir, "from-option")
+		book := Book(t, dir, "english.fb2")
+
+		s := Start(t, Options{Dir: dir, ConfDir: envDir, Env: []string{"HOME=" + home}},
+			"-config-dir", optionDir, book)
+		readAndQuit(t, s)
+
+		expectSavedIn(t, optionDir, book)
+		expectNoDir(t, envDir)
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+	})
+
+	t.Run("-config-dir relative to the current directory", func(t *testing.T) {
+		dir := t.TempDir()
+		home := filepath.Join(dir, "home")
+		book := Book(t, dir, "english.fb2")
+
+		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, Env: []string{"HOME=" + home, "TERMFB2_CONFIG_DIR="}}},
+			"cd "+quote(dir)+" && "+shellLine(binary, "-config-dir", "settings/here", "english.fb2"))
+		readAndQuit(t, s.Session)
+
+		expectSavedIn(t, filepath.Join(dir, "settings", "here"), book)
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+	})
+
+	t.Run("neither: .rionnag/termfb2 in the home directory", func(t *testing.T) {
+		dir := t.TempDir()
+		home := filepath.Join(dir, "home")
+		book := Book(t, dir, "english.fb2")
+
+		// An empty TERMFB2_CONFIG_DIR is the same as none.
+		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "TERMFB2_CONFIG_DIR="}}, book)
+		readAndQuit(t, s)
+
+		expectSavedIn(t, filepath.Join(home, ".rionnag", "termfb2"), book)
+		expectNoDir(t, s.ConfDir)
+	})
+
+	t.Run("the settings are read from it", func(t *testing.T) {
+		dir := t.TempDir()
+		optionDir := filepath.Join(dir, "from-option")
+		book := Book(t, dir, "english.fb2")
+		// justify = 1 spreads the words of a full line over the whole width
+		PutFile(t, filepath.Join(optionDir, "termfb2.conf"), []byte("justify = 1\n"))
+
+		justified := Start(t, Options{Dir: dir}, "-config-dir", optionDir, book)
+		justified.WaitTitle("The Golden Sample")
+		plain := Start(t, Options{Dir: dir}, book)
+		plain.WaitTitle("The Golden Sample")
+
+		if a, b := strings.Join(justified.Text(), "\n"), strings.Join(plain.Text(), "\n"); a == b {
+			t.Errorf("the text is the same with and without \"justify = 1\" in the configuration directory:\n%s", a)
+		}
+		justified.Quit()
+		plain.Quit()
+	})
+}
+
+func TestStartupPortableMode(t *testing.T) {
+	// portable returns a directory with a copy of the program and a
+	// configuration file next to it, and the options to run that copy:
+	// nothing names a configuration directory, and the home directory is an
+	// empty one.
+	portable := func(t *testing.T) (dir, program, home string, opts ShellOptions) {
+		t.Helper()
+		top := t.TempDir()
+		dir = filepath.Join(top, "portable")
+		home = filepath.Join(top, "home")
+		program = CopyBinary(t, dir)
+		PutFile(t, filepath.Join(dir, "termfb2.conf"), []byte("# kept next to the program\n"))
+		opts = ShellOptions{Options: Options{
+			Dir: dir, ConfDir: dir,
+			Env: []string{"TERMFB2_CONFIG_DIR=", "HOME=" + home},
+		}}
+		return dir, program, home, opts
+	}
+
+	t.Run("everything is kept next to the program", func(t *testing.T) {
+		dir, program, home, opts := portable(t)
+		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
+
+		s := StartProgram(t, opts, program, book)
+		readAndQuit(t, s.Session)
+
+		// The book is inside the directory: stored by its relative name.
+		expectSavedIn(t, dir, "books/english.fb2")
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+	})
+
+	t.Run("the relative name is relative to the program", func(t *testing.T) {
+		dir, program, home, opts := portable(t)
+		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
+		elsewhere := t.TempDir()
+
+		s := StartProgram(t, opts, program, book)
+		readAndQuit(t, s.Session)
+
+		// Started from another directory and without a book: the last book
+		// is found, although its stored name is relative.
+		s = StartShell(t, opts, "cd "+quote(elsewhere)+" && "+shellLine(program))
+		s.WaitTitle("[12%] [4/33] J.Doe - The Golden Sample")
+		s.Press("Down")
+		s.WaitTitle("[5/33]")
+		if code := s.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+		if gotBook, line, total := s.LastFile(); gotBook != "books/english.fb2" || line != 4 || total != 33 {
+			t.Errorf("last file = %q %d/%d, want \"books/english.fb2\" 4/33", gotBook, line, total)
+		}
+		if record := OnlySavedRecord(t, dir); record.FilePath != "books/english.fb2" || record.LineLast != 4 {
+			t.Errorf("library record = %q at %d, want one record, \"books/english.fb2\" at 4", record.FilePath, record.LineLast)
+		}
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+		expectNoDir(t, filepath.Join(elsewhere, "books"))
+	})
+
+	t.Run("the directory can be moved", func(t *testing.T) {
+		dir, program, _, opts := portable(t)
+		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
+
+		s := StartProgram(t, opts, program, book)
+		readAndQuit(t, s.Session)
+
+		moved := filepath.Join(filepath.Dir(dir), "moved")
+		if err := os.Rename(dir, moved); err != nil {
+			t.Fatal(err)
+		}
+		opts.Dir, opts.ConfDir = moved, moved
+		s = StartProgram(t, opts, filepath.Join(moved, "termfb2"))
+		s.WaitTitle("[12%] [4/33] J.Doe - The Golden Sample")
+		if code := s.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+		expectSavedIn(t, moved, "books/english.fb2")
+	})
+
+	t.Run("a book outside the directory keeps its full name", func(t *testing.T) {
+		dir, program, home, opts := portable(t)
+		book := Book(t, t.TempDir(), "english.fb2")
+
+		s := StartProgram(t, opts, program, book)
+		readAndQuit(t, s.Session)
+
+		expectSavedIn(t, dir, book)
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+	})
+
+	t.Run("a configuration directory that is asked for wins", func(t *testing.T) {
+		dir, program, home, opts := portable(t)
+		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
+		optionDir := filepath.Join(t.TempDir(), "from-option")
+
+		s := StartProgram(t, opts, program, "-config-dir", optionDir, book)
+		readAndQuit(t, s.Session)
+
+		// Not portable any more: the full name of the book, and nothing is
+		// written next to the program.
+		expectSavedIn(t, optionDir, book)
+		expectNothingSaved(t, dir)
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+	})
+
+	t.Run("without the configuration file it is not portable", func(t *testing.T) {
+		dir, program, home, opts := portable(t)
+		if err := os.Remove(filepath.Join(dir, "termfb2.conf")); err != nil {
+			t.Fatal(err)
+		}
+		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
+
+		s := StartProgram(t, opts, program, book)
+		readAndQuit(t, s.Session)
+
+		expectSavedIn(t, filepath.Join(home, ".rionnag", "termfb2"), book)
+		expectNothingSaved(t, dir)
+	})
+}
+
+// Standard input or output that is redirected does not stop the reader as
+// long as there is a terminal: it draws on the terminal itself and reads the
+// keys from it, the way a pager does at the end of a pipe. Nothing of the UI
+// goes into the redirected output. Only without any terminal there is an
+// error; see TestStartupWithoutATerminal.
+func TestStartupRedirectedInATerminal(t *testing.T) {
+	tests := []struct {
+		name     string
+		redirect func(out string) string
+	}{
+		{"output to a file", func(out string) string { return " >" + quote(out) }},
+		{"output to a pipe", func(out string) string { return " | cat >" + quote(out) }},
+		{"input from the null device", func(out string) string { return " </dev/null" }},
+		{"input from a file", func(out string) string { return " <" + quote(out+".in") }},
+		{"input and output", func(out string) string { return " </dev/null >" + quote(out) }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			book := Book(t, dir, "english.fb2")
+			out := filepath.Join(dir, "output")
+			PutFile(t, out+".in", []byte("jjjj\n"))
+
+			s := StartShell(t, ShellOptions{Options: Options{Dir: dir}}, shellLine(binary, book)+test.redirect(out))
+			s.WaitTitle(sampleTitle)
+			s.Press("Down")
+			s.WaitTitle("[2/33]")
+			s.Press("C-q", "C-q")
+			if code := s.WaitExit(); code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+			if stderr := s.Stderr(); stderr != "" {
+				t.Errorf("standard error is not empty:\n%s", stderr)
+			}
+			if data, err := os.ReadFile(out); err == nil && len(data) != 0 {
+				t.Errorf("%d bytes of the UI went into the redirected output: %q...", len(data), data[:min(len(data), 60)])
+			}
+			if _, line, _ := s.LastFile(); line != 1 {
+				t.Errorf("line in the last file = %d, want 1", line)
+			}
+			s.ExpectTerminalGivenBack()
+		})
+	}
+}

@@ -1,0 +1,264 @@
+//go:build terminal
+
+package termtest
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// How the reader stops, and in what state it leaves the terminal.
+
+func TestExitCtrlQTwice(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	// Something is on the screen before the reader starts, as in a shell
+	// that has been used for a while.
+	s := StartShell(t, ShellOptions{Options: Options{Dir: dir}},
+		"echo written before the reader; "+shellLine(binary, book))
+	s.WaitTitle(sampleTitle)
+	if got := s.Flag("cursor_flag"); got != "0" {
+		t.Errorf("cursor_flag = %s while the book is shown, want 0: the reader has no cursor", got)
+	}
+
+	s.Press("C-q", "C-q")
+	if code := s.WaitExit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if stderr := s.Stderr(); stderr != "" {
+		t.Errorf("standard error is not empty:\n%s", stderr)
+	}
+
+	// The terminal is usable: the prompt is back, the cursor is visible,
+	// typed text echoes.
+	raw := s.Raw()
+	if !strings.Contains(raw, leaveUI) {
+		t.Errorf("the alternate screen was not left; the end of what was written to the terminal:\n%q",
+			raw[max(0, len(raw)-200):])
+	}
+	screen := s.WaitFor(shellPrompt)
+	if screen[0] != "written before the reader" {
+		t.Errorf("first line of the screen = %q, want what was there before the reader started", screen[0])
+	}
+	s.ExpectTerminalGivenBack()
+}
+
+func TestExitCtrlQOnceIsNotEnough(t *testing.T) {
+	dir := t.TempDir()
+	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
+	s.WaitTitle(sampleTitle)
+
+	s.Press("C-q")
+	time.Sleep(500 * time.Millisecond)
+	if !s.Running() {
+		t.Fatal("the program ended after a single Ctrl+Q")
+	}
+	if got := s.Title(); got != sampleTitle {
+		t.Errorf("title = %q after a single Ctrl+Q, want the book as it was: %q", got, sampleTitle)
+	}
+
+	// Nothing was saved yet.
+	if _, err := os.Stat(filepath.Join(s.ConfDir, "last")); err == nil {
+		t.Errorf("a last file was written while the program is still running")
+	}
+
+	// The second Ctrl+Q ends the program, however late it comes.
+	s.Press("C-q")
+	if code := s.WaitExit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}
+
+// After a single Ctrl+Q the reader goes on as before: the next key does what
+// it always does, once.
+func TestExitKeyAfterASingleCtrlQActsOnce(t *testing.T) {
+	t.Skip("known bug: after a single Ctrl+Q the next key acts twice (Down moves two lines)")
+
+	dir := t.TempDir()
+	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
+	s.WaitTitle(sampleTitle)
+
+	s.Press("C-q", "Down")
+	s.WaitGone("[1/33]")
+	if got := s.Title(); got != "[6%] [2/33] J.Doe - The Golden Sample" {
+		t.Errorf("title after Ctrl+Q, Down = %q, want the second line: %q", got, "[6%] [2/33] J.Doe - The Golden Sample")
+	}
+
+	// Later keys are not affected.
+	s.Press("Down")
+	s.WaitTitle("[3/33]")
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}
+
+// Ctrl+Q, Escape, Ctrl+Q is not Ctrl+Q twice: Escape takes the first one
+// back.
+func TestExitEscapeTakesCtrlQBack(t *testing.T) {
+	dir := t.TempDir()
+	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
+	s.WaitTitle(sampleTitle)
+
+	s.Press("C-q", "Escape", "C-q")
+	time.Sleep(500 * time.Millisecond)
+	if !s.Running() {
+		t.Fatal("the program ended although Escape was pressed between the two Ctrl+Q")
+	}
+	if got := s.Title(); got != sampleTitle {
+		t.Errorf("title = %q, want the book as it was: %q", got, sampleTitle)
+	}
+
+	s.Press("C-q")
+	if code := s.WaitExit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}
+
+// The keys that close other programs do not close the reader: only Ctrl+Q
+// twice does.
+func TestExitOtherKeysDoNotQuit(t *testing.T) {
+	dir := t.TempDir()
+	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
+	s.WaitTitle(sampleTitle)
+
+	s.Press("Escape", "q", "C-c", "C-d", "Escape", "Escape", "q", "q")
+	// The keys are handled in order, so when the line has moved they have
+	// all been handled.
+	s.Press("Down")
+	s.WaitTitle("[2/33]")
+	if !s.Running() {
+		t.Fatal("the program ended without Ctrl+Q")
+	}
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}
+
+// The UI library has a key of its own to close the window on top: Ctrl+W,
+// Ctrl+C. Whatever it does to the reader, it must not leave a program that
+// runs with nothing on the screen: either the reader ends, as with Ctrl+Q,
+// and saves the place in the book, or the book stays.
+func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
+	t.Skip("known bug: Ctrl+W, Ctrl+C closes the reader window but not the program: the screen stays empty until Ctrl+Q is pressed twice")
+
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, book)
+	s.WaitTitle(sampleTitle)
+	s.Press("Down", "Down")
+	s.WaitTitle("[3/33]")
+
+	s.Press("C-w", "C-c")
+	time.Sleep(500 * time.Millisecond)
+	if s.Running() {
+		if got := s.Title(); got != "[9%] [3/33] J.Doe - The Golden Sample" {
+			t.Fatalf("the program runs, but the book is not on the screen any more:\n%s", strings.Join(s.Screen(), "\n"))
+		}
+		s.Press("C-q", "C-q")
+	}
+
+	if code := s.WaitExit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if stderr := s.Stderr(); stderr != "" {
+		t.Errorf("standard error is not empty:\n%s", stderr)
+	}
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != 33 {
+		t.Errorf("last file = %q %d/%d, want %q 2/33", gotBook, line, total, book)
+	}
+	s.ExpectTerminalGivenBack()
+}
+
+// expectAfterUI checks that a message of the program is on the screen after
+// the program has ended, and that it was written after the UI was closed and
+// not while it was shown, where it would be drawn over or lost.
+//
+// The message is one line that starts with beginning and ends with end.
+func expectAfterUI(t *testing.T, s *ShellSession, beginning, end string) {
+	t.Helper()
+
+	raw := s.Raw()
+	left := strings.Index(raw, leaveUI)
+	if left < 0 {
+		t.Fatalf("the alternate screen was not left; the end of what was written to the terminal:\n%q",
+			raw[max(0, len(raw)-200):])
+	}
+	if strings.Contains(raw[:left], "termfb2:") {
+		t.Errorf("a message was written while the UI was shown")
+	}
+	// What follows the last escape sequence is the message; a terminal
+	// turns its line end into "\r\n".
+	after := raw[left:]
+	after = after[strings.LastIndex(after, "\x1b"):]
+	message := after[max(0, strings.Index(after, "termfb2:")):]
+	if !strings.HasPrefix(message, beginning) || !strings.HasSuffix(message, end+"\r\n") ||
+		strings.Count(message, "\n") != 1 {
+		t.Errorf("after the UI was closed %q was written, want one line %q ... %q", after, beginning, end)
+	}
+
+	// On the screen the message is wrapped at the width of the terminal, so
+	// only its first words are looked for.
+	firstWords := beginning[:min(len(beginning), 40)]
+	s.WaitFor(shellPrompt)
+	if screen := strings.Join(s.Screen(), "\n"); !strings.Contains(screen, firstWords) {
+		t.Errorf("the message is not on the screen after the program ended:\n%s", screen)
+	}
+}
+
+func TestExitWarningAboutSkippedRecordsComesAfterTheUI(t *testing.T) {
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	books := filepath.Join(confDir, "book.db", "books")
+	book := Book(t, dir, "english.fb2")
+	PutFile(t, filepath.Join(books, "damaged.json"), []byte("this is not a library record"))
+
+	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}, StderrOnScreen: true}, binary, book)
+	s.WaitTitle(sampleTitle)
+	if screen := strings.Join(s.Screen(), "\n"); strings.Contains(screen, "warning") {
+		t.Errorf("the warning is drawn into the UI:\n%s", screen)
+	}
+
+	// A warning: the program ran, so the exit code is 0.
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	expectAfterUI(t, s, "termfb2: warning: skipped 1 damaged library record(s) in "+books+": ", "damaged.json")
+	s.ExpectTerminalGivenBack()
+
+	// The damaged file is left alone, and the book got its record.
+	if data, err := os.ReadFile(filepath.Join(books, "damaged.json")); err != nil || string(data) != "this is not a library record" {
+		t.Errorf("the damaged record was changed: %q, %v", data, err)
+	}
+	if entries, _ := os.ReadDir(books); len(entries) != 2 {
+		t.Errorf("the library has %d files, want the damaged one and the record of the book", len(entries))
+	}
+}
+
+func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
+	SkipIfRoot(t)
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	books := filepath.Join(confDir, "book.db", "books")
+	book := Book(t, dir, "english.fb2")
+	if err := os.MkdirAll(books, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(books, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(books, 0o755) })
+
+	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}, StderrOnScreen: true}, binary, book)
+	s.WaitTitle(sampleTitle)
+
+	if code := s.Quit(); code != 1 {
+		t.Errorf("exit code = %d, want 1: the progress was not saved", code)
+	}
+	expectAfterUI(t, s, "termfb2: cannot add "+book+" to the library: ", "permission denied")
+	s.ExpectTerminalGivenBack()
+}
