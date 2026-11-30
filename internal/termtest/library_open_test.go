@@ -218,8 +218,6 @@ func TestLibraryBottomLineFollowsSelection(t *testing.T) {
 // When the dialog opens, the first cell is selected, so the bottom line
 // shows its text.
 func TestLibraryBottomLineWhenOpened(t *testing.T) {
-	t.Skip("known bug: the bottom line is empty when the library opens, although the first cell is selected; it is filled only when the selection moves")
-
 	_, s := startStandardLibrary(t, Options{})
 	s.WaitLibrarySelected("1", "Asimov, Isaac")
 	s.WaitLibraryStatus("Asimov, Isaac")

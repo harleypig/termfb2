@@ -431,21 +431,24 @@ func (s *Session) WaitLibrarySelected(wantRow, wantCell string) {
 // did NOT happen.
 const librarySettle = 400 * time.Millisecond
 
-// LibraryUnchanged fails the test if, for a short while, the program ends or
-// the screen becomes different from before.
+// LibraryUnchanged fails the test if, for a short while, the program ends,
+// or if after that while the screen is not as it was before.
+//
+// A screen that differs in between is not a failure: after every key the UI
+// library draws all windows again from the bottom one up and sends each to
+// the terminal on its own, so for a moment the reader is on the screen
+// without the dialog, or with half of it. A look at the screen can catch
+// that moment; what the key did is on the screen after it.
 func (s *Session) LibraryUnchanged(before []string) {
 	s.t.Helper()
-	want := strings.Join(before, "\n")
 	deadline := time.Now().Add(librarySettle)
 	for time.Now().Before(deadline) {
 		if !s.Running() {
 			s.t.Fatalf("the program ended; standard error:\n%s", s.Stderr())
 		}
-		if now := strings.Join(s.Screen(), "\n"); now != want {
-			s.t.Fatalf("the screen changed; it was:\n%s\nand is now:\n%s", want, now)
-		}
 		time.Sleep(pollInterval)
 	}
+	s.WaitLibraryScreen(before)
 }
 
 // WaitLibraryScreen waits until the screen is exactly as it was before.
