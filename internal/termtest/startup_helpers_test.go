@@ -23,9 +23,9 @@ const (
 	// shellPrompt is the prompt of the shell that a ShellSession leaves in
 	// the terminal after the program has ended.
 	shellPrompt = "termtest-shell>"
-	// endMarker is written to the terminal when the program has ended, so
+	// startupEndMarker is written to the terminal when the program has ended, so
 	// that what the program itself wrote can be told from what came later.
-	endMarker = "[termtest: the program has ended]"
+	startupEndMarker = "[termtest: the program has ended]"
 
 	// What a terminal is sent to switch to the alternate screen, where the
 	// UI is drawn, and to leave it again.
@@ -99,7 +99,7 @@ func StartShell(t *testing.T, opts ShellOptions, line string) *ShellSession {
 		redirect = ""
 	}
 	script := fmt.Sprintf("while [ ! -e %s ]; do sleep 0.02; done\n{ %s\n}%s\necho $? >%s\necho %s\nENV= PS1=%s exec sh -i",
-		quote(gate), line, redirect, quote(s.exitFile), quote(endMarker), quote(shellPrompt+" "))
+		quote(gate), line, redirect, quote(s.exitFile), quote(startupEndMarker), quote(shellPrompt+" "))
 
 	cmd := exec.Command("tmux", "-L", s.socket, "-f", "/dev/null",
 		"new-session", "-d", "-x", strconv.Itoa(opts.Cols), "-y", strconv.Itoa(opts.Rows),
@@ -153,7 +153,7 @@ func (s *ShellSession) Raw() string {
 	deadline := time.Now().Add(waitTimeout)
 	for {
 		raw := s.RawSoFar()
-		if i := strings.Index(raw, endMarker); i >= 0 {
+		if i := strings.Index(raw, startupEndMarker); i >= 0 {
 			return raw[:i]
 		}
 		if time.Now().After(deadline) {
