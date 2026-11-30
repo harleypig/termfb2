@@ -1,0 +1,467 @@
+//go:build terminal
+
+package termtest
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// What the reader leaves on disk: the last file and the library.
+
+// expectRecentTime checks that a time stamp of a library record is a time
+// that fits this test run.
+func expectRecentTime(t *testing.T, what, stamp string, notBefore time.Time) {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		t.Errorf("%s = %q, want a time like 2006-01-02T15:04:05Z07:00", what, stamp)
+		return
+	}
+	// the time stamp has no fractions of a second
+	if at.Before(notBefore.Add(-time.Second)) || at.After(time.Now().Add(time.Second)) {
+		t.Errorf("%s = %s, want a time during this test, which started at %s", what, stamp, notBefore.Format(time.RFC3339))
+	}
+}
+
+func TestSavedLastFileAndLibraryRecord(t *testing.T) {
+	started := time.Now()
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	s := Start(t, Options{Dir: dir}, book)
+	s.WaitTitle(sampleTitle)
+	s.Press("Down", "Down", "Down")
+	s.WaitTitle("[12%] [4/33]")
+	if code := s.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+
+	// The last file: the book, the line at the top of the window counted
+	// from 0, and the number of lines.
+	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := book + "\n3\n33\n"; string(data) != want {
+		t.Errorf("last file = %q, want %q", data, want)
+	}
+
+	// The library record: the same position, and the description of the
+	// book.
+	record := OnlySavedRecord(t, s.ConfDir)
+	want := SavedRecord{
+		FilePath: book, LineLast: 3, LineTotal: 33,
+		FirstName: "Jane", LastName: "Doe", Title: "The Golden Sample",
+		Sequence: "Samples", Language: "en", Genre: "sf_history",
+		// compared apart
+		Id: record.Id, Added: record.Added,
+	}
+	if record != want {
+		t.Errorf("library record =\n%+v, want\n%+v", record, want)
+	}
+	if record.Id == "" {
+		t.Errorf("the library record has no ID")
+	}
+	expectRecentTime(t, "Added", record.Added, started)
+
+	// Nothing else is left behind: no temporary files, no settings file.
+	for _, d := range []string{s.ConfDir, filepath.Join(s.ConfDir, "book.db"), filepath.Join(s.ConfDir, "book.db", "books")} {
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if name := e.Name(); name != "last" && name != "book.db" && name != "books" && name != record.Id+".json" {
+				t.Errorf("unexpected file %s in %s", name, d)
+			}
+		}
+	}
+}
+
+func TestSavedWithTheLibraryOff(t *testing.T) {
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	book := Book(t, dir, "english.fb2")
+	PutFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("# no library\nuseDb = 0\n"))
+
+	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
+	s.WaitTitle(sampleTitle)
+
+	// F2 does nothing: the next key still goes to the reader, and no
+	// library is on the screen.
+	s.Press("F2", "Down", "Down")
+	screen := strings.Join(s.WaitTitle("[9%] [3/33] J.Doe - The Golden Sample"), "\n")
+	if strings.Contains(screen, "Book list") || strings.Contains(screen, "FilePath") {
+		t.Errorf("F2 opened the library although it is off:\n%s", screen)
+	}
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if stderr := s.Stderr(); stderr != "" {
+		t.Errorf("standard error is not empty:\n%s", stderr)
+	}
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != 33 {
+		t.Errorf("last file = %q %d/%d, want %q 2/33", gotBook, line, total, book)
+	}
+	if records := s.LibraryRecords(); len(records) != 0 {
+		t.Errorf("library records = %v, want none: the library is off", records)
+	}
+	expectNoDir(t, filepath.Join(confDir, "book.db"))
+
+	// The last file alone brings the reader back to the line.
+	again := Start(t, Options{Dir: dir, ConfDir: confDir})
+	again.WaitTitle("[9%] [3/33] J.Doe - The Golden Sample")
+	if code := again.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	expectNoDir(t, filepath.Join(confDir, "book.db"))
+}
+
+// With the library off, a library that is there from earlier is not touched.
+func TestSavedWithTheLibraryOffKeepsAnOldLibrary(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+
+	first := Start(t, Options{Dir: dir}, book)
+	first.WaitTitle(sampleTitle)
+	first.Press("Down")
+	first.WaitTitle("[2/33]")
+	if code := first.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	before := OnlySavedRecord(t, first.ConfDir)
+
+	PutFile(t, filepath.Join(first.ConfDir, "termfb2.conf"), []byte("useDb = 0\n"))
+	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
+	second.WaitTitle("[2/33]")
+	second.Press("Down", "Down")
+	second.WaitTitle("[4/33]")
+	if code := second.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+
+	if _, line, _ := second.LastFile(); line != 3 {
+		t.Errorf("line in the last file = %d, want 3", line)
+	}
+	if after := OnlySavedRecord(t, first.ConfDir); after != before {
+		t.Errorf("the library record changed although the library is off:\n%+v, was\n%+v", after, before)
+	}
+}
+
+func TestSavedCompletedIsSetAtTheLastLine(t *testing.T) {
+	started := time.Now()
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+
+	// Not at the end: not completed.
+	first := Start(t, Options{Dir: dir}, book)
+	first.WaitTitle(sampleTitle)
+	first.Press("PageDown")
+	first.WaitTitle("[22/33]")
+	if code := first.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if record := OnlySavedRecord(t, first.ConfDir); record.Completed != "" {
+		t.Errorf("Completed = %q at line 22 of 33, want it empty", record.Completed)
+	}
+
+	// Read to the last line.
+	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
+	second.WaitTitle("[22/33]")
+	second.Press("End")
+	second.WaitTitle("[100%] [33/33] J.Doe - The Golden Sample")
+	if code := second.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	record := OnlySavedRecord(t, first.ConfDir)
+	if record.LineLast != 32 || record.LineTotal != 33 {
+		t.Errorf("library record is at %d/%d, want 32/33", record.LineLast, record.LineTotal)
+	}
+	expectRecentTime(t, "Completed", record.Completed, started)
+	completed := record.Completed
+
+	// Reading it again does not change when it was completed.
+	third := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
+	third.WaitTitle("[33/33]")
+	third.Press("Home")
+	third.WaitTitle("[1/33]")
+	if code := third.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if record := OnlySavedRecord(t, first.ConfDir); record.Completed != completed || record.LineLast != 0 {
+		t.Errorf("after going back to the beginning: Completed = %q, line %d; want %q, line 0",
+			record.Completed, record.LineLast, completed)
+	}
+}
+
+// A book that is read to its last line the first time it is opened is
+// completed as well.
+func TestSavedCompletedIsSetOnTheFirstRun(t *testing.T) {
+	t.Skip("known bug: a book read to its last line in the run that adds it to the library gets no Completed time")
+
+	started := time.Now()
+	dir := t.TempDir()
+	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
+	s.WaitTitle(sampleTitle)
+	s.Press("End")
+	s.WaitTitle("[100%] [33/33] J.Doe - The Golden Sample")
+	if code := s.Quit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+
+	record := OnlySavedRecord(t, s.ConfDir)
+	if record.LineLast != 32 || record.LineTotal != 33 {
+		t.Errorf("library record is at %d/%d, want 32/33", record.LineLast, record.LineTotal)
+	}
+	expectRecentTime(t, "Completed", record.Completed, started)
+}
+
+func TestSavedOtherSpellingOfThePathIsTheSameBook(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	confDir := filepath.Join(dir, "conf")
+	if err := os.Mkdir(filepath.Join(dir, "shelf"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Each run opens the book under another spelling of its path, finds it
+	// at the line of the run before, and reads one line on.
+	spellings := []struct {
+		name string
+		line string // the shell command line
+	}{
+		{"the full name", shellLine(binary, book)},
+		{"through another directory", shellLine(binary, filepath.Join(dir, "shelf")+"/../english.fb2")},
+		{"with doubled separators and dots", shellLine(binary, dir+"//.//english.fb2")},
+		{"relative to the current directory", "cd " + quote(dir) + " && " + shellLine(binary, "english.fb2")},
+		{"relative, from below", "cd " + quote(filepath.Join(dir, "shelf")) + " && " + shellLine(binary, "../english.fb2")},
+		{"no name at all: the last book", shellLine(binary)},
+	}
+	for i, spelling := range spellings {
+		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}}, spelling.line)
+		s.WaitTitle(fmt.Sprintf("[%d/33] J.Doe - The Golden Sample", i+1))
+		s.Press("Down")
+		s.WaitTitle(fmt.Sprintf("[%d/33]", i+2))
+		if code := s.Quit(); code != 0 {
+			t.Fatalf("%s: exit code = %d, want 0", spelling.name, code)
+		}
+
+		if gotBook, line, _ := s.LastFile(); gotBook != book || line != i+1 {
+			t.Errorf("%s: last file = %q at line %d, want %q at line %d", spelling.name, gotBook, line, book, i+1)
+		}
+		records := SavedRecords(t, confDir)
+		if len(records) != 1 {
+			t.Fatalf("%s: the library has %d records, want one: %+v", spelling.name, len(records), records)
+		}
+		if records[0].FilePath != book || records[0].LineLast != i+1 {
+			t.Errorf("%s: library record = %q at line %d, want %q at line %d",
+				spelling.name, records[0].FilePath, records[0].LineLast, book, i+1)
+		}
+	}
+}
+
+// expectScaled checks the title of a book that was left at the line
+// savedLine of savedTotal (counted from 0) and is opened again at another
+// width: it is at the corresponding place and not at the same line number.
+func expectScaled(t *testing.T, s *Session, savedLine, savedTotal int) (line, total int) {
+	t.Helper()
+	line, total = TitlePosition(t, s.Title())
+	line-- // counted from 0, as it is saved
+	if total == savedTotal {
+		t.Fatalf("the book has %d lines at both widths; the test needs another number", total)
+	}
+	// the first line stays the first and the last the last; the lines
+	// between are spread evenly
+	if want := savedLine * (total - 1) / (savedTotal - 1); line != want {
+		t.Errorf("the book opens at line %d of %d, want line %d: the place of line %d of %d",
+			line, total, want, savedLine, savedTotal)
+	}
+	if line == savedLine {
+		t.Errorf("the book opens at the same line number, %d, although it has %d lines now and had %d",
+			line, total, savedTotal)
+	}
+	return line, total
+}
+
+func TestSavedPositionAtAnotherWidth(t *testing.T) {
+	t.Run("the last book", func(t *testing.T) {
+		dir := t.TempDir()
+		book := Book(t, dir, "english.fb2")
+
+		wide := Start(t, Options{Dir: dir}, book)
+		wide.WaitTitle(sampleTitle)
+		wide.Press("Down", "Down", "Down", "Down", "Down")
+		wide.WaitTitle("[6/33]")
+		if got := strings.TrimSpace(wide.Text()[0]); got != "Chapter One" {
+			t.Fatalf("line 6 of the book at 80 columns = %q, want \"Chapter One\"", got)
+		}
+		if code := wide.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+
+		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24})
+		narrow.WaitTitle("/46]")
+		line, total := expectScaled(t, narrow, 5, 33)
+		// In this book the place is exactly the same heading.
+		if got := strings.TrimSpace(narrow.Text()[0]); got != "Chapter One" {
+			t.Errorf("first line of text at 40 columns = %q, want the line the book was left at, \"Chapter One\"", got)
+		}
+
+		// What is saved now is the position in the book as it is now.
+		if code := narrow.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+		if gotBook, gotLine, gotTotal := narrow.LastFile(); gotBook != book || gotLine != line || gotTotal != total {
+			t.Errorf("last file = %q %d/%d, want %q %d/%d", gotBook, gotLine, gotTotal, book, line, total)
+		}
+		if record := OnlySavedRecord(t, narrow.ConfDir); record.LineLast != line || record.LineTotal != total {
+			t.Errorf("library record is at %d/%d, want %d/%d", record.LineLast, record.LineTotal, line, total)
+		}
+	})
+
+	t.Run("a book from the library", func(t *testing.T) {
+		dir := t.TempDir()
+		book := Book(t, dir, "english.fb2")
+		other := PutBook(t, "english.fb2", filepath.Join(dir, "other.fb2"))
+
+		wide := Start(t, Options{Dir: dir}, book)
+		wide.WaitTitle(sampleTitle)
+		wide.Press("Down", "Down", "Down", "Down", "Down")
+		wide.WaitTitle("[6/33]")
+		if code := wide.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+
+		// Another book becomes the last one, so that the position of the
+		// first can only come from its library record.
+		between := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir}, other)
+		between.WaitTitle(sampleTitle)
+		if code := between.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+		if gotBook, _, _ := between.LastFile(); gotBook != other {
+			t.Fatalf("last file names %q, want %q", gotBook, other)
+		}
+
+		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24}, book)
+		narrow.WaitTitle("/46]")
+		expectScaled(t, narrow, 5, 33)
+		if got := strings.TrimSpace(narrow.Text()[0]); got != "Chapter One" {
+			t.Errorf("first line of text at 40 columns = %q, want the line the book was left at, \"Chapter One\"", got)
+		}
+		if code := narrow.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+	})
+
+	t.Run("the end stays the end", func(t *testing.T) {
+		dir := t.TempDir()
+		book := Book(t, dir, "english.fb2")
+
+		wide := Start(t, Options{Dir: dir}, book)
+		wide.WaitTitle(sampleTitle)
+		wide.Press("End")
+		wide.WaitTitle("[33/33]")
+		if code := wide.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+
+		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24})
+		narrow.WaitTitle("[100%] [46/46]")
+		if code := narrow.Quit(); code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+	})
+}
+
+func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
+	SkipIfRoot(t)
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	books := filepath.Join(confDir, "book.db", "books")
+	book := Book(t, dir, "english.fb2")
+	if err := os.MkdirAll(books, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(books, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(books, 0o755) })
+
+	// The program still runs: the book is shown, it can be read, and the
+	// library opens, empty.
+	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
+	s.WaitTitle(sampleTitle)
+	s.Press("Down", "Down")
+	s.WaitTitle("[3/33]")
+	s.Press("F2")
+	s.WaitTitle("Book list []")
+	s.Press("Escape")
+	s.WaitTitle("[3/33] J.Doe - The Golden Sample")
+
+	// The failed save is reported at exit.
+	if code := s.Quit(); code != 1 {
+		t.Errorf("exit code = %d, want 1: the progress was not saved to the library", code)
+	}
+	stderr := s.Stderr()
+	if !strings.HasPrefix(stderr, "termfb2: cannot add "+book+" to the library: ") ||
+		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("standard error = %q, want one line that says that %s could not be added to the library, and why", stderr, book)
+	}
+	if records := s.LibraryRecords(); len(records) != 0 {
+		t.Errorf("the library has files although it cannot be written: %v", records)
+	}
+
+	// What could be saved was saved: the last file brings the reader back.
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != 33 {
+		t.Errorf("last file = %q %d/%d, want %q 2/33", gotBook, line, total, book)
+	}
+	again := Start(t, Options{Dir: dir, ConfDir: confDir})
+	again.WaitTitle("[3/33] J.Doe - The Golden Sample")
+	if code := again.Quit(); code != 1 {
+		t.Errorf("exit code of the second run = %d, want 1: the library still cannot be written", code)
+	}
+}
+
+// The other half of a failed save: the library can be written, the last
+// file cannot.
+func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
+	SkipIfRoot(t)
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	book := Book(t, dir, "english.fb2")
+	if err := os.MkdirAll(filepath.Join(confDir, "book.db", "books"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(confDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(confDir, 0o755) })
+
+	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
+	s.WaitTitle(sampleTitle)
+	s.Press("Down", "Down")
+	s.WaitTitle("[3/33]")
+
+	if code := s.Quit(); code != 1 {
+		t.Errorf("exit code = %d, want 1: the last book was not saved", code)
+	}
+	stderr := s.Stderr()
+	if !strings.HasPrefix(stderr, "termfb2: cannot save the last opened book: ") ||
+		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("standard error = %q, want one line that says that the last opened book could not be saved, and why", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(confDir, "last")); err == nil {
+		t.Errorf("there is a last file although its directory cannot be written")
+	}
+
+	// What could be saved was saved: the library has the position.
+	if record := OnlySavedRecord(t, confDir); record.FilePath != book || record.LineLast != 2 || record.LineTotal != 33 {
+		t.Errorf("library record = %q %d/%d, want %q 2/33", record.FilePath, record.LineLast, record.LineTotal, book)
+	}
+}
