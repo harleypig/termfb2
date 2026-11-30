@@ -264,6 +264,9 @@ func TestSort(t *testing.T) {
 
 	// The sort order is kept when the filter changes.
 	d.SetSortMode(common.FIELD_TITLE, true)
+	if field, asc := d.SortMode(); field != common.FIELD_TITLE || !asc {
+		t.Errorf("SortMode() = %q, %v; want %q, true", field, asc, common.FIELD_TITLE)
+	}
 	d.SetFilter("tion")
 	checkTitles(t, "filter after sort", d.FilteredBooks(), a)
 	d.SetFilter("")

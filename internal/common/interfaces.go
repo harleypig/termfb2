@@ -27,5 +27,6 @@ type BookDb interface {
 	DeleteBookByIndex(index int) error
 	UpdateBookInDb(bookPath string, position, length int, bookInfo *BookRecord) error
 	SetSortMode(field string, asc bool)
+	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)
 }
