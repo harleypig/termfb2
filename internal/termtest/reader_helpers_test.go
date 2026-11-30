@@ -205,9 +205,9 @@ func frameRows(rows []string) string {
 func readerMouse(s *Session, button, col, row int) {
 	s.t.Helper()
 	at := fmt.Sprintf("%d;%d;%d", button, col, row)
-	s.tmux("send-keys", "-l", "\x1b[<"+at+"M")
+	s.Send("\x1b[<" + at + "M")
 	if button < 64 {
-		s.tmux("send-keys", "-l", "\x1b[<"+at+"m")
+		s.Send("\x1b[<" + at + "m")
 	}
 }
 
@@ -222,10 +222,10 @@ func readerMouseDrag(s *Session, path [][2]int) {
 		if i == 0 {
 			button = 0
 		}
-		s.tmux("send-keys", "-l", fmt.Sprintf("\x1b[<%d;%d;%dM", button, at[0], at[1]))
+		s.Send(fmt.Sprintf("\x1b[<%d;%d;%dM", button, at[0], at[1]))
 	}
 	last := path[len(path)-1]
-	s.tmux("send-keys", "-l", fmt.Sprintf("\x1b[<0;%d;%dm", last[0], last[1]))
+	s.Send(fmt.Sprintf("\x1b[<0;%d;%dm", last[0], last[1]))
 }
 
 // readerCell is the colour of one character on the screen: the numbers of
@@ -240,7 +240,7 @@ type readerCell struct {
 // from tmux with escape sequences.
 func readerCells(s *Session) [][]readerCell {
 	s.t.Helper()
-	raw := strings.TrimRight(s.tmux("capture-pane", "-e", "-p"), "\n")
+	raw := strings.TrimRight(s.Colours(), "\n")
 
 	var screen [][]readerCell
 	fg, bg := 39, 49

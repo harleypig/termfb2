@@ -395,7 +395,7 @@ var libraryReverse = regexp.MustCompile("\x1b\\[(?:[0-9;]*;)?7m")
 // is in reverse video as well.
 func (s *Session) LibrarySelected() (row, cell string, ok bool) {
 	s.t.Helper()
-	for _, line := range strings.Split(s.tmux("capture-pane", "-p", "-e"), "\n") {
+	for _, line := range strings.Split(s.Colours(), "\n") {
 		loc := libraryReverse.FindStringIndex(line)
 		if loc == nil {
 			continue

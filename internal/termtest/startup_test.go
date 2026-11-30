@@ -431,8 +431,9 @@ func TestStartupConfigDir(t *testing.T) {
 		home := filepath.Join(dir, "home")
 		book := Book(t, dir, "english.fb2")
 
-		// An empty TERMFB2_CONFIG_DIR is the same as none.
-		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "TERMFB2_CONFIG_DIR="}}, book)
+		// An empty TERMFB2_CONFIG_DIR is the same as none. (On Windows the
+		// home directory is USERPROFILE.)
+		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "USERPROFILE=" + home, "TERMFB2_CONFIG_DIR="}}, book)
 		readAndQuit(t, s)
 
 		expectSavedIn(t, filepath.Join(home, ".rionnag", "termfb2"), book)

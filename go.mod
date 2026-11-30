@@ -3,7 +3,9 @@ module github.com/harleypig/termfb2
 go 1.26.0
 
 require (
+	github.com/UserExistsError/conpty v0.1.4
 	github.com/VladimirMarkelov/clui v1.2.1
+	github.com/hinshun/vt10x v0.0.0-20220301184237-5011da428d02
 	github.com/nsf/termbox-go v1.1.2
 	golang.org/x/net v0.63.0
 )
