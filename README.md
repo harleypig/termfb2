@@ -24,7 +24,7 @@ A demo of termfb in action (the application is in portable mode with changed tex
 * Footnotes are not supported yet. The reader stops reading FB2 file at the end of the first **body** section
 * No search available in reading mode yet
 * Dynamic console resizing is not fully supported: application windows use the new terminal size but if a book is already opened its text is not reformatted to use the new width. So the book must be reopened to fit it to the new terminal width
-* Terminal size should be at least 30 lines height (minimal width around 50-60 columns)
+* The terminal must be at least 27 columns wide and 17 lines high. In a smaller terminal the reader shows a notice that says so instead of its windows, and goes on when the terminal is made large enough
 
 # Application arguments
 At this moment the reader does not have any command line arguments except file name. If you start the reader without arguments then it reads the last opened book information and opens that book. If you provide a file name then the application do the following: at first it checks if it is the same file that was opened the last - in this case it restores the position from the last info file, if it is not the last opened book then the application looks for the book in the library and tried to retrieve position information from the database. If both ways fail then the reader opens the book from the beginning.
@@ -49,7 +49,7 @@ At this moment the reader does not have any command line arguments except file n
 
 # Troubleshooting
 * Book does not open - the reader shows only '--- THE END ---'. Check if the FB2 file is in UTF-8 encoding(I got that issue on files with 'windows-1252' encoding)
-* The reader opens book but does not show any text (yet in the title the number of lines and book title are correct) or library opens but does not display book list - check if the size of terminal window is at least 30 lines height(it is enough for reader, 40 lines is enough to fix the library dialog) and 50-60 column width
+* The reader shows only 'Terminal too small' - the terminal window is smaller than 27 columns by 17 lines, which the reader and the library dialog need. Make the window larger and the reader goes on where it was
 
 # Files used and created by the application
 Note: if application is in portable mode then all files are created inside the directory where the executable is. Otherwise all directories and files are created in a user home directory.
@@ -63,6 +63,6 @@ On Windows the home directory is the one in `USERPROFILE`, whatever shell the re
 * sub-directory **.rionnag/book.db/books/** - a book database, one book - one file. The directory is created only if a database is enabled (see information about configuration file below)
 * optional file that does not exist by default (use termfb2.conf.example as an example file) **.rionnag/termfb2.conf** - configuration file. The application only reads it and never writes to it. At this moment there are 4 options available:
 - **useDb** - use database to keep information about all read books. It is enabled by default(useDb=1), disable it by setting useDb to 0
-- **textColor** - a color of text in the reader (library dialog is not affected by this option). Default value is 'default' that means 'use color that is default for the current theme ". Available colors are: black, yellow, red, green, blue, magenta, cyan, and white. And you can intensify color by adding 'bold' or 'bright' to color (before or after color name). Examples of correct colors: "textColor=red", "textColor=while bright", "textColor="bold red", "textColor=green+bright"
-- **backColor** - a color of background in the reader. Please read details in **textColor** section
+- **textColor** - a color of text in the reader (library dialog is not affected by this option). Default value is 'default' that means 'use the default text color of the terminal', so the reader looks right in a light and in a dark terminal. Everything around the text, and the library dialog, always use the default colors of the terminal. (The Windows console does not tell its colors: there 'default' is light gray text on black.) Available colors are: black, yellow, red, green, blue, magenta, cyan, and white. And you can intensify color by adding 'bold' or 'bright' to color (before or after color name). Examples of correct colors: "textColor=red", "textColor=while bright", "textColor="bold red", "textColor=green+bright"
+- **backColor** - a color of background in the reader. Default value is 'default': the default background color of the terminal. The two options are independent: if only one is set, the other color stays the terminal's. Please read details in **textColor** section
 - **justify** - display justified or uneven lines. Default value is 0 - justification is disabled

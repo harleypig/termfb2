@@ -2,16 +2,12 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/app"
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	term "github.com/nsf/termbox-go"
-)
-
-const (
-	minWidth  = 25
-	minHeight = 14
 )
 
 // ControlList is a list of all UI widgets that are managed by
@@ -58,8 +54,12 @@ func createView(controls *ControlList, conf *cf.Config) {
 		return false
 	}, nil)
 	controls.reader = ui.CreateTextReader(controls.mainWindow, minWidth, minHeight, 1)
-	controls.reader.SetTextColor(conf.TextColor)
-	controls.reader.SetBackColor(conf.BackColor)
+	// The colours of the configuration are for the text only; a colour that
+	// is not configured, and everything around the text, is in the
+	// terminal's own colours.
+	useTerminalColours(controls.mainWindow)
+	controls.reader.SetTextColor(orTerminal(conf.TextColor))
+	controls.reader.SetBackColor(orTerminal(conf.BackColor))
 	ui.ActivateControl(controls.mainWindow, controls.reader)
 	controls.mainWindow.SetMaximized(true)
 	controls.mainWindow.SetModal(true)
@@ -180,6 +180,10 @@ func removeAskedBook(controls *ControlList, conf *cf.Config) {
 // deleting a book from the library
 func createBookConfirm(controls *ControlList, conf *cf.Config) {
 	cw, ch := term.Size()
+	// In a terminal that is too small nothing is shown before it is made
+	// larger, so the dialog is made for the smallest terminal that can
+	// show it.
+	cw, ch = max(cw, MinTerminalWidth), max(ch, MinTerminalHeight)
 	halfWidth := cw / 2
 	dlgWidth := (halfWidth - 5) * 2
 	controls.askWindow = ui.AddWindow(5, ch/2-8, dlgWidth, 3, "Remove book")
@@ -226,6 +230,7 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 		return false
 	}, nil)
 
+	useTerminalColours(controls.askWindow)
 	controls.askWindow.SetVisible(false)
 	controls.askWindow.OnClose(func(ev ui.Event) bool {
 		controls.askWindow.SetVisible(false)
@@ -273,6 +278,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	ui.ActivateControl(controls.bookListWindow, controls.bookTable)
 	controls.bookTable.SetShowLines(true)
 	controls.bookTable.SetShowRowNumber(true)
+	useTerminalColours(controls.bookListWindow)
 	controls.bookListWindow.SetMaximized(true)
 
 	controls.bookTable.SetColumns(libraryColumns(conf.DbDriver))
@@ -326,6 +332,10 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 
 	// without overriding this function TableView shows empty values
 	controls.bookTable.OnDrawCell(func(info *ui.ColumnDrawInfo) {
+		if info.CellSelected {
+			// the table has one text colour for all its cells
+			info.Fg = selected
+		}
 		if text, ok := app.LibraryCellText(conf.DbDriver, info.Row, info.Col); ok {
 			info.Text = text
 		}
@@ -372,10 +382,11 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	libraryListChanged(controls, conf)
 }
 
-// ErrNoTerminal is returned by Run when the terminal UI cannot be started:
-// there is no terminal to draw on, for example because the output is
-// redirected to a file or the program is not run from a terminal at all.
-var ErrNoTerminal = errors.New("cannot start the terminal UI: no terminal to draw on (is the output redirected?)")
+// ErrNoTerminal is the error of Run when the terminal UI cannot be started:
+// the program is not run from a terminal at all, or the terminal is of a
+// type that cannot be drawn on. The error Run returns wraps it and adds the
+// reason as far as it is known (see noTerminalReason).
+var ErrNoTerminal = errors.New("cannot start the terminal UI")
 
 // startUI and stopUI switch the terminal to the UI and back. They are
 // variables so that tests can run without a terminal.
@@ -389,12 +400,16 @@ var (
 // book is the book to show; it is read before the UI starts (app.ReadBook),
 // its FileName is the open path of the book (see app.ChooseBook).
 //
-// If there is no terminal, ErrNoTerminal is returned. If the book cannot be
-// shown, an error is returned and nothing is saved. A book that is shown is
-// added to the library at once (app.RecordBook). If that failed, or the
-// progress of a book could not be saved, now or when another book was opened
-// from the library, an error tells what was lost. The terminal is restored
-// before Run returns in every case, so the caller can print the error.
+// If there is no usable terminal, an error that wraps ErrNoTerminal is
+// returned. If the book cannot be shown, an error is returned and nothing is
+// saved. A book that is shown is added to the library at once
+// (app.RecordBook). If that failed, or the progress of a book could not be
+// saved, now or when another book was opened from the library, an error tells
+// what was lost. The terminal is restored before Run returns in every case,
+// so the caller can print the error.
+//
+// In a terminal smaller than MinTerminalWidth x MinTerminalHeight a notice
+// is shown instead of the windows until the terminal is large enough.
 func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	var controls ControlList
 	var width int
@@ -402,9 +417,15 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	// creating a window after that would crash, and so would closing the
 	// terminal that was never opened
 	if !startUI() {
-		return ErrNoTerminal
+		return fmt.Errorf("%w: %s", ErrNoTerminal, noTerminalReason())
 	}
 	defer stopUI()
+
+	// What a widget draws without setting a colour first, for example the
+	// text colour of the empty cells it fills, is in the terminal's colours
+	// too (see useTerminalColours for the widgets themselves).
+	ui.SetTextColor(termDefault)
+	ui.SetBackColor(termDefault)
 
 	// create reader and format a book to fit the reader width
 	createView(&controls, conf)
@@ -438,6 +459,15 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	// it is closed; reading goes on if that fails, and the failure is
 	// reported after the UI has closed
 	controls.saveErrors = append(controls.saveErrors, app.RecordBook(conf))
+
+	// In a terminal that is too small a notice takes the place of the
+	// windows, now and whenever the size changes. The main window is told
+	// about every change of the size.
+	guard := sizeGuard{controls: &controls}
+	controls.mainWindow.OnScreenResize(func(ev ui.Event) {
+		guard.check(ev.Width, ev.Height)
+	})
+	guard.check(term.Size())
 
 	// start UI loop
 	ui.MainLoop()

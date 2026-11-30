@@ -5,6 +5,8 @@ package termtest
 import (
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/tui"
 )
 
 // Resizing the terminal while the program runs.
@@ -15,7 +17,8 @@ import (
 // was opened at. In a wider terminal the old lines stand at the left with
 // empty space at the right; in a narrower one they are cut at the right
 // edge. The line the reader is at and the number of lines do not change, so
-// the saved position stays right.
+// the saved position stays right. A terminal that becomes too small for the
+// windows shows a notice until it is large enough again.
 
 // startAtLine4 opens the English book in a terminal of 80x24, goes three
 // lines down and returns the session and the text on the screen.
@@ -40,7 +43,7 @@ func TestResizeWindowFollowsTheTerminal(t *testing.T) {
 	}{
 		{"wider", 120, 24},
 		{"narrower", 50, 24},
-		{"shorter", 80, 16},
+		{"shorter", 80, 17},
 		{"taller", 80, 40},
 		{"both at once", 60, 18},
 	} {
@@ -119,10 +122,10 @@ func TestResizeKeepsTheOldLinesOfText(t *testing.T) {
 	}
 
 	// Shorter and taller: fewer or more of the same lines.
-	s.Resize(80, 16)
-	shorter := textOf(s.waitFrame("[3%] [1/33]", 80, 16))
-	if strings.Join(shorter, "\n") != strings.Join(before[:14], "\n") {
-		t.Errorf("shorter: the text is\n%s\nwant the first 14 lines of\n%s", strings.Join(shorter, "\n"), strings.Join(before, "\n"))
+	s.Resize(80, 17)
+	shorter := textOf(s.waitFrame("[3%] [1/33]", 80, 17))
+	if strings.Join(shorter, "\n") != strings.Join(before[:15], "\n") {
+		t.Errorf("shorter: the text is\n%s\nwant the first 15 lines of\n%s", strings.Join(shorter, "\n"), strings.Join(before, "\n"))
 	}
 	s.Resize(80, 40)
 	taller := textOf(s.waitFrame("[3%] [1/33]", 80, 40))
@@ -172,19 +175,25 @@ func TestResizeFormatsTheTextAgain(t *testing.T) {
 	}
 }
 
-// A terminal that is made too small for the window and large again: the
-// program must live through it and show the same text afterwards. (What it
-// shows while it is too small is the matter of the size tests.)
+// A terminal that is made too small for the window and large again: while it
+// is too small the notice about that is on the screen and the keys do
+// nothing, afterwards the same text is shown as before.
 func TestResizeTooSmallAndBack(t *testing.T) {
 	s, book, before := startAtLine4(t, Options{})
 
-	for _, size := range []struct{ cols, rows int }{{80, 12}, {20, 24}, {20, 10}, {2, 2}, {1, 1}} {
+	for _, size := range []struct{ cols, rows int }{{80, 12}, {26, 16}, {20, 24}, {20, 10}, {2, 2}, {1, 1}} {
 		s.Resize(size.cols, size.rows)
-		s.waitFor("the terminal to have the new size", func(screen []string) bool {
-			return len(screen) <= size.rows && cellWidth(screen[0]) <= size.cols
-		})
+		s.waitTooSmall(size.cols, size.rows)
+		s.Press("PageDown", "F2")
+		s.waitTooSmall(size.cols, size.rows)
 		if !s.Running() {
 			t.Fatalf("the program ended at %dx%d; standard error:\n%s", size.cols, size.rows, s.Stderr())
+		}
+
+		// Large enough in between as well: the reader comes back each time.
+		if size.cols == 20 && size.rows == 24 {
+			s.Resize(tui.MinTerminalWidth, tui.MinTerminalHeight)
+			s.waitFrame("[4/33]", tui.MinTerminalWidth, tui.MinTerminalHeight)
 		}
 	}
 
@@ -200,6 +209,72 @@ func TestResizeTooSmallAndBack(t *testing.T) {
 	s.checkNoCrash()
 	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != 33 {
 		t.Errorf("last file = %q %d/%d, want %q 3/33", gotBook, line, total, book)
+	}
+}
+
+// The same with the library dialog open, and with the question whether to
+// remove a book on top of it: what was on the screen comes back, and the
+// window that had the keys has them again.
+func TestResizeTooSmallAndBackWithDialogs(t *testing.T) {
+	first, book, _ := startAtLine4(t, Options{})
+	if code := first.Quit(); code != 0 {
+		t.Fatalf("exit code of the first run = %d, want 0", code)
+	}
+	// A second book, so that there is one that can be removed: the open one
+	// cannot.
+	other := Book(t, first.Dir, "reader-lastname.fb2")
+	second := Start(t, Options{Dir: first.Dir, ConfDir: first.ConfDir}, other)
+	second.WaitTitle("[1/")
+	if code := second.Quit(); code != 0 {
+		t.Fatalf("exit code of the second run = %d, want 0", code)
+	}
+
+	s := Start(t, Options{Dir: first.Dir, ConfDir: first.ConfDir}, book)
+	s.waitFrame("[4/33]", 80, 24)
+	s.Press("F2")
+	withLibrary := s.waitFrame("Book list []", 80, 24)
+
+	s.Resize(26, 10)
+	s.waitTooSmall(26, 10)
+	s.Press("Escape", "Down")
+	s.waitTooSmall(26, 10)
+	s.Resize(80, 24)
+	s.waitFor("the library dialog as it was", func(screen []string) bool {
+		return strings.Join(screen, "\n") == strings.Join(withLibrary, "\n")
+	})
+
+	// The dialog has the keys: the filter changes its title.
+	s.Type("volt")
+	s.waitFrame("Book list [volt]", 80, 24)
+	s.Press("DC")
+	withQuestion := s.WaitFor("Remove book")
+
+	s.Resize(80, 10)
+	s.waitTooSmall(80, 10)
+	s.Press("Tab", "Space")
+	s.waitTooSmall(80, 10)
+	s.Resize(80, 24)
+	s.waitFor("the question as it was", func(screen []string) bool {
+		return strings.Join(screen, "\n") == strings.Join(withQuestion, "\n")
+	})
+
+	// The question has the keys: Space on Cancel, the default, closes it.
+	s.Press("Space")
+	s.WaitGone("Remove book")
+	s.Press("Escape")
+	s.waitFrame("[4/33]", 80, 24)
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if stderr := s.Stderr(); stderr != "" {
+		t.Errorf("standard error is not empty:\n%s", stderr)
+	}
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != 33 {
+		t.Errorf("last file = %q %d/%d, want %q 3/33", gotBook, line, total, book)
+	}
+	if records := s.LibraryRecords(); len(records) != 2 {
+		t.Errorf("library records = %v, want two: nothing was removed", records)
 	}
 }
 

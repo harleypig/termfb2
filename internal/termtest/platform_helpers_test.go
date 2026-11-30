@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 	"unicode"
+
+	"github.com/harleypig/termfb2/internal/tui"
 )
 
 // Helpers of the tests for window sizes, resizing, text outside ASCII and
@@ -111,24 +112,47 @@ func (s *Session) waitFrame(title string, cols, rows int) []string {
 		})
 }
 
-// waitStartedOrExited waits until the program has either drawn its window or
-// ended, and tells whether it is running. A program that does neither in
-// time fails the test.
-func (s *Session) waitStartedOrExited() (running bool) {
-	s.t.Helper()
-	deadline := time.Now().Add(waitTimeout)
-	for {
-		if !s.Running() {
-			return false
-		}
-		if strings.Contains(s.dump(), "╔") {
-			return true
-		}
-		if time.Now().After(deadline) {
-			s.t.Fatalf("the program neither drew its window nor ended; screen:\n%s", s.dump())
-		}
-		time.Sleep(pollInterval)
+// tooSmallProblem tells what is wrong with the screen of a terminal of
+// cols x rows cells that is too small for the program, or returns "" if it
+// shows what it should: nothing of a window, only the notice that names the
+// size of the terminal and the size that is needed. In a terminal that is
+// too small even for the notice, the beginning of the notice is enough.
+func tooSmallProblem(screen []string, cols, rows int) string {
+	if len(screen) > rows {
+		return fmt.Sprintf("the screen has %d lines, want at most %d", len(screen), rows)
 	}
+	for i, line := range screen {
+		if w := cellWidth(line); w > cols {
+			return fmt.Sprintf("line %d is %d cells wide, want at most %d: %q", i, w, cols, line)
+		}
+	}
+	joined := strings.Join(screen, "\n")
+	if strings.ContainsAny(joined, "╔║╚═│") {
+		return "a part of a window is on the screen"
+	}
+
+	// The notice is broken into lines to fit, in the middle of a word if the
+	// terminal is narrower than the word, so it is compared without spaces.
+	got := strings.Join(strings.Fields(joined), "")
+	want := strings.ReplaceAll(tui.TooSmallMessage(cols, rows), " ", "")
+	if got == "" || !strings.HasPrefix(want, got) {
+		return fmt.Sprintf("the screen does not show the notice %q", tui.TooSmallMessage(cols, rows))
+	}
+	if cols >= 20 && rows >= 5 && got != want {
+		return fmt.Sprintf("the notice is not complete, want %q", tui.TooSmallMessage(cols, rows))
+	}
+	return ""
+}
+
+// waitTooSmall waits until the screen of a terminal of cols x rows cells,
+// which is too small for the program, shows the notice about that and
+// nothing else (see tooSmallProblem). It returns the screen.
+func (s *Session) waitTooSmall(cols, rows int) []string {
+	s.t.Helper()
+	return s.waitFor(fmt.Sprintf("the notice that a terminal of %dx%d is too small", cols, rows),
+		func(screen []string) bool {
+			return tooSmallProblem(screen, cols, rows) == ""
+		})
 }
 
 // checkNoCrash reports an error if the standard error of the program shows

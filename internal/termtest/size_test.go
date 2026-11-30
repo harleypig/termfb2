@@ -6,45 +6,43 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/tui"
 )
 
 // Window sizes: the smallest terminal the reader and the library dialog can
 // be used in, what happens below it, and a very large terminal.
 //
-// What the tests found (termfb2 with clui v1.2.1, in tmux):
+// How it is (termfb2 with clui v1.2.1, in tmux):
 //
-//   - The reader widget is at least 25 columns and 14 rows (internal/tui),
-//     the window adds a frame of one cell at each side: 27x16 is the smallest
-//     terminal in which the reader is complete. The text is formatted for a
-//     width of 25 characters there, and in every smaller terminal too, so the
-//     limit of 20 characters of the text formatter is never reached.
-//   - The library dialog has one more row, the line that shows the whole text
-//     of the selected cell: 27x17 is the smallest terminal for it.
-//   - One column or one row less only costs the border at that side: the text
-//     of the reader is complete at 26x15, the library at 26x16.
-//   - Below that nothing tells the reader that the terminal is too small. In
-//     a narrower terminal the text is cut at the right edge. In a terminal of
-//     14 rows or less the reader shows no text at all, only its title line
-//     and an empty frame; the same for the library in 15 rows or less. The
-//     program keeps running, the keys work, it ends with exit code 0.
+//   - The smallest terminal is tui.MinTerminalWidth x tui.MinTerminalHeight,
+//     27x17: the reader widget and the table of the library are at least 25
+//     columns and 14 rows, the window adds a frame of one cell at each side,
+//     and the library dialog has one more row, the line that shows the whole
+//     text of the selected cell. The reader alone would fit into 27x16, but
+//     there is one limit for both.
+//   - The text is formatted for a width of 25 characters there, so the limit
+//     of 20 characters of the text formatter is never reached.
+//   - In a smaller terminal no window is drawn. A notice says that the
+//     terminal is too small, how large it is and how large it has to be. The
+//     program keeps running and shows its windows again when the terminal is
+//     large enough. Until then the keys do nothing, except Ctrl+Q twice,
+//     which ends the program as always, with exit code 0 and the position
+//     saved as it was.
 
-// The smallest sizes at which everything is drawn.
-const (
-	minReaderCols, minReaderRows   = 27, 16
-	minLibraryCols, minLibraryRows = 27, 17
-)
+// The smallest size at which the program shows its windows.
+const minCols, minRows = tui.MinTerminalWidth, tui.MinTerminalHeight
 
 // usableSizes are terminal sizes at which the reader and the library must be
 // complete: the smallest one, the size the changelog names, the usual one.
 var usableSizes = []struct{ cols, rows int }{
-	{minLibraryCols, minLibraryRows},
+	{minCols, minRows},
 	{40, 20},
 	{80, 24},
 }
 
 func TestReaderAtUsableSizes(t *testing.T) {
-	sizes := append([]struct{ cols, rows int }{{minReaderCols, minReaderRows}}, usableSizes...)
-	for _, size := range sizes {
+	for _, size := range usableSizes {
 		t.Run(fmt.Sprintf("%dx%d", size.cols, size.rows), func(t *testing.T) {
 			dir := t.TempDir()
 			book := Book(t, dir, "english.fb2")
@@ -134,110 +132,124 @@ func TestLibraryAtUsableSizes(t *testing.T) {
 	}
 }
 
-// One column or one row less than the smallest size only costs the border at
-// that side: every character of the text is still there.
-func TestReaderOneCellBelowTheSmallestSize(t *testing.T) {
-	dir := t.TempDir()
-	book := Book(t, dir, "english.fb2")
+// One column or one row less than the smallest size is too small already:
+// the notice is shown, and one cell more brings the reader.
+func TestOneCellBelowTheSmallestSize(t *testing.T) {
+	for _, size := range []struct{ cols, rows int }{
+		{minCols - 1, minRows},
+		{minCols, minRows - 1},
+	} {
+		t.Run(fmt.Sprintf("%dx%d", size.cols, size.rows), func(t *testing.T) {
+			dir := t.TempDir()
+			s := Start(t, Options{Dir: dir, Cols: size.cols, Rows: size.rows}, Book(t, dir, "english.fb2"))
+			s.waitTooSmall(size.cols, size.rows)
 
-	full := Start(t, Options{Dir: dir, Cols: minReaderCols, Rows: minReaderRows}, book)
-	want := textOf(full.waitFrame("[1/", minReaderCols, minReaderRows))
-	if code := full.Quit(); code != 0 {
-		t.Fatalf("exit code = %d, want 0", code)
-	}
+			s.Resize(minCols, minRows)
+			screen := s.waitFrame("[1/", minCols, minRows)
+			if got := strings.TrimSpace(textOf(screen)[0]); got != "Jane Doe" {
+				t.Errorf("first line of text = %q, want %q", got, "Jane Doe")
+			}
 
-	// Another directory for the settings: the position must not come from
-	// the run above.
-	s := Start(t, Options{Dir: dir, ConfDir: dir + "/conf-small", Cols: minReaderCols - 1, Rows: minReaderRows - 1}, book)
-	screen := s.waitFor("the text of the first page", func(screen []string) bool {
-		return len(screen) == minReaderRows-1 && strings.Contains(strings.Join(screen, "\n"), "terminal and")
-	})
-	for i, line := range screen[1:] {
-		if got := strings.TrimRight(strings.TrimPrefix(line, "║"), " "); got != want[i] {
-			t.Errorf("line %d of the text = %q, want %q", i, got, want[i])
-		}
-	}
-	if code := s.Quit(); code != 0 {
-		t.Errorf("exit code = %d, want 0", code)
+			if code := s.Quit(); code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+		})
 	}
 }
 
-// tooSmall are terminals in which the reader cannot work: narrower than the
+// tooSmall are terminals in which the program cannot work: narrower than the
 // narrowest text the formatter makes plus the frame, too low to show a line
-// of text, and next to nothing.
+// of text, one cell short in both directions, and next to nothing.
 var tooSmall = []struct{ cols, rows int }{
 	{21, 24},
 	{80, 14},
-	{26, 15},
+	{26, 16},
 	{10, 5},
 	{2, 2},
 	{1, 1},
 }
 
-// A terminal that is too small must not crash or hang the program. Today it
-// draws what fits and keeps working; a program that refuses to start with a
-// message is right as well (see TestTooSmallTerminalIsReported).
-func TestTooSmallTerminalDoesNotCrashOrHang(t *testing.T) {
+// In a terminal that is too small the program says so on the screen instead
+// of showing a cut or empty window, and goes on when the terminal is large
+// enough.
+func TestTooSmallTerminalIsReported(t *testing.T) {
 	for _, size := range tooSmall {
 		t.Run(fmt.Sprintf("%dx%d", size.cols, size.rows), func(t *testing.T) {
 			dir := t.TempDir()
 			book := Book(t, dir, "english.fb2")
 			s := Start(t, Options{Dir: dir, Cols: size.cols, Rows: size.rows}, book)
 
-			if !s.waitStartedOrExited() {
-				if code := s.WaitExit(); code == 0 {
-					t.Errorf("the program ended at once with exit code 0")
+			screen := s.waitTooSmall(size.cols, size.rows)
+			if size.cols >= 20 && size.rows >= 5 {
+				// both sizes are named
+				joined := strings.Join(strings.Fields(strings.Join(screen, " ")), " ")
+				for _, want := range []string{
+					"too small",
+					fmt.Sprintf("%dx%d", size.cols, size.rows),
+					fmt.Sprintf("%dx%d", minCols, minRows),
+				} {
+					if !strings.Contains(joined, want) {
+						t.Errorf("the notice is %q, want %q in it", joined, want)
+					}
 				}
-				if stderr := s.Stderr(); !strings.Contains(stderr, "termfb2:") {
-					t.Errorf("the program ended without a message; standard error:\n%s", stderr)
-				}
-				s.checkNoCrash()
-				return
+			}
+			if !s.Running() {
+				t.Fatalf("the program ended; standard error:\n%s", s.Stderr())
 			}
 
-			// It runs: the keys must work and it must end when asked to. The
-			// screen is too small to wait for anything on it, but keys are
-			// read in the order they were pressed.
-			s.Press("PageDown")
-			if size.cols >= 20 {
-				s.Press("F2")
-				s.WaitFor("Book list")
-				s.Press("Escape")
-				s.WaitGone("Book list")
-			}
+			// Large enough: the reader is there, at the beginning of the
+			// book, and the keys work.
+			s.Resize(80, 24)
+			s.waitFrame("[1/", 80, 24)
+			s.Press("Down")
+			s.waitFrame("[2/", 80, 24)
+
 			if code := s.Quit(); code != 0 {
 				t.Errorf("exit code = %d, want 0", code)
 			}
-			s.checkNoCrash()
+			if stderr := s.Stderr(); stderr != "" {
+				t.Errorf("standard error is not empty:\n%s", stderr)
+			}
 			s.checkNoUI()
-
-			// The page down was done and the position is one of the book.
-			gotBook, line, total := s.LastFile()
-			if gotBook != book || line <= 0 || line >= total {
-				t.Errorf("last file = %q %d/%d, want %q at a line after the first one", gotBook, line, total, book)
+			if gotBook, line, _ := s.LastFile(); gotBook != book || line != 1 {
+				t.Errorf("last file = %q at line %d, want %q at line 1", gotBook, line, book)
 			}
 		})
 	}
 }
 
-// In a terminal that is too small the program should say so and end with an
-// error instead of showing a cut or empty window.
-func TestTooSmallTerminalIsReported(t *testing.T) {
-	knownBug(t, "a terminal that is too small is not reported: the window is cut, or shows no text at all in 14 rows or less, and the exit code is 0")
-
+// While the terminal is too small the keys do nothing to the book that
+// cannot be seen: no scrolling, no library dialog. Ctrl+Q twice ends the
+// program as always, and the position is saved as it was.
+func TestTooSmallTerminalKeysAndQuit(t *testing.T) {
 	for _, size := range tooSmall {
 		t.Run(fmt.Sprintf("%dx%d", size.cols, size.rows), func(t *testing.T) {
 			dir := t.TempDir()
-			s := Start(t, Options{Dir: dir, Cols: size.cols, Rows: size.rows}, Book(t, dir, "english.fb2"))
+			book := Book(t, dir, "english.fb2")
+			s := Start(t, Options{Dir: dir, Cols: size.cols, Rows: size.rows}, book)
+			s.waitTooSmall(size.cols, size.rows)
 
-			if code := s.WaitExit(); code == 0 {
-				t.Errorf("exit code = 0, want an error")
+			// Keys are read in the order they are pressed, so after the
+			// quit below these have been handled.
+			s.Press("PageDown", "Down", "F2", "End", "Escape", "Enter", "Tab", "Space")
+			s.waitTooSmall(size.cols, size.rows)
+			// the commands of the UI library for the top window: close it,
+			// send it to the back, change its size
+			s.Press("C-w", "C-c", "C-w", "C-h", "C-w", "C-m", "C-s", "Left", "C-p", "Left", "Escape")
+			s.waitTooSmall(size.cols, size.rows)
+
+			if code := s.Quit(); code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
 			}
-			if stderr := s.Stderr(); !strings.Contains(stderr, "termfb2:") || !strings.Contains(stderr, "terminal") {
-				t.Errorf("standard error = %q, want a message about the size of the terminal", stderr)
+			if stderr := s.Stderr(); stderr != "" {
+				t.Errorf("standard error is not empty:\n%s", stderr)
 			}
 			s.checkNoCrash()
 			s.checkNoUI()
+
+			if gotBook, line, total := s.LastFile(); gotBook != book || line != 0 || total <= 0 {
+				t.Errorf("last file = %q %d/%d, want %q at line 0", gotBook, line, total, book)
+			}
 		})
 	}
 }
