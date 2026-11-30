@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -437,5 +438,198 @@ func TestInitDatabaseReportsDamagedLibrary(t *testing.T) {
 	conf = &Config{confPath: confDir, UseDb: false}
 	if err := conf.InitDatabase(); err != nil || conf.DbDriver != nil {
 		t.Errorf("library off: error %v, DbDriver %v; want neither", err, conf.DbDriver)
+	}
+}
+
+func TestInitConfigInGivenDirectory(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, "justify = 1\n")
+	saved := &Config{confPath: dir, LastFile: "book.fb2", LastPosition: 3, LastLength: 30}
+	if err := saved.SaveLastFileInfo(); err != nil {
+		t.Fatal(err)
+	}
+
+	conf := InitConfigIn(dir)
+
+	if conf.confPath != dir || conf.Portable {
+		t.Errorf("confPath = %q, Portable = %v; want %q, false", conf.confPath, conf.Portable, dir)
+	}
+	if !conf.Justify || conf.LastFile != "book.fb2" || conf.LastPosition != 3 {
+		t.Errorf("settings and last book were not read from the given directory: %+v", conf)
+	}
+	if conf.OldHomeNotice() != "" {
+		t.Error("a note about the old home directory is given for a directory that was asked for")
+	}
+}
+
+func TestInitConfigInRelativeDirectory(t *testing.T) {
+	parent := t.TempDir()
+	t.Chdir(parent)
+	// the current directory can be reported through a link or a short name
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	conf := InitConfigIn(filepath.Join("a", "..", "conf"))
+
+	if want := filepath.Join(cwd, "conf"); conf.confPath != want {
+		t.Errorf("confPath = %q, want %q", conf.confPath, want)
+	}
+}
+
+func TestInitConfigDirectoryFromEnvironment(t *testing.T) {
+	envDir := t.TempDir()
+	writeConfig(t, envDir, "justify = 1\n")
+	t.Setenv(ConfigDirEnv, envDir)
+
+	conf := InitConfig()
+	if conf.confPath != envDir || !conf.Justify || conf.Portable {
+		t.Errorf("confPath = %q, Justify = %v, Portable = %v; want %q, true, false",
+			conf.confPath, conf.Justify, conf.Portable, envDir)
+	}
+
+	// The directory given to InitConfigIn (the -config-dir option) wins.
+	optDir := t.TempDir()
+	conf = InitConfigIn(optDir)
+	if conf.confPath != optDir || conf.Justify {
+		t.Errorf("confPath = %q, Justify = %v; want %q, false", conf.confPath, conf.Justify, optDir)
+	}
+}
+
+func TestInitConfigGivenDirectoryWinsOverPortable(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	confFile := filepath.Join(filepath.Dir(exe), common.CONFIGFILE)
+	if err := os.WriteFile(confFile, []byte("justify = 1\n"), 0o644); err != nil {
+		t.Skipf("cannot write next to the test binary: %v", err)
+	}
+	t.Cleanup(func() { os.Remove(confFile) })
+
+	dir := t.TempDir()
+	conf := InitConfigIn(dir)
+
+	if conf.Portable || conf.confPath != dir || conf.Justify {
+		t.Errorf("Portable = %v, confPath = %q, Justify = %v; want false, %q, false",
+			conf.Portable, conf.confPath, conf.Justify, dir)
+	}
+}
+
+func TestOldHomeConfigDir(t *testing.T) {
+	userHome := t.TempDir()
+	confPath := filepath.Join(userHome, common.VENDOR, common.APPNAME)
+
+	otherHome := t.TempDir()
+	oldPath := filepath.Join(otherHome, common.VENDOR, common.APPNAME)
+	if err := os.MkdirAll(oldPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	emptyHome := t.TempDir()
+	fileHome := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(fileHome, common.VENDOR), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fileHome, common.VENDOR, common.APPNAME), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		goos    string
+		homeEnv string
+		want    string
+	}{
+		{"another HOME with data", "windows", otherHome, oldPath},
+		{"HOME is not set", "windows", "", ""},
+		{"HOME is the profile directory", "windows", userHome, ""},
+		{"HOME is the profile directory in another letter case", "windows", strings.ToUpper(userHome), ""},
+		{"another HOME without data", "windows", emptyHome, ""},
+		{"a file where the old directory would be", "windows", fileHome, ""},
+		{"Linux: HOME is the home directory", "linux", otherHome, ""},
+		{"macOS: HOME is the home directory", "darwin", otherHome, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := oldHomeConfigDir(tt.goos, tt.homeEnv, confPath); got != tt.want {
+				t.Errorf("oldHomeConfigDir() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOldHomeNoticeIsShownOnce(t *testing.T) {
+	// the configuration directory does not exist yet, as on a first run
+	confDir := filepath.Join(t.TempDir(), common.VENDOR, common.APPNAME)
+	oldDir := filepath.Join(t.TempDir(), common.VENDOR, common.APPNAME)
+
+	conf := &Config{confPath: confDir}
+	if got := conf.OldHomeNotice(); got != "" {
+		t.Errorf("note without an old directory: %q", got)
+	}
+
+	conf.oldHomePath = oldDir
+	notice := conf.OldHomeNotice()
+	for _, want := range []string{oldDir, confDir, ConfigDirEnv, "-config-dir"} {
+		if !strings.Contains(notice, want) {
+			t.Errorf("note %q does not mention %q", notice, want)
+		}
+	}
+	if strings.Contains(notice, "\n") {
+		t.Errorf("note is not a single line: %q", notice)
+	}
+
+	// Asking does not count as showing.
+	if conf.OldHomeNotice() == "" {
+		t.Error("note disappeared before it was recorded as shown")
+	}
+
+	if err := conf.OldHomeNoticeShown(); err != nil {
+		t.Fatal(err)
+	}
+	if got := conf.OldHomeNotice(); got != "" {
+		t.Errorf("note is given again after it was shown: %q", got)
+	}
+	again := &Config{confPath: confDir, oldHomePath: oldDir}
+	if got := again.OldHomeNotice(); got != "" {
+		t.Errorf("note is given again on the next run: %q", got)
+	}
+}
+
+func TestOldHomeNoticeShownWhenDirectoryCannotBeCreated(t *testing.T) {
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf := &Config{confPath: filepath.Join(notADir, "conf"), oldHomePath: t.TempDir()}
+
+	if err := conf.OldHomeNoticeShown(); err == nil {
+		t.Error("no error although the note could not be recorded")
+	}
+	if conf.OldHomeNotice() == "" {
+		t.Error("note is not given again although it could not be recorded")
+	}
+}
+
+func TestInitConfigDetectsOldHomeOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("HOME differs from the home directory only on Windows")
+	}
+	oldHome := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(oldHome, common.VENDOR, common.APPNAME), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	profile := t.TempDir()
+	t.Setenv("USERPROFILE", profile)
+	t.Setenv("HOME", oldHome)
+
+	conf := InitConfig()
+
+	if want := filepath.Join(profile, common.VENDOR, common.APPNAME); conf.confPath != want {
+		t.Errorf("confPath = %q, want %q below USERPROFILE", conf.confPath, want)
+	}
+	if !strings.Contains(conf.OldHomeNotice(), oldHome) {
+		t.Errorf("note %q does not name the directory below HOME", conf.OldHomeNotice())
 	}
 }
