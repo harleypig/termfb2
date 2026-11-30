@@ -17,3 +17,7 @@ termfb2.conf
 
 # Built binary (non-Windows)
 /termfb2
+
+# Coverage reports
+coverage.out
+coverage.txt

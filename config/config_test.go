@@ -257,3 +257,67 @@ func TestInitDatabase(t *testing.T) {
 		t.Errorf("new database has %d books, want 0", n)
 	}
 }
+
+func TestInitConfigPortable(t *testing.T) {
+	// A configuration file next to the executable switches to portable mode.
+	// Here the executable is the test binary.
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binDir := filepath.Dir(exe)
+	confFile := filepath.Join(binDir, common.CONFIGFILE)
+	if err := os.WriteFile(confFile, []byte("justify = 1\n"), 0o644); err != nil {
+		t.Skipf("cannot write next to the test binary: %v", err)
+	}
+	t.Cleanup(func() { os.Remove(confFile) })
+
+	conf := InitConfig()
+
+	if !conf.Portable {
+		t.Error("Portable = false, want true with a config next to the executable")
+	}
+	if conf.BinPath != binDir || conf.confPath != binDir {
+		t.Errorf("BinPath = %q, confPath = %q, want both %q", conf.BinPath, conf.confPath, binDir)
+	}
+	if !conf.Justify {
+		t.Error("the portable configuration file was not read")
+	}
+}
+
+func TestInitConfigWithoutHomeDirectory(t *testing.T) {
+	// Without a home directory the current directory is used instead.
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	if _, err := os.UserHomeDir(); err == nil {
+		t.Skip("this platform reports a home directory without HOME or USERPROFILE")
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	conf := InitConfig()
+
+	if want := filepath.Join(cwd, common.VENDOR, common.APPNAME); conf.confPath != want {
+		t.Errorf("confPath = %q, want %q", conf.confPath, want)
+	}
+}
+
+func TestSaveLastFileInfoWhenDirectoryCannotBeCreated(t *testing.T) {
+	// The configuration directory is below a regular file. Saving must not
+	// panic; reporting the failure is issue #6.
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	conf := &Config{confPath: filepath.Join(notADir, "conf"), LastFile: "book.fb2", LastPosition: 1, LastLength: 10}
+	conf.SaveLastFileInfo()
+
+	loaded := &Config{confPath: conf.confPath}
+	loaded.ReadLastFileInfo()
+	if loaded.LastFile != "" {
+		t.Errorf("read back %q from a directory that cannot exist", loaded.LastFile)
+	}
+}

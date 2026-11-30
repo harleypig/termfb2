@@ -166,3 +166,15 @@ func TestNewID(t *testing.T) {
 		seen[id] = true
 	}
 }
+
+func TestStoreWriteFailsWhenDirIsAFile(t *testing.T) {
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	s := &jsonStore{dir: filepath.Join(notADir, "books")}
+
+	if err := s.write("id", struct{}{}); err == nil {
+		t.Error("write into a directory that cannot be created returned no error")
+	}
+}
