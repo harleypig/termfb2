@@ -260,6 +260,11 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			}
 
 			book := filtered[ev.Row]
+			if err := app.CheckBookRemovable(conf, book); err != nil {
+				// no confirmation dialog: say why in the status line
+				controls.bookInfoDetail.SetTitle(err.Error())
+				return
+			}
 			controls.bookListWindow.SetModal(false)
 			controls.askRow = ev.Row
 			controls.askLabel.SetTitle(app.RemoveBookPrompt(book.Title))

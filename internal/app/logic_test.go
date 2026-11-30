@@ -785,6 +785,50 @@ func TestRemoveBookPrompt(t *testing.T) {
 	}
 }
 
+func TestCheckBookRemovable(t *testing.T) {
+	dir := t.TempDir()
+	open := filepath.Join(dir, "books", "open.fb2")
+	other := filepath.Join(dir, "books", "other.fb2")
+	conf := &cf.Config{LastFile: open, BinPath: dir}
+
+	if err := CheckBookRemovable(conf, common.BookRecord{FilePath: other, Title: "Other"}); err != nil {
+		t.Errorf("a book that is not open cannot be removed: %v", err)
+	}
+
+	// The open book is refused under any spelling of its path, including the
+	// relative one an earlier version or portable mode stores.
+	for _, spelling := range []string{
+		open,
+		filepath.Join(dir, "books", ".", "x", "..", "open.fb2"),
+		filepath.Join("books", "open.fb2"),
+		"books/open.fb2",
+	} {
+		err := CheckBookRemovable(conf, common.BookRecord{FilePath: spelling, Title: "Sample Book"})
+		if err == nil {
+			t.Errorf("the open book stored as %q can be removed", spelling)
+			continue
+		}
+		want := "'Sample Book' is open in the reader and cannot be removed from the library"
+		if err.Error() != want {
+			t.Errorf("message = %q, want %q", err.Error(), want)
+		}
+	}
+
+	// Portable mode stores the open book by a relative name.
+	portable := &cf.Config{LastFile: "books/open.fb2", BinPath: dir, Portable: true}
+	if err := CheckBookRemovable(portable, common.BookRecord{FilePath: open}); err == nil {
+		t.Error("portable mode: the open book can be removed")
+	}
+	if err := CheckBookRemovable(portable, common.BookRecord{FilePath: other}); err != nil {
+		t.Errorf("portable mode: a book that is not open cannot be removed: %v", err)
+	}
+
+	// With no book open nothing is refused.
+	if err := CheckBookRemovable(&cf.Config{BinPath: dir}, common.BookRecord{FilePath: open}); err != nil {
+		t.Errorf("no book open: %v", err)
+	}
+}
+
 func TestFilterEditing(t *testing.T) {
 	db := &fakeDb{}
 

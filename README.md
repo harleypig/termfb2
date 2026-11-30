@@ -45,7 +45,7 @@ At this moment the reader does not have any command line arguments except file n
 * Any printable character - incremental filter, the current filter is displayed in dialog title
 * Backspace - erase the last filter letter if filter is not empty
 * Ctrl+U - clear the whole filter
-* Delete - after you confirm the action (choose a button with TAB key, by default **Cancel** button is selected) delete information about selected book from the library (the file is not deleted)
+* Delete - after you confirm the action (choose a button with TAB key, by default **Cancel** button is selected) delete information about selected book from the library (the file is not deleted). The book that is currently open in the reader cannot be deleted
 
 # Troubleshooting
 * Book does not open - the reader shows only '--- THE END ---'. Check if the FB2 file is in UTF-8 encoding(I got that issue on files with 'windows-1252' encoding)
