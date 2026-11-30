@@ -59,7 +59,7 @@ func TestReadsAndUpdatesLegacyLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d := InitDb(confDir)
+	d := openDb(t, confDir)
 	if n := len(d.FilteredBooks()); n != 1 {
 		t.Fatalf("loaded %d books from a legacy library, want 1", n)
 	}
@@ -98,7 +98,7 @@ func TestReadsAndUpdatesLegacyLibrary(t *testing.T) {
 		t.Errorf("updated file does not keep the legacy format:\n got  %s\n want %s", data, want)
 	}
 
-	d = InitDb(confDir)
+	d = openDb(t, confDir)
 	if b, _ := d.BookByFilePath("/books/legacy.fb2"); b.LineLast != 240 {
 		t.Errorf("position after reopen = %d, want 240", b.LineLast)
 	}
@@ -108,10 +108,10 @@ func TestStoreLayout(t *testing.T) {
 	confDir := t.TempDir()
 	booksDir := filepath.Join(confDir, common.DBFILE, common.DBCOLLECTION)
 
-	d := InitDb(confDir)
+	d := openDb(t, confDir)
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
 
-	d = InitDb(confDir)
+	d = openDb(t, confDir)
 	b, found := d.BookByFilePath(pathFoundation)
 	if !found {
 		t.Fatal("book not found after reopening")

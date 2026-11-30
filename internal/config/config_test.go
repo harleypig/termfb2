@@ -1,14 +1,17 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	term "github.com/nsf/termbox-go"
 
 	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termfb2/internal/db"
 )
 
 // testHome is a fake home directory shared by the whole package. It is set
@@ -136,7 +139,14 @@ func TestLastFileInfoRoundTrip(t *testing.T) {
 	bookPath := filepath.Join("some dir", "книга.fb2")
 
 	saved := &Config{confPath: dir, LastFile: bookPath, LastPosition: 123, LastLength: 4567}
-	saved.SaveLastFileInfo()
+	if err := saved.SaveLastFileInfo(); err != nil {
+		t.Fatalf("SaveLastFileInfo: %v", err)
+	}
+	// The format of the file is fixed: older versions must read it too.
+	data, err := os.ReadFile(filepath.Join(dir, common.LASTFILE))
+	if want := bookPath + "\n123\n4567\n"; err != nil || string(data) != want {
+		t.Errorf("last file = %q (error %v), want %q", data, err, want)
+	}
 
 	loaded := &Config{confPath: dir}
 	loaded.ReadLastFileInfo()
@@ -159,7 +169,9 @@ func TestSaveLastFileInfoSkipsWhenNoBook(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			tt.conf.confPath = dir
-			tt.conf.SaveLastFileInfo()
+			if err := tt.conf.SaveLastFileInfo(); err != nil {
+				t.Errorf("SaveLastFileInfo: %v", err)
+			}
 			if _, err := os.Stat(filepath.Join(dir, common.LASTFILE)); !os.IsNotExist(err) {
 				t.Errorf("last file was written (stat error: %v), want no file", err)
 			}
@@ -274,13 +286,17 @@ func TestInitConfigWithoutLastFile(t *testing.T) {
 
 func TestInitDatabase(t *testing.T) {
 	conf := &Config{confPath: t.TempDir(), UseDb: false}
-	conf.InitDatabase()
+	if err := conf.InitDatabase(); err != nil {
+		t.Errorf("InitDatabase with the library off: %v", err)
+	}
 	if conf.DbDriver != nil {
 		t.Error("DbDriver was created although UseDb is false")
 	}
 
 	conf.UseDb = true
-	conf.InitDatabase()
+	if err := conf.InitDatabase(); err != nil {
+		t.Errorf("InitDatabase of a new library: %v", err)
+	}
 	if conf.DbDriver == nil {
 		t.Fatal("DbDriver is nil although UseDb is true")
 	}
@@ -336,19 +352,90 @@ func TestInitConfigWithoutHomeDirectory(t *testing.T) {
 }
 
 func TestSaveLastFileInfoWhenDirectoryCannotBeCreated(t *testing.T) {
-	// The configuration directory is below a regular file. Saving must not
-	// panic; reporting the failure is issue #6.
+	// The configuration directory is below a regular file.
 	notADir := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(notADir, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	conf := &Config{confPath: filepath.Join(notADir, "conf"), LastFile: "book.fb2", LastPosition: 1, LastLength: 10}
-	conf.SaveLastFileInfo()
+	err := conf.SaveLastFileInfo()
+	if err == nil {
+		t.Fatal("saving into a directory that cannot be created returned no error")
+	}
+	if msg := err.Error(); !strings.Contains(msg, "cannot save the last opened book") || strings.Contains(msg, "\n") {
+		t.Errorf("error = %q, want one line that says what was not saved", msg)
+	}
+	// The failed save leaves the state in memory as it was.
+	if conf.LastFile != "book.fb2" || conf.LastPosition != 1 || conf.LastLength != 10 {
+		t.Errorf("state after a failed save = %q %d/%d, want book.fb2 1/10",
+			conf.LastFile, conf.LastPosition, conf.LastLength)
+	}
 
 	loaded := &Config{confPath: conf.confPath}
 	loaded.ReadLastFileInfo()
 	if loaded.LastFile != "" {
 		t.Errorf("read back %q from a directory that cannot exist", loaded.LastFile)
+	}
+
+	// With no book open nothing is written, so nothing can fail.
+	if err := (&Config{confPath: conf.confPath}).SaveLastFileInfo(); err != nil {
+		t.Errorf("saving without a book: %v", err)
+	}
+}
+
+func TestSaveLastFileInfoWhenFileCannotBeWritten(t *testing.T) {
+	// The directory is fine, but a directory sits where the file must go.
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, common.LASTFILE), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	conf := &Config{confPath: dir, LastFile: "book.fb2", LastPosition: 1, LastLength: 10}
+	if err := conf.SaveLastFileInfo(); err == nil {
+		t.Error("saving over a directory returned no error")
+	}
+}
+
+func TestInitDatabaseReportsDamagedLibrary(t *testing.T) {
+	booksDir := filepath.Join(t.TempDir(), "conf", common.DBFILE, common.DBCOLLECTION)
+	if err := os.MkdirAll(booksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(booksDir, "corrupt.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	confDir := filepath.Dir(filepath.Dir(booksDir))
+
+	// A damaged record is a warning: the library is there to be used.
+	conf := &Config{confPath: confDir, UseDb: true}
+	var skipped *db.SkippedRecordsError
+	if err := conf.InitDatabase(); !errors.As(err, &skipped) {
+		t.Errorf("InitDatabase error = %v, want a *db.SkippedRecordsError", err)
+	}
+	if conf.DbDriver == nil {
+		t.Fatal("DbDriver is nil next to a damaged record")
+	}
+	if n := len(conf.DbDriver.FilteredBooks()); n != 0 {
+		t.Errorf("library has %d books, want 0", n)
+	}
+
+	// A library that cannot be read at all is a failure: a file is where the
+	// directory of the records must be.
+	if err := os.RemoveAll(booksDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(booksDir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf = &Config{confPath: confDir, UseDb: true}
+	if err := conf.InitDatabase(); err == nil || errors.As(err, &skipped) {
+		t.Errorf("InitDatabase error = %v, want a failure to read the library", err)
+	}
+
+	// With the library off its state does not matter.
+	conf = &Config{confPath: confDir, UseDb: false}
+	if err := conf.InitDatabase(); err != nil || conf.DbDriver != nil {
+		t.Errorf("library off: error %v, DbDriver %v; want neither", err, conf.DbDriver)
 	}
 }

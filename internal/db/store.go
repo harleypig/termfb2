@@ -3,7 +3,9 @@ package db
 import (
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,15 +46,25 @@ func (s *jsonStore) write(id string, v interface{}) error {
 	return os.Rename(tmpPath, finalPath)
 }
 
-// readAll returns the raw contents of every record. It returns an error if
-// the directory does not exist yet, i.e. nothing has ever been saved.
-func (s *jsonStore) readAll() ([][]byte, error) {
+// storedRecord is one record file: its name and either its raw contents or
+// the error that prevented reading it.
+type storedRecord struct {
+	name string
+	data []byte
+	err  error
+}
+
+// readAll returns every record file. It returns an error if the directory
+// cannot be listed; that includes a directory that does not exist yet, i.e.
+// nothing has ever been saved. A single file that cannot be read does not
+// stop the others from being returned: its error is in its storedRecord.
+func (s *jsonStore) readAll() ([]storedRecord, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return nil, err
 	}
 
-	var records [][]byte
+	var records []storedRecord
 	for _, entry := range entries {
 		// Skip anything that is not a record, such as a leftover temporary
 		// file from an interrupted write.
@@ -60,12 +72,20 @@ func (s *jsonStore) readAll() ([][]byte, error) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(s.dir, entry.Name()))
-		if err != nil {
-			return nil, err
-		}
-		records = append(records, data)
+		records = append(records, storedRecord{name: entry.Name(), data: data, err: err})
 	}
 	return records, nil
+}
+
+// absent reports whether an error of readAll only means that the directory
+// does not exist yet. Windows reports a file in place of the directory with
+// the same error as a missing directory, so the error alone is not enough.
+func (s *jsonStore) absent(err error) bool {
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	_, statErr := os.Stat(s.dir)
+	return errors.Is(statErr, fs.ErrNotExist)
 }
 
 // remove deletes the record with the given ID.

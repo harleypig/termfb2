@@ -1,8 +1,11 @@
 package db
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +22,16 @@ const (
 	pathDandelion  = "/books/bradbury/dandelion.fb2.zip"
 	pathChildhood  = "/books/clarke/childhoods_end.fb2"
 )
+
+// openDb opens the library in dir, which must be readable without errors.
+func openDb(t *testing.T, dir string) *FileDb {
+	t.Helper()
+	d, err := InitDb(dir)
+	if err != nil {
+		t.Fatalf("InitDb: %v", err)
+	}
+	return d
+}
 
 func addBook(d *FileDb, filePath, first, last, title, genre, sequence string, pos, total int) {
 	d.UpdateBookInDb(filePath, pos, total, &common.BookRecord{
@@ -37,12 +50,12 @@ func newLibrary(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 
-	d := InitDb(dir)
+	d := openDb(t, dir)
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "Foundation", 50, 100)
 	addBook(d, pathDandelion, "Ray", "Bradbury", "Dandelion Wine", "prose", "Green Town", 0, 100)
 	addBook(d, pathChildhood, "Arthur", "Clarke", "Childhood's End", "sf", "", 10, 100)
 
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	d.UpdateBookInDb(pathChildhood, 99, 100, &common.BookRecord{})
 
 	return dir
@@ -64,7 +77,7 @@ func checkTitles(t *testing.T, what string, books []common.BookRecord, want ...s
 }
 
 func TestEmptyDatabase(t *testing.T) {
-	d := InitDb(t.TempDir())
+	d := openDb(t, t.TempDir())
 
 	if n := len(d.FilteredBooks()); n != 0 {
 		t.Errorf("FilteredBooks has %d entries, want 0", n)
@@ -89,11 +102,11 @@ func TestAddBookPersists(t *testing.T) {
 	dir := t.TempDir()
 	before := time.Now().Add(-time.Minute)
 
-	d := InitDb(dir)
+	d := openDb(t, dir)
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "Foundation", 7, 300)
 	addBook(d, pathDandelion, "Ray", "Bradbury", "Dandelion Wine", "prose", "Green Town", 0, 100)
 
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	if n := len(d.FilteredBooks()); n != 2 {
 		t.Fatalf("reopened database has %d books, want 2", n)
 	}
@@ -129,15 +142,15 @@ func TestAddBookPersists(t *testing.T) {
 
 func TestUpdateProgressPersists(t *testing.T) {
 	dir := t.TempDir()
-	d := InitDb(dir)
+	d := openDb(t, dir)
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
 
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	original, _ := d.BookByFilePath(pathFoundation)
 	// Metadata passed on update is ignored; only the position changes.
 	d.UpdateBookInDb(pathFoundation, 42, 120, &common.BookRecord{Title: "Other"})
 
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	b, found := d.BookByFilePath(pathFoundation)
 	if !found {
 		t.Fatal("book disappeared after update")
@@ -157,7 +170,7 @@ func TestUpdateProgressPersists(t *testing.T) {
 
 	// Reaching the last line marks the book completed.
 	d.UpdateBookInDb(pathFoundation, 119, 120, &common.BookRecord{})
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	b, _ = d.BookByFilePath(pathFoundation)
 	if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
 		t.Fatalf("Completed = %q is not RFC 3339: %v", b.Completed, err)
@@ -166,9 +179,9 @@ func TestUpdateProgressPersists(t *testing.T) {
 
 	// Rereading and finishing again keeps the first completion date.
 	d.UpdateBookInDb(pathFoundation, 5, 120, &common.BookRecord{})
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	d.UpdateBookInDb(pathFoundation, 119, 120, &common.BookRecord{})
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	b, _ = d.BookByFilePath(pathFoundation)
 	if b.Completed != completed {
 		t.Errorf("Completed changed from %q to %q", completed, b.Completed)
@@ -176,7 +189,7 @@ func TestUpdateProgressPersists(t *testing.T) {
 }
 
 func TestFilter(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 
 	tests := []struct {
 		filter string
@@ -207,7 +220,7 @@ func TestFilter(t *testing.T) {
 }
 
 func TestSort(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 
 	const (
 		a = "Foundation"      // Asimov, sf, 50%, not completed, sequence "Foundation"
@@ -260,7 +273,7 @@ func TestSort(t *testing.T) {
 func TestSortByAdded(t *testing.T) {
 	// Added has one-second resolution, so books added in the same test share
 	// a timestamp and fall back to the author order.
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.SetSortMode(common.FIELD_ADDED, true)
 	if n := len(d.FilteredBooks()); n != 3 {
 		t.Fatalf("got %d books, want 3", n)
@@ -275,7 +288,7 @@ func TestSortByAdded(t *testing.T) {
 
 func TestDeleteBook(t *testing.T) {
 	dir := newLibrary(t)
-	d := InitDb(dir)
+	d := openDb(t, dir)
 
 	// Out-of-range indexes are ignored.
 	d.DeleteBookByIndex(-1)
@@ -290,7 +303,7 @@ func TestDeleteBook(t *testing.T) {
 	checkTitles(t, "filtered view after delete", d.FilteredBooks())
 	d.SetFilter("")
 	checkTitles(t, "after delete", d.FilteredBooks(), "Foundation", "Childhood's End")
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	checkTitles(t, "after delete and reopen", d.FilteredBooks(), "Foundation", "Childhood's End")
 	if _, found := d.BookByFilePath(pathDandelion); found {
 		t.Error("deleted book is still found by file path after reopening")
@@ -298,7 +311,7 @@ func TestDeleteBook(t *testing.T) {
 
 	// Deleting the last row.
 	d.DeleteBookByIndex(1)
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	checkTitles(t, "after deleting the last row", d.FilteredBooks(), "Foundation")
 }
 
@@ -316,13 +329,13 @@ func countRecords(t *testing.T, dir string) int {
 }
 
 func TestNewBookVisibleWithoutReopen(t *testing.T) {
-	d := InitDb(t.TempDir())
+	d := openDb(t, t.TempDir())
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
 	checkTitles(t, "after add", d.FilteredBooks(), "Foundation")
 }
 
 func TestUpdateVisibleWithoutReopen(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.UpdateBookInDb(pathFoundation, 75, 100, &common.BookRecord{})
 
 	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 75 {
@@ -334,7 +347,7 @@ func TestUpdateVisibleWithoutReopen(t *testing.T) {
 }
 
 func TestDeletedBookNotFoundWithoutReopen(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.DeleteBookByIndex(0)
 	if _, found := d.BookByFilePath(pathFoundation); found {
 		t.Error("deleted book is still found by file path")
@@ -346,7 +359,7 @@ func TestNewBookWithActiveFilter(t *testing.T) {
 		pathMartian = "/books/bradbury/martian.fb2"
 		pathSolaris = "/books/lem/solaris.fb2"
 	)
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.SetSortMode(common.FIELD_TITLE, false)
 	d.SetFilter("bradbury")
 	checkTitles(t, "before add", d.FilteredBooks(), "Dandelion Wine")
@@ -371,7 +384,7 @@ func TestNewBookWithActiveFilter(t *testing.T) {
 }
 
 func TestUpdateKeepsSortOrder(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.SetSortMode(common.FIELD_PERCENT, true)
 	checkTitles(t, "before update", d.FilteredBooks(), "Dandelion Wine", "Foundation", "Childhood's End")
 
@@ -395,7 +408,7 @@ func TestUpdateKeepsSortOrder(t *testing.T) {
 }
 
 func TestCompletionVisibleWithoutReopen(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.SetSortMode(common.FIELD_COMPLETED, false)
 	d.UpdateBookInDb(pathDandelion, 99, 100, &common.BookRecord{})
 
@@ -411,7 +424,7 @@ func TestCompletionVisibleWithoutReopen(t *testing.T) {
 
 func TestDeleteThenAddSamePath(t *testing.T) {
 	dir := newLibrary(t)
-	d := InitDb(dir)
+	d := openDb(t, dir)
 	old, _ := d.BookByFilePath(pathFoundation)
 
 	d.DeleteBookByIndex(0)
@@ -443,7 +456,7 @@ func TestDeleteThenAddSamePath(t *testing.T) {
 	if n := countRecords(t, dir); n != 3 {
 		t.Errorf("library has %d records, want 3", n)
 	}
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	checkTitles(t, "after reopen", d.FilteredBooks(),
 		"Foundation (2nd ed.)", "Dandelion Wine", "Childhood's End")
 	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 10 {
@@ -453,7 +466,7 @@ func TestDeleteThenAddSamePath(t *testing.T) {
 
 func TestDeleteWithActiveFilter(t *testing.T) {
 	dir := newLibrary(t)
-	d := InitDb(dir)
+	d := openDb(t, dir)
 	d.SetSortMode(common.FIELD_TITLE, true)
 	d.SetFilter("a") // all three books
 	shown := d.FilteredBooks()
@@ -478,14 +491,14 @@ func TestDeleteWithActiveFilter(t *testing.T) {
 
 func TestReadDatabaseTwice(t *testing.T) {
 	dir := newLibrary(t)
-	d := InitDb(dir)
+	d := openDb(t, dir)
 	d.ReadDatabase()
 	d.ReadDatabase()
 	checkTitles(t, "read three times", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
 
 	// Rereading picks up what another instance saved and drops what it
 	// deleted, and keeps the filter and the sort mode.
-	other := InitDb(dir)
+	other := openDb(t, dir)
 	other.DeleteBookByIndex(0) // Foundation
 	other.UpdateBookInDb(pathDandelion, 40, 100, &common.BookRecord{})
 
@@ -508,7 +521,7 @@ func TestReadDatabaseTwice(t *testing.T) {
 }
 
 func TestReturnedBooksAreCopies(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 
 	b, _ := d.BookByFilePath(pathFoundation)
 	b.LineLast = 1
@@ -532,7 +545,7 @@ func TestSortTieBreaks(t *testing.T) {
 		johnAlpha  = "/books/john-alpha.fb2"
 	)
 	dir := t.TempDir()
-	d := InitDb(dir)
+	d := openDb(t, dir)
 	addBook(d, johnAlpha, "John", "Doe", "Alpha", "sf", "", 0, 100)
 	addBook(d, janeBeta, "Jane", "Doe", "Beta", "sf", "", 0, 100)
 	addBook(d, janeAlpha2, "Jane", "Doe", "Alpha", "sf", "2", 0, 100)
@@ -548,7 +561,7 @@ func TestSortTieBreaks(t *testing.T) {
 	ascending := strings.Join([]string{janeAlpha1, janeAlpha2, janeBeta, johnAlpha}, " ")
 	descending := strings.Join([]string{johnAlpha, janeBeta, janeAlpha2, janeAlpha1}, " ")
 
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	if got := paths(d.FilteredBooks()); got != ascending {
 		t.Errorf("default order:\n got  %s\n want %s", got, ascending)
 	}
@@ -593,7 +606,7 @@ func TestSortTieBreaks(t *testing.T) {
 	// order follows the path alone, whatever the author is.
 	const aaronLast = "/books/zz-last.fb2"
 	addBook(d, aaronLast, "Aaron", "Aaronson", "Aardvark", "sf", "", 0, 100)
-	d = InitDb(dir)
+	d = openDb(t, dir)
 	d.SetSortMode(common.FIELD_FILEPATH, true)
 	want = ascending + " " + aaronLast
 	if got := paths(d.FilteredBooks()); got != want {
@@ -609,7 +622,7 @@ func TestSortTieBreaks(t *testing.T) {
 func TestSortEmptyListKeepsMode(t *testing.T) {
 	// Changing the sort mode while nothing matches the filter must still
 	// apply once books are shown again.
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.SetFilter("no such book")
 	d.SetSortMode(common.FIELD_TITLE, true)
 	d.SetFilter("")
@@ -618,42 +631,303 @@ func TestSortEmptyListKeepsMode(t *testing.T) {
 }
 
 func TestSetFilterUnchanged(t *testing.T) {
-	d := InitDb(newLibrary(t))
+	d := openDb(t, newLibrary(t))
 	d.SetFilter("wine")
 	before := d.FilteredBooks()
 	d.SetFilter("wine")
 	checkTitles(t, "same filter set twice", d.FilteredBooks(), titles(before))
 }
 
-func TestCorruptRecordIsSkipped(t *testing.T) {
-	t.Skip("known bug: one unreadable record makes the application exit (issue #6)")
+// The tests below check what happens when the disk does not cooperate
+// (issue #6). File permissions do not stop a write on every platform, so the
+// failures are forced with a file where a directory is needed, or a
+// directory where a file is needed.
 
+func booksDir(dir string) string {
+	return filepath.Join(dir, common.DBFILE, common.DBCOLLECTION)
+}
+
+func TestCorruptRecordIsSkipped(t *testing.T) {
 	dir := newLibrary(t)
-	bad := filepath.Join(dir, common.DBFILE, common.DBCOLLECTION, "corrupt.json")
+	bad := filepath.Join(booksDir(dir), "corrupt.json")
 	if err := os.WriteFile(bad, []byte("{ not json"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	// valid JSON of the wrong shape is damaged as well
+	if err := os.WriteFile(filepath.Join(booksDir(dir), "array.json"), []byte("[1, 2]"), 0644); err != nil {
+		t.Fatal(err)
+	}
 
-	d := InitDb(dir)
+	d, err := InitDb(dir)
+	if d == nil {
+		t.Fatal("InitDb returned no library next to a corrupt record")
+	}
 	if n := len(d.FilteredBooks()); n != 3 {
 		t.Errorf("loaded %d books next to a corrupt record, want 3", n)
+	}
+
+	// The skipped records are reported by name, on one line.
+	var skipped *SkippedRecordsError
+	if !errors.As(err, &skipped) {
+		t.Fatalf("InitDb error = %v, want a *SkippedRecordsError", err)
+	}
+	if got := strings.Join(skipped.Files, " "); got != "array.json corrupt.json" {
+		t.Errorf("skipped files = %q, want %q", got, "array.json corrupt.json")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "corrupt.json") || !strings.Contains(msg, "array.json") ||
+		!strings.Contains(msg, booksDir(dir)) || strings.Contains(msg, "\n") {
+		t.Errorf("message %q must name the files and their directory on one line", msg)
+	}
+
+	// The library works as usual and the damaged file is left for the user.
+	if err := d.UpdateBookInDb(pathFoundation, 60, 100, nil); err != nil {
+		t.Errorf("update next to a corrupt record: %v", err)
+	}
+	if err := d.DeleteBookByIndex(1); err != nil {
+		t.Errorf("delete next to a corrupt record: %v", err)
+	}
+	if data, err := os.ReadFile(bad); err != nil || string(data) != "{ not json" {
+		t.Errorf("corrupt record was changed: %q, %v", data, err)
+	}
+
+	// Rereading reports the same records again.
+	if err := d.ReadDatabase(); !errors.As(err, &skipped) || len(skipped.Files) != 2 {
+		t.Errorf("ReadDatabase error = %v, want a *SkippedRecordsError for 2 files", err)
+	}
+	checkTitles(t, "reread next to a corrupt record", d.FilteredBooks(), "Foundation", "Childhood's End")
+}
+
+func TestSkippedRecordsErrorMessage(t *testing.T) {
+	one := &SkippedRecordsError{Dir: "lib", Files: []string{"a.json"}}
+	if got, want := one.Error(), "skipped 1 damaged library record(s) in lib: a.json"; got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+
+	// A long list is cut so that the message stays readable.
+	var files []string
+	for i := 0; i < maxSkippedNames+5; i++ {
+		files = append(files, fmt.Sprintf("r%02d.json", i))
+	}
+	msg := (&SkippedRecordsError{Dir: "lib", Files: files}).Error()
+	last := fmt.Sprintf("r%02d.json", maxSkippedNames-1)
+	cut := fmt.Sprintf("r%02d.json", maxSkippedNames)
+	if !strings.HasPrefix(msg, fmt.Sprintf("skipped %d damaged", len(files))) ||
+		!strings.HasSuffix(msg, last+" and 5 more") || strings.Contains(msg, cut) {
+		t.Errorf("message = %q, want %d names and the number of the others", msg, maxSkippedNames)
 	}
 }
 
 func TestUpdateWhenLibraryCannotBeWritten(t *testing.T) {
 	// The configuration directory is a file, so nothing can be created in it.
-	// Saving must not panic; reporting the failure is issue #6.
 	notADir := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(notADir, nil, 0644); err != nil {
 		t.Fatal(err)
 	}
 
-	d := InitDb(notADir)
-	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
-	d.DeleteBookByIndex(0)
+	// Whether a directory below a file "does not exist" or "cannot be read"
+	// depends on the platform, so the error of InitDb is not checked here.
+	d, _ := InitDb(notADir)
+	if d == nil {
+		t.Fatal("InitDb returned no library")
+	}
 
-	if n := len(InitDb(notADir).FilteredBooks()); n != 0 {
+	err := d.UpdateBookInDb(pathFoundation, 0, 100, &common.BookRecord{Title: "Foundation"})
+	if err == nil {
+		t.Fatal("adding a book to a library that cannot be written returned no error")
+	}
+	if !strings.Contains(err.Error(), pathFoundation) {
+		t.Errorf("error %q does not name the book", err)
+	}
+
+	// A book that was not saved is not shown either.
+	if n := len(d.FilteredBooks()); n != 0 {
+		t.Errorf("FilteredBooks has %d books after a failed save, want 0", n)
+	}
+	if _, found := d.BookByFilePath(pathFoundation); found {
+		t.Error("a book that was not saved is found by file path")
+	}
+	if err := d.DeleteBookByIndex(0); err != nil {
+		t.Errorf("delete in an empty library: %v", err)
+	}
+
+	reopened, _ := InitDb(notADir)
+	if n := len(reopened.FilteredBooks()); n != 0 {
 		t.Errorf("found %d books in a library that cannot be written, want 0", n)
+	}
+}
+
+func TestUpdateFailureKeepsMemoryUnchanged(t *testing.T) {
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+	d.SetSortMode(common.FIELD_PERCENT, true)
+	before := d.FilteredBooks()
+	checkTitles(t, "before", before, "Dandelion Wine", "Foundation", "Childhood's End")
+	book, _ := d.BookByFilePath(pathDandelion)
+
+	// A record is written to a temporary file first. A directory with that
+	// name makes the write fail.
+	recordPath := filepath.Join(booksDir(dir), book.Id+".json")
+	onDisk, err := os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(recordPath+".tmp", 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reaching the last line would also set the completion date.
+	err = d.UpdateBookInDb(pathDandelion, 99, 100, &common.BookRecord{})
+	if err == nil {
+		t.Fatal("update that cannot be written returned no error")
+	}
+	if !strings.Contains(err.Error(), pathDandelion) {
+		t.Errorf("error %q does not name the book", err)
+	}
+
+	if got, _ := d.BookByFilePath(pathDandelion); got != book {
+		t.Errorf("record in memory changed after a failed save:\n got  %+v\n want %+v", got, book)
+	}
+	if got := d.FilteredBooks(); !reflect.DeepEqual(got, before) {
+		t.Errorf("list changed after a failed save:\n got  %+v\n want %+v", got, before)
+	}
+	if data, err := os.ReadFile(recordPath); err != nil || string(data) != string(onDisk) {
+		t.Errorf("record on disk changed after a failed save (error %v)", err)
+	}
+
+	// Once the disk works again the same update goes through.
+	if err := os.Remove(recordPath + ".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateBookInDb(pathDandelion, 99, 100, &common.BookRecord{}); err != nil {
+		t.Fatalf("update after the disk recovered: %v", err)
+	}
+	if got, _ := openDb(t, dir).BookByFilePath(pathDandelion); got.LineLast != 99 || got.Completed == "" {
+		t.Errorf("saved record = %+v, want position 99 and a completion date", got)
+	}
+}
+
+func TestUpdateWithoutBookInfo(t *testing.T) {
+	d := openDb(t, newLibrary(t))
+
+	// A new book cannot be added without its details; this used to panic.
+	if err := d.UpdateBookInDb("/books/new.fb2", 1, 10, nil); err == nil {
+		t.Error("adding a book without details returned no error")
+	}
+	if _, found := d.BookByFilePath("/books/new.fb2"); found {
+		t.Error("a book without details was added")
+	}
+	if n := len(d.FilteredBooks()); n != 3 {
+		t.Errorf("library has %d books, want 3", n)
+	}
+
+	// A book that is in the library does not need them.
+	if err := d.UpdateBookInDb(pathFoundation, 51, 100, nil); err != nil {
+		t.Errorf("update of a known book without details: %v", err)
+	}
+	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 51 {
+		t.Errorf("position = %d, want 51", b.LineLast)
+	}
+}
+
+func TestDeleteFailureKeepsBook(t *testing.T) {
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+	book, _ := d.BookByFilePath(pathFoundation)
+
+	// A directory that is not empty in place of the record cannot be removed
+	// the way a record is.
+	recordPath := filepath.Join(booksDir(dir), book.Id+".json")
+	if err := os.Remove(recordPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(recordPath, "sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	err := d.DeleteBookByIndex(0)
+	if err == nil {
+		t.Fatal("delete that cannot be done on disk returned no error")
+	}
+	if !strings.Contains(err.Error(), "Foundation") {
+		t.Errorf("error %q does not name the book", err)
+	}
+	checkTitles(t, "after a failed delete", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
+	if _, found := d.BookByFilePath(pathFoundation); !found {
+		t.Error("a book that could not be deleted is not found by file path")
+	}
+}
+
+func TestDeleteBookWhoseRecordIsGone(t *testing.T) {
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+	book, _ := d.BookByFilePath(pathFoundation)
+	if err := os.Remove(filepath.Join(booksDir(dir), book.Id+".json")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nothing is left to remove from disk, so the delete is done.
+	if err := d.DeleteBookByIndex(0); err != nil {
+		t.Errorf("delete of a book whose record is already gone: %v", err)
+	}
+	checkTitles(t, "after delete", d.FilteredBooks(), "Dandelion Wine", "Childhood's End")
+}
+
+func TestReadDatabaseWhenLibraryCannotBeRead(t *testing.T) {
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+
+	// Put a file where the directory of the records is.
+	if err := os.Rename(booksDir(dir), booksDir(dir)+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(booksDir(dir), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rereading fails and keeps what was loaded before.
+	err := d.ReadDatabase()
+	if err == nil {
+		t.Fatal("ReadDatabase of a library that cannot be read returned no error")
+	}
+	var skipped *SkippedRecordsError
+	if errors.As(err, &skipped) {
+		t.Errorf("error %v is a warning about skipped records, want a failure", err)
+	}
+	checkTitles(t, "after a failed reread", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
+
+	// Opening it reports the same failure, with an empty library.
+	fresh, err := InitDb(dir)
+	if err == nil {
+		t.Error("InitDb of a library that cannot be read returned no error")
+	}
+	if fresh == nil {
+		t.Fatal("InitDb returned no library")
+	}
+	if n := len(fresh.FilteredBooks()); n != 0 {
+		t.Errorf("library that cannot be read has %d books, want 0", n)
+	}
+	if _, found := fresh.BookByFilePath(pathFoundation); found {
+		t.Error("a book was found in a library that cannot be read")
+	}
+}
+
+func TestReadDatabaseAfterLibraryIsRemoved(t *testing.T) {
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+	if err := os.RemoveAll(booksDir(dir)); err != nil {
+		t.Fatal(err)
+	}
+
+	// A library that does not exist is empty, not broken.
+	if err := d.ReadDatabase(); err != nil {
+		t.Errorf("ReadDatabase without a library directory: %v", err)
+	}
+	if n := len(d.FilteredBooks()); n != 0 {
+		t.Errorf("library has %d books after its directory was removed, want 0", n)
+	}
+	if _, found := d.BookByFilePath(pathFoundation); found {
+		t.Error("a book is still found after the library was removed")
 	}
 }
 
