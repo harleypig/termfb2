@@ -38,9 +38,10 @@ type ControlList struct {
 	// The row of the book the confirmation dialog asks about
 	askRow int
 
-	// Failures to save the progress of a book that was replaced by another
-	// one from the library. Nothing can be printed while the UI is active, so
-	// they are kept until Run returns.
+	// Failures to add a book to the library when it was opened, and to save
+	// the progress of a book that was replaced by another one from the
+	// library. Nothing can be printed while the UI is active, so they are
+	// kept until Run returns.
 	saveErrors []error
 }
 
@@ -303,10 +304,14 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 						controls.bookInfoDetail.SetTitle(err.Error())
 						return true
 					}
+					// the book that is open now is in the library from now
+					// on; a failure is reported like a failed save
+					saveErr = app.JoinErrors(saveErr, app.RecordBook(conf))
 					if saveErr != nil {
 						// the new book is open, but the progress of the
-						// previous one is lost: keep the dialog open to
-						// show that, and report it again on exit
+						// previous one is lost, or the new one could not
+						// be recorded: keep the dialog open to show that,
+						// and report it again on exit
 						controls.saveErrors = append(controls.saveErrors, saveErr)
 						controls.bookInfoDetail.SetTitle(saveErr.Error())
 						return true
@@ -385,10 +390,11 @@ var (
 // its FileName is the open path of the book (see app.ChooseBook).
 //
 // If there is no terminal, ErrNoTerminal is returned. If the book cannot be
-// shown, an error is returned and nothing is saved. If the progress of a book
-// could not be saved, now or when another book was opened from the library,
-// an error tells what was lost. The terminal is restored before Run returns
-// in every case, so the caller can print the error.
+// shown, an error is returned and nothing is saved. A book that is shown is
+// added to the library at once (app.RecordBook). If that failed, or the
+// progress of a book could not be saved, now or when another book was opened
+// from the library, an error tells what was lost. The terminal is restored
+// before Run returns in every case, so the caller can print the error.
 func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	var controls ControlList
 	var width int
@@ -427,6 +433,11 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 		return app.BookLine(conf, ind)
 	})
 	showBook(&controls, conf, conf.LastPosition)
+
+	// the book is in the library from the moment it is shown, not only after
+	// it is closed; reading goes on if that fails, and the failure is
+	// reported after the UI has closed
+	controls.saveErrors = append(controls.saveErrors, app.RecordBook(conf))
 
 	// start UI loop
 	ui.MainLoop()

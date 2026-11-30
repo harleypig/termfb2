@@ -5,6 +5,7 @@ import (
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -17,11 +18,7 @@ func GetBookColumnText(book common.BookRecord, col int) string {
 	case 1:
 		text = book.Title
 	case 2:
-		if book.LineTotal == 0 {
-			text = "0%"
-		} else {
-			text = fmt.Sprintf("%v%%", book.LineLast*100/book.LineTotal)
-		}
+		text = fmt.Sprintf("%v%%", common.PercentRead(book.LineLast, book.LineTotal))
 	case 3:
 		text = book.Sequence
 	case 4:
@@ -37,20 +34,33 @@ func GetBookColumnText(book common.BookRecord, col int) string {
 	return text
 }
 
+// RecordBook saves the current book and its reading position (conf.LastFile,
+// conf.LastPosition of conf.LastLength lines) to the library, adding the book
+// if the library does not have it yet. It does nothing if the library is off
+// or no book is open.
+//
+// It is called when a book has been opened and is shown, so that the book is
+// in the library from then on and not only after it was closed, and again by
+// CloseBook to save where the book was left. For a book that is already in
+// the library at this position nothing is written.
+//
+// The record is saved under LibraryKey, so a book that is in the library
+// under another spelling of its name keeps its one record.
+func RecordBook(conf *cf.Config) error {
+	if !conf.UseDb || conf.LastFile == "" || conf.LastLength == 0 {
+		return nil
+	}
+
+	brec := BookRecordFromInfo(conf.Info)
+
+	return conf.DbDriver.UpdateBookInDb(LibraryKey(conf, conf.LastFile), conf.LastPosition, conf.LastLength, &brec)
+}
+
 // CloseBook saves the current reading progress to a database and file. Both
 // are tried even if the first one fails; the error tells what was not saved.
-//
-// The library record is saved under LibraryKey, so a book that is in the
-// library under another spelling of its name keeps its one record.
 func CloseBook(conf *cf.Config) error {
 	fileErr := conf.SaveLastFileInfo()
-
-	var dbErr error
-	if conf.UseDb && conf.LastFile != "" && conf.LastLength != 0 {
-		brec := BookRecordFromInfo(conf.Info)
-
-		dbErr = conf.DbDriver.UpdateBookInDb(LibraryKey(conf, conf.LastFile), conf.LastPosition, conf.LastLength, &brec)
-	}
+	dbErr := RecordBook(conf)
 
 	return JoinErrors(fileErr, dbErr)
 }
@@ -58,31 +68,55 @@ func CloseBook(conf *cf.Config) error {
 // JoinErrors combines the errors that are not nil into one whose message is
 // a single line, so that it fits a status line as well as the terminal. It
 // returns nil if there is nothing to report.
+//
+// A failure is reported once: an error whose message is already there is
+// left out. The library of a book that cannot be recorded when it is opened
+// usually cannot be written when the book is closed either, and saying that
+// twice helps nobody.
 func JoinErrors(errs ...error) error {
-	var joined error
+	var joined joinedError
+	seen := map[string]bool{}
 	for _, err := range errs {
-		switch {
-		case err == nil:
-		case joined == nil:
-			joined = err
-		default:
-			joined = &joinedError{joined, err}
+		if err == nil {
+			continue
 		}
+
+		// an error that was joined earlier is taken apart again, so that its
+		// parts are compared one by one
+		parts := []error{err}
+		if j, ok := err.(joinedError); ok {
+			parts = j
+		}
+		for _, part := range parts {
+			if msg := part.Error(); !seen[msg] {
+				seen[msg] = true
+				joined = append(joined, part)
+			}
+		}
+	}
+
+	switch len(joined) {
+	case 0:
+		return nil
+	case 1:
+		return joined[0]
 	}
 	return joined
 }
 
-// joinedError is two errors shown on one line.
-type joinedError struct {
-	first, second error
+// joinedError is several errors shown on one line.
+type joinedError []error
+
+func (e joinedError) Error() string {
+	msgs := make([]string, len(e))
+	for i, err := range e {
+		msgs[i] = err.Error()
+	}
+	return strings.Join(msgs, "; ")
 }
 
-func (e *joinedError) Error() string {
-	return e.first.Error() + "; " + e.second.Error()
-}
-
-func (e *joinedError) Unwrap() []error {
-	return []error{e.first, e.second}
+func (e joinedError) Unwrap() []error {
+	return e
 }
 
 // TitleForBook generates a short description of a book by its full info

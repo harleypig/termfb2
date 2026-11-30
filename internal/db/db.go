@@ -110,12 +110,22 @@ func (db *FileDb) ReadDatabase() error {
 // library, with the details from bookInfo, if it is not there yet. bookInfo is
 // not used for a book that is already in the library.
 //
+// pos is the line the book is left at, counted from 0, and length the number
+// of its lines. A book whose position is its last line is completed: the time
+// this is first seen is saved as Completed, whether the record is new, has
+// just reached that line, or was saved at that line earlier without the time.
+// Once set, Completed is never changed.
+//
 // If the record cannot be written, the error is returned and the library in
 // memory is left as it was, so it never shows progress that was not saved.
 func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) error {
+	now := time.Now().Format(time.RFC3339)
+	atEnd := common.LastLine(pos, length)
+
 	book, found := db.byPath[bookPath]
 	if found {
-		if book.LineLast == pos && book.LineTotal == length {
+		completeNow := atEnd && book.Completed == ""
+		if book.LineLast == pos && book.LineTotal == length && !completeNow {
 			return nil
 		}
 
@@ -124,9 +134,8 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		updated := *book
 		updated.LineLast = pos
 		updated.LineTotal = length
-		if pos+1 == length && updated.Completed == "" {
-			t := time.Now()
-			updated.Completed = t.Format(time.RFC3339)
+		if completeNow {
+			updated.Completed = now
 		}
 
 		if err := db.store.write(updated.Id, &updated); err != nil {
@@ -147,10 +156,12 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		book.Language = bookInfo.Language
 		book.Genre = bookInfo.Genre
 		book.FilePath = bookPath
-		t := time.Now()
-		book.Added = t.Format(time.RFC3339)
+		book.Added = now
 		book.LineLast = pos
 		book.LineTotal = length
+		if atEnd {
+			book.Completed = now
+		}
 
 		if err := db.store.write(book.Id, book); err != nil {
 			return fmt.Errorf("cannot add %s to the library: %w", bookPath, err)
@@ -227,13 +238,10 @@ func compareByAuthorTitleSequence(b1, b2 *common.BookRecord, asc bool) bool {
 	return false
 }
 
-// percentRead returns how much of a book is read, from 0 to 100.
+// percentRead returns how much of a book is read, from 0 to 100: the number
+// the "Done" column shows, so sorting by it gives the order of that column.
 func percentRead(b *common.BookRecord) int {
-	if b.LineTotal == 0 {
-		return 0
-	}
-
-	return b.LineLast * 100 / b.LineTotal
+	return common.PercentRead(b.LineLast, b.LineTotal)
 }
 
 // compareByField compares two books by the field of a sort mode. It returns

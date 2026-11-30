@@ -202,8 +202,6 @@ func TestSavedCompletedIsSetAtTheLastLine(t *testing.T) {
 // A book that is read to its last line the first time it is opened is
 // completed as well.
 func TestSavedCompletedIsSetOnTheFirstRun(t *testing.T) {
-	t.Skip("known bug: a book read to its last line in the run that adds it to the library gets no Completed time")
-
 	started := time.Now()
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
