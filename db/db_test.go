@@ -1,6 +1,8 @@
 package db
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -336,5 +338,111 @@ func TestDeletedBookNotFoundWithoutReopen(t *testing.T) {
 	d.DeleteBookByIndex(0)
 	if _, found := d.BookByFilePath(pathFoundation); found {
 		t.Error("deleted book is still found by file path")
+	}
+}
+
+func TestSortTieBreaks(t *testing.T) {
+	// Same last name everywhere, so the order is decided by the first name,
+	// then the title, then the sequence.
+	const (
+		janeAlpha1 = "/books/jane-alpha-1.fb2"
+		janeAlpha2 = "/books/jane-alpha-2.fb2"
+		janeBeta   = "/books/jane-beta.fb2"
+		johnAlpha  = "/books/john-alpha.fb2"
+	)
+	dir := t.TempDir()
+	d := InitDb(dir)
+	addBook(d, johnAlpha, "John", "Doe", "Alpha", "sf", "", 0, 100)
+	addBook(d, janeBeta, "Jane", "Doe", "Beta", "sf", "", 0, 100)
+	addBook(d, janeAlpha2, "Jane", "Doe", "Alpha", "sf", "2", 0, 100)
+	addBook(d, janeAlpha1, "Jane", "Doe", "Alpha", "sf", "1", 0, 100)
+
+	paths := func(books []common.BookRecord) string {
+		var names []string
+		for _, b := range books {
+			names = append(names, b.FilePath)
+		}
+		return strings.Join(names, " ")
+	}
+	ascending := strings.Join([]string{janeAlpha1, janeAlpha2, janeBeta, johnAlpha}, " ")
+	descending := strings.Join([]string{johnAlpha, janeBeta, janeAlpha2, janeAlpha1}, " ")
+
+	d = InitDb(dir)
+	if got := paths(d.FilteredBooks()); got != ascending {
+		t.Errorf("default order:\n got  %s\n want %s", got, ascending)
+	}
+
+	// Every other mode falls back to the same comparison when its own field
+	// is equal, which is the case for all four books here.
+	for _, field := range []string{
+		common.FIELD_AUTHOR, common.FIELD_GENRE, common.FIELD_PERCENT,
+		common.FIELD_ADDED, common.FIELD_COMPLETED,
+	} {
+		d.SetSortMode(field, false)
+		if got := paths(d.FilteredBooks()); got != descending {
+			t.Errorf("%s descending:\n got  %s\n want %s", field, got, descending)
+		}
+		d.SetSortMode(field, true)
+		if got := paths(d.FilteredBooks()); got != ascending {
+			t.Errorf("%s ascending:\n got  %s\n want %s", field, got, ascending)
+		}
+	}
+
+	// By title the two "Alpha" groups come first, ordered by author.
+	d.SetSortMode(common.FIELD_TITLE, true)
+	want := strings.Join([]string{janeAlpha1, janeAlpha2, johnAlpha, janeBeta}, " ")
+	if got := paths(d.FilteredBooks()); got != want {
+		t.Errorf("title ascending:\n got  %s\n want %s", got, want)
+	}
+}
+
+func TestSortEmptyListKeepsMode(t *testing.T) {
+	// Changing the sort mode while nothing matches the filter must still
+	// apply once books are shown again.
+	d := InitDb(newLibrary(t))
+	d.SetFilter("no such book")
+	d.SetSortMode(common.FIELD_TITLE, true)
+	d.SetFilter("")
+	checkTitles(t, "sort mode set on an empty list", d.FilteredBooks(),
+		"Childhood's End", "Dandelion Wine", "Foundation")
+}
+
+func TestSetFilterUnchanged(t *testing.T) {
+	d := InitDb(newLibrary(t))
+	d.SetFilter("wine")
+	before := d.FilteredBooks()
+	d.SetFilter("wine")
+	checkTitles(t, "same filter set twice", d.FilteredBooks(), titles(before))
+}
+
+func TestCorruptRecordIsSkipped(t *testing.T) {
+	t.Skip("known bug: one unreadable record makes the application exit (issue #6)")
+
+	dir := newLibrary(t)
+	bad := filepath.Join(dir, common.DBFILE, common.DBCOLLECTION, "corrupt.json")
+	if err := os.WriteFile(bad, []byte("{ not json"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	d := InitDb(dir)
+	if n := len(d.FilteredBooks()); n != 3 {
+		t.Errorf("loaded %d books next to a corrupt record, want 3", n)
+	}
+}
+
+func TestUpdateWhenLibraryCannotBeWritten(t *testing.T) {
+	// The configuration directory is a file, so nothing can be created in it.
+	// Saving must not panic; reporting the failure is issue #6.
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	d := InitDb(notADir)
+	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
+	d.DeleteBookByIndex(0)
+
+	if n := len(InitDb(notADir).FilteredBooks()); n != 0 {
+		t.Errorf("found %d books in a library that cannot be written, want 0", n)
 	}
 }

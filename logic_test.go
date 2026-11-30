@@ -1,0 +1,584 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"unicode/utf8"
+
+	ui "github.com/VladimirMarkelov/clui"
+	fbutils "github.com/VladimirMarkelov/fb2text"
+	"github.com/harleypig/termfb2/common"
+	cf "github.com/harleypig/termfb2/config"
+)
+
+// fakeDb is an in-memory common.BookDb that records how it was called.
+type fakeDb struct {
+	books          []common.BookRecord
+	filter         string
+	setFilterCalls int
+	sortCalls      []sortCall
+	deleted        []int
+}
+
+type sortCall struct {
+	field string
+	asc   bool
+}
+
+func (f *fakeDb) ReadDatabase() {}
+
+func (f *fakeDb) SetFilter(filter string) {
+	f.filter = filter
+	f.setFilterCalls++
+}
+
+func (f *fakeDb) Filter() string { return f.filter }
+
+func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
+
+func (f *fakeDb) DeleteBookByIndex(index int) { f.deleted = append(f.deleted, index) }
+
+func (f *fakeDb) BookList() []common.BookRecord { return f.books }
+
+func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) {
+}
+
+func (f *fakeDb) SetSortMode(field string, asc bool) {
+	f.sortCalls = append(f.sortCalls, sortCall{field, asc})
+}
+
+func (f *fakeDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
+	for _, b := range f.books {
+		if b.FilePath == filePath {
+			return b, true
+		}
+	}
+	return common.BookRecord{}, false
+}
+
+// newTestConfig returns a configuration whose files live under a temporary
+// home directory, which is also returned.
+func newTestConfig(t *testing.T) (*cf.Config, string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	conf := cf.InitConfig()
+	if conf.Portable {
+		t.Fatal("test configuration is portable: a termfb2.conf sits next to the test binary")
+	}
+	return conf, filepath.Join(home, common.VENDOR, common.APPNAME)
+}
+
+func sampleBookPath(t *testing.T) string {
+	t.Helper()
+	p, err := filepath.Abs(sampleBook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestResolveBookPath(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	absBook := filepath.Join(cwd, "books", "a.fb2")
+	relBook := filepath.Join("books", "a.fb2")
+	elsewhere := filepath.Join(cwd, "bin")
+
+	tests := []struct {
+		name     string
+		fileName string
+		currDir  string
+		binPath  string
+		want     string
+	}{
+		{"no file", "", cwd, elsewhere, ""},
+		{"absolute path is kept", absBook, cwd, elsewhere, absBook},
+		{"absolute path is kept next to the executable", absBook, cwd, cwd, absBook},
+		{"relative path is made absolute", relBook, cwd, elsewhere, absBook},
+		// Documents today's behaviour; path handling is reviewed in issue #7.
+		{"relative path is kept when run from the executable's directory", relBook, cwd, cwd, relBook},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := resolveBookPath(tt.fileName, tt.currDir, tt.binPath); got != tt.want {
+				t.Errorf("resolveBookPath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGetFilenameFromArgsWithoutArguments(t *testing.T) {
+	// The test binary is started without positional arguments.
+	if got := getFilenameFromArgs(&cf.Config{}); got != "" {
+		t.Errorf("getFilenameFromArgs() = %q, want empty", got)
+	}
+}
+
+func TestChooseBook(t *testing.T) {
+	t.Run("no argument opens the last book", func(t *testing.T) {
+		conf := &cf.Config{LastFile: "last.fb2"}
+		fileName, lastFileConf := chooseBook(conf, "")
+		if fileName != "last.fb2" || lastFileConf != "last.fb2" || conf.LastFile != "last.fb2" {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want last.fb2 for all",
+				fileName, lastFileConf, conf.LastFile)
+		}
+	})
+
+	t.Run("no argument and no last book", func(t *testing.T) {
+		conf := &cf.Config{}
+		fileName, lastFileConf := chooseBook(conf, "")
+		if fileName != "" || lastFileConf != "" || conf.LastFile != "" {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want all empty",
+				fileName, lastFileConf, conf.LastFile)
+		}
+	})
+
+	t.Run("argument replaces the last book", func(t *testing.T) {
+		conf := &cf.Config{LastFile: "last.fb2"}
+		fileName, lastFileConf := chooseBook(conf, "new.fb2")
+		if fileName != "new.fb2" || lastFileConf != "last.fb2" || conf.LastFile != "new.fb2" {
+			t.Errorf("got file %q, last %q, conf.LastFile %q; want new.fb2, last.fb2, new.fb2",
+				fileName, lastFileConf, conf.LastFile)
+		}
+	})
+}
+
+func TestOpenBook(t *testing.T) {
+	conf := &cf.Config{}
+	openBook(conf, sampleBook, 40)
+	checkSampleInfo(t, conf.Info)
+	if len(conf.Lines) == 0 {
+		t.Fatal("openBook produced no lines")
+	}
+	for i, line := range conf.Lines {
+		if n := utf8.RuneCountInString(line); n > 40 {
+			t.Errorf("line %d is %d runes wide, want at most 40", i, n)
+		}
+	}
+	plain := conf.Lines
+
+	// The justify option is passed on to the formatter.
+	conf = &cf.Config{Justify: true}
+	openBook(conf, sampleBook, 40)
+	if reflect.DeepEqual(conf.Lines, plain) {
+		t.Error("justified text is identical to plain text")
+	}
+
+	// A narrower reader needs more lines.
+	conf = &cf.Config{}
+	openBook(conf, sampleBook, 25)
+	if len(conf.Lines) <= len(plain) {
+		t.Errorf("width 25 gives %d lines, width 40 gives %d; want more for the narrower width",
+			len(conf.Lines), len(plain))
+	}
+
+	// A book that cannot be read replaces the previous one with an empty book.
+	openBook(conf, filepath.Join(t.TempDir(), "missing.fb2"), 40)
+	if len(conf.Lines) != 0 || conf.Info != (fbutils.BookInfo{}) {
+		t.Errorf("missing book left %d lines and info %+v, want an empty book", len(conf.Lines), conf.Info)
+	}
+}
+
+func TestRestorePosition(t *testing.T) {
+	inLibrary := common.BookRecord{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}
+	lines := make([]string, 200)
+
+	tests := []struct {
+		name string
+		// state before the call
+		lastFile, lastFileConf string
+		lastPos, lastLen       int
+		useDb                  bool
+		// arguments
+		fileName string
+		// expected state
+		wantPos, wantLen int
+	}{
+		{
+			name:     "last book, same length: position is kept",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: true,
+			fileName: "last.fb2", wantPos: 50, wantLen: 200,
+		},
+		{
+			name:     "last book, different width: position is scaled",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 100, useDb: true,
+			fileName: "last.fb2", wantPos: 100, wantLen: 100,
+		},
+		{
+			name:     "last book, scaled down",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 300, lastLen: 400, useDb: true,
+			fileName: "last.fb2", wantPos: 150, wantLen: 400,
+		},
+		{
+			name:     "no saved length: position is kept",
+			lastFile: "last.fb2", lastFileConf: "last.fb2", lastPos: 7, lastLen: 0, useDb: true,
+			fileName: "last.fb2", wantPos: 7, wantLen: 0,
+		},
+		{
+			name:     "another book found in the library: its position is used",
+			lastFile: "library.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: true,
+			fileName: "library.fb2", wantPos: 30, wantLen: 300,
+		},
+		{
+			name:     "another book not in the library: starts from the beginning",
+			lastFile: "new.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: true,
+			fileName: "new.fb2", wantPos: 0, wantLen: 200,
+		},
+		{
+			// Documents today's behaviour: without the library a new book
+			// starts at the previous book's position.
+			name:     "another book with the library off: position is not reset",
+			lastFile: "new.fb2", lastFileConf: "last.fb2", lastPos: 50, lastLen: 200, useDb: false,
+			fileName: "new.fb2", wantPos: 50, wantLen: 200,
+		},
+		{
+			name:     "no book at all",
+			lastFile: "", lastFileConf: "", lastPos: 0, lastLen: 0, useDb: true,
+			fileName: "", wantPos: 0, wantLen: 0,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := &cf.Config{
+				LastFile:     tt.lastFile,
+				LastPosition: tt.lastPos,
+				LastLength:   tt.lastLen,
+				UseDb:        tt.useDb,
+				Lines:        lines,
+			}
+			if tt.useDb {
+				conf.DbDriver = &fakeDb{books: []common.BookRecord{inLibrary}}
+			}
+
+			restorePosition(conf, tt.fileName, tt.lastFileConf)
+
+			if conf.LastPosition != tt.wantPos || conf.LastLength != tt.wantLen {
+				t.Errorf("position = %d/%d, want %d/%d",
+					conf.LastPosition, conf.LastLength, tt.wantPos, tt.wantLen)
+			}
+		})
+	}
+}
+
+func TestRestorePositionScalesLibraryPosition(t *testing.T) {
+	t.Skip("known bug: a position from the library is not scaled to the current width (issue #4)")
+
+	conf := &cf.Config{
+		LastFile: "library.fb2",
+		UseDb:    true,
+		Lines:    make([]string, 600),
+		DbDriver: &fakeDb{books: []common.BookRecord{{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}}},
+	}
+	restorePosition(conf, "library.fb2", "last.fb2")
+	if conf.LastPosition != 60 {
+		t.Errorf("position = %d, want 60 (30 of 300 lines scaled to 600 lines)", conf.LastPosition)
+	}
+}
+
+func TestPrepareLibraryBook(t *testing.T) {
+	bookPath := sampleBookPath(t)
+
+	conf := &cf.Config{LastFile: "previous.fb2", LastPosition: 77, LastLength: 999}
+	pos := prepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: 3}, 40)
+
+	if pos != 3 {
+		t.Errorf("start position = %d, want the saved position 3", pos)
+	}
+	checkSampleInfo(t, conf.Info)
+	if conf.LastFile != bookPath {
+		t.Errorf("LastFile = %q, want %q", conf.LastFile, bookPath)
+	}
+	if len(conf.Lines) == 0 || conf.LastLength != len(conf.Lines) {
+		t.Errorf("LastLength = %d with %d lines, want them equal and non-zero", conf.LastLength, len(conf.Lines))
+	}
+	// The caller sets the position after resizing the reader widget.
+	if conf.LastPosition != 77 {
+		t.Errorf("LastPosition = %d, want it untouched (77)", conf.LastPosition)
+	}
+
+	// A saved position past the end is limited to the last line.
+	total := len(conf.Lines)
+	for _, saved := range []int{total, total + 100} {
+		pos = prepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: saved}, 40)
+		if pos != total-1 {
+			t.Errorf("saved position %d of %d lines: start = %d, want %d", saved, total, pos, total-1)
+		}
+	}
+	if pos = prepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: total - 1}, 40); pos != total-1 {
+		t.Errorf("saved position on the last line: start = %d, want %d", pos, total-1)
+	}
+}
+
+func TestPrepareLibraryBookMissingFile(t *testing.T) {
+	t.Skip("known bug: a book that cannot be read gives the start position -1 (issue #2)")
+
+	conf := &cf.Config{}
+	missing := filepath.Join(t.TempDir(), "missing.fb2")
+	if pos := prepareLibraryBook(conf, common.BookRecord{FilePath: missing, LineLast: 10}, 40); pos < 0 {
+		t.Errorf("start position = %d, want 0 or more", pos)
+	}
+}
+
+func TestReaderTitle(t *testing.T) {
+	info := fbutils.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample"}
+	tests := []struct {
+		topLine, total int
+		want           string
+	}{
+		{0, 200, "[0%] [1/200] J.Doe - Sample"},
+		{1, 200, "[1%] [2/200] J.Doe - Sample"},
+		{99, 200, "[50%] [100/200] J.Doe - Sample"},
+		{198, 200, "[99%] [199/200] J.Doe - Sample"},
+		{199, 200, "[100%] [200/200] J.Doe - Sample"},
+		{0, 1, "[100%] [1/1] J.Doe - Sample"},
+	}
+	for _, tt := range tests {
+		if got := readerTitle(tt.topLine, tt.total, info); got != tt.want {
+			t.Errorf("readerTitle(%d, %d) = %q, want %q", tt.topLine, tt.total, got, tt.want)
+		}
+	}
+}
+
+func TestReaderTitleEmptyBook(t *testing.T) {
+	t.Skip("known bug: an empty book divides by zero (issue #2)")
+
+	readerTitle(0, 0, fbutils.BookInfo{}) // must not panic
+}
+
+func TestLibraryTitle(t *testing.T) {
+	if got := libraryTitle(""); got != "Book list []" {
+		t.Errorf("libraryTitle(\"\") = %q", got)
+	}
+	if got := libraryTitle("война"); got != "Book list [война]" {
+		t.Errorf("libraryTitle(\"война\") = %q", got)
+	}
+}
+
+func TestRemoveBookPrompt(t *testing.T) {
+	want := "Information about book <c:bright green>'Sample Book'<c:> will be removed from the library. Continue?"
+	if got := removeBookPrompt("Sample Book"); got != want {
+		t.Errorf("removeBookPrompt() = %q, want %q", got, want)
+	}
+}
+
+func TestFilterEditing(t *testing.T) {
+	db := &fakeDb{}
+
+	// Backspace on an empty filter changes nothing.
+	if filter, changed := filterBackspace(db); filter != "" || changed || db.setFilterCalls != 0 {
+		t.Errorf("backspace on empty filter: %q changed=%v calls=%d, want no change",
+			filter, changed, db.setFilterCalls)
+	}
+
+	for i, step := range []struct {
+		ch   rune
+		want string
+	}{{'w', "w"}, {'a', "wa"}, {'я', "waя"}, {'r', "waяr"}} {
+		if got := filterAddRune(db, step.ch); got != step.want || db.filter != step.want {
+			t.Errorf("after typing %q: returned %q, stored %q, want %q", step.ch, got, db.filter, step.want)
+		}
+		if db.setFilterCalls != i+1 {
+			t.Errorf("SetFilter called %d times after %d characters", db.setFilterCalls, i+1)
+		}
+	}
+
+	// Backspace removes whole characters, including multi-byte ones.
+	for _, want := range []string{"waя", "wa", "w", ""} {
+		got, changed := filterBackspace(db)
+		if got != want || db.filter != want || !changed {
+			t.Errorf("backspace: returned %q, stored %q, changed=%v; want %q, true", got, db.filter, changed, want)
+		}
+	}
+	if _, changed := filterBackspace(db); changed {
+		t.Error("backspace reported a change on an emptied filter")
+	}
+}
+
+func TestLibraryCellText(t *testing.T) {
+	db := &fakeDb{books: []common.BookRecord{
+		{FirstName: "Isaac", LastName: "Asimov", Title: "Foundation", LineLast: 50, LineTotal: 100},
+		{FirstName: "Ray", LastName: "Bradbury", Title: "Dandelion Wine"},
+	}}
+
+	tests := []struct {
+		row, col int
+		want     string
+		wantOK   bool
+	}{
+		{0, 0, "Asimov, Isaac", true},
+		{0, 1, "Foundation", true},
+		{0, 2, "50%", true},
+		{1, 1, "Dandelion Wine", true},
+		{1, 99, "", true}, // unknown column of an existing row
+		{2, 0, "", false}, // the table can ask for rows that were just filtered out
+		{10, 1, "", false},
+	}
+	for _, tt := range tests {
+		got, ok := libraryCellText(db, tt.row, tt.col)
+		if got != tt.want || ok != tt.wantOK {
+			t.Errorf("libraryCellText(row %d, col %d) = %q, %v; want %q, %v",
+				tt.row, tt.col, got, ok, tt.want, tt.wantOK)
+		}
+	}
+
+	if _, ok := libraryCellText(&fakeDb{}, 0, 0); ok {
+		t.Error("libraryCellText reported a cell in an empty library")
+	}
+}
+
+func TestApplySort(t *testing.T) {
+	author := common.FIELD_AUTHOR
+	tests := []struct {
+		name string
+		col  int
+		sort ui.SortOrder
+		want []sortCall
+	}{
+		{"no column selected", -1, ui.SortAsc, nil},
+		{"author ascending", 0, ui.SortAsc, []sortCall{{author, true}}},
+		{"author descending", 0, ui.SortDesc, []sortCall{{author, false}}},
+		{"title", 1, ui.SortAsc, []sortCall{{common.FIELD_TITLE, true}}},
+		{"percent descending", 2, ui.SortDesc, []sortCall{{common.FIELD_PERCENT, false}}},
+		{"genre", 4, ui.SortAsc, []sortCall{{common.FIELD_GENRE, true}}},
+		{"added descending", 5, ui.SortDesc, []sortCall{{common.FIELD_ADDED, false}}},
+		{"completed", 6, ui.SortAsc, []sortCall{{common.FIELD_COMPLETED, true}}},
+		{"sorting switched off returns to the default", 1, ui.SortNone, []sortCall{{author, true}}},
+		// The next three document today's behaviour; see issue #5.
+		{"sequence column sorts by author", 3, ui.SortAsc, []sortCall{{author, true}}},
+		{"sequence column descending sorts by author descending", 3, ui.SortDesc, []sortCall{{author, false}}},
+		{"file path column ignores the direction", 7, ui.SortDesc, []sortCall{{author, true}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &fakeDb{}
+			applySort(db, tt.col, tt.sort)
+			if !reflect.DeepEqual(db.sortCalls, tt.want) {
+				t.Errorf("SetSortMode calls = %+v, want %+v", db.sortCalls, tt.want)
+			}
+		})
+	}
+}
+
+func TestBookRecordFromInfo(t *testing.T) {
+	info := fbutils.BookInfo{
+		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
+		Sequence: "Samples", Language: "en", Genre: "sf",
+	}
+	want := common.BookRecord{
+		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
+		Sequence: "Samples", Language: "en", Genre: "sf",
+	}
+	if got := bookRecordFromInfo(info); got != want {
+		t.Errorf("bookRecordFromInfo() = %+v, want %+v", got, want)
+	}
+}
+
+// closeBook is tested against the real configuration and library code, with
+// the home directory pointing to a temporary directory.
+
+func TestCloseBookSavesProgress(t *testing.T) {
+	conf, _ := newTestConfig(t)
+	conf.InitDatabase()
+
+	bookPath := sampleBookPath(t)
+	conf.LastFile = bookPath
+	conf.LastPosition = 12
+	conf.LastLength = 340
+	conf.Info = fbutils.BookInfo{
+		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
+		Sequence: "Samples", Language: "en", Genre: "sf",
+	}
+
+	closeBook(conf)
+
+	// The "last" file is written ...
+	reread := cf.InitConfig()
+	reread.ReadLastFileInfo()
+	if reread.LastFile != bookPath || reread.LastPosition != 12 || reread.LastLength != 340 {
+		t.Errorf("last file info = %q %d/%d, want %q 12/340",
+			reread.LastFile, reread.LastPosition, reread.LastLength, bookPath)
+	}
+
+	// ... and the book is added to the library.
+	reread.InitDatabase()
+	b, found := reread.DbDriver.BookByFilePath(bookPath)
+	if !found {
+		t.Fatal("book was not added to the library")
+	}
+	if b.LineLast != 12 || b.LineTotal != 340 {
+		t.Errorf("library position = %d/%d, want 12/340", b.LineLast, b.LineTotal)
+	}
+	if b.FirstName != "Jane" || b.LastName != "Doe" || b.Title != "Sample Book" ||
+		b.Sequence != "Samples" || b.Language != "en" || b.Genre != "sf" {
+		t.Errorf("library metadata = %+v", b)
+	}
+
+	// Closing again further on updates the same record.
+	reread.LastFile = bookPath
+	reread.LastPosition = 200
+	reread.LastLength = 340
+	closeBook(reread)
+
+	again := cf.InitConfig()
+	again.InitDatabase()
+	if n := len(again.DbDriver.FilteredBooks()); n != 1 {
+		t.Errorf("library has %d books after closing the same book twice, want 1", n)
+	}
+	if b, _ := again.DbDriver.BookByFilePath(bookPath); b.LineLast != 200 {
+		t.Errorf("library position after the second close = %d, want 200", b.LineLast)
+	}
+}
+
+func TestCloseBookWithoutLibrary(t *testing.T) {
+	conf, confDir := newTestConfig(t)
+	conf.UseDb = false
+	conf.LastFile = "book.fb2"
+	conf.LastPosition = 5
+	conf.LastLength = 50
+
+	closeBook(conf) // DbDriver is nil and must not be used
+
+	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); err != nil {
+		t.Errorf("last file was not written: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(confDir, common.DBFILE)); !os.IsNotExist(err) {
+		t.Errorf("library directory exists although the library is off (stat error: %v)", err)
+	}
+}
+
+func TestCloseBookWithNothingOpen(t *testing.T) {
+	tests := []struct {
+		name     string
+		lastFile string
+		lastLen  int
+	}{
+		{"no book", "", 100},
+		{"empty book", "book.fb2", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf, confDir := newTestConfig(t)
+			conf.InitDatabase()
+			conf.LastFile = tt.lastFile
+			conf.LastLength = tt.lastLen
+
+			closeBook(conf)
+
+			if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
+				t.Errorf("last file was written (stat error: %v), want nothing saved", err)
+			}
+			reread := cf.InitConfig()
+			reread.InitDatabase()
+			if n := len(reread.DbDriver.FilteredBooks()); n != 0 {
+				t.Errorf("library has %d books, want 0", n)
+			}
+		})
+	}
+}

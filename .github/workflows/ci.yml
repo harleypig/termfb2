@@ -36,7 +36,18 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test ./...
+        run: go test -coverprofile=coverage.out ./...
+
+      - name: Coverage
+        run: |
+          go tool cover -func=coverage.out | sed "s#github.com/harleypig/termfb2/##" > coverage.txt
+          tail -1 coverage.txt
+          {
+            echo '### Test coverage'
+            echo '```'
+            cat coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   tidy:
     name: go.mod is tidy
