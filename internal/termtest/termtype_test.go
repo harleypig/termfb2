@@ -125,7 +125,7 @@ func TestTermTypeMessageNamesTheTerminal(t *testing.T) {
 // sequences for its colours, as tmux reports them.
 func (s *Session) textColours() string {
 	s.t.Helper()
-	lines := strings.Split(s.tmux("capture-pane", "-p", "-e", "-S", "1", "-E", "1"), "\n")
+	lines := strings.Split(s.LineColours(1), "\n")
 	return lines[0]
 }
 
@@ -181,6 +181,9 @@ func TestColours(t *testing.T) {
 			"║" + spaces + jane + spaces + "║"},
 	} {
 		t.Run("configured/"+c.name, func(t *testing.T) {
+			if c.name == "text only" {
+				skipOnWindows(t, windowsBlankCells)
+			}
 			dir := t.TempDir()
 			confDir := filepath.Join(dir, "conf")
 			if err := os.MkdirAll(confDir, 0o755); err != nil {

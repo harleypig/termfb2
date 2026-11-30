@@ -9,9 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -69,12 +67,14 @@ func shellLine(program string, args ...string) string {
 func StartShell(t *testing.T, opts ShellOptions, line string) *ShellSession {
 	t.Helper()
 
+	if noShell != "" {
+		t.Skip(noShell)
+	}
 	if opts.Cols == 0 {
 		opts.Cols, opts.Rows = 80, 24
 	}
 	s := &ShellSession{Session: &Session{
 		t:       t,
-		socket:  fmt.Sprintf("termfb2-test-%d-%d", os.Getpid(), sessionCounter.Add(1)),
 		Dir:     opts.Dir,
 		ConfDir: opts.ConfDir,
 	}}
@@ -85,50 +85,53 @@ func StartShell(t *testing.T, opts ShellOptions, line string) *ShellSession {
 		s.ConfDir = filepath.Join(s.Dir, "conf")
 	}
 	run := t.TempDir()
-	s.exitFile = filepath.Join(run, "exit")
 	s.stderrFile = filepath.Join(run, "stderr")
 	s.rawFile = filepath.Join(run, "raw")
-	gate := filepath.Join(run, "go")
 
-	// The command waits for the gate file, so that the recording of the
-	// terminal is running before the first byte is written. After the
-	// command the exit code is written down, the end is marked on the
-	// terminal, and a shell with a known prompt takes over.
-	redirect := " 2>" + quote(s.stderrFile)
+	stderrFile := s.stderrFile
 	if opts.StderrOnScreen {
-		redirect = ""
+		stderrFile = ""
 	}
-	script := fmt.Sprintf("while [ ! -e %s ]; do sleep 0.02; done\n{ %s\n}%s\necho $? >%s\necho %s\nENV= PS1=%s exec sh -i",
-		quote(gate), line, redirect, quote(s.exitFile), quote(startupEndMarker), quote(shellPrompt+" "))
-
-	cmd := exec.Command("tmux", "-L", s.socket, "-f", "/dev/null",
-		"new-session", "-d", "-x", strconv.Itoa(opts.Cols), "-y", strconv.Itoa(opts.Rows),
-		"sh", "-c", script)
-	cmd.Env = append(os.Environ(), "TERMFB2_CONFIG_DIR="+s.ConfDir)
-	cmd.Env = append(cmd.Env, opts.Env...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("cannot start tmux: %v\n%s", err, out)
+	term, err := startShell(shell{
+		Line:   line,
+		Cols:   opts.Cols,
+		Rows:   opts.Rows,
+		Env:    sessionEnv(s.ConfDir, opts.Env),
+		Stderr: stderrFile,
+		Raw:    s.rawFile,
+		Dir:    run,
+	})
+	if err != nil {
+		t.Fatalf("cannot start the terminal: %v", err)
 	}
-
-	t.Cleanup(func() {
-		if t.Failed() {
-			t.Logf("last screen:\n%s", s.dump())
-			if stderr := s.Stderr(); stderr != "" {
-				t.Logf("standard error:\n%s", stderr)
-			}
-			if raw, err := os.ReadFile(s.rawFile); err == nil {
-				t.Logf("written to the terminal:\n%q", raw)
-			}
+	s.term = term
+	s.cleanup(func() {
+		if raw, err := os.ReadFile(s.rawFile); err == nil {
+			t.Logf("written to the terminal:\n%q", raw)
 		}
-		exec.Command("tmux", "-L", s.socket, "kill-server").Run()
 	})
 
-	s.tmux("pipe-pane", "cat >"+quote(s.rawFile))
-	if err := os.WriteFile(gate, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	return s
+}
+
+// shell is what startShell starts: a shell command line in a terminal, with
+// every byte that is written to that terminal recorded in a file. When the
+// command line has ended, startupEndMarker is written to the terminal and an
+// interactive shell with the prompt shellPrompt takes over.
+type shell struct {
+	// Line is the command line, for a POSIX shell.
+	Line string
+	// Cols and Rows are the size of the terminal.
+	Cols, Rows int
+	// Env is the whole environment, as "NAME=value".
+	Env []string
+	// Stderr names the file that takes the standard error of the command
+	// line; it stays on the terminal if this is empty.
+	Stderr string
+	// Raw names the file that takes every byte written to the terminal.
+	Raw string
+	// Dir is a directory for files of the terminal's own.
+	Dir string
 }
 
 // StartProgram runs a termfb2 binary, which need not be the one under test
@@ -179,7 +182,11 @@ func (s *ShellSession) WaitRaw(text string) {
 // (1 if the cursor is visible) or "alternate_on" (1 on the alternate screen).
 func (s *ShellSession) Flag(name string) string {
 	s.t.Helper()
-	return strings.TrimSpace(s.tmux("display-message", "-p", "#{"+name+"}"))
+	flag, err := terminalFlag(s.term, name)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return flag
 }
 
 // ExpectNoUI checks, after the command has ended, that the terminal was
@@ -411,6 +418,7 @@ func TitlePosition(t *testing.T, title string) (line, total int) {
 // write: the administrator may read and write everything.
 func SkipIfRoot(t *testing.T) {
 	t.Helper()
+	skipOnWindows(t, "the permission bits that chmod sets do not stop a program from reading a file or writing into a directory")
 	if os.Geteuid() == 0 {
 		t.Skip("file permissions do not stop the administrator")
 	}

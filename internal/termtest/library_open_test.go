@@ -476,7 +476,9 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	s.WaitLibraryStatus("Vanished")
 
 	s.Press("Enter")
-	v = s.WaitLibraryStatus("cannot open book " + lib.Path("gone.fb2") + ": no such file or directory")
+	// (the bottom line shows what fits into the window: the message of
+	// Windows is longer than that)
+	v = s.WaitLibraryStatus(cut("cannot open book "+lib.Path("gone.fb2")+": "+noSuchFile, 78))
 	if v.Titles() != libraryStandardOrder+", Vanished" {
 		t.Errorf("the list changed: %q", v.Titles())
 	}

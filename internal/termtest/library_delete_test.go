@@ -45,7 +45,7 @@ func libraryPressDelete(s *Session) []string {
 	screen := s.WaitFor("Remove book")
 	deadline := time.Now().Add(waitTimeout)
 	for {
-		colours := s.tmux("capture-pane", "-p", "-e")
+		colours := s.Colours()
 		if libraryButtonsAtRest.MatchString(colours) {
 			return screen
 		}
