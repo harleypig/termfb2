@@ -106,7 +106,8 @@ func (db *FileDb) bookFilter() []common.BookRecord {
 				strings.Contains(strings.ToLower(b.LastName), flt) ||
 				strings.Contains(strings.ToLower(b.Title), flt) ||
 				strings.Contains(strings.ToLower(b.FilePath), flt) ||
-				strings.Contains(strings.ToLower(b.Sequence), flt) {
+				strings.Contains(strings.ToLower(b.Sequence), flt) ||
+				strings.Contains(strings.ToLower(b.Genre), flt) {
 				list = append(list, b)
 			}
 		}
@@ -157,6 +158,12 @@ func compareByField(b1, b2 *common.BookRecord, field string) int {
 		return strings.Compare(b1.Completed, b2.Completed)
 	case common.FIELD_PERCENT:
 		return percentRead(b1) - percentRead(b2)
+	case common.FIELD_SEQUENCE:
+		// Sequence is the name of the series. The number of the book in the
+		// series is not stored, so there is nothing numeric to order by.
+		return strings.Compare(b1.Sequence, b2.Sequence)
+	case common.FIELD_FILEPATH:
+		return strings.Compare(b1.FilePath, b2.FilePath)
 	}
 
 	return 0

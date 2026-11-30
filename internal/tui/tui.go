@@ -139,26 +139,20 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// override OnKeyDown to support incremental search and
 	// opening selected book by pressing Enter
 	// Escape closes the dialog without doing anything
+	// what a key does is decided by app.HandleLibraryKey, only the widget
+	// calls are here
 	controls.bookListWindow.OnKeyDown(func(ev ui.Event, data any) bool {
-		if ev.Ch != 0 {
-			filter := app.FilterAddRune(conf.DbDriver, ev.Ch)
-
+		switch app.HandleLibraryKey(conf.DbDriver, ev.Key, ev.Ch) {
+		case app.LibraryKeyHandled:
+			return true
+		case app.LibraryKeyFilterChanged:
 			controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
-			controls.bookListWindow.SetTitle(app.LibraryTitle(filter))
+			controls.bookListWindow.SetTitle(app.LibraryTitle(conf.DbDriver.Filter()))
 			return true
-		}
-
-		switch ev.Key {
-		case term.KeyBackspace:
-			if filter, changed := app.FilterBackspace(conf.DbDriver); changed {
-				controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))
-				controls.bookListWindow.SetTitle(app.LibraryTitle(filter))
-			}
-			return true
-		case term.KeyEsc:
+		case app.LibraryKeyClose:
 			go ui.PutEvent(ui.Event{Type: ui.EventCloseWindow})
 			return true
-		case term.KeyEnter:
+		case app.LibraryKeyOpen:
 			row := controls.bookTable.SelectedRow()
 			if row != -1 {
 				book := conf.DbDriver.FilteredBooks()[row]

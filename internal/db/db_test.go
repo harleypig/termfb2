@@ -188,6 +188,8 @@ func TestFilter(t *testing.T) {
 		{"isaac", []string{"Foundation"}},          // first name
 		{"green town", []string{"Dandelion Wine"}}, // sequence
 		{".zip", []string{"Dandelion Wine"}},       // file path
+		{"PROSE", []string{"Dandelion Wine"}},      // genre, case-insensitive
+		{"sf", []string{"Foundation", "Childhood's End"}},
 		{"a", []string{"Foundation", "Dandelion Wine", "Childhood's End"}},
 		{"no such book", nil},
 	}
@@ -208,9 +210,9 @@ func TestSort(t *testing.T) {
 	d := InitDb(newLibrary(t))
 
 	const (
-		a = "Foundation"      // Asimov, sf, 50%, not completed
-		b = "Dandelion Wine"  // Bradbury, prose, 0%, not completed
-		c = "Childhood's End" // Clarke, sf, 99%, completed
+		a = "Foundation"      // Asimov, sf, 50%, not completed, sequence "Foundation"
+		b = "Dandelion Wine"  // Bradbury, prose, 0%, not completed, sequence "Green Town"
+		c = "Childhood's End" // Clarke, sf, 99%, completed, no sequence
 	)
 
 	checkTitles(t, "default order", d.FilteredBooks(), a, b, c)
@@ -230,6 +232,11 @@ func TestSort(t *testing.T) {
 		{common.FIELD_PERCENT, false, []string{c, a, b}},
 		{common.FIELD_COMPLETED, true, []string{a, b, c}},
 		{common.FIELD_COMPLETED, false, []string{c, b, a}},
+		// A book without a sequence comes first, as an empty string does.
+		{common.FIELD_SEQUENCE, true, []string{c, a, b}},
+		{common.FIELD_SEQUENCE, false, []string{b, a, c}},
+		{common.FIELD_FILEPATH, true, []string{a, b, c}},
+		{common.FIELD_FILEPATH, false, []string{c, b, a}},
 		{"unknown field", true, []string{a, b, c}},
 		{"unknown field", false, []string{c, b, a}},
 	}
@@ -382,6 +389,35 @@ func TestSortTieBreaks(t *testing.T) {
 	if got := paths(d.FilteredBooks()); got != want {
 		t.Errorf("title ascending:\n got  %s\n want %s", got, want)
 	}
+
+	// By sequence the two books without one tie and are ordered by author,
+	// in the direction of the sort.
+	d.SetSortMode(common.FIELD_SEQUENCE, true)
+	want = strings.Join([]string{janeBeta, johnAlpha, janeAlpha1, janeAlpha2}, " ")
+	if got := paths(d.FilteredBooks()); got != want {
+		t.Errorf("sequence ascending:\n got  %s\n want %s", got, want)
+	}
+	d.SetSortMode(common.FIELD_SEQUENCE, false)
+	want = strings.Join([]string{janeAlpha2, janeAlpha1, johnAlpha, janeBeta}, " ")
+	if got := paths(d.FilteredBooks()); got != want {
+		t.Errorf("sequence descending:\n got  %s\n want %s", got, want)
+	}
+
+	// A file path is unique in the library, so this mode never ties: the
+	// order follows the path alone, whatever the author is.
+	const aaronLast = "/books/zz-last.fb2"
+	addBook(d, aaronLast, "Aaron", "Aaronson", "Aardvark", "sf", "", 0, 100)
+	d = InitDb(dir)
+	d.SetSortMode(common.FIELD_FILEPATH, true)
+	want = ascending + " " + aaronLast
+	if got := paths(d.FilteredBooks()); got != want {
+		t.Errorf("file path ascending:\n got  %s\n want %s", got, want)
+	}
+	d.SetSortMode(common.FIELD_FILEPATH, false)
+	want = aaronLast + " " + descending
+	if got := paths(d.FilteredBooks()); got != want {
+		t.Errorf("file path descending:\n got  %s\n want %s", got, want)
+	}
 }
 
 func TestSortEmptyListKeepsMode(t *testing.T) {
@@ -448,10 +484,28 @@ func TestCompareHelpers(t *testing.T) {
 	}
 	for _, field := range []string{
 		common.FIELD_AUTHOR, common.FIELD_TITLE, common.FIELD_GENRE, common.FIELD_ADDED,
-		common.FIELD_COMPLETED, common.FIELD_PERCENT, "unknown",
+		common.FIELD_COMPLETED, common.FIELD_PERCENT, common.FIELD_SEQUENCE,
+		common.FIELD_FILEPATH, "unknown",
 	} {
 		if c := compareByField(&book, &same, field); c != 0 {
 			t.Errorf("compareByField(%s) of identical books = %d, want 0", field, c)
+		}
+	}
+
+	// Sequence and file path are compared by their own value only.
+	later := book
+	later.Sequence = "Zeta"
+	later.FilePath = "/books/z.fb2"
+	later.LastName = "Aaronson"
+	early := book
+	early.Sequence = "Alpha"
+	early.FilePath = "/books/a.fb2"
+	for _, field := range []string{common.FIELD_SEQUENCE, common.FIELD_FILEPATH} {
+		if c := compareByField(&early, &later, field); c >= 0 {
+			t.Errorf("compareByField(%s) = %d, want negative", field, c)
+		}
+		if c := compareByField(&later, &early, field); c <= 0 {
+			t.Errorf("compareByField(%s) reversed = %d, want positive", field, c)
 		}
 	}
 
