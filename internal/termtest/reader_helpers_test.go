@@ -1,0 +1,291 @@
+//go:build terminal
+
+package termtest
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termfb2/internal/fb2text"
+)
+
+// Helpers for the tests of the reading view (reader_*_test.go).
+
+// endMarker is what the reader widget shows below the last line of a book.
+const endMarker = "--- THE END ---"
+
+// endMarkerGap is how many empty rows the widget leaves between the last
+// line of the book and the marker.
+const endMarkerGap = 5
+
+// readerView is a session that shows a book, together with what the tests
+// expect to see: the description of the book and its text as the formatter
+// produces it for the width of the reader. The expected text is computed by
+// the test itself, with the width it reads off the terminal size, so a
+// reader that formats for another width does not match it.
+type readerView struct {
+	*Session
+	t *testing.T
+
+	// Path is the book as it was given to the program.
+	Path string
+	// Info is the description of the book.
+	Info fb2text.BookInfo
+	// Lines is the text of the book, formatted for Width.
+	Lines []string
+	// Width and Height are the size of the text area: the terminal without
+	// the frame of the window.
+	Width, Height int
+}
+
+// readerOptions say how openReader starts the program.
+type readerOptions struct {
+	// Cols and Rows are the size of the terminal; 80x24 if zero.
+	Cols, Rows int
+	// Conf is the text of the configuration file; none is written if empty.
+	Conf string
+	// Justify must be set if Conf switches justification on, so that the
+	// expected text is justified as well.
+	Justify bool
+}
+
+// readerConf writes the configuration file of a session that will run with
+// the books in dir.
+func readerConf(t *testing.T, dir, text string) {
+	t.Helper()
+	conf := filepath.Join(dir, "conf")
+	if err := os.MkdirAll(conf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(conf, "termfb2.conf"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readerFormat returns the description of a book and its text formatted for
+// a width, as the program is expected to do it.
+func readerFormat(t *testing.T, path string, width int, justify bool) (fb2text.BookInfo, []string) {
+	t.Helper()
+	info, parsed, err := fb2text.ParseBook(path, true)
+	if err != nil {
+		t.Fatalf("cannot parse %s: %v", path, err)
+	}
+	lines, err := fb2text.FormatBook(parsed, width, justify)
+	if err != nil {
+		t.Fatalf("cannot format %s for width %d: %v", path, width, err)
+	}
+	return info, lines
+}
+
+// openReader starts the program with a book from testdata and waits until
+// its first line is at the top of the reader.
+//
+// It refuses a book that has a line wider than the reader at this size: the
+// reader cuts such a line (#49), and the tests that use this helper are about
+// something else. TestReaderWideLineIsNotCut is the test for that.
+func openReader(t *testing.T, name string, opts readerOptions) *readerView {
+	t.Helper()
+
+	if opts.Cols == 0 {
+		opts.Cols, opts.Rows = 80, 24
+	}
+	dir := t.TempDir()
+	if opts.Conf != "" {
+		readerConf(t, dir, opts.Conf)
+	}
+
+	r := &readerView{
+		t:      t,
+		Path:   Book(t, dir, name),
+		Width:  opts.Cols - 2,
+		Height: opts.Rows - 2,
+	}
+	r.Info, r.Lines = readerFormat(t, r.Path, r.Width, opts.Justify)
+	for i, line := range r.Lines {
+		if utf8.RuneCountInString(line) > r.Width {
+			t.Fatalf("%s has a line wider than %d characters (line %d, %q; see #49): use another terminal size for this test",
+				name, r.Width, i+1, line)
+		}
+	}
+
+	r.Session = Start(t, Options{Cols: opts.Cols, Rows: opts.Rows, Dir: dir}, r.Path)
+	r.WaitAt(0)
+	return r
+}
+
+// Last is the number of the last line of the book, counted from 0.
+func (r *readerView) Last() int {
+	return len(r.Lines) - 1
+}
+
+// Page is how many lines a page key moves: one less than the reader shows,
+// so that the last visible line becomes the first.
+func (r *readerView) Page() int {
+	return r.Height - 1
+}
+
+// TitleAt returns the title line the window must have when the line (from 0)
+// is at the top of the reader.
+func (r *readerView) TitleAt(line int) string {
+	return app.ReaderTitle(line, len(r.Lines), r.Info)
+}
+
+// RowsAt returns the rows the reader must show when the line (from 0) is at
+// its top, without trailing spaces: the text of the book from that line on,
+// and the end marker below the last line.
+func (r *readerView) RowsAt(line int) []string {
+	rows := make([]string, r.Height)
+	for i := range rows {
+		switch n := line + i; {
+		case n < len(r.Lines):
+			rows[i] = strings.TrimRight(r.Lines[n], " ")
+		case n == len(r.Lines)+endMarkerGap:
+			rows[i] = strings.Repeat(" ", (r.Width-len(endMarker))/2) + endMarker
+		}
+	}
+	return rows
+}
+
+// WaitAt waits until the reader shows the book from the line (from 0): the
+// title line names that line and the text area holds exactly the rows that
+// belong there. It returns the rows.
+func (r *readerView) WaitAt(line int) []string {
+	r.t.Helper()
+	wantTitle, wantRows := r.TitleAt(line), r.RowsAt(line)
+
+	deadline := time.Now().Add(waitTimeout)
+	for {
+		screen := r.Screen()
+		title, rows := titleOf(screen), textOf(screen)
+		if title == wantTitle && equalRows(rows, wantRows) {
+			return rows
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatalf("the reader does not show line %d of %d.\ntitle: %q\n want: %q\ntext:\n%s\nwant:\n%s",
+				line+1, len(r.Lines), title, wantTitle, frameRows(rows), frameRows(wantRows))
+		}
+		time.Sleep(pollInterval)
+	}
+}
+
+func equalRows(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// frameRows prints rows for a failure message, with a bar at both ends so
+// that spaces can be seen.
+func frameRows(rows []string) string {
+	var out strings.Builder
+	for i, row := range rows {
+		fmt.Fprintf(&out, "%3d |%s|\n", i+1, row)
+	}
+	return out.String()
+}
+
+// readerMouse sends a mouse report to the program, as a terminal does (SGR
+// encoding, which the UI library asks for). col and row count from 1, the
+// top left corner of the terminal is 1,1. button is 0 for the left, 1 for
+// the middle and 2 for the right button, 64 and 65 for the wheel up and
+// down. A release is sent after a button, as a click is both.
+func readerMouse(s *Session, button, col, row int) {
+	s.t.Helper()
+	at := fmt.Sprintf("%d;%d;%d", button, col, row)
+	s.tmux("send-keys", "-l", "\x1b[<"+at+"M")
+	if button < 64 {
+		s.tmux("send-keys", "-l", "\x1b[<"+at+"m")
+	}
+}
+
+// readerCell is the colour of one character on the screen: the numbers of
+// the escape sequences that select the text and the background colour (31 is
+// red text, 44 a blue background), or 39 and 49 for the terminal's own.
+type readerCell struct {
+	Char   rune
+	Fg, Bg int
+}
+
+// readerCells returns the screen with the colour of every character, read
+// from tmux with escape sequences.
+func readerCells(s *Session) [][]readerCell {
+	s.t.Helper()
+	raw := strings.TrimRight(s.tmux("capture-pane", "-e", "-p"), "\n")
+
+	var screen [][]readerCell
+	fg, bg := 39, 49
+	for _, line := range strings.Split(raw, "\n") {
+		var cells []readerCell
+		for len(line) > 0 {
+			if strings.HasPrefix(line, "\x1b[") {
+				end := strings.IndexByte(line, 'm')
+				if end < 0 {
+					s.t.Fatalf("an escape sequence that is not a colour: %q", line)
+				}
+				fg, bg = applySGR(s.t, line[2:end], fg, bg)
+				line = line[end+1:]
+				continue
+			}
+			c, size := utf8.DecodeRuneInString(line)
+			cells = append(cells, readerCell{Char: c, Fg: fg, Bg: bg})
+			line = line[size:]
+		}
+		screen = append(screen, cells)
+	}
+	return screen
+}
+
+// applySGR applies the parameters of one "select graphic rendition" escape
+// sequence to the current colours. Colours from the 256 colour table that
+// are among the first sixteen are turned into their classic numbers.
+func applySGR(t *testing.T, params string, fg, bg int) (int, int) {
+	t.Helper()
+	if params == "" {
+		return 39, 49
+	}
+	fields := strings.Split(params, ";")
+	for i := 0; i < len(fields); i++ {
+		n, err := strconv.Atoi(fields[i])
+		if err != nil {
+			t.Fatalf("an escape sequence that is not a colour: %q", params)
+		}
+		switch {
+		case n == 0:
+			fg, bg = 39, 49
+		case n == 39 || (n >= 30 && n <= 37) || (n >= 90 && n <= 97):
+			fg = n
+		case n == 49 || (n >= 40 && n <= 47) || (n >= 100 && n <= 107):
+			bg = n
+		case (n == 38 || n == 48) && i+2 < len(fields) && fields[i+1] == "5":
+			index, err := strconv.Atoi(fields[i+2])
+			if err != nil {
+				t.Fatalf("an escape sequence that is not a colour: %q", params)
+			}
+			base := n - 8 // 30 for text, 40 for the background
+			if index >= 8 && index < 16 {
+				base, index = base+60, index-8
+			}
+			if n == 38 {
+				fg = base + index
+			} else {
+				bg = base + index
+			}
+			i += 2
+		}
+		// anything else (bold, underline, ...) is not a colour
+	}
+	return fg, bg
+}
