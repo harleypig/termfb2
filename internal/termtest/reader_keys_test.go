@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/harleypig/termfb2/internal/app"
 )
 
 // The keys and the mouse in the reading view (issue #58).
@@ -272,47 +274,82 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 	}
 }
 
-// After Ctrl+Q the next key acts twice, if it is a key with a name: an arrow,
-// Page Down, Home. This is not wanted, it is how the UI library works (clui
-// v1.2.1, Composer.processKey): Ctrl+Q, Ctrl+S, Ctrl+P and Ctrl+W start a
-// two-key command; if the second key does not complete one, it is passed to
-// the window once as an ordinary key and then a second time as the end of the
-// unfinished command. The second time only the code of the key is passed on,
-// not its character, so a letter such as j acts once. The test pins this down
-// so that a change is noticed; it should go away with the UI library (#19).
-func TestReaderKeyAfterCtrlQActsTwice(t *testing.T) {
-	r := openReader(t, "reader-long.fb2", readerOptions{})
-	r.Press("Down")
-	r.WaitAt(1)
+// After a key that starts a two-key command of the UI library - Ctrl+Q,
+// Ctrl+W, Ctrl+S, Ctrl+P - a key that does not complete a command acts once,
+// as it always does.
+//
+// It used to act twice if it was a key with a name: an arrow, Page Down,
+// Home (#65). That is how the UI library works (clui v1.2.1,
+// Composer.processKey): the second key is passed to the window once as an
+// ordinary key and then a second time as the end of the unfinished command.
+// The second time only the code of the key is passed on, not its character,
+// so a letter such as j acted once. The reader now makes the library forget
+// the first key while it handles the second.
+func TestReaderKeyAfterAPrefixKeyActsOnce(t *testing.T) {
+	for _, prefix := range []string{"C-q", "C-w", "C-s", "C-p"} {
+		t.Run(prefix, func(t *testing.T) {
+			r := openReader(t, "reader-long.fb2", readerOptions{})
+			page := r.Page()
+			r.Press("Down")
+			r.WaitAt(1)
 
-	// Down after Ctrl+Q: from line 2 to line 4, as seen in a real terminal.
-	r.Press("C-q", "Down")
-	r.WaitAt(3)
-	// The key after that is an ordinary one again.
-	r.Press("Down")
-	r.WaitAt(4)
+			r.Press(prefix, "Down")
+			r.WaitAt(2)
+			// The key after that is an ordinary one as well.
+			r.Press("Down")
+			r.WaitAt(3)
 
-	// The same for the other keys with a name ...
-	r.Press("C-q", "Up")
-	r.WaitAt(2)
-	r.Press("C-q", "PageDown")
-	r.WaitAt(2 + 2*r.Page())
-	r.Press("Up")
-	r.WaitAt(1 + 2*r.Page())
-	r.Press("C-q", "PageUp")
-	r.WaitAt(1)
+			r.Press(prefix, "Up")
+			r.WaitAt(2)
+			r.Press(prefix, "PageDown")
+			r.WaitAt(2 + page)
+			r.Press("Up")
+			r.WaitAt(1 + page)
+			r.Press(prefix, "PageUp")
+			r.WaitAt(1)
+			r.Press(prefix, "Space")
+			r.WaitAt(1 + page)
+			r.Press(prefix, "End")
+			r.WaitAt(r.Last())
+			r.Press(prefix, "Home")
+			r.WaitAt(0)
 
-	// ... but a letter acts once.
-	r.Press("C-q", "j")
-	r.WaitAt(2)
-	r.Press("j")
-	r.WaitAt(3)
-	r.Press("C-q", "d")
-	r.WaitAt(3 + r.Page())
+			// Letters always acted once.
+			r.Press(prefix, "j")
+			r.WaitAt(1)
+			r.Press("j")
+			r.WaitAt(2)
+			r.Press(prefix, "d")
+			r.WaitAt(2 + page)
+			r.Press(prefix, "u")
+			r.WaitAt(2)
 
-	// And the program still closes with two Ctrl+Q after all that.
-	if code := r.Quit(); code != 0 {
-		t.Errorf("exit code = %d, want 0", code)
+			// A key that does not move the text - Up at the first line, a
+			// key the reader does not know - is not doubled either, and
+			// nor is the key after it.
+			r.Press("Home")
+			r.WaitAt(0)
+			r.Press(prefix, "Up", "Down")
+			r.WaitAt(1)
+			r.Press(prefix, "x", "Down")
+			r.WaitAt(2)
+
+			// Any key ends the two-key command: the first key does not
+			// wait for more. So the program closes with two Ctrl+Q right
+			// after it, and not with three. (The UI library keeps Ctrl+S
+			// and Ctrl+P waiting after an arrow key, and Ctrl+W after its
+			// command.)
+			for _, key := range []string{"Left", "Right", "Tab", "Enter", "C-c", "C-h"} {
+				r.Press(prefix, key)
+			}
+			r.Press(prefix, "Left")
+			if code := r.Quit(); code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+			if _, saved, total := r.LastFile(); saved != 2 || total != len(r.Lines) {
+				t.Errorf("saved position = %d/%d, want 2/%d", saved, total, len(r.Lines))
+			}
+		})
 	}
 }
 
@@ -346,10 +383,100 @@ func TestReaderMouseClickTurnsThePage(t *testing.T) {
 	r.WaitAt(1)
 }
 
-// The wheel and the other buttons do nothing in the reader. For the wheel
-// that is what the widget does, not what a reader would expect; it is pinned
-// here and listed in the pull request as a question.
-func TestReaderMouseWheelAndOtherButtonsDoNothing(t *testing.T) {
+// Holding the left button and moving the mouse is one click, where the
+// button went down. The terminal reports every cell the mouse moves over, and
+// each report used to turn one more page.
+func TestReaderMouseDragIsOneClick(t *testing.T) {
+	r := openReader(t, "reader-long.fb2", readerOptions{})
+	page := r.Page()
+
+	readerMouseDrag(r.Session, [][2]int{{40, 20}, {41, 20}, {42, 20}, {42, 21}, {43, 22}})
+	r.WaitAt(page)
+	r.Press("Down")
+	r.WaitAt(page + 1)
+
+	// from the lower half into the upper half: still one page down
+	readerMouseDrag(r.Session, [][2]int{{40, 20}, {40, 12}, {40, 5}})
+	r.Press("Down")
+	r.WaitAt(2*page + 2)
+
+	// from the upper half into the lower half: one page up
+	readerMouseDrag(r.Session, [][2]int{{40, 5}, {40, 12}, {40, 20}})
+	r.Press("Down")
+	r.WaitAt(page + 3)
+}
+
+// The wheel scrolls the text by a few lines, wherever the mouse is, and stops
+// at both ends of the book (#65; the widget of the UI library knows only the
+// left button).
+func TestReaderMouseWheelScrolls(t *testing.T) {
+	r := openReader(t, "reader-long.fb2", readerOptions{})
+	const step = app.WheelLines
+	const wheelUp, wheelDown = 64, 65
+
+	// At the first line the wheel up does nothing.
+	readerMouse(r.Session, wheelUp, 40, 5)
+	r.Press("Down")
+	r.WaitAt(1)
+
+	readerMouse(r.Session, wheelDown, 40, 20)
+	r.WaitAt(1 + step)
+	// the upper half, where a click pages up: the wheel still goes down
+	readerMouse(r.Session, wheelDown, 40, 5)
+	r.WaitAt(1 + 2*step)
+	// on the frame
+	readerMouse(r.Session, wheelDown, 1, 1)
+	r.WaitAt(1 + 3*step)
+	readerMouse(r.Session, wheelUp, 40, 20)
+	r.WaitAt(1 + 2*step)
+	readerMouse(r.Session, wheelUp, 40, 5)
+	r.WaitAt(1 + step)
+
+	// Not past the first line ...
+	readerMouse(r.Session, wheelUp, 40, 5)
+	r.WaitAt(1)
+	readerMouse(r.Session, wheelUp, 40, 5)
+	r.WaitAt(0)
+	readerMouse(r.Session, wheelUp, 40, 5)
+	r.Press("Down")
+	r.WaitAt(1)
+
+	// ... and not past the last one.
+	r.Press("End", "Up", "Up")
+	r.WaitAt(r.Last() - 2)
+	readerMouse(r.Session, wheelDown, 40, 20)
+	r.WaitAt(r.Last())
+	readerMouse(r.Session, wheelDown, 40, 20)
+	r.Press("Up")
+	r.WaitAt(r.Last() - 1)
+
+	// Keys go on from where the wheel left the text, and that is the place
+	// that is saved.
+	readerMouse(r.Session, wheelUp, 40, 20)
+	r.WaitAt(r.Last() - 1 - step)
+	if code := r.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if _, saved, total := r.LastFile(); saved != r.Last()-1-step || total != len(r.Lines) {
+		t.Errorf("saved position = %d/%d, want %d/%d", saved, total, r.Last()-1-step, len(r.Lines))
+	}
+}
+
+// The wheel between Ctrl+Q and Ctrl+Q does not take the first Ctrl+Q back.
+func TestReaderMouseWheelBetweenCtrlQ(t *testing.T) {
+	r := openReader(t, "reader-long.fb2", readerOptions{})
+
+	r.Press("C-q")
+	readerMouse(r.Session, 65, 40, 20)
+	r.WaitAt(app.WheelLines)
+	r.Press("C-q")
+	if code := r.WaitExit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+}
+
+// The middle and the right button do nothing in the reader.
+func TestReaderMouseOtherButtonsDoNothing(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	line := 5
 	for i := 0; i < line; i++ {
@@ -362,11 +489,8 @@ func TestReaderMouseWheelAndOtherButtonsDoNothing(t *testing.T) {
 		button int
 		row    int
 	}{
-		{"wheel down", 65, 20},
-		{"wheel up", 64, 5},
-		{"wheel down in the upper half", 65, 5},
-		{"wheel up in the lower half", 64, 20},
 		{"middle button", 1, 20},
+		{"middle button in the upper half", 1, 5},
 		{"right button", 2, 20},
 		{"right button in the upper half", 2, 5},
 	}
@@ -379,19 +503,26 @@ func TestReaderMouseWheelAndOtherButtonsDoNothing(t *testing.T) {
 	}
 }
 
-// The title bar of the reader has the buttons of the UI library. The one on
-// the right closes the window - and the program goes on running behind an
-// empty screen, where no key but Ctrl+Q Ctrl+Q does anything. Ctrl+W Ctrl+C
-// is the same command from the keyboard.
-//
-// Either would be right: the program ends, as it does for Ctrl+Q Ctrl+Q, or
-// the reader stays. The test accepts both and refuses the empty screen.
+// The reader window cannot be closed (#65). The UI library closes the window
+// on top for Ctrl+W Ctrl+C, and for a click on the close button it gives
+// every window - and it went on running behind an empty screen, where no key
+// but Ctrl+Q Ctrl+Q did anything. The reader has no such button now, and the
+// command does nothing; the program ends with Ctrl+Q Ctrl+Q only.
 func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
-	t.Skip("known bug: closing the reader window (click on [■] in the title bar, or Ctrl+W Ctrl+C) leaves an empty screen with the program still running")
-
 	closeIt := map[string]func(r *readerView){
-		"click on the close button": func(r *readerView) { readerMouse(r.Session, 0, 79, 1) },
-		"Ctrl+W Ctrl+C":             func(r *readerView) { r.Press("C-w", "C-c") },
+		"click where the close button was": func(r *readerView) { readerMouse(r.Session, 0, 79, 1) },
+		"Ctrl+W Ctrl+C":                    func(r *readerView) { r.Press("C-w", "C-c") },
+		"Ctrl+W Ctrl+C twice":              func(r *readerView) { r.Press("C-w", "C-c", "C-w", "C-c") },
+		// Enter closes the library, and after Ctrl+Q the library gets it
+		// twice (see TestReaderKeyAfterAPrefixKeyActsOnce; the library is
+		// not protected from that). The second time there is no library
+		// to close any more, and the reader is asked to close.
+		"the library closed twice": func(r *readerView) {
+			r.Press("F2")
+			r.WaitTitle("Book list [")
+			r.Press("C-q", "Enter")
+			r.WaitTitle(r.TitleAt(2))
+		},
 	}
 	for name, closeWindow := range closeIt {
 		t.Run(name, func(t *testing.T) {
@@ -401,39 +532,98 @@ func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 
 			closeWindow(r)
 			r.Press("Down")
-			r.waitFor("the program to end or the reader to go on", func(screen []string) bool {
-				return !r.Running() || titleOf(screen) == r.TitleAt(3)
-			})
-			if r.Running() {
-				r.WaitAt(3)
-				return
+			r.WaitAt(3)
+			if !r.Running() {
+				t.Fatal("the program ended")
 			}
-			if code := r.WaitExit(); code != 0 {
+			// the library still opens, and closes
+			r.Press("F2")
+			r.WaitTitle("Book list [")
+			r.Press("Escape")
+			r.WaitAt(3)
+
+			if code := r.Quit(); code != 0 {
 				t.Errorf("exit code = %d, want 0", code)
+			}
+			if _, saved, total := r.LastFile(); saved != 3 || total != len(r.Lines) {
+				t.Errorf("saved position = %d/%d, want 3/%d", saved, total, len(r.Lines))
 			}
 		})
 	}
 }
 
-// The button "^" at the left of the title bar switches the window between
-// the whole terminal and its smallest size. The text is not formatted again
-// for the small window, it is cut. Whether the reader should have this button
-// at all is a question for the pull request; the test pins what it does: a
-// second click brings the reader back as it was.
-func TestReaderMaximizeButtonShrinksAndRestoresTheWindow(t *testing.T) {
+// The title bar of the reader has no buttons of the UI library: it is the
+// corner, the title and the frame up to the other corner (#65).
+func TestReaderTitleBarHasNoButtons(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
-	r.Press("Down", "Down")
-	r.WaitAt(2)
 
-	// ╔[_^]═ : the button is the fourth character of the title bar
-	readerMouse(r.Session, 0, 4, 1)
-	screen := r.waitFor("a window smaller than the terminal", func(screen []string) bool {
-		return utf8.RuneCountInString(screen[0]) < 80 && strings.HasPrefix(screen[0], "╔")
-	})
-	if !strings.Contains(strings.Join(screen, "\n"), "Paragraph 002") {
-		t.Errorf("the small window does not show the text:\n%s", strings.Join(screen, "\n"))
+	want := "╔" + r.TitleAt(0)
+	want += strings.Repeat("═", 80-1-utf8.RuneCountInString(want)) + "╗"
+	if got := r.Screen()[0]; got != want {
+		t.Errorf("the title bar is\n%q, want\n%q", got, want)
+	}
+}
+
+// The reader window always fills the terminal (#65). The UI library switches
+// a window between the whole terminal and its smallest size for a click on
+// the button "^" it gives every window, and for Ctrl+W Ctrl+M; the reader
+// became a window of 27x16 with the text cut. It resizes a window for Ctrl+S
+// and moves it for Ctrl+P, each followed by arrow keys, and for dragging its
+// border or its title with the mouse. None of that does anything to the
+// reader now. An arrow key after Ctrl+S or Ctrl+P is the arrow key it always
+// is.
+func TestReaderWindowCannotBeShrunkResizedOrMoved(t *testing.T) {
+	drag := func(r *readerView, col, row, toCol, toRow int) {
+		readerMouseDrag(r.Session, [][2]int{{col, row}, {(col + toCol) / 2, (row + toRow) / 2}, {toCol, toRow}})
 	}
 
-	readerMouse(r.Session, 0, 4, 1)
-	r.WaitAt(2)
+	// What is tried, and how many lines down the text is afterwards: the
+	// arrow keys of a resize or move command still scroll.
+	commands := []struct {
+		name  string
+		do    func(r *readerView)
+		moved int
+	}{
+		{"click where the maximize button was", func(r *readerView) { readerMouse(r.Session, 0, 4, 1) }, 0},
+		{"click where the bottom button was", func(r *readerView) { readerMouse(r.Session, 0, 3, 1) }, 0},
+		{"Ctrl+W Ctrl+M", func(r *readerView) { r.Press("C-w", "C-m") }, 0},
+		{"Ctrl+W Ctrl+H", func(r *readerView) { r.Press("C-w", "C-h") }, 0},
+		{"Ctrl+S Down Down", func(r *readerView) { r.Press("C-s", "Down", "Down") }, 2},
+		{"Ctrl+S Up", func(r *readerView) { r.Press("C-s", "Up") }, -1},
+		{"Ctrl+S Left Left Right", func(r *readerView) { r.Press("C-s", "Left", "Left", "Right") }, 0},
+		{"Ctrl+P Down", func(r *readerView) { r.Press("C-p", "Down") }, 1},
+		{"Ctrl+P Right Right Left", func(r *readerView) { r.Press("C-p", "Right", "Right", "Left") }, 0},
+		{"drag the title", func(r *readerView) { drag(r, 40, 1, 45, 4) }, 0},
+		{"drag the left border", func(r *readerView) { drag(r, 1, 10, 6, 10) }, 0},
+		{"drag the right border", func(r *readerView) { drag(r, 80, 10, 70, 10) }, 0},
+		{"drag the bottom border", func(r *readerView) { drag(r, 40, 24, 40, 18) }, 0},
+		{"drag the top left corner", func(r *readerView) { drag(r, 1, 1, 5, 4) }, 0},
+		{"drag the bottom right corner", func(r *readerView) { drag(r, 80, 24, 70, 18) }, 0},
+	}
+
+	r := openReader(t, "reader-long.fb2", readerOptions{})
+	line := 5
+	for i := 0; i < line; i++ {
+		r.Press("Down")
+	}
+	r.WaitAt(line)
+
+	for _, command := range commands {
+		t.Logf("%s", command.name)
+		command.do(r)
+		// The keys are handled in order: when the reader shows the next
+		// line, the command has been handled. WaitAt checks every row of
+		// the text; the frame is checked here.
+		r.Press("Down")
+		line += command.moved + 1
+		r.WaitAt(line)
+		checkFrame(t, r.Screen(), 80, 24)
+	}
+
+	if code := r.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if _, saved, total := r.LastFile(); saved != line || total != len(r.Lines) {
+		t.Errorf("saved position = %d/%d, want %d/%d", saved, total, line, len(r.Lines))
+	}
 }

@@ -133,8 +133,8 @@ func TestReaderTitleNamesTheAuthorAndTheBook(t *testing.T) {
 	}
 }
 
-// A title that does not fit is cut and ends with three dots; the frame and
-// its buttons stay where they are.
+// A title that does not fit is cut and ends with three dots; the frame
+// stays whole.
 func TestReaderLongTitleDoesNotBreakTheFrame(t *testing.T) {
 	const fullTitle = "A Title That Goes On And On A Title That Goes On And On"
 
@@ -152,11 +152,12 @@ func TestReaderLongTitleDoesNotBreakTheFrame(t *testing.T) {
 			if utf8.RuneCountInString(top) != size.cols {
 				t.Errorf("the title bar is %d characters wide, want %d", utf8.RuneCountInString(top), size.cols)
 			}
-			if !strings.HasPrefix(top, "╔[_^]═[") || !strings.Contains(top, "] J.Doe - A Title") {
-				t.Errorf("the title bar does not start with the buttons and the title: %q", top)
+			// the title starts with the percentage: "[50%] [1/2] J.Doe - ..."
+			if !strings.HasPrefix(top, "╔[") || strings.HasPrefix(top, "╔[_") || !strings.Contains(top, "%] [1/") || !strings.Contains(top, "] J.Doe - A Title") {
+				t.Errorf("the title bar does not start with the corner and the title: %q", top)
 			}
-			if !strings.HasSuffix(top, "...═[■]") {
-				t.Errorf("the title bar does not end with three dots and the close button: %q", top)
+			if !strings.HasSuffix(top, "...╗") {
+				t.Errorf("the title bar does not end with three dots and the corner: %q", top)
 			}
 			// the 181 characters of the title cannot be there
 			if strings.Contains(strings.Join(screen, "\n"), "And Then Stops") {
