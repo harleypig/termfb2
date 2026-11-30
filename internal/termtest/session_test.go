@@ -85,6 +85,10 @@ type Options struct {
 	Dir, ConfDir string
 	// Env are extra environment variables, as "NAME=value".
 	Env []string
+	// Wrap are words put before the program on its command line, to change
+	// what the program itself sees: tmux sets TERM for everything it starts,
+	// so a test of another terminal type runs "env TERM=linux termfb2 ...".
+	Wrap []string
 }
 
 // Start runs termfb2 with the given arguments in a new terminal.
@@ -114,7 +118,10 @@ func Start(t *testing.T, opts Options, args ...string) *Session {
 	// go to a file: that is where its messages before and after the UI are.
 	// When it ends, its exit code is written down and the terminal is kept
 	// open, so that the screen it left can still be read.
-	words := make([]string, 0, len(args)+1)
+	words := make([]string, 0, len(opts.Wrap)+len(args)+1)
+	for _, word := range opts.Wrap {
+		words = append(words, quote(word))
+	}
 	words = append(words, quote(binary))
 	for _, arg := range args {
 		words = append(words, quote(arg))
