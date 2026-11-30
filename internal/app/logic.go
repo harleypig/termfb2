@@ -9,6 +9,7 @@ import (
 	fbutils "github.com/VladimirMarkelov/fb2text"
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
+	term "github.com/nsf/termbox-go"
 )
 
 // This file holds the application logic that does not need a terminal, so it
@@ -146,6 +147,73 @@ func FilterBackspace(db common.BookDb) (string, bool) {
 	return filter, true
 }
 
+// FilterClear empties the library filter. It reports whether anything
+// changed.
+func FilterClear(db common.BookDb) bool {
+	if db.Filter() == "" {
+		return false
+	}
+
+	db.SetFilter("")
+
+	return true
+}
+
+// LibraryKeyAction tells the library dialog what a key press resulted in.
+type LibraryKeyAction int
+
+const (
+	// LibraryKeyIgnored - the key is not one of the dialog's own keys.
+	LibraryKeyIgnored LibraryKeyAction = iota
+	// LibraryKeyHandled - the key belongs to the dialog but changed nothing,
+	// e.g. Backspace on an empty filter.
+	LibraryKeyHandled
+	// LibraryKeyFilterChanged - the filter was edited, so the book list and
+	// the dialog title must be refreshed.
+	LibraryKeyFilterChanged
+	// LibraryKeyClose - close the dialog without opening a book.
+	LibraryKeyClose
+	// LibraryKeyOpen - open the selected book and close the dialog.
+	LibraryKeyOpen
+)
+
+// HandleLibraryKey decides what a key press in the library dialog does and
+// applies filter changes to the library. key and ch are the Key and Ch of
+// the terminal event: termbox reports a printable character in ch with a
+// zero key, and everything else - including Space - as a key with a zero ch.
+//
+// Backspace has two codes because terminals disagree on what the key sends:
+// 0x08 (KeyBackspace, the same as Ctrl+H) or 0x7F (KeyBackspace2, what most
+// Linux and macOS terminals send).
+func HandleLibraryKey(db common.BookDb, key term.Key, ch rune) LibraryKeyAction {
+	if ch != 0 {
+		FilterAddRune(db, ch)
+		return LibraryKeyFilterChanged
+	}
+
+	switch key {
+	case term.KeySpace:
+		FilterAddRune(db, ' ')
+		return LibraryKeyFilterChanged
+	case term.KeyBackspace, term.KeyBackspace2:
+		if _, changed := FilterBackspace(db); changed {
+			return LibraryKeyFilterChanged
+		}
+		return LibraryKeyHandled
+	case term.KeyCtrlU:
+		if FilterClear(db) {
+			return LibraryKeyFilterChanged
+		}
+		return LibraryKeyHandled
+	case term.KeyEsc:
+		return LibraryKeyClose
+	case term.KeyEnter:
+		return LibraryKeyOpen
+	}
+
+	return LibraryKeyIgnored
+}
+
 // LibraryCellText returns the text of a library table cell. The second value
 // is false if the row is outside the filtered book list.
 func LibraryCellText(db common.BookDb, row, col int) (string, bool) {
@@ -157,7 +225,9 @@ func LibraryCellText(db common.BookDb, row, col int) (string, bool) {
 	return GetBookColumnText(filtered[row], col), true
 }
 
-// ApplySort changes the library sort mode after a click on a column header.
+// ApplySort changes the library sort mode after a column is chosen for
+// sorting. Every column sorts by its own field; the fields are listed in the
+// order of the columns in the library table (see GetBookColumnText).
 func ApplySort(db common.BookDb, col int, sort ui.SortOrder) {
 	if col == -1 {
 		return
@@ -166,10 +236,11 @@ func ApplySort(db common.BookDb, col int, sort ui.SortOrder) {
 		common.FIELD_AUTHOR,
 		common.FIELD_TITLE,
 		common.FIELD_PERCENT,
-		"",
+		common.FIELD_SEQUENCE,
 		common.FIELD_GENRE,
 		common.FIELD_ADDED,
 		common.FIELD_COMPLETED,
+		common.FIELD_FILEPATH,
 	}
 
 	if sort == ui.SortNone || col >= len(fields) {
@@ -177,12 +248,7 @@ func ApplySort(db common.BookDb, col int, sort ui.SortOrder) {
 		return
 	}
 
-	field := fields[col]
-	if field == "" {
-		db.SetSortMode(common.FIELD_AUTHOR, sort == ui.SortAsc)
-	} else {
-		db.SetSortMode(field, sort == ui.SortAsc)
-	}
+	db.SetSortMode(fields[col], sort == ui.SortAsc)
 }
 
 // BookRecordFromInfo copies the book description to a library record.

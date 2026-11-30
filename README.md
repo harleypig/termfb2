@@ -41,9 +41,10 @@ At this moment the reader does not have any command line arguments except file n
 ## Library dialog
 * Escape - closes the library
 * Enter - opens the selected book
-* F4 - sorts the book list by the selected column (multiple pressing the key changes the mode in a cycle: ascending, descending, off - column marker in column header shows the current mode). If sort mode is off then the default sorting is used: by author, title and sequence
+* F4 - sorts the book list by the selected column (multiple pressing the key changes the mode in a cycle: ascending, descending, off - column marker in column header shows the current mode). Every column sorts by its own value: Sequence by the name of the series, FilePath by the path to the file. If sort mode is off then the default sorting is used: by author, title and sequence
 * Any printable character - incremental filter, the current filter is displayed in dialog title
 * Backspace - erase the last filter letter if filter is not empty
+* Ctrl+U - clear the whole filter
 * Delete - after you confirm the action (choose a button with TAB key, by default **Cancel** button is selected) delete information about selected book from the library (the file is not deleted)
 
 # Troubleshooting
