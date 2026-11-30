@@ -25,12 +25,10 @@ book is opened again.
 
 // getFilenameFromArgs looks for a file name in the argument list and
 // generates a full path for the book if the path is not absolute
-func getFilenameFromArgs(conf *cf.Config) string {
+func getFilenameFromArgs() string {
 	flag.Parse()
 
-	currDir, _ := os.Getwd()
-
-	return app.ResolveBookPath(flag.Arg(0), currDir, conf.BinPath)
+	return app.ResolveBookPath(flag.Arg(0))
 }
 
 // reportError writes the message for a start-up error and returns the exit
@@ -55,7 +53,7 @@ func main() {
 
 	// read the last book file name from the configuration file
 	// in case of argument list is empty
-	fileName, lastFileConf := app.ChooseBook(conf, getFilenameFromArgs(conf))
+	fileName, lastFileConf := app.ChooseBook(conf, getFilenameFromArgs())
 
 	// stop before the terminal UI starts if there is nothing to show
 	if err := app.CheckBookFile(fileName); err != nil {

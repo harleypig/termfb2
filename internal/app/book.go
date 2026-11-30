@@ -39,6 +39,9 @@ func GetBookColumnText(book common.BookRecord, col int) string {
 
 // CloseBook saves the current reading progress to a database and file. Both
 // are tried even if the first one fails; the error tells what was not saved.
+//
+// The library record is saved under LibraryKey, so a book that is in the
+// library under another spelling of its name keeps its one record.
 func CloseBook(conf *cf.Config) error {
 	fileErr := conf.SaveLastFileInfo()
 
@@ -46,7 +49,7 @@ func CloseBook(conf *cf.Config) error {
 	if conf.UseDb && conf.LastFile != "" && conf.LastLength != 0 {
 		brec := BookRecordFromInfo(conf.Info)
 
-		dbErr = conf.DbDriver.UpdateBookInDb(conf.LastFile, conf.LastPosition, conf.LastLength, &brec)
+		dbErr = conf.DbDriver.UpdateBookInDb(LibraryKey(conf, conf.LastFile), conf.LastPosition, conf.LastLength, &brec)
 	}
 
 	return JoinErrors(fileErr, dbErr)

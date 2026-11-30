@@ -1,0 +1,155 @@
+package app
+
+import (
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/harleypig/termfb2/internal/common"
+	cf "github.com/harleypig/termfb2/internal/config"
+)
+
+// A book has two names.
+//
+// The open path is absolute and cleaned; it is what the file is opened with.
+//
+// The stored name is what is saved as the last opened book and as the key of
+// the library record, and what conf.LastFile holds:
+//
+//   - normally it is the open path;
+//   - in portable mode a book inside the directory tree of the executable is
+//     stored relative to that directory, with forward slashes, so that the
+//     whole directory can be moved, also between Windows and other systems.
+//     A book anywhere else is stored by its open path.
+//
+// BookOpenPath and BookStoredPath convert between the two, and every place
+// that opens, saves or compares a book name goes through them. A relative
+// stored name is always relative to the directory of the executable, never
+// to the current directory. Only a name typed on the command line is
+// relative to the current directory; ResolveBookPath handles that one.
+//
+// Names written by earlier versions are not canonical: relative in normal
+// mode (saved while running from the directory of the executable), or
+// absolute but not cleaned. They are never compared as strings: SameBook
+// compares open paths, and LibraryRecord finds a library record whatever
+// spelling it was saved under.
+//
+// Symbolic links are not resolved: a book reached through a link and the
+// same book reached directly are two books. On Windows names are compared
+// without regard to letter case; elsewhere, macOS included, exactly.
+//
+// Not handled: a relative name with backslashes, saved by an earlier version
+// on Windows, read on another system; and on Windows an old stored name
+// without a drive letter (\books\a.fb2) or relative to a drive's current
+// directory (C:a.fb2).
+
+// ResolveBookPath turns a file name from the command line into the open path
+// of the book. A relative name is relative to the current directory.
+func ResolveBookPath(fileName string) string {
+	if fileName == "" {
+		return ""
+	}
+
+	absName, err := filepath.Abs(fileName)
+	if err != nil {
+		return filepath.Clean(fileName)
+	}
+
+	return absName
+}
+
+// BookOpenPath returns the open path of a book: absolute and cleaned. name is
+// a stored name, of this or an earlier version, or an open path. A relative
+// name is relative to the directory of the executable. An empty name stays
+// empty.
+func BookOpenPath(conf *cf.Config, name string) string {
+	if name == "" {
+		return ""
+	}
+
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(conf.BinPath, name)
+		if !filepath.IsAbs(name) {
+			// The directory of the executable is not known.
+			if absName, err := filepath.Abs(name); err == nil {
+				return absName
+			}
+		}
+	}
+
+	return filepath.Clean(name)
+}
+
+// BookStoredPath returns the stored name of a book: the one to save and to
+// use as the library key for a new record. name is an open path or any stored
+// name, so the function can be applied to its own result. An empty name stays
+// empty.
+func BookStoredPath(conf *cf.Config, name string) string {
+	openPath := BookOpenPath(conf, name)
+	if openPath == "" || !conf.Portable || conf.BinPath == "" {
+		return openPath
+	}
+
+	// Rel compares the way the operating system does: on Windows without
+	// regard to letter case, and paths on different drives give an error.
+	rel, err := filepath.Rel(filepath.Clean(conf.BinPath), openPath)
+	if err != nil || filepath.IsAbs(rel) || rel == "." || rel == ".." ||
+		strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return openPath
+	}
+
+	return filepath.ToSlash(rel)
+}
+
+// SameBook tells whether two names, stored or open paths in any spelling,
+// are the same book file.
+func SameBook(conf *cf.Config, name1, name2 string) bool {
+	path1, path2 := BookOpenPath(conf, name1), BookOpenPath(conf, name2)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(path1, path2)
+	}
+
+	return path1 == path2
+}
+
+// LibraryRecord finds the library record of a book. name is an open path or
+// a stored name in any spelling. The record is found as well if an earlier
+// version saved it under a name that is not canonical; its FilePath is then
+// that old name. Without a library nothing is found.
+func LibraryRecord(conf *cf.Config, name string) (common.BookRecord, bool) {
+	if name == "" || !conf.UseDb || conf.DbDriver == nil {
+		return common.BookRecord{}, false
+	}
+
+	db := conf.DbDriver
+	if b, found := db.BookByFilePath(BookStoredPath(conf, name)); found {
+		return b, true
+	}
+
+	// The library can only be asked for an exact key, so a record under
+	// another spelling is looked for among all the books. The filter of the
+	// library dialog is lifted for that and put back.
+	if filter := db.Filter(); filter != "" {
+		db.SetFilter("")
+		defer db.SetFilter(filter)
+	}
+	for _, b := range db.FilteredBooks() {
+		if SameBook(conf, b.FilePath, name) {
+			return b, true
+		}
+	}
+
+	return common.BookRecord{}, false
+}
+
+// LibraryKey returns the key to save a book to the library with: the key of
+// its record if it has one - so that a record saved under an old spelling is
+// updated and no second record for the same book appears - and the stored
+// name for a book that is new to the library.
+func LibraryKey(conf *cf.Config, name string) string {
+	if b, found := LibraryRecord(conf, name); found {
+		return b.FilePath
+	}
+
+	return BookStoredPath(conf, name)
+}
