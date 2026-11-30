@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/app"
 )
 
 // Text outside ASCII: Russian in UTF-8 and in windows-1251, East Asian wide
@@ -39,12 +41,16 @@ func TestRussianBook(t *testing.T) {
 		opts := Options{Dir: dir, Cols: size.cols, Rows: size.rows}
 		s := Start(t, opts, book)
 
-		// The title line: the author and the title, shortened if they do
-		// not fit. The frame is whole: no line is shifted by a letter that
-		// was counted as two.
+		// The title line: the author and the title. At 40 columns its 38
+		// characters fill the title bar from corner to corner (a title
+		// that does not fit: TestRussianTitleIsShortened). The frame is
+		// whole: no line is shifted by a letter that was counted as two.
 		title := "[9%] [1/11] Л.Толстой - Образец текста"
 		if size.cols == 40 {
-			title = "[6%] [1/15] Л.Толстой - Обр..."
+			title = "[6%] [1/15] Л.Толстой - Образец текста"
+			if want := "╔" + title + "╗"; s.waitFrame(title, size.cols, size.rows)[0] != want {
+				t.Errorf("40 columns: the title bar is not %q", want)
+			}
 		}
 		screen := s.waitFrame(title, size.cols, size.rows)
 		if got := titleOf(screen); got != title {
@@ -86,6 +92,32 @@ func TestRussianBook(t *testing.T) {
 		if code := s.Quit(); code != 0 {
 			t.Errorf("exit code = %d, want 0", code)
 		}
+	}
+}
+
+// A Russian title that does not fit into the title bar is shortened by
+// characters, not by bytes: it ends with three dots at the corner, and the
+// frame is whole.
+func TestRussianTitleIsShortened(t *testing.T) {
+	const cols, rows = 30, 24
+	dir := t.TempDir()
+	book := Book(t, dir, russianBook)
+
+	// the title as the program makes it for the text at this width
+	info, lines := readerFormat(t, book, cols-2, false)
+	full := []rune(app.ReaderTitle(0, len(lines), info))
+	if len(full) <= cols-2 || !strings.HasSuffix(string(full), "Л.Толстой - Образец текста") {
+		t.Fatalf("the title %q is not a Russian title longer than %d characters", string(full), cols-2)
+	}
+	title := string(full[:cols-2-len("...")]) + "..."
+
+	s := Start(t, Options{Dir: dir, Cols: cols, Rows: rows}, book)
+	screen := s.waitFrame(title, cols, rows)
+	if want := "╔" + title + "╗"; screen[0] != want {
+		t.Errorf("the title bar is %q, want %q", screen[0], want)
+	}
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
 	}
 }
 

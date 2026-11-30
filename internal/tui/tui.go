@@ -45,10 +45,134 @@ type ControlList struct {
 	saveErrors []error
 }
 
+// fixWindow takes away what clui v1.2.1 lets a user do to every window but
+// what a window of this program was never meant for (issue #65): it leaves
+// only the given buttons in the title bar and switches off resizing and
+// moving. Without the maximize button and without being sizable the window
+// also ignores Ctrl+W Ctrl+M, Ctrl+S with arrows and dragging its border;
+// without being movable it ignores Ctrl+P with arrows and dragging its title.
+func fixWindow(window *ui.Window, buttons ui.ViewButton) {
+	window.SetTitleButtons(buttons)
+	window.SetSizable(false)
+	window.SetMovable(false)
+}
+
+// refuseClose is the OnClose callback of the reader window: the window is
+// never closed. clui would remove it and go on running with an empty screen,
+// because the hidden confirmation dialog is still a window. The program ends
+// with Ctrl+Q Ctrl+Q only; a close command that reaches the reader - a second
+// "close the dialog" event that arrives after the library is already gone, or
+// Ctrl+W Ctrl+C if the reader did not take the Ctrl+W back (see
+// cancelKeyPrefix) - does nothing.
+func refuseClose(ui.Event) bool {
+	return false
+}
+
+// readerControl is the reader widget as the main window sees it. It adds to
+// clui's TextReader what cannot be attached to it with a callback:
+//
+//   - The mouse wheel scrolls the text. The widget itself handles only the
+//     left button.
+//   - A move of the mouse with the left button held is not a click. The
+//     widget takes every such report of the terminal as one more click and
+//     turns a page for each; and a window that cannot be moved passes on the
+//     drags that start on its frame as well.
+//   - It stays active. It is the only control of its window, and an inactive
+//     reader ignores all keys. clui makes the controls of a window inactive
+//     when the window is clicked where no control is, and for a window that
+//     cannot be moved or resized that includes its frame.
+//   - After every key but Escape, afterKey is called (see cancelKeyPrefix).
+//     The reader is the first to get the keys of its window.
+type readerControl struct {
+	*ui.TextReader
+	afterKey func()
+}
+
+// SetActive keeps the reader active whatever is asked for.
+func (r *readerControl) SetActive(bool) {
+	r.TextReader.SetActive(true)
+}
+
+// ProcessEvent handles the mouse wheel, drops the moves of the mouse and
+// leaves everything else to the widget.
+func (r *readerControl) ProcessEvent(ev ui.Event) bool {
+	if ev.Type == ui.EventMouse {
+		if top, isWheel := app.WheelTarget(ev.Key, r.TopLine(), r.LineCount()); isWheel {
+			if top != r.TopLine() {
+				r.SetTopLine(top)
+			}
+			return true
+		}
+		if ev.Mod&term.ModMotion != 0 {
+			return true
+		}
+	}
+
+	handled := r.TextReader.ProcessEvent(ev)
+	// Not for Escape: that is the key cancelKeyPrefix sends.
+	if ev.Type == ui.EventKey && ev.Key != term.KeyEsc && r.afterKey != nil {
+		r.afterKey()
+	}
+	return handled
+}
+
+// tableControl is the library table as its window sees it: a TableView that
+// stays active. It is the only control of the library that takes keys, and
+// without the focus it ignores them: Delete and the sort keys do nothing and
+// the first arrow key only brings the focus back. clui takes the focus away
+// on a click on the status line below the table, and on a click on the frame
+// of a window that cannot be moved or resized.
+//
+// The calls of ui.ActivateControl for the TableView itself do not find it in
+// the window any more and change nothing; they are not needed.
+type tableControl struct {
+	*ui.TableView
+}
+
+// SetActive keeps the table active whatever is asked for.
+func (t *tableControl) SetActive(bool) {
+	t.TableView.SetActive(true)
+}
+
+// cancelKeyPrefix makes clui forget a prefix key (Ctrl+Q, Ctrl+W, Ctrl+S or
+// Ctrl+P) that was pressed before the key that is being handled now. The
+// reader calls it for every key it gets, so in the reader a prefix key is
+// forgotten with the next key, whatever that is. The only two-key command
+// left there is Ctrl+Q Ctrl+Q: clui never passes a prefix key on, so the
+// second Ctrl+Q does not come here.
+//
+// This is for two things clui v1.2.1 does (Composer.processKey):
+//
+//   - A key that follows a prefix key and is not a command of it is sent to
+//     the window twice: once as every key is, and once more after the prefix
+//     is found to have no command for it (the second time without its
+//     character, so letters were not affected). Down after a single Ctrl+Q
+//     moved two lines.
+//   - A prefix key stays in force after a command or an arrow key, for the
+//     command to be repeated. After Ctrl+W Ctrl+C or Ctrl+S Left the next
+//     Ctrl+Q only ended that, and the program needed Ctrl+Q three times.
+//
+// The application is not told about a prefix key, and it cannot tell the
+// second event of a key from a pressed key. But the key itself is passed on
+// before clui looks at the prefix, and an Escape key event is what makes clui
+// forget a prefix. So an Escape is sent while the key is handled; clui then
+// finds no prefix, sends nothing twice and runs no window command.
+//
+// If no prefix key was pressed, the Escape goes to the window on top like a
+// pressed key. That is the reader window, as only the window on top gets
+// keys, and Escape does nothing there. No key is dropped by this.
+func cancelKeyPrefix() {
+	ui.ProcessEvent(ui.Event{Type: ui.EventKey, Key: term.KeyEsc})
+}
+
 // createView creates the main Window - a book reader view
 func createView(controls *ControlList, conf *cf.Config) {
 	controls.mainWindow = ui.AddWindow(0, 0, 12, 7, "TermFB2")
 	controls.mainWindow.SetPack(ui.Vertical)
+	// the reader fills the terminal: no buttons, no resizing, no moving, and
+	// it cannot be closed
+	fixWindow(controls.mainWindow, ui.ButtonDefault)
+	controls.mainWindow.OnClose(refuseClose)
 
 	controls.mainWindow.OnKeyDown(func(ev ui.Event, data any) bool {
 		if ev.Key == term.KeyF2 && conf.UseDb {
@@ -57,10 +181,15 @@ func createView(controls *ControlList, conf *cf.Config) {
 		}
 		return false
 	}, nil)
-	controls.reader = ui.CreateTextReader(controls.mainWindow, minWidth, minHeight, 1)
+	// the widget is put into the window as a readerControl; what
+	// CreateTextReader does with a parent is done here for it
+	controls.reader = ui.CreateTextReader(nil, minWidth, minHeight, 1)
+	controls.reader.SetParent(controls.mainWindow)
+	reader := &readerControl{TextReader: controls.reader, afterKey: cancelKeyPrefix}
+	controls.mainWindow.AddChild(reader)
 	controls.reader.SetTextColor(conf.TextColor)
 	controls.reader.SetBackColor(conf.BackColor)
-	ui.ActivateControl(controls.mainWindow, controls.reader)
+	ui.ActivateControl(controls.mainWindow, reader)
 	controls.mainWindow.SetMaximized(true)
 	controls.mainWindow.SetModal(true)
 }
@@ -186,6 +315,9 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 	controls.askWindow.SetConstraints(dlgWidth, ui.KeepValue)
 	controls.askWindow.SetModal(false)
 	controls.askWindow.SetPack(ui.Vertical)
+	// only the close button: without the maximize button Ctrl+W Ctrl+M does
+	// nothing either
+	controls.askWindow.SetTitleButtons(ui.ButtonClose)
 
 	ui.CreateFrame(controls.askWindow, 1, 1, ui.BorderNone, ui.Fixed)
 	fbtn := ui.CreateFrame(controls.askWindow, 1, 1, ui.BorderNone, 1)
@@ -267,10 +399,17 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	controls.bookListWindow = ui.AddWindow(0, 0, 12, 7, "Book list")
 	controls.bookListWindow.SetPack(ui.Vertical)
 	controls.bookListWindow.SetModal(true)
+	// like the reader it fills the terminal; it is closed with Escape
+	fixWindow(controls.bookListWindow, ui.ButtonDefault)
 
-	controls.bookTable = ui.CreateTableView(controls.bookListWindow, minWidth, minHeight, 1)
+	// the table is put into the window as a tableControl; what
+	// CreateTableView does with a parent is done here for it
+	controls.bookTable = ui.CreateTableView(nil, minWidth, minHeight, 1)
+	controls.bookTable.SetParent(controls.bookListWindow)
+	table := &tableControl{TableView: controls.bookTable}
+	controls.bookListWindow.AddChild(table)
 	controls.bookInfoDetail = ui.CreateLabel(controls.bookListWindow, 1, 1, "", ui.Fixed)
-	ui.ActivateControl(controls.bookListWindow, controls.bookTable)
+	ui.ActivateControl(controls.bookListWindow, table)
 	controls.bookTable.SetShowLines(true)
 	controls.bookTable.SetShowRowNumber(true)
 	controls.bookListWindow.SetMaximized(true)
@@ -350,7 +489,9 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 				controls.bookInfoDetail.SetTitle(err.Error())
 				return
 			}
-			controls.bookListWindow.SetModal(false)
+			// The library stays modal under the confirmation. It used to be
+			// made not modal here and stayed so after Remove or Cancel, and
+			// then Ctrl+W Ctrl+H sent it behind the reader, still open.
 			controls.askRow = ev.Row
 			controls.askLabel.SetTitle(app.RemoveBookPrompt(book.Title))
 			controls.askWindow.SetModal(true)

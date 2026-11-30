@@ -211,6 +211,23 @@ func readerMouse(s *Session, button, col, row int) {
 	}
 }
 
+// readerMouseDrag sends the mouse reports of a drag with the left button:
+// the button goes down at the first place (col, row; from 1), the mouse moves
+// over the others with the button held, and the button is let go at the last
+// one. A terminal reports a move as the button plus 32.
+func readerMouseDrag(s *Session, path [][2]int) {
+	s.t.Helper()
+	for i, at := range path {
+		button := 32
+		if i == 0 {
+			button = 0
+		}
+		s.tmux("send-keys", "-l", fmt.Sprintf("\x1b[<%d;%d;%dM", button, at[0], at[1]))
+	}
+	last := path[len(path)-1]
+	s.tmux("send-keys", "-l", fmt.Sprintf("\x1b[<0;%d;%dm", last[0], last[1]))
+}
+
 // readerCell is the colour of one character on the screen: the numbers of
 // the escape sequences that select the text and the background colour (31 is
 // red text, 44 a blue background), or 39 and 49 for the terminal's own.
