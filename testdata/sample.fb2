@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+  <description>
+    <title-info>
+      <genre>sf</genre>
+      <author>
+        <first-name>Jane</first-name>
+        <last-name>Doe</last-name>
+      </author>
+      <book-title>Sample Book</book-title>
+      <lang>en</lang>
+      <sequence name="Samples" number="1"/>
+    </title-info>
+  </description>
+  <body>
+    <section>
+      <title>
+        <p>Chapter One</p>
+      </title>
+      <p>The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width.</p>
+      <p>A second paragraph with <emphasis>emphasised</emphasis> and <strong>strong</strong> words.</p>
+      <empty-line/>
+      <p>Final paragraph.</p>
+    </section>
+  </body>
+</FictionBook>
