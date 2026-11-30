@@ -73,10 +73,9 @@ func TestExitCtrlQOnceIsNotEnough(t *testing.T) {
 }
 
 // After a single Ctrl+Q the reader goes on as before: the next key does what
-// it always does, once.
+// it always does, once. (It used to act twice, #65; see
+// TestReaderKeyAfterAPrefixKeyActsOnce.)
 func TestExitKeyAfterASingleCtrlQActsOnce(t *testing.T) {
-	t.Skip("known bug: after a single Ctrl+Q the next key acts twice (Down moves two lines)")
-
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle(sampleTitle)
@@ -140,12 +139,11 @@ func TestExitOtherKeysDoNotQuit(t *testing.T) {
 }
 
 // The UI library has a key of its own to close the window on top: Ctrl+W,
-// Ctrl+C. Whatever it does to the reader, it must not leave a program that
-// runs with nothing on the screen: either the reader ends, as with Ctrl+Q,
-// and saves the place in the book, or the book stays.
+// Ctrl+C. It does not close the reader (#65): the book stays, and the
+// program ends with Ctrl+Q Ctrl+Q as always and saves the place in the book.
+// It used to close the reader window but not the program, which went on
+// running with nothing on the screen.
 func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
-	t.Skip("known bug: Ctrl+W, Ctrl+C closes the reader window but not the program: the screen stays empty until Ctrl+Q is pressed twice")
-
 	dir := t.TempDir()
 	book := Book(t, dir, "english.fb2")
 	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, book)
@@ -155,12 +153,17 @@ func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
 
 	s.Press("C-w", "C-c")
 	time.Sleep(500 * time.Millisecond)
-	if s.Running() {
-		if got := s.Title(); got != "[9%] [3/33] J.Doe - The Golden Sample" {
-			t.Fatalf("the program runs, but the book is not on the screen any more:\n%s", strings.Join(s.Screen(), "\n"))
-		}
-		s.Press("C-q", "C-q")
+	if !s.Running() {
+		t.Fatal("the program ended after Ctrl+W, Ctrl+C")
 	}
+	if got := s.Title(); got != "[9%] [3/33] J.Doe - The Golden Sample" {
+		t.Fatalf("the book is not on the screen any more:\n%s", strings.Join(s.Screen(), "\n"))
+	}
+	// Nothing was saved yet.
+	if _, err := os.Stat(filepath.Join(s.ConfDir, "last")); err == nil {
+		t.Errorf("a last file was written while the program is still running")
+	}
+	s.Press("C-q", "C-q")
 
 	if code := s.WaitExit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)

@@ -249,14 +249,12 @@ func titleOf(screen []string) string {
 	if len(screen) == 0 {
 		return ""
 	}
-	// ╔[_^]═title═══...═══[■]   (the buttons depend on the window)
-	title := strings.TrimLeft(screen[0], "╔")
-	if i := strings.Index(title, "]═"); i >= 0 && i < 6 {
-		title = title[i+len("]═"):]
-	}
-	if i := strings.LastIndex(title, "═["); i >= 0 {
-		title = title[:i]
-	}
+	// ╔title═══...═══╗
+	// The windows that fill the terminal, the reader and the library, have no
+	// buttons in the title bar (#65): the title starts right after the corner,
+	// and a title that is cut reaches the other corner. Only the corner is
+	// taken off at the left: the title of the reader starts with "[".
+	title := strings.TrimPrefix(screen[0], "╔")
 	return strings.TrimRight(title, "═╗ ")
 }
 
