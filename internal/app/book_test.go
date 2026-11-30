@@ -8,8 +8,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	fbutils "github.com/VladimirMarkelov/fb2text"
 	"github.com/harleypig/termfb2/internal/common"
+	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
 
 const sampleBook = "testdata/sample.fb2"

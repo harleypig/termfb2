@@ -2,9 +2,9 @@ package app
 
 import (
 	"fmt"
-	fbutils "github.com/VladimirMarkelov/fb2text"
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
+	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 	"unicode/utf8"
 )
 
