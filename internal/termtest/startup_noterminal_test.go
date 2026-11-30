@@ -59,7 +59,7 @@ func TestStartupWithoutATerminal(t *testing.T) {
 	if code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
-	const want = "termfb2: cannot start the terminal UI: no terminal to draw on (is the output redirected?)\n"
+	const want = "termfb2: cannot start the terminal UI: no terminal to draw on (cannot open /dev/tty)\n"
 	if stderr != want {
 		t.Errorf("standard error = %q, want %q", stderr, want)
 	}

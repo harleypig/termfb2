@@ -385,17 +385,18 @@ func (s *Session) WaitLibraryFilter(filter, titles string) libraryView {
 }
 
 var librarySGR = regexp.MustCompile("\x1b\\[[0-9;]*m")
-var libraryBold = regexp.MustCompile("\x1b\\[(?:[0-9;]*;)?1m")
+var libraryReverse = regexp.MustCompile("\x1b\\[(?:[0-9;]*;)?7m")
 
 // LibrarySelected finds the selected cell of the library table: the program
-// draws it bold, which the plain text of the screen does not show. It
-// returns the number of its row as it is on the screen and its text (cut to
-// the column); ok is false if no cell is selected. It must not be used while
-// the confirmation dialog is open: that has bold text as well.
+// draws it in reverse video, which the plain text of the screen does not
+// show. It returns the number of its row as it is on the screen and its text
+// (cut to the column); ok is false if no cell is selected. It must not be
+// used while the confirmation dialog is open: the button that has the focus
+// is in reverse video as well.
 func (s *Session) LibrarySelected() (row, cell string, ok bool) {
 	s.t.Helper()
 	for _, line := range strings.Split(s.tmux("capture-pane", "-p", "-e"), "\n") {
-		loc := libraryBold.FindStringIndex(line)
+		loc := libraryReverse.FindStringIndex(line)
 		if loc == nil {
 			continue
 		}

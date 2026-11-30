@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/harleypig/termfb2/internal/app"
@@ -29,6 +30,12 @@ func TestRunWithoutTerminal(t *testing.T) {
 
 	if !errors.Is(err, ErrNoTerminal) {
 		t.Errorf("error = %v, want ErrNoTerminal", err)
+	}
+	// One line that goes on after the colon with the reason, and without the
+	// old hint: redirecting the output does not stop the UI.
+	const start = "cannot start the terminal UI: no "
+	if msg := err.Error(); !strings.HasPrefix(msg, start) || strings.Contains(msg, "\n") || strings.Contains(msg, "redirected") {
+		t.Errorf("message = %q, want one line that starts with %q", msg, start)
 	}
 	if stopped {
 		t.Error("the terminal was closed although it was never opened")

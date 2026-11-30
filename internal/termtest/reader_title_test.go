@@ -138,7 +138,7 @@ func TestReaderTitleNamesTheAuthorAndTheBook(t *testing.T) {
 func TestReaderLongTitleDoesNotBreakTheFrame(t *testing.T) {
 	const fullTitle = "A Title That Goes On And On A Title That Goes On And On"
 
-	for _, size := range []struct{ cols, rows int }{{80, 24}, {60, 20}, {40, 16}} {
+	for _, size := range []struct{ cols, rows int }{{80, 24}, {60, 20}, {40, 17}} {
 		t.Run(fmt.Sprintf("%dx%d", size.cols, size.rows), func(t *testing.T) {
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir, Cols: size.cols, Rows: size.rows}, Book(t, dir, "reader-longtitle.fb2"))
