@@ -18,7 +18,7 @@ const (
 	pathChildhood  = "/books/clarke/childhoods_end.fb2"
 )
 
-func addBook(d *ScribbleDb, filePath, first, last, title, genre, sequence string, pos, total int) {
+func addBook(d *FileDb, filePath, first, last, title, genre, sequence string, pos, total int) {
 	d.UpdateBookInDb(filePath, pos, total, &common.BookRecord{
 		FirstName: first,
 		LastName:  last,
