@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/harleypig/termfb2/common"
-	scribble "github.com/nanobox-io/golang-scribble"
-	"github.com/nu7hatch/gouuid"
 	"os"
 	path "path/filepath"
 	"sort"
@@ -13,8 +11,8 @@ import (
 	"time"
 )
 
-type ScribbleDb struct {
-	dbDriver *scribble.Driver
+type FileDb struct {
+	store *jsonStore
 
 	bookMap      map[string]common.BookRecord
 	bookList     []common.BookRecord
@@ -25,19 +23,19 @@ type ScribbleDb struct {
 	sortAsc  bool
 }
 
-func InitDb(dbPath string) *ScribbleDb {
-	db := new(ScribbleDb)
+func InitDb(dbPath string) *FileDb {
+	db := new(FileDb)
 	db.sortMode = common.FIELD_AUTHOR
 	db.sortAsc = true
-	db.dbDriver, _ = scribble.New(path.Join(dbPath, common.DBFILE), nil)
+	db.store = &jsonStore{dir: path.Join(dbPath, common.DBFILE, common.DBCOLLECTION)}
 
 	db.ReadDatabase()
 
 	return db
 }
 
-func (db *ScribbleDb) ReadDatabase() {
-	records, err := db.dbDriver.ReadAll(common.DBCOLLECTION)
+func (db *FileDb) ReadDatabase() {
+	records, err := db.store.readAll()
 	if err != nil {
 		return
 	}
@@ -47,7 +45,7 @@ func (db *ScribbleDb) ReadDatabase() {
 	db.bookFiltered = make([]common.BookRecord, 0)
 	for _, r := range records {
 		b := common.BookRecord{}
-		if err := json.Unmarshal([]byte(r), &b); err != nil {
+		if err := json.Unmarshal(r, &b); err != nil {
 			fmt.Printf("Failed to parse book list: %v\n", err)
 			os.Exit(1)
 		}
@@ -58,7 +56,7 @@ func (db *ScribbleDb) ReadDatabase() {
 	db.bookArraySort()
 }
 
-func (db *ScribbleDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) {
+func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) {
 	book, found := db.bookMap[bookPath]
 	if found {
 		if book.LineLast != pos || book.LineTotal != length {
@@ -68,12 +66,11 @@ func (db *ScribbleDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo 
 				t := time.Now()
 				book.Completed = t.Format(time.RFC3339)
 			}
-			db.dbDriver.Write(common.DBCOLLECTION, book.Id, &book)
+			db.store.write(book.Id, &book)
 		}
 	} else {
 		var book common.BookRecord
-		uid, _ := uuid.NewV4()
-		book.Id = uid.String()
+		book.Id = newID()
 		book.Title = bookInfo.Title
 		book.FirstName = bookInfo.FirstName
 		book.LastName = bookInfo.LastName
@@ -89,11 +86,11 @@ func (db *ScribbleDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo 
 			db.bookMap = make(map[string]common.BookRecord, 0)
 		}
 		db.bookMap[book.FilePath] = book
-		db.dbDriver.Write(common.DBCOLLECTION, book.Id, &book)
+		db.store.write(book.Id, &book)
 	}
 }
 
-func (db *ScribbleDb) bookMapToArray() []common.BookRecord {
+func (db *FileDb) bookMapToArray() []common.BookRecord {
 	arr := make([]common.BookRecord, 0, len(db.bookMap))
 	for _, b := range db.bookMap {
 		arr = append(arr, b)
@@ -102,7 +99,7 @@ func (db *ScribbleDb) bookMapToArray() []common.BookRecord {
 	return arr
 }
 
-func (db *ScribbleDb) bookFilter() []common.BookRecord {
+func (db *FileDb) bookFilter() []common.BookRecord {
 	list := make([]common.BookRecord, 0)
 
 	if len(db.bookList) == 0 {
@@ -127,7 +124,7 @@ func (db *ScribbleDb) bookFilter() []common.BookRecord {
 	return list
 }
 
-func (db *ScribbleDb) compareByAuthorTitleSequence(b1 *common.BookRecord, b2 *common.BookRecord, asc bool) bool {
+func (db *FileDb) compareByAuthorTitleSequence(b1 *common.BookRecord, b2 *common.BookRecord, asc bool) bool {
 	if b1.LastName < b2.LastName {
 		return asc
 	} else if b1.LastName > b2.LastName {
@@ -150,7 +147,7 @@ func (db *ScribbleDb) compareByAuthorTitleSequence(b1 *common.BookRecord, b2 *co
 	}
 }
 
-func (db *ScribbleDb) bookArraySort() {
+func (db *FileDb) bookArraySort() {
 	switch db.sortMode {
 	case common.FIELD_GENRE:
 		sort.SliceStable(db.bookFiltered, func(i, j int) bool {
@@ -223,7 +220,7 @@ func (db *ScribbleDb) bookArraySort() {
 	}
 }
 
-func (db *ScribbleDb) SetFilter(filter string) {
+func (db *FileDb) SetFilter(filter string) {
 	if filter == db.filter {
 		return
 	}
@@ -233,21 +230,21 @@ func (db *ScribbleDb) SetFilter(filter string) {
 	db.bookArraySort()
 }
 
-func (db *ScribbleDb) Filter() string {
+func (db *FileDb) Filter() string {
 	return db.filter
 }
 
-func (db *ScribbleDb) FilteredBooks() []common.BookRecord {
+func (db *FileDb) FilteredBooks() []common.BookRecord {
 	return db.bookFiltered
 }
 
-func (db *ScribbleDb) DeleteBookByIndex(index int) {
+func (db *FileDb) DeleteBookByIndex(index int) {
 	if index < 0 || index >= len(db.bookFiltered) {
 		return
 	}
 
 	book := db.bookFiltered[index]
-	db.dbDriver.Delete(common.DBCOLLECTION, book.Id)
+	db.store.remove(book.Id)
 	if index == len(db.bookFiltered)-1 {
 		db.bookFiltered = db.bookFiltered[:index]
 	} else {
@@ -270,11 +267,11 @@ func (db *ScribbleDb) DeleteBookByIndex(index int) {
 	}
 }
 
-func (db *ScribbleDb) BookList() []common.BookRecord {
+func (db *FileDb) BookList() []common.BookRecord {
 	return db.bookList
 }
 
-func (db *ScribbleDb) SetSortMode(field string, asc bool) {
+func (db *FileDb) SetSortMode(field string, asc bool) {
 	if field != db.sortMode || asc != db.sortAsc {
 		db.sortMode = field
 		db.sortAsc = asc
@@ -285,7 +282,7 @@ func (db *ScribbleDb) SetSortMode(field string, asc bool) {
 	}
 }
 
-func (db *ScribbleDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
+func (db *FileDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
 	b, found := db.bookMap[filePath]
 	return b, found
 }

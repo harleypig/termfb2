@@ -7,7 +7,6 @@ import (
 	fbutils "github.com/VladimirMarkelov/fb2text"
 	"github.com/harleypig/termfb2/common"
 	cf "github.com/harleypig/termfb2/config"
-	xs "github.com/huandu/xstrings"
 	term "github.com/nsf/termbox-go"
 	"os"
 	path "path/filepath"
@@ -208,7 +207,8 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 		case term.KeyBackspace:
 			filter := conf.DbDriver.Filter()
 			if filter != "" {
-				filter = xs.Slice(filter, 0, xs.Len(filter)-1)
+				_, size := utf8.DecodeLastRuneInString(filter)
+				filter = filter[:len(filter)-size]
 				conf.DbDriver.SetFilter(filter)
 
 				controls.bookTable.SetRowCount(len(conf.DbDriver.FilteredBooks()))

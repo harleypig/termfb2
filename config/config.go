@@ -7,7 +7,6 @@ import (
 	fbutils "github.com/VladimirMarkelov/fb2text"
 	"github.com/harleypig/termfb2/common"
 	"github.com/harleypig/termfb2/db"
-	homedir "github.com/mitchellh/go-homedir"
 	term "github.com/nsf/termbox-go"
 	"os"
 	path "path/filepath"
@@ -49,7 +48,7 @@ func InitConfig() *Config {
 }
 
 func (conf *Config) detectPaths() {
-	hd, homeerr := homedir.Dir()
+	hd, homeerr := os.UserHomeDir()
 	if homeerr != nil {
 		hd, homeerr = os.Getwd()
 		if homeerr != nil {
