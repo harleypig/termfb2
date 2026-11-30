@@ -20,4 +20,8 @@
 //
 //   - TERMFB2_BIN: a termfb2 binary to test. Without it the tests build one
 //     with the Go toolchain.
+//   - TERMFB2_KNOWN_BUGS: if set, the tests that are skipped because of a
+//     known bug run as well, to see whether the bug is still there. (Through
+//     scripts/terminal-tests.sh on Windows, also set WSLENV=TERMFB2_KNOWN_BUGS
+//     to hand the variable over to the Linux subsystem.)
 package termtest
