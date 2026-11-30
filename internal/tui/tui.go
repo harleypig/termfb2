@@ -69,11 +69,37 @@ func loadBook(controls *ControlList, conf *cf.Config) error {
 	if err != nil {
 		return err
 	}
-	controls.reader.SetLineCount(conf.LastLength)
-	conf.LastPosition = lastPosition
-	controls.reader.SetTopLine(conf.LastPosition)
+	showBook(controls, conf, lastPosition)
 
 	return nil
+}
+
+// setReaderPosition tells the reader widget that the book has lines lines
+// (more than 0) and shows it from the line position (0 to lines-1).
+//
+// The top line is moved to the first line before the number of lines is set
+// because of how clui v1.2.1 works: SetLineCount does nothing at all if the
+// current top line equals the new number of lines, and SetTopLine ignores a
+// line that is outside the current number of lines. Without the first step,
+// opening a book that has as many lines as the line number the previous book
+// was left at would keep the previous book's length in the widget.
+func setReaderPosition(reader *ui.TextReader, lines, position int) {
+	reader.SetTopLine(0)
+	reader.SetLineCount(lines)
+	reader.SetTopLine(position)
+}
+
+// showBook shows the current book of conf in the reader from the line
+// position, and makes the saved position and the window title match it. The
+// title is set here and not left to the reader's OnPositionChanged callback:
+// the widget does not call it for every change (see setReaderPosition).
+func showBook(controls *ControlList, conf *cf.Config, position int) {
+	lines := len(conf.Lines)
+	setReaderPosition(controls.reader, lines, position)
+
+	conf.LastPosition = position
+	conf.LastLength = lines
+	controls.mainWindow.SetTitle(app.ReaderTitle(position, lines, conf.Info))
 }
 
 // Creates a confirmation dialog to use it when asking about
@@ -255,9 +281,6 @@ func Run(conf *cf.Config, fileName, lastFileConf string) error {
 	// it is read from the last file info and database
 	app.RestorePosition(conf, fileName, lastFileConf)
 
-	savedPos := conf.LastPosition
-	controls.reader.SetLineCount(len(conf.Lines))
-
 	// override OnPositionChanged to update the current positon and
 	// percent read for an opened book
 	controls.reader.OnPositionChanged(func(topLine int, totalLines int) {
@@ -267,11 +290,10 @@ func Run(conf *cf.Config, fileName, lastFileConf string) error {
 		controls.mainWindow.SetTitle(app.ReaderTitle(topLine, totalLines, conf.Info))
 	})
 
-	controls.reader.SetTopLine(savedPos)
-	controls.reader.SetLineCount(len(conf.Lines))
 	controls.reader.OnDrawLine(func(ind int) string {
 		return app.BookLine(conf, ind)
 	})
+	showBook(&controls, conf, conf.LastPosition)
 
 	// start UI loop
 	ui.MainLoop()
