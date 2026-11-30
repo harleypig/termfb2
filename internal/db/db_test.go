@@ -295,19 +295,26 @@ func TestDeleteBook(t *testing.T) {
 	checkTitles(t, "after deleting the last row", d.FilteredBooks(), "Foundation")
 }
 
-// Known bugs tracked in issue #3. Remove the Skip calls when it is fixed.
+// The tests below check the in-memory state right after a change, without
+// reopening the database (issue #3).
+
+// countRecords returns the number of record files of a library.
+func countRecords(t *testing.T, dir string) int {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(dir, common.DBFILE, common.DBCOLLECTION))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
 
 func TestNewBookVisibleWithoutReopen(t *testing.T) {
-	t.Skip("known bug: a new book is not added to the in-memory lists (issue #3)")
-
 	d := InitDb(t.TempDir())
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
 	checkTitles(t, "after add", d.FilteredBooks(), "Foundation")
 }
 
 func TestUpdateVisibleWithoutReopen(t *testing.T) {
-	t.Skip("known bug: updates are not written back to the in-memory copies (issue #3)")
-
 	d := InitDb(newLibrary(t))
 	d.UpdateBookInDb(pathFoundation, 75, 100, &common.BookRecord{})
 
@@ -320,12 +327,191 @@ func TestUpdateVisibleWithoutReopen(t *testing.T) {
 }
 
 func TestDeletedBookNotFoundWithoutReopen(t *testing.T) {
-	t.Skip("known bug: delete does not remove the book from the path index (issue #3)")
-
 	d := InitDb(newLibrary(t))
 	d.DeleteBookByIndex(0)
 	if _, found := d.BookByFilePath(pathFoundation); found {
 		t.Error("deleted book is still found by file path")
+	}
+}
+
+func TestNewBookWithActiveFilter(t *testing.T) {
+	const (
+		pathMartian = "/books/bradbury/martian.fb2"
+		pathSolaris = "/books/lem/solaris.fb2"
+	)
+	d := InitDb(newLibrary(t))
+	d.SetSortMode(common.FIELD_TITLE, false)
+	d.SetFilter("bradbury")
+	checkTitles(t, "before add", d.FilteredBooks(), "Dandelion Wine")
+
+	// A matching book is shown at once, at its place in the sort order.
+	addBook(d, pathMartian, "Ray", "Bradbury", "The Martian Chronicles", "sf", "", 0, 100)
+	checkTitles(t, "matching book added", d.FilteredBooks(), "The Martian Chronicles", "Dandelion Wine")
+
+	// A book that does not match stays hidden, but is in the library.
+	addBook(d, pathSolaris, "Stanislaw", "Lem", "Solaris", "sf", "", 0, 100)
+	checkTitles(t, "other book added", d.FilteredBooks(), "The Martian Chronicles", "Dandelion Wine")
+	if _, found := d.BookByFilePath(pathSolaris); !found {
+		t.Error("a new book hidden by the filter is not found by file path")
+	}
+	if got := d.Filter(); got != "bradbury" {
+		t.Errorf("Filter() = %q after adding books, want %q", got, "bradbury")
+	}
+
+	d.SetFilter("")
+	checkTitles(t, "filter cleared", d.FilteredBooks(),
+		"The Martian Chronicles", "Solaris", "Foundation", "Dandelion Wine", "Childhood's End")
+}
+
+func TestUpdateKeepsSortOrder(t *testing.T) {
+	d := InitDb(newLibrary(t))
+	d.SetSortMode(common.FIELD_PERCENT, true)
+	checkTitles(t, "before update", d.FilteredBooks(), "Dandelion Wine", "Foundation", "Childhood's End")
+
+	// Dandelion Wine goes from 0% to 80%, past Foundation at 50%.
+	d.UpdateBookInDb(pathDandelion, 80, 100, &common.BookRecord{})
+	checkTitles(t, "after update", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
+	if b := d.FilteredBooks()[1]; b.LineLast != 80 {
+		t.Errorf("FilteredBooks position = %d, want 80", b.LineLast)
+	}
+
+	// The same holds while a filter is active.
+	d.SetFilter("o") // all three books
+	d.UpdateBookInDb(pathFoundation, 90, 100, &common.BookRecord{})
+	checkTitles(t, "after update with a filter", d.FilteredBooks(),
+		"Dandelion Wine", "Foundation", "Childhood's End")
+
+	// An update that changes nothing leaves everything as it was.
+	d.UpdateBookInDb(pathFoundation, 90, 100, &common.BookRecord{})
+	checkTitles(t, "after an unchanged update", d.FilteredBooks(),
+		"Dandelion Wine", "Foundation", "Childhood's End")
+}
+
+func TestCompletionVisibleWithoutReopen(t *testing.T) {
+	d := InitDb(newLibrary(t))
+	d.SetSortMode(common.FIELD_COMPLETED, false)
+	d.UpdateBookInDb(pathDandelion, 99, 100, &common.BookRecord{})
+
+	b, _ := d.BookByFilePath(pathDandelion)
+	if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
+		t.Errorf("Completed = %q is not RFC 3339: %v", b.Completed, err)
+	}
+	// Foundation is the only book left that is not completed.
+	if books := d.FilteredBooks(); books[2].Title != "Foundation" {
+		t.Errorf("last by completion is %q, want Foundation", books[2].Title)
+	}
+}
+
+func TestDeleteThenAddSamePath(t *testing.T) {
+	dir := newLibrary(t)
+	d := InitDb(dir)
+	old, _ := d.BookByFilePath(pathFoundation)
+
+	d.DeleteBookByIndex(0)
+	checkTitles(t, "after delete", d.FilteredBooks(), "Dandelion Wine", "Childhood's End")
+
+	// Updating another book must not bring the deleted one back.
+	d.UpdateBookInDb(pathDandelion, 5, 100, &common.BookRecord{})
+	if n := countRecords(t, dir); n != 2 {
+		t.Errorf("library has %d records after delete, want 2", n)
+	}
+
+	// The same file opened again is a new book: new metadata, new progress.
+	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation (2nd ed.)", "sf", "", 3, 200)
+	checkTitles(t, "after adding again", d.FilteredBooks(),
+		"Foundation (2nd ed.)", "Dandelion Wine", "Childhood's End")
+	b, found := d.BookByFilePath(pathFoundation)
+	if !found {
+		t.Fatal("book added again is not found by file path")
+	}
+	if b.LineLast != 3 || b.LineTotal != 200 || b.Title != "Foundation (2nd ed.)" {
+		t.Errorf("book added again kept old data: %+v", b)
+	}
+	if b.Id == "" || b.Id == old.Id {
+		t.Errorf("book added again has ID %q, want a new one (old %q)", b.Id, old.Id)
+	}
+
+	// Later updates go to the new record and do not create another one.
+	d.UpdateBookInDb(pathFoundation, 10, 200, &common.BookRecord{})
+	if n := countRecords(t, dir); n != 3 {
+		t.Errorf("library has %d records, want 3", n)
+	}
+	d = InitDb(dir)
+	checkTitles(t, "after reopen", d.FilteredBooks(),
+		"Foundation (2nd ed.)", "Dandelion Wine", "Childhood's End")
+	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 10 {
+		t.Errorf("position after reopen = %d, want 10", b.LineLast)
+	}
+}
+
+func TestDeleteWithActiveFilter(t *testing.T) {
+	dir := newLibrary(t)
+	d := InitDb(dir)
+	d.SetSortMode(common.FIELD_TITLE, true)
+	d.SetFilter("a") // all three books
+	shown := d.FilteredBooks()
+
+	d.DeleteBookByIndex(1) // Dandelion Wine
+	checkTitles(t, "after delete", d.FilteredBooks(), "Childhood's End", "Foundation")
+	// A list taken before the delete is not changed under the caller.
+	checkTitles(t, "list taken before delete", shown, "Childhood's End", "Dandelion Wine", "Foundation")
+
+	if _, found := d.BookByFilePath(pathDandelion); found {
+		t.Error("deleted book is still found by file path")
+	}
+	for _, p := range []string{pathFoundation, pathChildhood} {
+		if _, found := d.BookByFilePath(p); !found {
+			t.Errorf("%s is not found after deleting another book", p)
+		}
+	}
+	if n := countRecords(t, dir); n != 2 {
+		t.Errorf("library has %d records after delete, want 2", n)
+	}
+}
+
+func TestReadDatabaseTwice(t *testing.T) {
+	dir := newLibrary(t)
+	d := InitDb(dir)
+	d.ReadDatabase()
+	d.ReadDatabase()
+	checkTitles(t, "read three times", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
+
+	// Rereading picks up what another instance saved and drops what it
+	// deleted, and keeps the filter and the sort mode.
+	other := InitDb(dir)
+	other.DeleteBookByIndex(0) // Foundation
+	other.UpdateBookInDb(pathDandelion, 40, 100, &common.BookRecord{})
+
+	d.SetSortMode(common.FIELD_TITLE, true)
+	d.SetFilter("d")
+	d.ReadDatabase()
+	checkTitles(t, "reread with a filter", d.FilteredBooks(), "Childhood's End", "Dandelion Wine")
+	if _, found := d.BookByFilePath(pathFoundation); found {
+		t.Error("a book deleted on disk is still found after rereading")
+	}
+	if b, _ := d.BookByFilePath(pathDandelion); b.LineLast != 40 {
+		t.Errorf("position after rereading = %d, want 40", b.LineLast)
+	}
+
+	// Changes made after rereading still update one record each.
+	d.UpdateBookInDb(pathDandelion, 41, 100, &common.BookRecord{})
+	if n := countRecords(t, dir); n != 2 {
+		t.Errorf("library has %d records, want 2", n)
+	}
+}
+
+func TestReturnedBooksAreCopies(t *testing.T) {
+	d := InitDb(newLibrary(t))
+
+	b, _ := d.BookByFilePath(pathFoundation)
+	b.LineLast = 1
+	d.FilteredBooks()[0].Title = "Changed"
+	d.SetSortMode(common.FIELD_AUTHOR, false)
+
+	checkTitles(t, "after changing returned records", d.FilteredBooks(),
+		"Childhood's End", "Dandelion Wine", "Foundation")
+	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 50 {
+		t.Errorf("position = %d, want 50", b.LineLast)
 	}
 }
 
