@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>prose</genre>
+      <author>
+        <first-name>Jane</first-name>
+        <last-name>Doe</last-name>
+      </author>
+      <book-title>A Title That Goes On And On A Title That Goes On And On A Title That Goes On And On A Title That Goes On And On A Title That Goes On And On A Title That Goes On And On And Then Stops</book-title>
+      <lang>en</lang>
+    </title-info>
+  </description>
+  <body>
+    <section>
+      <p>The only paragraph of a book with a very long title.</p>
+    </section>
+  </body>
+</FictionBook>
