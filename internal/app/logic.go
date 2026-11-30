@@ -118,16 +118,16 @@ func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) (int, e
 
 // ReaderTitle generates the reader window title: percent read, the current
 // line out of the total, and a short book description. topLine starts from 0.
-// Without a book (no lines) the position is shown as 0 of 0.
+// Without a book (no lines) the position is shown as 0 of 0. The percent is
+// common.PercentRead, the same as in the library.
 func ReaderTitle(topLine, totalLines int, info fbutils.BookInfo) string {
 	if totalLines <= 0 {
 		return fmt.Sprintf("[0%%] [0/0] %s", TitleForBook(info))
 	}
 
-	topLine++
 	return fmt.Sprintf("[%v%%] [%v/%v] %s",
-		int(topLine*100/totalLines),
-		topLine, totalLines, TitleForBook(info))
+		common.PercentRead(topLine, totalLines),
+		topLine+1, totalLines, TitleForBook(info))
 }
 
 // LibraryTitle generates the library dialog title that shows the filter.
@@ -141,9 +141,10 @@ func RemoveBookPrompt(title string) string {
 }
 
 // CheckBookRemovable tells whether a book may be removed from the library.
-// The book that is open in the reader may not: its progress is saved to the
-// library when it is closed, which would put it straight back. The error is
-// the message to show to the user.
+// The book that is open in the reader may not: it is in the library from the
+// moment it is opened, and its progress is saved there when it is closed,
+// which would put it straight back. The error is the message to show to the
+// user.
 func CheckBookRemovable(conf *cf.Config, book common.BookRecord) error {
 	if conf.LastFile != "" && SameBook(conf, book.FilePath, conf.LastFile) {
 		return fmt.Errorf("'%s' is open in the reader and cannot be removed from the library", book.Title)
@@ -266,30 +267,103 @@ func LibraryCellText(db common.BookDb, row, col int) (string, bool) {
 	return GetBookColumnText(filtered[row], col), true
 }
 
+// LibraryStatusText returns the text for the bottom line of the library
+// dialog: the full text of the selected cell, which the table may show cut to
+// the width of its column. It is empty if no cell is selected (row or col is
+// -1, as the table reports it for an empty list) or the row is outside the
+// filtered book list.
+func LibraryStatusText(db common.BookDb, row, col int) string {
+	if col < 0 {
+		return ""
+	}
+	book, ok := LibraryBookAt(db, row)
+	if !ok {
+		return ""
+	}
+
+	return GetBookColumnText(book, col)
+}
+
+// libraryColumnFields lists the field every column of the library table
+// sorts by, in the order of the columns (see GetBookColumnText).
+var libraryColumnFields = []string{
+	common.FIELD_AUTHOR,
+	common.FIELD_TITLE,
+	common.FIELD_PERCENT,
+	common.FIELD_SEQUENCE,
+	common.FIELD_GENRE,
+	common.FIELD_ADDED,
+	common.FIELD_COMPLETED,
+	common.FIELD_FILEPATH,
+}
+
 // ApplySort changes the library sort mode after a column is chosen for
-// sorting. Every column sorts by its own field; the fields are listed in the
-// order of the columns in the library table (see GetBookColumnText).
+// sorting. Every column sorts by its own field (see libraryColumnFields).
 func ApplySort(db common.BookDb, col int, sort ui.SortOrder) {
 	if col == -1 {
 		return
 	}
-	fields := []string{
-		common.FIELD_AUTHOR,
-		common.FIELD_TITLE,
-		common.FIELD_PERCENT,
-		common.FIELD_SEQUENCE,
-		common.FIELD_GENRE,
-		common.FIELD_ADDED,
-		common.FIELD_COMPLETED,
-		common.FIELD_FILEPATH,
-	}
 
-	if sort == ui.SortNone || col >= len(fields) {
+	if sort == ui.SortNone || col >= len(libraryColumnFields) {
 		db.SetSortMode(common.FIELD_AUTHOR, true)
 		return
 	}
 
-	db.SetSortMode(fields[col], sort == ui.SortAsc)
+	db.SetSortMode(libraryColumnFields[col], sort == ui.SortAsc)
+}
+
+// LibrarySortMark tells which column header of the library table must show a
+// sort mark for the order the library is in, and which one. It is the
+// reverse of ApplySort and is used when the dialog is opened: the library
+// keeps its order while the program runs, a new table knows nothing of it.
+//
+// The column is -1 and the order SortNone if no header gets a mark: for the
+// default order (by author, ascending), which is also what switching the
+// sort off gives, and for a field that has no column.
+func LibrarySortMark(db common.BookDb) (col int, sort ui.SortOrder) {
+	field, asc := db.SortMode()
+	if field == common.FIELD_AUTHOR && asc {
+		return -1, ui.SortNone
+	}
+
+	for i, f := range libraryColumnFields {
+		if f == field {
+			if asc {
+				return i, ui.SortAsc
+			}
+			return i, ui.SortDesc
+		}
+	}
+
+	return -1, ui.SortNone
+}
+
+// ConfirmKeyAction tells the "Remove book" confirmation what a key press
+// resulted in.
+type ConfirmKeyAction int
+
+const (
+	// ConfirmKeyIgnored - the key is not one of the confirmation's own keys.
+	ConfirmKeyIgnored ConfirmKeyAction = iota
+	// ConfirmKeyCancel - close the confirmation and remove nothing.
+	ConfirmKeyCancel
+	// ConfirmKeyPress - press the button that has the focus.
+	ConfirmKeyPress
+)
+
+// HandleConfirmKey decides what a key that the buttons of the "Remove book"
+// confirmation did not use does. The buttons of the UI library react to
+// Space only, and nothing in a window reacts to Escape; people expect Escape
+// to cancel and Enter to press the button that has the focus.
+func HandleConfirmKey(key term.Key) ConfirmKeyAction {
+	switch key {
+	case term.KeyEsc:
+		return ConfirmKeyCancel
+	case term.KeyEnter:
+		return ConfirmKeyPress
+	}
+
+	return ConfirmKeyIgnored
 }
 
 // BookRecordFromInfo copies the book description to a library record.

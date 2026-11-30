@@ -198,6 +198,134 @@ func TestParseBook(t *testing.T) {
 	}
 }
 
+// parseBody parses a book whose only body holds the given XML.
+func parseBody(t *testing.T, body string) []string {
+	t.Helper()
+	const head = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info>` +
+		`<book-title>Inline</book-title></title-info></description><body>`
+
+	_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(head+body+`</body></FictionBook>`)), true)
+	if err != nil {
+		t.Fatalf("%s: %v", body, err)
+	}
+	return lines
+}
+
+func checkLines(t *testing.T, body string, want ...string) {
+	t.Helper()
+	got := parseBody(t, body)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(got) != len(want) {
+		t.Errorf("%s\n got  %q\n want %q", body, got, want)
+	}
+}
+
+// A tag inside a line of text does not break the paragraph it is in: the
+// text before it stays, its own text is in its place, the text after it
+// follows (#61).
+func TestParseBookInlineTags(t *testing.T) {
+	for _, tag := range []string{"a", "sub", "sup", "strikethrough", "code", "style"} {
+		open, end := "<"+tag+">", "</"+tag+">"
+		if tag == "a" {
+			open = `<a l:href="#n1" type="note">`
+		}
+		in := open + "[1]" + end
+
+		checkLines(t, "<section><p>"+in+" at the start.</p></section>", "{{section}}", "[1] at the start.")
+		checkLines(t, "<section><p>Before"+in+" and after.</p></section>", "{{section}}", "Before[1] and after.")
+		checkLines(t, "<section><p>At the end"+in+"</p></section>", "{{section}}", "At the end[1]")
+		checkLines(t, "<section><p>"+in+"</p></section>", "{{section}}", "[1]")
+		checkLines(t, "<section><p>One"+in+", two"+in+" and the rest.</p><p>Next.</p></section>",
+			"{{section}}", "One[1], two[1] and the rest.", "Next.")
+		checkLines(t, "<section><p>In <emphasis>emphasis"+in+" here</emphasis> and after.</p></section>",
+			"{{section}}", "In {{emon}}emphasis[1] here{{emoff}} and after.")
+		checkLines(t, "<section><p>Around "+open+"some <strong>strong</strong> words"+end+" and after.</p></section>",
+			"{{section}}", "Around some {{emon}}strong{{emoff}} words and after.")
+
+		// in the other blocks of text
+		checkLines(t, "<title><p>A title"+in+"</p><p>"+in+" second line</p></title>",
+			"{{title}}A title[1]", "{{title}}[1] second line")
+		checkLines(t, "<epigraph><p>An epigraph"+in+" goes on.</p><text-author>Author"+in+"</text-author></epigraph>",
+			"{{epi}}An epigraph[1] goes on.", "{{epiauth}}Author[1]")
+		checkLines(t, "<section><subtitle>Sub"+in+" title</subtitle><poem><stanza><v>Verse"+in+",</v><v>verse.</v></stanza></poem>"+
+			"<cite><p>Cite"+in+".</p><text-author>Who"+in+"</text-author></cite></section>",
+			"{{section}}", "Sub[1] title", "Verse[1],", "verse.", "Cite[1].", "Who[1]")
+	}
+}
+
+// An image has no text: inside a paragraph it leaves no trace, and between
+// paragraphs it is skipped as before.
+func TestParseBookImage(t *testing.T) {
+	const image = `<image l:href="#picture.png"/>`
+
+	checkLines(t, "<section><p>"+image+"At the start.</p></section>", "{{section}}", "At the start.")
+	checkLines(t, "<section><p>Before"+image+", and after.</p></section>", "{{section}}", "Before, and after.")
+	checkLines(t, "<section><p>Before "+image+" and after.</p></section>", "{{section}}", "Before and after.")
+	checkLines(t, "<section><p>At the end."+image+"</p></section>", "{{section}}", "At the end.")
+	checkLines(t, "<section><p>"+image+"</p></section>", "{{section}}")
+	checkLines(t, "<section><p>One.</p>"+image+"<p>Two.</p></section>", "{{section}}", "One.", "Two.")
+	checkLines(t, image+"<section>"+image+"<title><p>Title</p></title>"+image+"<p>Text.</p>"+image+"</section>",
+		"{{section}}", "{{title}}Title", "Text.")
+}
+
+// The tags that make a paragraph of their own still do.
+func TestParseBookBlocks(t *testing.T) {
+	checkLines(t, `<title><p>Book</p><p>Title</p></title>
+<epigraph><p>Epigraph.</p><text-author>Author</text-author></epigraph>
+<section>
+  <title><p>Chapter</p></title>
+  <p>One.</p>
+  <empty-line/>
+  <p>Two <emphasis>and</emphasis> a half.</p>
+  <subtitle>* * *</subtitle>
+  <poem><title><p>Poem</p></title><stanza><v>Verse one,</v><v>verse two.</v></stanza><text-author>Poet</text-author></poem>
+  <cite><p>Cite.</p><subtitle>Sub</subtitle><text-author>Somebody</text-author></cite>
+  <table><tr><th>Head</th><td>Cell</td></tr></table>
+  <section><p>Inner.</p></section>
+</section>`,
+		"{{title}}Book", "{{title}}Title",
+		"{{epi}}Epigraph.", "{{epiauth}}Author",
+		"{{section}}", "{{title}}Chapter",
+		"One.", "", "Two {{emon}}and{{emoff}} a half.", "* * *",
+		"{{title}}Poem", "Verse one,", "verse two.", "Poet",
+		"Cite.", "Sub", "Somebody",
+		"Head", "Cell",
+		"{{section}}", "Inner.")
+}
+
+// Inline tags in the description do not spoil its fields or leak into the
+// text.
+func TestParseBookInlineInDescription(t *testing.T) {
+	const withLinks = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>sf</genre>
+      <author><first-name>Jane</first-name><last-name>Doe</last-name></author>
+      <book-title>Sample Book</book-title>
+      <annotation><p>See <a l:href="http://example.com/">the site</a> and x<sup>2</sup></p></annotation>
+      <coverpage><image l:href="#cover.png"/></coverpage>
+      <lang>en</lang>
+      <sequence name="Samples" number="3"/>
+    </title-info>
+    <document-info><history><p>Made <code>by hand</code></p></history></document-info>
+  </description>
+  <body><section><p>Text.</p></section></body>
+  <binary id="cover.png" content-type="image/png">iVBORw0KGgo=</binary>
+</FictionBook>
+`
+	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(withLinks)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info != bookInfo {
+		t.Errorf("info = %+v, want %+v", info, bookInfo)
+	}
+	if want := []string{"{{section}}", "Text."}; strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Errorf("lines = %q, want %q", lines, want)
+	}
+}
+
 func TestParseBookPacked(t *testing.T) {
 	_, plain, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)
 	if err != nil {

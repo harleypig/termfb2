@@ -180,8 +180,6 @@ func TestLibraryFilterThatMatchesNothing(t *testing.T) {
 // After a filter that matched nothing is cleared, a row is selected again,
 // so that Enter and Delete work on it.
 func TestLibrarySelectionAfterAFilterThatMatchedNothing(t *testing.T) {
-	t.Skip("known bug: after the filter matched nothing, no row is selected when the books come back; Enter closes the dialog without opening a book and Delete does nothing, until an arrow key is pressed")
-
 	_, s := startStandardLibrary(t, Options{})
 
 	s.Press("Down", "Right")
@@ -215,8 +213,6 @@ func TestLibrarySelectionAfterAFilterThatMatchedNothing(t *testing.T) {
 // has changed under the selection: when a filter, a sort or a delete puts
 // another book into the selected row.
 func TestLibraryBottomLineAfterTheListChanges(t *testing.T) {
-	t.Skip("known bug: the bottom line keeps the text of the cell that was selected before a filter, a sort or a delete put another book into the selected row")
-
 	t.Run("filter", func(t *testing.T) {
 		_, s := startStandardLibrary(t, Options{})
 		s.Press("Right")

@@ -253,7 +253,7 @@ func TestVeryLargeTerminal(t *testing.T) {
 	s := Start(t, Options{Dir: dir, Cols: cols, Rows: rows}, book)
 
 	// Nothing of the title line is cut.
-	screen := s.waitFrame("[3%] [1/27] J.Doe - The Golden Sample", cols, rows)
+	screen := s.waitFrame("[3%] [1/26] J.Doe - The Golden Sample", cols, rows)
 	text := textOf(screen)
 
 	// The title is centred in 298 columns.
@@ -273,7 +273,7 @@ func TestVeryLargeTerminal(t *testing.T) {
 
 	// The whole book is on the screen; a page down goes to its last line.
 	s.Press("PageDown")
-	s.waitFrame("[100%] [27/27]", cols, rows)
+	s.waitFrame("[100%] [26/26]", cols, rows)
 
 	s.Press("F2")
 	screen = s.waitFrame("Book list []", cols, rows)
@@ -281,12 +281,12 @@ func TestVeryLargeTerminal(t *testing.T) {
 		t.Errorf("the last column of the library is not on the screen: %q", strings.TrimRight(screen[1], " ║▲"))
 	}
 	s.Press("Escape")
-	s.waitFrame("[27/27]", cols, rows)
+	s.waitFrame("[26/26]", cols, rows)
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	if _, line, total := s.LastFile(); line != 26 || total != 27 {
-		t.Errorf("saved position = %d/%d, want 26/27", line, total)
+	if _, line, total := s.LastFile(); line != 25 || total != 26 {
+		t.Errorf("saved position = %d/%d, want 25/26", line, total)
 	}
 }

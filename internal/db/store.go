@@ -25,6 +25,11 @@ type jsonStore struct {
 // write saves a record under the given ID, replacing any previous version.
 // The data goes to a temporary file first so a failed write cannot leave a
 // truncated record behind.
+//
+// The temporary file is a detail of how the record is written, so an error
+// names the directory of the records instead of it. The name of the record
+// file is left out as well: for a new record it is a random ID that nobody
+// has seen.
 func (s *jsonStore) write(id string, v interface{}) error {
 	if id == "" {
 		return fmt.Errorf("cannot save a record without an ID")
@@ -41,9 +46,28 @@ func (s *jsonStore) write(id string, v interface{}) error {
 	finalPath := filepath.Join(s.dir, id+recordExt)
 	tmpPath := finalPath + ".tmp"
 	if err := os.WriteFile(tmpPath, data, 0644); err != nil {
-		return err
+		return s.writeError(err)
 	}
-	return os.Rename(tmpPath, finalPath)
+	if err := os.Rename(tmpPath, finalPath); err != nil {
+		return s.writeError(err)
+	}
+	return nil
+}
+
+// writeError describes a failure to write a record file: where the records
+// are and the reason, without the system call and the file name of err. The
+// operating system error stays in the chain.
+func (s *jsonStore) writeError(err error) error {
+	var pathErr *fs.PathError
+	var linkErr *os.LinkError
+	switch {
+	case errors.As(err, &pathErr):
+		err = pathErr.Err
+	case errors.As(err, &linkErr):
+		err = linkErr.Err
+	}
+
+	return fmt.Errorf("cannot write to %s: %w", s.dir, err)
 }
 
 // storedRecord is one record file: its name and either its raw contents or

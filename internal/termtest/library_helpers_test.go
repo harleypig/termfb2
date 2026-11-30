@@ -224,11 +224,11 @@ func libraryFB2(b libBook) string {
 }
 
 // libraryDone is the text of the Done column for a record: the line the book
-// was left at (from 0) as a percentage of its lines, rounded down. The reader
-// counts the same line from 1 in its title, so the two disagree; see
+// was left at (from 0 in the record, counted from 1 here) as a percentage of
+// its lines, rounded down. It is the percent of the reader's title; see
 // TestLibraryDoneAgreesWithReader.
 func libraryDone(lineLast, lineTotal int) string {
-	return fmt.Sprintf("%d%%", lineLast*100/lineTotal)
+	return fmt.Sprintf("%d%%", (lineLast+1)*100/lineTotal)
 }
 
 // The columns of the library table, as indexes into a row of libraryView.
@@ -431,21 +431,24 @@ func (s *Session) WaitLibrarySelected(wantRow, wantCell string) {
 // did NOT happen.
 const librarySettle = 400 * time.Millisecond
 
-// LibraryUnchanged fails the test if, for a short while, the program ends or
-// the screen becomes different from before.
+// LibraryUnchanged fails the test if, for a short while, the program ends,
+// or if after that while the screen is not as it was before.
+//
+// A screen that differs in between is not a failure: after every key the UI
+// library draws all windows again from the bottom one up and sends each to
+// the terminal on its own, so for a moment the reader is on the screen
+// without the dialog, or with half of it. A look at the screen can catch
+// that moment; what the key did is on the screen after it.
 func (s *Session) LibraryUnchanged(before []string) {
 	s.t.Helper()
-	want := strings.Join(before, "\n")
 	deadline := time.Now().Add(librarySettle)
 	for time.Now().Before(deadline) {
 		if !s.Running() {
 			s.t.Fatalf("the program ended; standard error:\n%s", s.Stderr())
 		}
-		if now := strings.Join(s.Screen(), "\n"); now != want {
-			s.t.Fatalf("the screen changed; it was:\n%s\nand is now:\n%s", want, now)
-		}
 		time.Sleep(pollInterval)
 	}
+	s.WaitLibraryScreen(before)
 }
 
 // WaitLibraryScreen waits until the screen is exactly as it was before.
@@ -511,7 +514,9 @@ const (
 )
 
 // libraryExtraBook is a book that is not in the standard library: the one to
-// read when the open book must not be in the list.
+// read when the open book must be new to the library. It is added to the
+// library when it is opened, between Dickens and Tolstoy in the default
+// order.
 func libraryExtraBook() libBook {
 	return libBook{File: "extra.fb2", First: "Mary", Last: "Shelley", Title: "Frankenstein", Genre: "horror"}
 }

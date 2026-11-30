@@ -25,6 +25,9 @@ type fakeDb struct {
 	sortCalls      []sortCall
 	deleted        []int
 	updates        int
+	// what the last UpdateBookInDb was called with
+	lastPath                 string
+	lastPosition, lastLength int
 	// updateErr is returned by UpdateBookInDb
 	updateErr error
 }
@@ -52,11 +55,22 @@ func (f *fakeDb) DeleteBookByIndex(index int) error {
 
 func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) error {
 	f.updates++
+	f.lastPath, f.lastPosition, f.lastLength = bookPath, position, length
 	return f.updateErr
 }
 
 func (f *fakeDb) SetSortMode(field string, asc bool) {
 	f.sortCalls = append(f.sortCalls, sortCall{field, asc})
+}
+
+// SortMode returns what the last SetSortMode call set; like the library, a
+// fake that was never sorted is in the default order.
+func (f *fakeDb) SortMode() (string, bool) {
+	if len(f.sortCalls) == 0 {
+		return common.FIELD_AUTHOR, true
+	}
+	last := f.sortCalls[len(f.sortCalls)-1]
+	return last.field, last.asc
 }
 
 func (f *fakeDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
@@ -967,7 +981,7 @@ func TestLibraryCellText(t *testing.T) {
 	}{
 		{0, 0, "Asimov, Isaac", true},
 		{0, 1, "Foundation", true},
-		{0, 2, "50%", true},
+		{0, 2, "51%", true},
 		{1, 1, "Dandelion Wine", true},
 		{1, 99, "", true}, // unknown column of an existing row
 		{2, 0, "", false}, // the table can ask for rows that were just filtered out
@@ -1016,6 +1030,120 @@ func TestApplySort(t *testing.T) {
 			ApplySort(db, tt.col, tt.sort)
 			if !reflect.DeepEqual(db.sortCalls, tt.want) {
 				t.Errorf("SetSortMode calls = %+v, want %+v", db.sortCalls, tt.want)
+			}
+		})
+	}
+}
+
+// LibrarySortMark is the reverse of ApplySort: whatever F4 did to a column,
+// a table that is created afterwards marks the same column the same way.
+func TestLibrarySortMark(t *testing.T) {
+	for col := 0; col < 8; col++ {
+		for _, sort := range []ui.SortOrder{ui.SortAsc, ui.SortDesc, ui.SortNone} {
+			db := &fakeDb{}
+			ApplySort(db, col, sort)
+
+			gotCol, gotSort := LibrarySortMark(db)
+
+			wantCol, wantSort := col, sort
+			// no mark for the default order: sorting switched off, or
+			// by the author ascending, which is the same order
+			if sort == ui.SortNone || (col == 0 && sort == ui.SortAsc) {
+				wantCol, wantSort = -1, ui.SortNone
+			}
+			if gotCol != wantCol || gotSort != wantSort {
+				t.Errorf("after ApplySort(%d, %v): mark = column %d, %v; want column %d, %v",
+					col, sort, gotCol, gotSort, wantCol, wantSort)
+			}
+		}
+	}
+}
+
+func TestLibrarySortMarkWithoutAColumn(t *testing.T) {
+	tests := []struct {
+		name  string
+		field string
+		asc   bool
+	}{
+		{"library that was never sorted", common.FIELD_AUTHOR, true},
+		{"unknown field", "no such field", true},
+		{"unknown field descending", "no such field", false},
+		{"no field", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &fakeDb{sortCalls: []sortCall{{tt.field, tt.asc}}}
+			if col, sort := LibrarySortMark(db); col != -1 || sort != ui.SortNone {
+				t.Errorf("mark = column %d, %v; want none", col, sort)
+			}
+		})
+	}
+
+	if col, sort := LibrarySortMark(&fakeDb{}); col != -1 || sort != ui.SortNone {
+		t.Errorf("never sorted: mark = column %d, %v; want none", col, sort)
+	}
+}
+
+func TestLibraryStatusText(t *testing.T) {
+	db := &fakeDb{books: []common.BookRecord{
+		{FirstName: "Isaac", LastName: "Asimov", Title: "Foundation", Genre: "sf", FilePath: "found.fb2"},
+		{FirstName: "Leo", LastName: "Tolstoy", Title: "War and Peace", Sequence: "Epics", FilePath: "peace.fb2"},
+	}}
+	tests := []struct {
+		name     string
+		row, col int
+		want     string
+	}{
+		{"first cell", 0, 0, "Asimov, Isaac"},
+		{"title", 0, 1, "Foundation"},
+		{"second row", 1, 1, "War and Peace"},
+		{"sequence", 1, 3, "Epics"},
+		{"empty cell", 0, 3, ""},
+		{"file path", 1, 7, "peace.fb2"},
+		{"no row selected", -1, 0, ""},
+		{"no column selected", 0, -1, ""},
+		{"nothing selected", -1, -1, ""},
+		{"row after the list", 2, 1, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := LibraryStatusText(db, tt.row, tt.col); got != tt.want {
+				t.Errorf("LibraryStatusText(%d, %d) = %q, want %q", tt.row, tt.col, got, tt.want)
+			}
+		})
+	}
+
+	// the same cell after the list changed under it
+	db.books = db.books[1:]
+	if got := LibraryStatusText(db, 0, 1); got != "War and Peace" {
+		t.Errorf("after the list changed: %q, want %q", got, "War and Peace")
+	}
+	db.books = nil
+	if got := LibraryStatusText(db, 0, 1); got != "" {
+		t.Errorf("empty list: %q, want nothing", got)
+	}
+}
+
+func TestHandleConfirmKey(t *testing.T) {
+	tests := []struct {
+		name string
+		key  term.Key
+		want ConfirmKeyAction
+	}{
+		{"Escape cancels", term.KeyEsc, ConfirmKeyCancel},
+		{"Enter presses the focused button", term.KeyEnter, ConfirmKeyPress},
+		// Space is the button's own key and does not get here; if it did,
+		// it must not answer the question a second time
+		{"Space", term.KeySpace, ConfirmKeyIgnored},
+		{"Delete", term.KeyDelete, ConfirmKeyIgnored},
+		{"Backspace", term.KeyBackspace2, ConfirmKeyIgnored},
+		{"F2", term.KeyF2, ConfirmKeyIgnored},
+		{"a letter", 0, ConfirmKeyIgnored},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := HandleConfirmKey(tt.key); got != tt.want {
+				t.Errorf("HandleConfirmKey(%v) = %v, want %v", tt.key, got, tt.want)
 			}
 		})
 	}

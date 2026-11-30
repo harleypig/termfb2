@@ -17,7 +17,7 @@ var update = flag.Bool("update", false, "rewrite the golden files with the curre
 //
 // To accept a change on purpose: go test ./internal/fb2text -update
 func TestGolden(t *testing.T) {
-	for _, name := range []string{"english", "russian"} {
+	for _, name := range []string{"english", "russian", "inline"} {
 		t.Run(name, func(t *testing.T) {
 			got := goldenOutput(t, filepath.Join("testdata", name+".fb2"))
 			goldenPath := filepath.Join("testdata", name+".golden")

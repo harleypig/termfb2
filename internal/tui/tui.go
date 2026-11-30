@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/app"
 	"github.com/harleypig/termfb2/internal/common"
@@ -39,9 +38,10 @@ type ControlList struct {
 	// The row of the book the confirmation dialog asks about
 	askRow int
 
-	// Failures to save the progress of a book that was replaced by another
-	// one from the library. Nothing can be printed while the UI is active, so
-	// they are kept until Run returns.
+	// Failures to add a book to the library when it was opened, and to save
+	// the progress of a book that was replaced by another one from the
+	// library. Nothing can be printed while the UI is active, so they are
+	// kept until Run returns.
 	saveErrors []error
 }
 
@@ -107,15 +107,73 @@ func showBook(controls *ControlList, conf *cf.Config, position int) {
 	controls.mainWindow.SetTitle(app.ReaderTitle(position, lines, conf.Info))
 }
 
-// setLibraryRowCount tells the library table how many books there are now.
+// setLibraryRowCount tells the library table how many books there are now
+// and keeps a row selected whenever there is one.
 //
 // clui's SetRowCount leaves the selected row where it was, so after a filter
 // or a delete has shortened the list the selection can point past its end.
 // SetSelectedRow limits a row to the list (and does nothing else in clui
 // v1.2.1), so setting the selected row to itself brings it back inside.
+//
+// For an empty list that makes the selection "none" (-1), and it stays so
+// when the books come back: Enter and Delete would do nothing until an arrow
+// key is pressed. clui has no call that selects a given row, but limiting a
+// row to a list of one row selects the first one, so the table is told for a
+// moment that it has one row. The table may still be scrolled to where the
+// selection was before, so it is asked to show the selected row.
 func setLibraryRowCount(table *ui.TableView, count int) {
+	if count > 0 && table.SelectedRow() < 0 {
+		table.SetRowCount(1)
+		table.SetSelectedRow(1)
+		table.SetRowCount(count)
+		table.EnsureRowVisible()
+		return
+	}
 	table.SetRowCount(count)
 	table.SetSelectedRow(table.SelectedRow())
+}
+
+// showLibraryCell shows the full text of the selected cell in the bottom
+// line of the library dialog, or clears the line if no cell is selected.
+//
+// clui reports a selection only when the number of the row or the column
+// changes: not when the dialog opens, and not when a filter, a sort or a
+// delete puts another book into the selected row. So this is called from
+// every place that changes the list, see libraryListChanged.
+func showLibraryCell(controls *ControlList, conf *cf.Config) {
+	table := controls.bookTable
+	controls.bookInfoDetail.SetTitle(
+		app.LibraryStatusText(conf.DbDriver, table.SelectedRow(), table.SelectedCol()))
+}
+
+// libraryListChanged makes the library dialog match the book list after it
+// has changed (and when the dialog opens): the number of rows, the selected
+// row, the filter in the title and the bottom line.
+func libraryListChanged(controls *ControlList, conf *cf.Config) {
+	setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
+	controls.bookListWindow.SetTitle(app.LibraryTitle(conf.DbDriver.Filter()))
+	showLibraryCell(controls, conf)
+}
+
+// closeBookConfirm hides the delete confirmation and gives the keyboard back
+// to the library.
+func closeBookConfirm(controls *ControlList) {
+	controls.askWindow.SetModal(false)
+	controls.askWindow.SetVisible(false)
+	ui.ActivateControl(controls.bookListWindow, controls.bookTable)
+}
+
+// removeAskedBook removes the book the confirmation asks about and closes
+// the confirmation.
+func removeAskedBook(controls *ControlList, conf *cf.Config) {
+	err := conf.DbDriver.DeleteBookByIndex(controls.askRow)
+	// the real list: the book is still there if deleting failed
+	libraryListChanged(controls, conf)
+	closeBookConfirm(controls)
+
+	if err != nil {
+		controls.bookInfoDetail.SetTitle(err.Error())
+	}
 }
 
 // Creates a confirmation dialog to use it when asking about
@@ -144,23 +202,29 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 	// The dialog is shown only from the library, so the library is ON here.
 	// The row to delete is set when the dialog is shown.
 	controls.askRemove.OnClick(func(ev ui.Event) {
-		err := conf.DbDriver.DeleteBookByIndex(controls.askRow)
-		// the real length: the book is still there if deleting failed
-		setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
-
-		controls.askWindow.SetModal(false)
-		controls.askWindow.SetVisible(false)
-		ui.ActivateControl(controls.bookListWindow, controls.bookTable)
-
-		if err != nil {
-			controls.bookInfoDetail.SetTitle(err.Error())
-		}
+		removeAskedBook(controls, conf)
 	})
 	controls.askCancel.OnClick(func(ev ui.Event) {
-		controls.askWindow.SetModal(false)
-		controls.askWindow.SetVisible(false)
-		ui.ActivateControl(controls.bookListWindow, controls.bookTable)
+		closeBookConfirm(controls)
 	})
+	// The buttons of clui react to Space only and nothing reacts to Escape.
+	// The window gets the keys its buttons did not use: Escape cancels and
+	// Enter presses the button that has the focus (app.HandleConfirmKey).
+	controls.askWindow.OnKeyDown(func(ev ui.Event, data any) bool {
+		switch app.HandleConfirmKey(ev.Key) {
+		case app.ConfirmKeyCancel:
+			closeBookConfirm(controls)
+			return true
+		case app.ConfirmKeyPress:
+			if ui.ActiveControl(controls.askWindow) == ui.Control(controls.askRemove) {
+				removeAskedBook(controls, conf)
+			} else {
+				closeBookConfirm(controls)
+			}
+			return true
+		}
+		return false
+	}, nil)
 
 	controls.askWindow.SetVisible(false)
 	controls.askWindow.OnClose(func(ev ui.Event) bool {
@@ -169,6 +233,32 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 		ui.ActivateControl(controls.bookListWindow, controls.bookTable)
 		return false
 	})
+}
+
+// libraryColumns returns the columns of the library table, with the sort
+// mark of the order the library is in.
+func libraryColumns(db common.BookDb) []ui.Column {
+	// Every column is at least one character wider than its name: the table
+	// draws the sort mark in the last character of the header.
+	cols := []ui.Column{
+		ui.Column{Title: "Author", Width: 16, Alignment: ui.AlignLeft},
+		ui.Column{Title: "Title", Width: 25, Alignment: ui.AlignLeft},
+		ui.Column{Title: "Done", Width: 5, Alignment: ui.AlignRight},
+		ui.Column{Title: "Sequence", Width: 9, Alignment: ui.AlignLeft},
+		ui.Column{Title: "Genre", Width: 8, Alignment: ui.AlignLeft},
+		ui.Column{Title: "Added", Width: 20, Alignment: ui.AlignLeft},
+		ui.Column{Title: "Completed", Width: 20, Alignment: ui.AlignLeft},
+		ui.Column{Title: "FilePath", Width: 100, Alignment: ui.AlignLeft},
+	}
+	// The library keeps its sort order (and its filter) while the program
+	// runs, so a dialog that is opened again must show the mark of that
+	// order: a new table has none, and the first F4 would then only change
+	// the mark.
+	if col, sort := app.LibrarySortMark(db); col >= 0 && col < len(cols) {
+		cols[col].Sort = sort
+	}
+
+	return cols
 }
 
 // Creates and shows a book library dialog - available only if
@@ -185,20 +275,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	controls.bookTable.SetShowRowNumber(true)
 	controls.bookListWindow.SetMaximized(true)
 
-	setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
-	controls.bookListWindow.SetTitle(fmt.Sprintf("Book list [%s]", conf.DbDriver.Filter()))
-
-	cols := []ui.Column{
-		ui.Column{Title: "Author", Width: 16, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Title", Width: 25, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Done", Width: 4, Alignment: ui.AlignRight},
-		ui.Column{Title: "Sequence", Width: 8, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Genre", Width: 8, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Added", Width: 20, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Completed", Width: 20, Alignment: ui.AlignLeft},
-		ui.Column{Title: "FilePath", Width: 100, Alignment: ui.AlignLeft},
-	}
-	controls.bookTable.SetColumns(cols)
+	controls.bookTable.SetColumns(libraryColumns(conf.DbDriver))
 
 	// override OnKeyDown to support incremental search and
 	// opening selected book by pressing Enter
@@ -210,8 +287,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 		case app.LibraryKeyHandled:
 			return true
 		case app.LibraryKeyFilterChanged:
-			setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
-			controls.bookListWindow.SetTitle(app.LibraryTitle(conf.DbDriver.Filter()))
+			libraryListChanged(controls, conf)
 			return true
 		case app.LibraryKeyClose:
 			go ui.PutEvent(ui.Event{Type: ui.EventCloseWindow})
@@ -228,10 +304,14 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 						controls.bookInfoDetail.SetTitle(err.Error())
 						return true
 					}
+					// the book that is open now is in the library from now
+					// on; a failure is reported like a failed save
+					saveErr = app.JoinErrors(saveErr, app.RecordBook(conf))
 					if saveErr != nil {
 						// the new book is open, but the progress of the
-						// previous one is lost: keep the dialog open to
-						// show that, and report it again on exit
+						// previous one is lost, or the new one could not
+						// be recorded: keep the dialog open to show that,
+						// and report it again on exit
 						controls.saveErrors = append(controls.saveErrors, saveErr)
 						controls.bookInfoDetail.SetTitle(saveErr.Error())
 						return true
@@ -254,12 +334,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// override onSelect to display full cell text in a 'statusbar' - the
 	// widget at the bottom of the dialog
 	controls.bookTable.OnSelectCell(func(col, row int) {
-		if col == -1 {
-			return
-		}
-		if book, ok := app.LibraryBookAt(conf.DbDriver, row); ok {
-			controls.bookInfoDetail.SetTitle(app.GetBookColumnText(book, col))
-		}
+		showLibraryCell(controls, conf)
 	})
 
 	// override it to do custom sorting and delete a book from library
@@ -290,7 +365,11 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 		}
 
 		app.ApplySort(conf.DbDriver, ev.Col, ev.Sort)
+		libraryListChanged(controls, conf)
 	})
+
+	// the dialog opens with its list, title and bottom line up to date
+	libraryListChanged(controls, conf)
 }
 
 // ErrNoTerminal is returned by Run when the terminal UI cannot be started:
@@ -311,10 +390,11 @@ var (
 // its FileName is the open path of the book (see app.ChooseBook).
 //
 // If there is no terminal, ErrNoTerminal is returned. If the book cannot be
-// shown, an error is returned and nothing is saved. If the progress of a book
-// could not be saved, now or when another book was opened from the library,
-// an error tells what was lost. The terminal is restored before Run returns
-// in every case, so the caller can print the error.
+// shown, an error is returned and nothing is saved. A book that is shown is
+// added to the library at once (app.RecordBook). If that failed, or the
+// progress of a book could not be saved, now or when another book was opened
+// from the library, an error tells what was lost. The terminal is restored
+// before Run returns in every case, so the caller can print the error.
 func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	var controls ControlList
 	var width int
@@ -353,6 +433,11 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 		return app.BookLine(conf, ind)
 	})
 	showBook(&controls, conf, conf.LastPosition)
+
+	// the book is in the library from the moment it is shown, not only after
+	// it is closed; reading goes on if that fails, and the failure is
+	// reported after the UI has closed
+	controls.saveErrors = append(controls.saveErrors, app.RecordBook(conf))
 
 	// start UI loop
 	ui.MainLoop()
