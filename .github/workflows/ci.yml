@@ -1,5 +1,8 @@
 name: CI
 
+# Runs on every pull request. Tests on all operating systems are in
+# cross-platform.yml and run before a release.
+
 on:
   push:
     branches: [harleypig]
@@ -14,12 +17,8 @@ concurrency:
 
 jobs:
   test:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: Test
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
