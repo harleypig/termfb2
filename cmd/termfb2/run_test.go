@@ -564,3 +564,74 @@ func TestRunConfigProblemsBeforeAnError(t *testing.T) {
 		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and %q", code, ui.started, stderr, exitUsage, want)
 	}
 }
+
+// -o sets an option over the configuration file; it can be given more than
+// once. A bad one is an error of the command line.
+func TestRunOptionFlag(t *testing.T) {
+	tests := []struct {
+		name    string
+		opts    []string
+		justify bool
+		text    cf.Colour
+		code    int
+		stderr  string
+	}{
+		{"none", nil, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
+		{"wins over the file", []string{"-o", "justify=1", "-o", "textColor=green"},
+			true, cf.Colour{Name: cf.ColourGreen}, 0, ""},
+		{"the last one wins", []string{"-o", "justify=1", "-o", "justify=0"}, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
+		{"unknown option", []string{"-o", "justfy=1"}, false, cf.Colour{}, exitUsage,
+			"termfb2: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor and justify\n\n" + usageText},
+		{"bad value", []string{"-o", "justify=1", "-o", "useDb=no"}, false, cf.Colour{}, exitUsage,
+			"termfb2: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n\n" + usageText},
+		{"not an option", []string{"-o", "justify"}, false, cf.Colour{}, exitUsage,
+			"termfb2: -o justify: \"justify\" is not an option: an option is name=value\n\n" + usageText},
+		{"no value", []string{"-o"}, false, cf.Colour{}, exitUsage, "flag needs an argument: -o\n" + usageText},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			book := sampleBook(t, dir)
+			if err := os.MkdirAll(confDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("justify = 0\ntextColor = red\n"))
+
+			args := append([]string{"-config-dir", confDir}, test.opts...)
+			if test.name != "no value" {
+				args = append(args, book)
+			}
+			code, stderr, ui := runWith(t, nil, args...)
+			if code != test.code || stderr != test.stderr {
+				t.Errorf("exit code %d, standard error %q; want %d and %q", code, stderr, test.code, test.stderr)
+			}
+			if test.code != 0 {
+				if ui.started {
+					t.Errorf("the UI was started")
+				}
+				return
+			}
+			if !ui.started {
+				t.Fatal("the UI was not started")
+			}
+			if ui.conf.Justify != test.justify || ui.conf.TextColor != test.text {
+				t.Errorf("justify %v, text colour %+v; want %v and %+v", ui.conf.Justify, ui.conf.TextColor, test.justify, test.text)
+			}
+		})
+	}
+}
+
+// -o useDb=0 turns the library off for this start.
+func TestRunOptionFlagUseDb(t *testing.T) {
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	book := sampleBook(t, dir)
+
+	code, stderr, ui := runWith(t, nil, "-config-dir", confDir, "-o", "useDb=0", book)
+	if code != 0 || stderr != "" || !ui.started || ui.conf.UseDb {
+		t.Errorf("exit code %d, standard error %q, UI started %v, useDb %v; want 0, nothing, the UI and false",
+			code, stderr, ui.started, ui.conf.UseDb)
+	}
+}

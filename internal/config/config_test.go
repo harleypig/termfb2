@@ -769,3 +769,68 @@ func TestInitConfigProblemsWhenFileCannotBeRead(t *testing.T) {
 		t.Errorf("a long line: problems %v, want one that starts with %q", got, want)
 	}
 }
+
+// An option given as "name=value" is read as a line of the configuration
+// file and wins over it. What is wrong with it is an error.
+func TestSetOption(t *testing.T) {
+	type want struct {
+		useDb, justify bool
+		text, back     Colour
+	}
+	// the file sets every option, so that each test shows what wins
+	file := "useDb = 1\njustify = 0\ntextColor = red\nbackColor = blue\n"
+	fromFile := want{useDb: true, text: Colour{Name: ColourRed}, back: Colour{Name: ColourBlue}}
+
+	tests := []struct {
+		name string
+		opts []string
+		want want
+		err  string
+	}{
+		{"none", nil, fromFile, ""},
+		{"on or off", []string{"useDb=0", "JUSTIFY = on"},
+			want{justify: true, text: Colour{Name: ColourRed}, back: Colour{Name: ColourBlue}}, ""},
+		{"colours", []string{"textColor=bold green", "backcolor=default"},
+			want{useDb: true, text: Colour{Name: ColourGreen, Bold: true}}, ""},
+		{"the last one wins", []string{"justify=1", "justify=0"}, fromFile, ""},
+		{"unknown option", []string{"justfy=1"}, fromFile,
+			`unknown option "justfy"; the options are useDb, textColor, backColor and justify`},
+		{"value that is not on or off", []string{"useDb=no"}, fromFile,
+			`useDb = "no" is not on or off; use 1, on or true, or 0, off or false. It is read as off`},
+		{"two words that are not colours", []string{"textColor=pink+blinking"}, fromFile,
+			`textColor: "pink" is not a colour, bold, bright, underline or reverse, so it is left out; ` +
+				`textColor: "blinking" is not a colour, bold, bright, underline or reverse, so it is left out`},
+		{"no =", []string{"justify"}, fromFile,
+			`"justify" is not an option: an option is name=value`},
+		{"empty", []string{""}, fromFile, `"" is not an option: an option is name=value`},
+		{"a comment", []string{"# justify=1"}, fromFile, `"# justify=1" is not an option: an option is name=value`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, file)
+			conf := mustInitConfigIn(t, dir)
+
+			var errs []string
+			for _, opt := range tt.opts {
+				if err := conf.SetOption(opt); err != nil {
+					errs = append(errs, err.Error())
+				}
+			}
+			if got := strings.Join(errs, "\n"); got != tt.err {
+				t.Errorf("errors = %q, want %q", got, tt.err)
+			}
+			if tt.err != "" {
+				return
+			}
+			got := want{conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor}
+			if got != tt.want {
+				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+			if len(conf.Problems()) != 0 {
+				t.Errorf("problems %v, want none: the file has none", conf.Problems())
+			}
+		})
+	}
+}

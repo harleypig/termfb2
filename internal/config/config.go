@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"github.com/harleypig/termfb2/internal/common"
 	"os"
@@ -313,26 +314,9 @@ func (conf *Config) readOptions() []Problem {
 			continue
 		}
 
-		items := strings.SplitN(line, "=", 2)
-		name := strings.TrimSpace(items[0])
-		if len(items) != 2 || name == "" {
+		lineReport := func(format string, args ...any) { report(lineNo, format, args...) }
+		if !conf.setOption(line, lineReport) {
 			report(lineNo, "%q %s", trimmed, notAnOption)
-			continue
-		}
-
-		value := strings.TrimSpace(items[1])
-
-		switch {
-		case strings.EqualFold(name, "useDb"):
-			conf.UseDb = readBool(report, lineNo, "useDb", value)
-		case strings.EqualFold(name, "justify"):
-			conf.Justify = readBool(report, lineNo, "justify", value)
-		case strings.EqualFold(name, "textColor"):
-			conf.TextColor = readColour(report, lineNo, "textColor", value)
-		case strings.EqualFold(name, "backColor"):
-			conf.BackColor = readColour(report, lineNo, "backColor", value)
-		default:
-			report(lineNo, "unknown option %q; the options are useDb, textColor, backColor and justify", name)
 		}
 	}
 
@@ -343,29 +327,56 @@ func (conf *Config) readOptions() []Problem {
 	return problems
 }
 
+// setOption reads line, "name = value", and sets the option it names; what
+// is wrong with the value goes to report. It returns false, and sets
+// nothing, if line is not of that form.
+func (conf *Config) setOption(line string, report func(string, ...any)) bool {
+	items := strings.SplitN(line, "=", 2)
+	name := strings.TrimSpace(items[0])
+	if len(items) != 2 || name == "" {
+		return false
+	}
+
+	value := strings.TrimSpace(items[1])
+
+	switch {
+	case strings.EqualFold(name, "useDb"):
+		conf.UseDb = readBool(report, "useDb", value)
+	case strings.EqualFold(name, "justify"):
+		conf.Justify = readBool(report, "justify", value)
+	case strings.EqualFold(name, "textColor"):
+		conf.TextColor = readColour(report, "textColor", value)
+	case strings.EqualFold(name, "backColor"):
+		conf.BackColor = readColour(report, "backColor", value)
+	default:
+		report("unknown option %q; the options are useDb, textColor, backColor and justify", name)
+	}
+	return true
+}
+
 // readBool reads the value of an option that is on or off, and reports a
 // value that is neither.
-func readBool(report func(int, string, ...any), line int, name, value string) bool {
+func readBool(report func(string, ...any), name, value string) bool {
 	on, ok := parseBool(value)
 	if !ok {
-		report(line, "%s = %q is not on or off; use 1, on or true, or 0, off or false. It is read as off", name, value)
+		report("%s = %q is not on or off; use 1, on or true, or 0, off or false. It is read as off", name, value)
 	}
 	return on
 }
 
 // readColour reads the value of a colour option, and reports each word of
 // it that is left out, or a value that names nothing.
-func readColour(report func(int, string, ...any), line int, name, value string) Colour {
+func readColour(report func(string, ...any), name, value string) Colour {
 	colour, unknown, known := parseColourWords(value)
 	for _, word := range unknown {
 		hint := ""
 		if strings.ContainsAny(word, " |+") {
 			hint = " (only one of +, | and space separates the words of a value)"
 		}
-		report(line, "%s: %q is not a colour, bold, bright, underline or reverse, so it is left out%s", name, word, hint)
+		report("%s: %q is not a colour, bold, bright, underline or reverse, so it is left out%s", name, word, hint)
 	}
 	if !known && len(unknown) == 0 {
-		report(line, "%s = %q names no colour; it is read as the terminal's own colour", name, value)
+		report("%s = %q names no colour; it is read as the terminal's own colour", name, value)
 	}
 	return colour
 }
@@ -397,4 +408,24 @@ func (p Problem) String() string {
 // in the order of the lines.
 func (conf *Config) Problems() []Problem {
 	return conf.problems
+}
+
+// SetOption reads opt as a line of the configuration file, "name = value",
+// and sets the option it names over what the file says.
+// An option the file sets wrongly is a warning, but one given this way is an
+// error: it is told about, and the option is set as the file would set it.
+func (conf *Config) SetOption(opt string) error {
+	var problems []string
+	report := func(format string, args ...any) {
+		problems = append(problems, fmt.Sprintf(format, args...))
+	}
+
+	trimmed := strings.TrimSpace(opt)
+	if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") || !conf.setOption(opt, report) {
+		return fmt.Errorf("%q is not an option: an option is name=value", trimmed)
+	}
+	if problems != nil {
+		return errors.New(strings.Join(problems, "; "))
+	}
+	return nil
 }

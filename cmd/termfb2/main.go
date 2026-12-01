@@ -27,6 +27,10 @@ its name. Without an argument the last opened book is opened again.
         keep the settings, the last opened book and the library in DIR.
         The environment variable TERMFB2_CONFIG_DIR does the same; the
         option wins if both are given.
+  -o NAME=VALUE
+        set an option of the settings file for this start, over what the
+        file says: -o useDb=0, -o justify=1, -o "textColor=bold white".
+        It can be given more than once.
 `
 
 // showOldHomeNotice tells the user, once, that data of an earlier version is
@@ -79,6 +83,11 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		fmt.Fprint(stderr, usageText)
 	}
 	configDir := flags.String("config-dir", "", "directory of the settings, the last opened book and the library")
+	var options []string
+	flags.Func("o", "an option of the settings, NAME=VALUE", func(opt string) error {
+		options = append(options, opt)
+		return nil
+	})
 
 	// the flag package has written the message and the usage text already
 	err := flags.Parse(args)
@@ -98,6 +107,14 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	conf, err := cf.InitConfigIn(*configDir)
 	if err != nil {
 		return reportError(stderr, err)
+	}
+
+	for _, opt := range options {
+		if err := conf.SetOption(opt); err != nil {
+			showConfigProblems(stderr, conf)
+			fmt.Fprintf(stderr, "termfb2: -o %s: %v\n\n%s", opt, err, usageText)
+			return exitUsage
+		}
 	}
 
 	// The problems in the configuration are written once, as the program
