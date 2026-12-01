@@ -57,11 +57,10 @@
 // While the UI library is replaced (issue #19) the program has two displays,
 // and the tests run against either: the one it uses, drawn with clui, and,
 // with TERMFB2_UI=tea, the one that is written with Bubble Tea. They are the
-// same tests, and the new display has to pass them as they are. Two kinds of
-// test end early on the new display, skipped with a reason that starts with
-// "new display:" (display_test.go): a test that goes on to the library,
-// which that display does not have yet, and a test of something that only
-// the old libraries do. The new display draws with escape sequences on
+// same tests, and the new display has to pass them as they are. The one kind
+// of test that ends early on the new display, skipped with a reason that
+// starts with "new display:" (display_test.go), is a test of something that
+// only the old libraries do. The new display draws with escape sequences on
 // Windows as well; what is said above about the console API is about the
 // old one. The terminals of the tests are the same for both.
 //

@@ -39,7 +39,7 @@ func TestScreenOfAShortBook(t *testing.T) {
 		t.Errorf("the screen is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// without settings there is not one escape sequence in it
-	if content := s.reader.View().Content; strings.Contains(content, "\x1b") {
+	if content := s.display.View().Content; strings.Contains(content, "\x1b") {
 		t.Errorf("the screen selects colours although none is configured: %q", content)
 	}
 
@@ -103,9 +103,13 @@ func TestTitleLine(t *testing.T) {
 		{"two cells", "0123456789", 4, ansi.WcWidth, "╔══╗"},
 		{"no cells", "0123456789", 2, ansi.WcWidth, "╔╗"},
 	} {
-		got := titleLine(tt.title, tt.width, tt.cells)
+		// the top line of a window that is as wide as that, and three rows
+		// high
+		screen := newCanvas(tt.width, 3, tt.cells, nil)
+		screen.window(0, 0, tt.width, 3, tt.title, frameOnTop, false)
+		got, _, _ := strings.Cut(screen.String(), "\n")
 		if got != tt.want {
-			t.Errorf("%s: titleLine(%q, %d) = %q, want %q", tt.name, tt.title, tt.width, got, tt.want)
+			t.Errorf("%s: the title line of %q in %d cells is %q, want %q", tt.name, tt.title, tt.width, got, tt.want)
 		}
 		if width := tt.cells.StringWidth(got); width != tt.width {
 			t.Errorf("%s: the line is %d cells wide, want %d: %q", tt.name, width, tt.width, got)
@@ -138,7 +142,7 @@ func TestPlain(t *testing.T) {
 	}
 }
 
-func TestCutAndFit(t *testing.T) {
+func TestCut(t *testing.T) {
 	for _, tt := range []struct {
 		text  string
 		width int
@@ -170,8 +174,14 @@ func TestCutAndFit(t *testing.T) {
 			t.Errorf("cut(%q, %d) = %q in %d cells, want %q in %d", tt.text, tt.width, head, used, tt.head, tt.used)
 		}
 		if tt.width >= 0 {
-			if fitted := fit(tt.text, tt.width, tt.cells); tt.cells.StringWidth(fitted) != tt.width {
-				t.Errorf("fit(%q, %d) = %q, which is %d cells wide", tt.text, tt.width, fitted, tt.cells.StringWidth(fitted))
+			// drawn into a row that is as wide as that, the text is what
+			// was cut, and the row is still that wide
+			screen := newCanvas(tt.width, 1, tt.cells, nil)
+			if drawn := screen.text(0, 0, tt.width, tt.text, lookTerminal); drawn != tt.used {
+				t.Errorf("%q drawn into %d cells takes %d, want %d", tt.text, tt.width, drawn, tt.used)
+			}
+			if row := screen.String(); tt.cells.StringWidth(row) != tt.width || strings.TrimRight(row, " ") != strings.TrimRight(tt.head, " ") {
+				t.Errorf("%q drawn into %d cells is %q, want %q and spaces up to that width", tt.text, tt.width, row, tt.head)
 			}
 		}
 	}
@@ -182,9 +192,9 @@ func TestCutAndFit(t *testing.T) {
 // size of the terminal exactly as its renderer does it.
 func (s *shown) laidOut() uv.ScreenBuffer {
 	s.t.Helper()
-	buf := uv.NewScreenBuffer(s.reader.width, s.reader.height)
-	buf.Method = s.reader.cells
-	uv.NewStyledString(s.reader.View().Content).Draw(buf, buf.Bounds())
+	buf := uv.NewScreenBuffer(s.display.width, s.display.height)
+	buf.Method = s.display.cells
+	uv.NewStyledString(s.display.View().Content).Draw(buf, buf.Bounds())
 	return buf
 }
 
@@ -194,7 +204,7 @@ func (s *shown) laidOut() uv.ScreenBuffer {
 func (s *shown) checkLaidOutFrame() {
 	s.t.Helper()
 	buf := s.laidOut()
-	cols, rows := s.reader.width, s.reader.height
+	cols, rows := s.display.width, s.display.height
 	at := func(x, y int) string {
 		if cell := buf.CellAt(x, y); cell != nil {
 			return cell.Content
@@ -202,19 +212,20 @@ func (s *shown) checkLaidOutFrame() {
 		return ""
 	}
 
-	corners := [][3]any{{0, 0, frameTopLeft}, {cols - 1, 0, frameTopRight}, {0, rows - 1, frameBottomLeft}, {cols - 1, rows - 1, frameBottomRight}}
+	lines := s.frame()
+	corners := [][3]any{{0, 0, lines.topLeft}, {cols - 1, 0, lines.topRight}, {0, rows - 1, lines.bottomLeft}, {cols - 1, rows - 1, lines.bottomRight}}
 	for _, corner := range corners {
 		if got := at(corner[0].(int), corner[1].(int)); got != corner[2] {
 			s.t.Errorf("the cell %d,%d is %q, want the corner %q", corner[0], corner[1], got, corner[2])
 		}
 	}
 	for y := 1; y < rows-1; y++ {
-		if left, right := at(0, y), at(cols-1, y); left != frameVertical || right != frameVertical {
+		if left, right := at(0, y), at(cols-1, y); left != lines.vertical || right != lines.vertical {
 			s.t.Errorf("row %d begins with %q and ends with %q, want the border at both ends: %q", y, left, right, s.screen()[y])
 		}
 	}
 	for x := 1; x < cols-1; x++ {
-		if got := at(x, rows-1); got != frameHorizontal {
+		if got := at(x, rows-1); got != lines.horizontal {
 			s.t.Errorf("the cell %d of the bottom line is %q, want the border", x, got)
 		}
 	}
@@ -250,7 +261,7 @@ func TestWideCharactersKeepTheFrame(t *testing.T) {
 		} {
 			if report != "" {
 				s.send(typed(t, report)...)
-				if s.reader.cells != ansi.GraphemeWidth {
+				if s.display.cells != ansi.GraphemeWidth {
 					t.Fatalf("%s: the reader still counts cells character by character", name)
 				}
 			}
@@ -287,8 +298,8 @@ func TestReaderCountsCellsAsTheTerminalDoes(t *testing.T) {
 	} {
 		s := openBook(t, bookOptions{paragraphs: []string{"One."}})
 		s.send(typed(t, report)...)
-		if s.reader.cells != want {
-			t.Errorf("after the answer %q cells are counted as %v, want %v", report, s.reader.cells, want)
+		if s.display.cells != want {
+			t.Errorf("after the answer %q cells are counted as %v, want %v", report, s.display.cells, want)
 		}
 	}
 }
@@ -309,7 +320,7 @@ func TestBookTextCannotControlTheTerminal(t *testing.T) {
 		},
 	})
 
-	content := s.reader.View().Content
+	content := s.display.View().Content
 	for _, r := range content {
 		if unicode.IsControl(r) && r != '\n' {
 			t.Fatalf("the screen has the control character %U:\n%q", r, content)
@@ -327,8 +338,8 @@ func TestBookTextCannotControlTheTerminal(t *testing.T) {
 	}
 
 	buf := s.laidOut()
-	for y := 0; y < s.reader.height; y++ {
-		for x := 0; x < s.reader.width; x++ {
+	for y := 0; y < s.display.height; y++ {
+		for x := 0; x < s.display.width; x++ {
 			if cell := buf.CellAt(x, y); cell != nil && !cell.Style.IsZero() {
 				t.Fatalf("the cell %d,%d (%q) has a style: %+v", x, y, cell.Content, cell.Style)
 			}
@@ -365,14 +376,14 @@ func TestReaderColours(t *testing.T) {
 			}
 
 			buf := s.laidOut()
-			for y := 0; y < s.reader.height; y++ {
-				for x := 0; x < s.reader.width; x++ {
+			for y := 0; y < s.display.height; y++ {
+				for x := 0; x < s.display.width; x++ {
 					cell := buf.CellAt(x, y)
 					if cell == nil {
 						t.Fatalf("no cell at %d,%d", x, y)
 					}
 					want := uv.Style{}
-					if y > 0 && y < s.reader.height-1 && x > 0 && x < s.reader.width-1 {
+					if y > 0 && y < s.display.height-1 && x > 0 && x < s.display.width-1 {
 						want = uv.Style{Fg: tt.fg, Bg: tt.bg, Attrs: tt.attrs}
 					}
 					if !cell.Style.Equal(&want) {
@@ -384,7 +395,7 @@ func TestReaderColours(t *testing.T) {
 			// The notice of a terminal that is too small is no text of the
 			// book.
 			s.resize(20, 10)
-			if content := s.reader.View().Content; strings.Contains(content, "\x1b") {
+			if content := s.display.View().Content; strings.Contains(content, "\x1b") {
 				t.Errorf("the notice selects colours: %q", content)
 			}
 		})

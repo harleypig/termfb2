@@ -82,7 +82,6 @@ func TestRussianBook(t *testing.T) {
 		opts.ConfDir = s.ConfDir
 		s = Start(t, opts, book)
 		s.WaitTitle("[1/")
-		needsLibrary(t)
 		s.Press("F2")
 		screen = s.waitFrame("Book list []", size.cols, size.rows)
 		if !strings.HasPrefix(screen[3], "║1│Толстой, Лев    │Образец текста") {
@@ -204,7 +203,6 @@ func TestWindows1251Book(t *testing.T) {
 	// The library has the names as text, not as bytes of another encoding.
 	s = Start(t, Options{Dir: dir, ConfDir: s.ConfDir}, cp1251Book)
 	s.WaitTitle("Л.Толстой")
-	needsLibrary(t)
 	s.Press("F2")
 	screen := s.waitFrame("Book list []", 80, 24)
 	if !strings.HasPrefix(screen[3], "║1│Толстой, Лев    │Образец текста") {
@@ -368,7 +366,6 @@ func TestWideCharactersInTheTitle(t *testing.T) {
 
 	s = Start(t, Options{Dir: dir, ConfDir: s.ConfDir}, book)
 	s.WaitTitle("[1/")
-	needsLibrary(t)
 	s.Press("F2")
 	s.WaitTitle("Book list []")
 	screen = s.WaitFor("宽字符")

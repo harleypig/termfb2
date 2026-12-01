@@ -13,7 +13,7 @@ import (
 // terminal of 24 rows: 22 rows of text, so a page is 21 lines.
 func TestReaderKeysMoveTheText(t *testing.T) {
 	s := openBook(t, bookOptions{})
-	if got := s.reader.page(); got != 21 {
+	if got := s.display.page(); got != 21 {
 		t.Fatalf("a page is %d lines, want 21 in a terminal of 24 rows", got)
 	}
 	if len(s.lines) != longBookLines {
@@ -40,10 +40,10 @@ func TestReaderKeysMoveTheText(t *testing.T) {
 		s.wantAt(start)
 
 		s.press(tt.key)
-		if s.reader.top != tt.want {
-			t.Errorf("%s from line %d goes to line %d, want %d", tt.key, start, s.reader.top, tt.want)
+		if s.display.book.top != tt.want {
+			t.Errorf("%s from line %d goes to line %d, want %d", tt.key, start, s.display.book.top, tt.want)
 		}
-		s.wantAt(s.reader.top)
+		s.wantAt(s.display.book.top)
 	}
 }
 
@@ -70,31 +70,39 @@ func TestReaderStopsAtBothEnds(t *testing.T) {
 	s.wantAt(last)
 }
 
-// Every other key leaves the reader as it is, F2 among them: the library it
-// opens is not there yet (stage 2 of issue #19). Ctrl with a letter is not
-// the letter.
+// Every other key leaves the reader as it is. Ctrl with a letter is not the
+// letter. F2 opens the library, and does nothing if the library is switched
+// off.
 func TestReaderOtherKeysDoNothing(t *testing.T) {
 	for name, conf := range map[string]string{"with the library": "", "without the library": "useDb = 0\n"} {
 		t.Run(name, func(t *testing.T) {
 			s := openBook(t, bookOptions{conf: conf})
 			s.press("Down", "Down", "Down", "Down", "Down")
-			before := s.reader
+			before := s.display
 
-			for _, key := range []string{
-				"F2",
+			keys := []string{"F2"}
+			if conf == "" {
+				keys = nil
+			}
+			for _, key := range append(keys,
 				"Left", "Right", "Enter", "Tab", "BTab", "Escape", "BSpace", "DC", "IC",
 				"F1", "F3", "F4", "F5", "F10", "F12",
 				"h", "l", "g", "G", "q", "Q", "n", "N", "p", "b", "f", "x", "z",
 				"0", "1", "9", "/", "?", ".", ",", "+", "<", ">",
 				"C-a", "C-b", "C-d", "C-e", "C-f", "C-j", "C-k", "C-n", "C-u", "C-l", "C-r", "C-w", "C-s", "C-p", "C-c", "C-h",
-			} {
+			) {
 				s.press(key)
-				if !reflect.DeepEqual(s.reader, before) {
-					t.Errorf("%s changed the reader: %+v, was %+v", key, s.reader, before)
-					s.reader = before
+				if !reflect.DeepEqual(s.display, before) {
+					t.Errorf("%s changed the reader: %+v, was %+v", key, s.display, before)
+					s.display = before
 				}
 			}
 			s.wantAt(5)
+
+			s.press("F2")
+			if open := s.display.libraryOpen; open != (conf == "") {
+				t.Errorf("after F2 the library is open: %v", open)
+			}
 		})
 	}
 }
@@ -131,8 +139,8 @@ func TestReaderKeysOfNewerKeyboardProtocols(t *testing.T) {
 		if quits(s.send(typed(t, tt.input)...)) {
 			t.Fatalf("%s ended the program", tt.name)
 		}
-		if s.reader.top != tt.want {
-			t.Errorf("after %s the reader is at line %d, want %d", tt.name, s.reader.top, tt.want)
+		if s.display.book.top != tt.want {
+			t.Errorf("after %s the reader is at line %d, want %d", tt.name, s.display.book.top, tt.want)
 		}
 	}
 
@@ -156,8 +164,8 @@ func TestReaderKeysOfNewerKeyboardProtocols(t *testing.T) {
 		if quits(s.send(typed(t, input)...)) {
 			t.Fatalf("%s ended the program", name)
 		}
-		if s.reader.top != 50 {
-			t.Errorf("%s moved the text to line %d", name, s.reader.top)
+		if s.display.book.top != 50 {
+			t.Errorf("%s moved the text to line %d", name, s.display.book.top)
 			s.press("Home")
 			for range 50 {
 				s.press("Down")
@@ -222,7 +230,7 @@ func TestReaderKeyBetweenTwoCtrlQ(t *testing.T) {
 		line int // where the reader is after the key
 	}{
 		{"Down", 1}, {"j", 1}, {"PageDown", 21}, {"Space", 21}, {"End", longBookLines - 1},
-		{"Up", 0}, {"x", 0}, {"Escape", 0}, {"Enter", 0}, {"F2", 0}, {"Left", 0},
+		{"Up", 0}, {"x", 0}, {"Escape", 0}, {"Enter", 0}, {"F3", 0}, {"Left", 0},
 		{"C-w", 0}, {"C-s", 0}, {"C-p", 0}, {"C-c", 0},
 	} {
 		s := openBook(t, bookOptions{})
@@ -419,8 +427,8 @@ func TestReaderResize(t *testing.T) {
 	for _, size := range []struct{ cols, rows int }{{120, 24}, {50, 24}, {80, 17}, {80, 40}, {60, 18}, {27, 17}, {300, 80}} {
 		s.resize(size.cols, size.rows)
 		s.checkFrame(size.cols, size.rows)
-		if s.reader.top != 3 || s.reader.lines != total {
-			t.Errorf("at %dx%d the reader is at line %d of %d, want 3 of %d", size.cols, size.rows, s.reader.top, s.reader.lines, total)
+		if s.display.book.top != 3 || s.display.book.lines != total {
+			t.Errorf("at %dx%d the reader is at line %d of %d, want 3 of %d", size.cols, size.rows, s.display.book.top, s.display.book.lines, total)
 		}
 		if got, want := s.title(), shortTitle(app.ReaderTitle(3, total, s.info), size.cols-2); got != want {
 			t.Errorf("at %dx%d the title is %q, want %q", size.cols, size.rows, got, want)
@@ -441,8 +449,8 @@ func TestReaderResize(t *testing.T) {
 	s.resize(80, 12)
 	s.resize(80, 17)
 	s.press("Home", "PageDown")
-	if s.reader.top != 14 {
-		t.Errorf("a page down in 17 rows goes to line %d, want 14", s.reader.top)
+	if s.display.book.top != 14 {
+		t.Errorf("a page down in 17 rows goes to line %d, want 14", s.display.book.top)
 	}
 
 	s.resize(80, 24)
@@ -488,12 +496,12 @@ func TestReaderTooSmall(t *testing.T) {
 			t.Errorf("at %dx%d the notice is not complete: %q, want %q", size.cols, size.rows, got, want)
 		}
 
-		before := s.reader
+		before := s.display
 		s.press("PageDown", "Down", "F2", "End", "Escape", "Enter", "Tab", "Space", "j", "d", "C-w", "C-c", "C-s", "Left", "C-p", "Left")
 		s.click(0, 1, 1)
 		s.click(65, 1, 1)
-		if !reflect.DeepEqual(s.reader, before) {
-			t.Errorf("at %dx%d keys and the mouse changed the reader: %+v, was %+v", size.cols, size.rows, s.reader, before)
+		if !reflect.DeepEqual(s.display, before) {
+			t.Errorf("at %dx%d keys and the mouse changed the reader: %+v, was %+v", size.cols, size.rows, s.display, before)
 		}
 
 		if size.cols == 21 {
@@ -546,7 +554,7 @@ func TestReaderTooSmallNoticeIsCentred(t *testing.T) {
 func TestReaderStartsInATerminalThatIsTooSmall(t *testing.T) {
 	for _, size := range []struct{ cols, rows int }{{21, 24}, {80, 14}, {2, 2}, {1, 1}} {
 		s := openBook(t, bookOptions{cols: size.cols, rows: size.rows})
-		if !s.reader.tooSmall() {
+		if !s.display.tooSmall() {
 			t.Fatalf("%dx%d is not too small", size.cols, size.rows)
 		}
 		if width := textWidth(size.cols); width < app.MinTerminalWidth-2 {
@@ -567,7 +575,7 @@ func TestReaderViewAsksForTheTerminal(t *testing.T) {
 	s := openBook(t, bookOptions{})
 	for _, size := range []struct{ cols, rows int }{{80, 24}, {20, 10}} {
 		s.resize(size.cols, size.rows)
-		view := s.reader.View()
+		view := s.display.View()
 		if !view.AltScreen {
 			t.Errorf("at %dx%d the view is not on the alternate screen", size.cols, size.rows)
 		}
@@ -578,7 +586,7 @@ func TestReaderViewAsksForTheTerminal(t *testing.T) {
 			t.Errorf("at %dx%d the view has a cursor", size.cols, size.rows)
 		}
 	}
-	if cmd := s.reader.Init(); cmd != nil {
+	if cmd := s.display.Init(); cmd != nil {
 		t.Errorf("Init returns a command")
 	}
 }

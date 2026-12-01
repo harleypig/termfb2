@@ -1,0 +1,679 @@
+package teaui
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termfb2/internal/common"
+)
+
+// The whole screen of the library in a terminal of 60x17: the frame with the
+// title, the names of the columns with the scroll bar of the rows after
+// them, the books with their numbers, the scroll bar of the columns, and the
+// selected cell in full under the table.
+func TestLibraryScreen(t *testing.T) {
+	o := standardLibrary()
+	o.cols, o.rows = 60, 17
+	s := openLibrary(t, o)
+
+	want := []string{
+		"╔Book list []══════════════════════════════════════════════╗",
+		"║#│Author          │Title                    │ Done│Sequen▲║",
+		"║─┼────────────────┼─────────────────────────┼─────┼──────■║",
+		"║1│Asimov, Isaac   │Foundation               │  50%│Tranto░║",
+		"║2│Bronte, Charlott│Villette                 │ 100%│      ░║",
+		"║3│Dickens, Charles│Bleak House              │   1%│Chance░║",
+		"║4│Tolstoy, Leo    │Anna Karenina            │  26%│Russia░║",
+		"║5│Tolstoy, Leo    │War and Peace            │  11%│Epics ░║",
+		"║                                                         ░║",
+		"║                                                         ░║",
+		"║                                                         ░║",
+		"║                                                         ░║",
+		"║                                                         ░║",
+		"║                                                         ▼║",
+		"║◄■░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░► ║",
+		"║Asimov, Isaac                                             ║",
+		"╚══════════════════════════════════════════════════════════╝",
+	}
+	if got := s.screen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the screen is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	s.checkLaidOutFrame()
+
+	// The selected cell, all of it, is in reverse video, and nothing else
+	// selects a colour.
+	content := s.display.View().Content
+	if want := "│\x1b[7mAsimov, Isaac   \x1b[m│"; !strings.Contains(content, want) || strings.Count(content, "\x1b") != 2 {
+		t.Errorf("the screen does not show the selected cell, and only it, in reverse video: %q", content)
+	}
+	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+
+	// Escape closes the library, and the reader is as it was.
+	s.press("Escape")
+	if s.display.libraryOpen {
+		t.Fatal("Escape did not close the library")
+	}
+	if got := s.title(); got != standardReaderTitle {
+		t.Errorf("after the library the title of the reader is %q, want %q", got, standardReaderTitle)
+	}
+}
+
+// The selected cell follows the arrows, and the line under the table shows
+// its whole text: Home and End go to the first and the last column, Page
+// Down and Page Up move by a page of rows.
+func TestLibrarySelectionFollowsTheKeys(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+
+	for i, step := range []struct{ key, row, cell, status string }{
+		// the whole name, although the column cuts it
+		{"Down", "2", "Bronte, Charlott", "Bronte, Charlotte"},
+		{"Right", "2", "Villette", "Villette"},
+		{"Right", "2", "100%", "100%"},
+		{"Down", "3", "1%", "1%"},
+		{"Up", "2", "100%", "100%"},
+		{"Left", "2", "Villette", "Villette"},
+		{"Home", "2", "Bronte, Charlott", "Bronte, Charlotte"},
+		{"Right", "2", "Villette", "Villette"},
+		// five books are less than a page: to the last and the first book
+		{"PageDown", "5", "War and Peace", "War and Peace"},
+		{"PageUp", "1", "Foundation", "Foundation"},
+		{"Left", "1", "Asimov, Isaac", "Asimov, Isaac"},
+		// at the edges nothing moves
+		{"Left", "1", "Asimov, Isaac", "Asimov, Isaac"},
+		{"Up", "1", "Asimov, Isaac", "Asimov, Isaac"},
+		{"PageUp", "1", "Asimov, Isaac", "Asimov, Isaac"},
+	} {
+		s.press(step.key)
+		s.wantSelected(step.row, step.cell, step.status)
+		if t.Failed() {
+			t.Fatalf("after step %d, %s", i, step.key)
+		}
+	}
+	if got := s.titles(); got != standardOrder {
+		t.Errorf("the list changed: %q", got)
+	}
+}
+
+// The columns that do not fit into the window are reached with the right
+// arrow, the table moving sideways no further than it must, and the left
+// arrow brings the first ones back. End goes to the last column, which is
+// wider than the window.
+func TestLibraryColumnsThatDoNotFit(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	const first = "# Author Title Done Sequence Genre Added"
+	if got := strings.Join(s.header(), " "); got != first {
+		t.Fatalf("the names of the columns in 80 columns are %q, want %q", got, first)
+	}
+
+	// Added is on the screen with its first half: the table stays, and the
+	// line under it has the whole text
+	s.press("Right", "Right", "Right", "Right", "Right")
+	if got := strings.Join(s.header(), " "); got != first || s.status() != "2023-03-03T10:00:00Z" {
+		t.Errorf("with Added selected the columns are %q and the line is %q", got, s.status())
+	}
+
+	s.press("Down", "Right")
+	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != "2020-06-06T10:00:00Z" {
+		t.Errorf("with Completed selected the columns are %q and the line is %q", got, s.status())
+	}
+	s.checkLaidOutFrame()
+
+	// the name of the file, or as much of it as the 78 cells of the line
+	// hold: the directory of a test has a long name on some systems
+	s.press("Right")
+	file := s.file("zzz.fb2")
+	if got := strings.Join(s.header(), " "); got != "# FilePath" || s.status() != file[:min(len(file), 78)] {
+		t.Errorf("with FilePath selected the columns are %q and the line is %q", got, s.status())
+	}
+	before := s.display
+	s.press("Right")
+	if !reflect.DeepEqual(s.display, before) {
+		t.Errorf("Right in the last column changed the library")
+	}
+
+	s.press("Left", "Left", "Left", "Left", "Left", "Left", "Left")
+	if got := strings.Join(s.header(), " "); got != first || s.status() != "Bronte, Charlotte" {
+		t.Errorf("back in the first column the columns are %q and the line is %q", got, s.status())
+	}
+
+	s.press("End")
+	if got := strings.Join(s.header(), " "); got != "# FilePath" {
+		t.Errorf("after End the columns are %q", got)
+	}
+	s.press("Home")
+	if got := strings.Join(s.header(), " "); got != first {
+		t.Errorf("after Home the columns are %q", got)
+	}
+}
+
+// In a list that is longer than the window Page Down and Page Up move the
+// selection by a page, 18 rows in a terminal of 24, and the list moves no
+// further than it takes to show the selected row. The numbers of the rows
+// are as wide as the largest one.
+func TestLibraryPagesThroughALongList(t *testing.T) {
+	s := openLibrary(t, manyBooks(45))
+	s.press("Right")
+	if got := s.numbers(); !strings.HasPrefix(got, "1, 2, ") || !strings.HasSuffix(got, ", 18") {
+		t.Fatalf("the rows of the first page are numbered %q", got)
+	}
+	if got := s.text()[2]; !strings.HasPrefix(got, " 1│Scribe, Anna") {
+		t.Errorf("the first row is %q, want its number in two cells", got)
+	}
+
+	for i, step := range []struct {
+		key         string
+		first, last int
+		selected    int
+	}{
+		{"PageDown", 2, 19, 19},
+		{"PageDown", 20, 37, 37},
+		{"PageDown", 28, 45, 45}, // the end of the list
+		{"PageDown", 28, 45, 45},
+		{"PageUp", 27, 44, 27},
+		{"PageUp", 9, 26, 9},
+		{"PageUp", 1, 18, 1}, // the beginning
+		{"Down", 1, 18, 2},
+		{"Up", 1, 18, 1},
+	} {
+		s.press(step.key)
+		if got := s.titles(); got != tales(step.first, step.last) {
+			t.Errorf("step %d, %s: the books on the screen are %q, want Tale %02d to %02d", i, step.key, got, step.first, step.last)
+		}
+		s.wantSelected(strings.TrimLeft(tale(step.selected)[5:], "0"), tale(step.selected), tale(step.selected))
+	}
+}
+
+// What is typed is the filter: it is in the title, the list has the books
+// it lets through, and the selection stays in the list. Backspace takes a
+// character back, with either of the two codes a terminal may send for it,
+// and Ctrl+U all of them.
+func TestLibraryFilter(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	s.press("Down", "Down", "Down", "Down")
+	s.wantSelected("5", "Tolstoy, Leo", "Tolstoy, Leo")
+
+	check := func(filter, titles string) {
+		t.Helper()
+		if got := s.title(); got != "Book list ["+filter+"]" {
+			t.Errorf("the title is %q, want the filter %q in it", got, filter)
+		}
+		if got := s.titles(); got != titles {
+			t.Errorf("the filter %q shows %q, want %q", filter, got, titles)
+		}
+	}
+
+	s.typeText("tolsto")
+	check("tolsto", "Anna Karenina, War and Peace")
+	// the fifth row is gone: the selection is in the last one there is
+	s.wantSelected("2", "Tolstoy, Leo", "Tolstoy, Leo")
+	s.typeText("y")
+	check("tolstoy", "Anna Karenina, War and Peace")
+
+	// a space is a character like any other
+	s.press("Space")
+	check("tolstoy ", "")
+	if rows, _ := s.reversed(); len(rows) != 0 || s.status() != "" {
+		t.Errorf("an empty list has a selected cell, or the line %q under it", s.status())
+	}
+
+	// the books come back with the first row selected
+	s.press("BSpace")
+	check("tolstoy", "Anna Karenina, War and Peace")
+	s.wantSelected("1", "Tolstoy, Leo", "Tolstoy, Leo")
+	// Backspace as the other terminals send it: Ctrl+H
+	s.press("C-h")
+	check("tolsto", "Anna Karenina, War and Peace")
+
+	s.press("C-u")
+	check("", standardOrder)
+	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+
+	// with nothing left to take back, all three do nothing
+	before := s.display
+	s.press("BSpace", "C-h", "C-u")
+	if !reflect.DeepEqual(s.display, before) {
+		t.Errorf("Backspace and Ctrl+U changed a library without a filter")
+	}
+
+	// capital letters, and letters that are keys of the reader
+	s.typeText("Villette")
+	check("Villette", "Villette")
+	s.press("C-u")
+	s.typeText("kjud")
+	check("kjud", "")
+	s.press("C-u")
+
+	// pasted text is added to the filter, as far as it is text
+	s.send(tea.PasteStartMsg{}, tea.PasteMsg{Content: "Bleak\x1b[2J\n"}, tea.PasteEndMsg{})
+	check("Bleak [2J ", "")
+	s.press("C-u")
+	s.send(tea.PasteMsg{Content: "bleak"})
+	check("bleak", "Bleak House")
+
+	// the session keeps the filter: a library that is opened again has it,
+	// and its first cell selected
+	s.press("Escape", "F2")
+	check("bleak", "Bleak House")
+	s.wantSelected("1", "Dickens, Charles", "Dickens, Charles")
+}
+
+// F4 sorts by the selected column: ascending, the second time descending,
+// the third time back to the order without sorting. The name of the column
+// shows the direction, and the selected row has the book that is in it now.
+func TestLibrarySort(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	marks := func() string {
+		var marked []string
+		for _, name := range s.header() {
+			if strings.HasSuffix(name, markAscending) || strings.HasSuffix(name, markDescending) {
+				marked = append(marked, name)
+			}
+		}
+		return strings.Join(marked, " ")
+	}
+
+	s.press("Right")
+	for i, step := range []struct{ key, mark, titles string }{
+		{"F4", "Title" + markAscending, "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
+		{"F4", "Title" + markDescending, "War and Peace, Villette, Foundation, Bleak House, Anna Karenina"},
+		{"F4", "", standardOrder},
+		{"F4", "Title" + markAscending, "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
+	} {
+		s.press(step.key)
+		if marks() != step.mark || s.titles() != step.titles {
+			t.Errorf("step %d: the mark is %q and the books are %q, want %q and %q", i, marks(), s.titles(), step.mark, step.titles)
+		}
+	}
+	s.wantSelected("1", "Anna Karenina", "Anna Karenina")
+
+	// another column takes the mark; Done is kept at the right, and its
+	// name makes room for the mark
+	s.press("Right", "F4")
+	if marks() != "Done"+markAscending || s.titles() != "Bleak House, War and Peace, Anna Karenina, Foundation, Villette" {
+		t.Errorf("by Done: the mark is %q and the books are %q", marks(), s.titles())
+	}
+	if got := s.text()[0]; !strings.Contains(got, "│Done"+markAscending+"│") {
+		t.Errorf("the names of the columns are %q, want Done and its mark in the five cells of the column", got)
+	}
+
+	// The list is sorted by its author when nothing else is asked for, but
+	// F4 on that column marks it all the same, and goes on to descending.
+	s.press("Home", "F4")
+	if marks() != "Author"+markAscending || s.titles() != standardOrder {
+		t.Errorf("by Author: the mark is %q and the books are %q", marks(), s.titles())
+	}
+	s.press("F4")
+	if marks() != "Author"+markDescending || s.titles() != "War and Peace, Anna Karenina, Bleak House, Villette, Foundation" {
+		t.Errorf("by Author, descending: the mark is %q and the books are %q", marks(), s.titles())
+	}
+
+	// A library that is opened again is in the order it was left in, and
+	// says so; the next F4 goes on from there.
+	s.press("Escape", "F2")
+	if marks() != "Author"+markDescending || s.titles() != "War and Peace, Anna Karenina, Bleak House, Villette, Foundation" {
+		t.Errorf("opened again: the mark is %q and the books are %q", marks(), s.titles())
+	}
+	s.press("F4")
+	if marks() != "" || s.titles() != standardOrder {
+		t.Errorf("after one more F4: the mark is %q and the books are %q", marks(), s.titles())
+	}
+}
+
+// Enter opens the book of the selected row in the reader, at the line it
+// was left at, and closes the library. The book that was open is saved
+// first. Enter on the book that is open only closes the library.
+func TestLibraryEnterOpensTheBook(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+
+	// the open book: nothing but the library changes
+	before := s.display.book
+	s.press("Enter")
+	if s.display.libraryOpen || s.display.book != before {
+		t.Fatalf("Enter on the open book: the library is open: %v, the reader is %+v, was %+v", s.display.libraryOpen, s.display.book, before)
+	}
+
+	// a few lines on, and then Bleak House, which was left at its first line
+	s.press("Down", "Down", "F2", "Down", "Down", "Right")
+	s.wantSelected("3", "Bleak House", "Bleak House")
+	s.press("Enter")
+	if s.display.libraryOpen {
+		t.Fatalf("the library is still open, with %q under the table", s.display.library.status)
+	}
+	if got, want := s.title(), "[1%] [1/63] C.Dickens - Bleak House"; got != want {
+		t.Errorf("the title of the reader is %q, want %q", got, want)
+	}
+	if got := s.text()[1]; got != "  Bleak House, paragraph 01." {
+		t.Errorf("the reader shows %q, want the first paragraph of Bleak House", got)
+	}
+	// where the first book was left is saved
+	if saved := s.conf.ReadLastFileInfo(); saved.File != s.path || saved.Position != 33 {
+		t.Errorf("the last file is %+v, want %s at line 33", saved, s.path)
+	}
+
+	// the reader reads the new book, and the library lists both where they are
+	s.press("Down", "F2")
+	if got := s.column(3); got != "53%, 100%, 1%, 26%, 11%" {
+		t.Errorf("the Done column is %q", got)
+	}
+}
+
+// A book that cannot be read: the library stays open and the line under the
+// table says why, with the reason first and as much of the name of the file
+// as the line holds. The reader keeps its book.
+func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	before := s.display.book
+
+	s.press("Down", "Enter")
+	if !s.display.libraryOpen || s.display.book != before {
+		t.Fatalf("the library is open: %v; the reader is %+v, was %+v", s.display.libraryOpen, s.display.book, before)
+	}
+	status := s.status()
+	if !strings.HasPrefix(status, "cannot open book: ") || !strings.HasSuffix(status, "zzz.fb2)") || len([]rune(status)) > 78 {
+		t.Errorf("the line under the table is %q, want the reason and the end of the name of the file in 78 characters", status)
+	}
+	s.wantSelected("2", "Bronte, Charlott", status)
+
+	// The message stays while nothing is selected anew, also in a terminal
+	// of another size, and gives way to the next selected cell.
+	s.press("Left", "F3")
+	s.resize(100, 30)
+	if got := s.status(); got != status {
+		t.Errorf("the line under the table is %q, want the message still", got)
+	}
+	s.press("Right")
+	s.wantSelected("2", "Villette", "Villette")
+
+	// in a line that is wide enough the whole name is there
+	s.resize(250, 30)
+	s.press("Enter")
+	if got := s.status(); !strings.HasSuffix(got, " ("+s.file("zzz.fb2")+")") {
+		t.Errorf("in 250 columns the line under the table is %q, want the whole name of the file", got)
+	}
+}
+
+// Delete on the book that is open: no question, and the line under the
+// table says why. In an empty list Delete does nothing at all.
+func TestLibraryDeleteWithoutAQuestion(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	s.press("DC")
+	if s.display.asking {
+		t.Fatal("Delete asks about the open book")
+	}
+	s.wantSelected("1", "Asimov, Isaac", "'Foundation' is open in the reader and cannot be removed from the library")
+
+	s.typeText("qqqq")
+	before := s.display
+	s.press("DC", "Down", "Up", "PageDown", "PageUp", "Left")
+	if !reflect.DeepEqual(s.display, before) {
+		t.Errorf("keys changed an empty library: %+v, was %+v", s.display.library, before.library)
+	}
+	// Right and F4 work without books: the sort mark is there
+	s.press("Right", "F4")
+	if got := s.header()[2]; got != "Title"+markAscending || s.titles() != "" {
+		t.Errorf("in an empty list the name of the Title column is %q after F4", got)
+	}
+	// and Enter only closes
+	s.press("Enter")
+	if s.display.libraryOpen {
+		t.Error("Enter in an empty list did not close the library")
+	}
+}
+
+// The mouse in the table: a click on a cell selects it, one on the number
+// of a row that row; a click on the name of a column sorts by it; the arrows
+// of the scroll bars move the selection by one, and a click beside the mark
+// of a bar by a page towards the click. What is around the table takes no
+// clicks, and nor does the place below the last book.
+func TestLibraryMouse(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	const left = 0
+
+	// "Bleak House" is in row 6 of the terminal; its title begins in column 21
+	s.click(left, 25, 6)
+	s.wantSelected("3", "Bleak House", "Bleak House")
+	// the line between two columns belongs to the one after it
+	s.click(left, 20, 4)
+	s.wantSelected("1", "Foundation", "Foundation")
+	s.click(left, 19, 4)
+	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+	// the number of a row: the row, in the column that was selected
+	s.click(left, 25, 5)
+	s.click(left, 2, 8)
+	s.wantSelected("5", "War and Peace", "War and Peace")
+
+	for _, at := range [][2]int{
+		{40, 1}, {1, 10}, {80, 10}, {40, 24}, // the frame
+		{40, 23},         // the line under the table
+		{25, 9}, {2, 20}, // below the last book
+	} {
+		before := s.display
+		s.click(left, at[0], at[1])
+		if !reflect.DeepEqual(s.display, before) {
+			t.Errorf("a click at %d,%d changed the library", at[0], at[1])
+		}
+	}
+	// the other buttons and the wheel do nothing
+	before := s.display
+	s.click(1, 25, 4)
+	s.click(2, 25, 4)
+	s.click(64, 25, 4)
+	s.click(65, 25, 4)
+	if !reflect.DeepEqual(s.display, before) {
+		t.Errorf("another button or the wheel changed the library")
+	}
+
+	// the name of a column, and the line under the names
+	s.click(left, 25, 2)
+	if got := s.header()[2]; got != "Title"+markAscending {
+		t.Errorf("after a click on the name of the Title column it is %q", got)
+	}
+	s.click(left, 25, 3)
+	if got := s.header()[2]; got != "Title"+markDescending {
+		t.Errorf("after a click under the name of the Title column it is %q", got)
+	}
+	s.click(left, 5, 2)
+	if got := s.header(); got[1] != "Author"+markAscending || got[2] != "Title" {
+		t.Errorf("after a click on the name of the Author column the names are %q", got)
+	}
+	// "#" is no column
+	before = s.display
+	s.click(left, 2, 2)
+	if !reflect.DeepEqual(s.display, before) {
+		t.Errorf("a click on # changed the library")
+	}
+
+	// The scroll bar of the rows is in column 79, from row 2 to row 21, and
+	// the one of the columns in row 22, from column 2 to column 78.
+	s.press("Home", "PageUp")
+	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+	s.click(left, 79, 21) // the arrow down
+	s.wantSelected("2", "Bronte, Charlott", "Bronte, Charlotte")
+	s.click(left, 79, 2) // the arrow up
+	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+	s.click(left, 79, 15) // below the mark: a page down
+	s.wantSelected("5", "Tolstoy, Leo", "Tolstoy, Leo")
+	s.click(left, 79, 4) // above the mark: a page up
+	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+
+	s.click(left, 78, 22) // the arrow right
+	s.wantSelected("1", "Foundation", "Foundation")
+	s.click(left, 60, 22) // right of the mark
+	s.wantSelected("1", "50%", "50%")
+	s.click(left, 2, 22) // the arrow left
+	s.wantSelected("1", "Foundation", "Foundation")
+	s.click(left, 3, 22) // left of the mark
+	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+
+	// the corner between the two bars: the last cell of the table
+	s.click(left, 79, 22)
+	if l := s.display.library; l.row != 4 || l.col != len(libraryColumns)-1 || s.status() != s.file("peace.fb2") {
+		t.Errorf("after a click on the corner the cell %d,%d is selected, with %q under the table", l.row, l.col, s.status())
+	}
+}
+
+// The table shows as many rows as the terminal has room for, and keeps the
+// selected row on the screen when the terminal gets another size.
+func TestLibraryResize(t *testing.T) {
+	s := openLibrary(t, manyBooks(45))
+	s.press("Right", "PageDown", "PageDown", "PageDown")
+	if got := s.titles(); got != tales(28, 45) {
+		t.Fatalf("at the end of the list the books are %q", got)
+	}
+
+	for i, step := range []struct {
+		rows        int
+		first, last int
+	}{
+		{34, 18, 45}, // 28 books
+		{60, 1, 45},  // room for all
+		{24, 28, 45}, // back: the selected row would be far below the screen
+		{17, 35, 45}, // the smallest terminal: 11 books
+		{24, 28, 45},
+	} {
+		s.resize(80, step.rows)
+		s.checkFrame(80, step.rows)
+		if got := s.titles(); got != tales(step.first, step.last) {
+			t.Errorf("step %d, %d rows: the books are %q, want Tale %02d to %02d", i, step.rows, got, step.first, step.last)
+		}
+		s.wantSelected("45", tale(45), tale(45))
+	}
+
+	// too small and back: what was on the screen is there again, and keys
+	// in between did nothing
+	before := s.screen()
+	for _, size := range [][2]int{{80, 10}, {26, 16}, {2, 2}} {
+		s.resize(size[0], size[1])
+		if got := strings.Join(s.screen(), " "); strings.ContainsAny(got, frameTopLeft+tableColumn) || !strings.Contains(strings.Join(strings.Fields(got), ""), "Terminaltoo"[:min(size[0]*size[1], 11)]) {
+			t.Errorf("at %dx%d the screen is %q, want the notice and nothing else", size[0], size[1], got)
+		}
+		s.press("Up", "Escape", "DC", "Enter", "x")
+		s.click(0, 1, 1)
+	}
+	s.resize(80, 24)
+	if got := s.screen(); strings.Join(got, "\n") != strings.Join(before, "\n") {
+		t.Errorf("back at 80x24 the screen is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(before, "\n"))
+	}
+
+	// narrower: the columns are cut at the scroll bar, at any width
+	for cols := 79; cols >= app.MinTerminalWidth; cols-- {
+		s.resize(cols, 24)
+		s.checkFrame(cols, 24)
+		s.checkLaidOutFrame()
+	}
+}
+
+// Ctrl+Q twice ends the program from the library as well. Escape between
+// the two takes the first one back and does nothing else: the library stays
+// open. Any other key does what it always does.
+func TestLibraryCtrlQ(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+
+	s.press("C-q", "Escape")
+	if !s.display.libraryOpen {
+		t.Fatal("Escape after Ctrl+Q closed the library")
+	}
+	s.press("C-q", "Down")
+	s.wantSelected("2", "Bronte, Charlott", "Bronte, Charlotte")
+	s.press("C-q", "x")
+	if got := s.title(); got != "Book list [x]" {
+		t.Errorf("after Ctrl+Q, x the title is %q", got)
+	}
+	s.press("C-q")
+	if !quits(s.send(typed(t, "\x11")...)) {
+		t.Error("Ctrl+Q twice does not end the program in the library")
+	}
+}
+
+// Escape and a key in one piece, which a terminal reports as the key with
+// Alt, are Escape and then the key: the library closes, and the key is one
+// of the reader.
+func TestLibraryEscapeAndAKeyInOnePiece(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	s.send(typed(t, "\x1bj")...)
+	if s.display.libraryOpen {
+		t.Fatal("Escape and j in one piece did not close the library")
+	}
+	if got, want := s.title(), "[52%] [33/63] I.Asimov - Foundation"; got != want {
+		t.Errorf("the title of the reader is %q, want %q: the j after the Escape moves the text", got, want)
+	}
+
+	// If the Escape has a Ctrl+Q to take back, the library stays open, and
+	// the key is typed into the filter as the character it is.
+	s.press("F2", "C-q")
+	s.send(typed(t, "\x1bV")...)
+	if got := s.title(); got != "Book list [V]" {
+		t.Errorf("after Ctrl+Q and then Escape and V in one piece the title is %q, want the library with the filter V", got)
+	}
+}
+
+// Text in the library that is not written for a terminal - what a terminal
+// takes for a command, characters of two cells, a tag of the old UI library -
+// is in its cells as it is, cut to the cells of the column, and the frame is
+// whole.
+func TestLibraryTextIsShownAsItIs(t *testing.T) {
+	o := bookOptions{
+		first: "伟", last: "张", title: "宽字符 <c:red>tag", paragraphs: []string{"One."},
+		records: []common.BookRecord{
+			{FilePath: "gone.fb2", FirstName: "A\u009b31mnn", LastName: "Wide 宽字符宽字符宽字符", Title: "Emoji \U0001F600 and \U0001F468\u200d\U0001F469\u200d\U0001F467 e\u0301",
+				Sequence: "<t:green>S", Genre: "<b:blue>"},
+		},
+	}
+	for _, cols := range []int{80, 47, 30} {
+		o.cols, o.rows = cols, 20
+		s := openLibrary(t, o)
+		for range 2 * len(libraryColumns) {
+			s.checkFrame(cols, 20)
+			s.checkLaidOutFrame()
+			for _, r := range s.display.View().Content {
+				if r != '\n' && r != '\x1b' && r < ' ' || r >= 0x7f && r < 0xa0 {
+					t.Fatalf("at %d columns the screen has the control character %U", cols, r)
+				}
+			}
+			s.press("Right")
+		}
+		s.press("Home")
+		if cols == 80 {
+			// six characters of two cells do not fit into the eleven cells
+			// that are left of the column: five, and a cell stays empty
+			if got := s.rows()[0]; got[1] != "Wide 宽字符宽字" || got[2] != "Emoji \U0001F600 and \U0001F468\u200d\U0001F469\u200d\U0001F467 e\u0301" {
+				t.Errorf("the row of the record is %q", got)
+			}
+			if got := s.rows()[1]; got[1] != "张, 伟" || got[2] != "宽字符 <c:red>tag" {
+				t.Errorf("the row of the open book is %q", got)
+			}
+		}
+		if got, want := s.status(), "Wide 宽字符宽字符宽字符, A 31mnn"; cols == 80 && got != want {
+			t.Errorf("the line under the table is %q, want %q", got, want)
+		}
+	}
+}
+
+// What is saved when the program ends from the library: the book that is
+// open in the reader, where it is.
+func TestRunWithTheLibrary(t *testing.T) {
+	o := standardLibrary()
+	conf, session, book := newSession(t, o)
+	// two lines down, the library, the third book, Enter; one line down, and
+	// out from the library
+	screen := withTerminal(t, "jj\x1bOQ\x1b[B\x1b[B\r"+"j\x1bOQ"+"\x11\x11", 80, 24)
+
+	if err := Run(conf, session, book); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	bleak := filepath.Join(filepath.Dir(book.FileName), "bleak.fb2")
+	if saved := conf.ReadLastFileInfo(); saved.File != bleak || saved.Position != 1 || saved.Length != 63 {
+		t.Errorf("the last file is %+v, want %s at line 1 of 63", saved, bleak)
+	}
+	if written := screen.String(); !strings.Contains(written, "Book list []") || !strings.Contains(written, leaveUI) {
+		t.Errorf("the library was not drawn, or the terminal was not given back")
+	}
+	if _, err := os.Stat(bleak); err != nil {
+		t.Errorf("the book file is gone: %v", err)
+	}
+}
