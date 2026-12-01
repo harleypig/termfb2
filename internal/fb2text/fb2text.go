@@ -281,8 +281,9 @@ type lineBuilder struct {
 	// The line is there even if it has no text: it is a line of a title or
 	// of an epigraph, or emphasis began or ended in it.
 	started bool
-	// Nothing was added to the text since emphasis began or ended.
-	afterEmphasis bool
+	// The space at the end of the text is white space that stood alone
+	// between two tags. It is kept only if more text follows.
+	loose bool
 }
 
 // reset starts a new line of the given kind.
@@ -292,14 +293,33 @@ func (b *lineBuilder) reset(kind LineKind) {
 
 // add adds a piece of text, in which the spaces are squeezed already.
 func (b *lineBuilder) add(s string) {
-	// Text after a tag that left nothing, like an image between two words,
-	// must not double the space before it. After the beginning or the end
-	// of emphasis it still does.
-	if strings.HasSuffix(b.text, " ") && !b.afterEmphasis {
+	// One space is enough where two pieces of text meet, whatever tags
+	// stand between them: an image, the beginning or the end of emphasis.
+	if strings.HasSuffix(b.text, " ") {
 		s = strings.TrimPrefix(s, " ")
 	}
 	b.text += s
-	b.started, b.afterEmphasis = true, false
+	b.started, b.loose = true, false
+}
+
+// space adds the white space that is all there is between two tags: one
+// space after the text of the line, unless one is there. At the beginning
+// of a line it is nothing, and at its end it is taken back, see content.
+func (b *lineBuilder) space() {
+	if b.text == "" || strings.HasSuffix(b.text, " ") {
+		return
+	}
+	b.text += " "
+	b.loose = true
+}
+
+// content returns the text of the line as it is now: without the space
+// that is kept only if more text follows.
+func (b *lineBuilder) content() string {
+	if b.loose {
+		return b.text[:len(b.text)-1]
+	}
+	return b.text
 }
 
 func (b *lineBuilder) emphasisOn() {
@@ -307,11 +327,11 @@ func (b *lineBuilder) emphasisOn() {
 		b.emStart = len(b.text)
 	}
 	b.emOpen++
-	b.started, b.afterEmphasis = true, true
+	b.started = true
 }
 
 func (b *lineBuilder) emphasisOff() {
-	b.started, b.afterEmphasis = true, true
+	b.started = true
 	if b.emOpen == 0 {
 		return
 	}
@@ -323,8 +343,8 @@ func (b *lineBuilder) emphasisOff() {
 
 // endSpan notes the text since the beginning of emphasis as emphasised.
 func (b *lineBuilder) endSpan() {
-	if b.emStart < len(b.text) {
-		b.emphasis = append(b.emphasis, Span{Start: b.emStart, End: len(b.text)})
+	if end := len(b.content()); b.emStart < end {
+		b.emphasis = append(b.emphasis, Span{Start: b.emStart, End: end})
 	}
 }
 
@@ -334,7 +354,7 @@ func (b *lineBuilder) line() Line {
 		b.emOpen = 0
 		b.endSpan()
 	}
-	return Line{Kind: b.kind, Text: b.text, Emphasis: b.emphasis}
+	return Line{Kind: b.kind, Text: b.content(), Emphasis: b.emphasis}
 }
 
 // ParseBook reads an FB2 file and returns its description and its text as a
@@ -377,6 +397,12 @@ func (b *lineBuilder) line() Line {
 // is written into it, so a book is free to hold any characters. Text that is
 // emphasised, <emphasis> or <strong> in FB2, is listed in Emphasis by its
 // place in the text.
+//
+// White space that is all there is between two tags is one space if text of
+// the same line stands before it and after it, as in "<emphasis>two</emphasis>
+// <strong>words</strong>", and nothing otherwise: at the beginning and at the
+// end of a line, and between paragraphs. Spaces at the beginning and at the
+// end of the text of a paragraph itself, as in "<p> text </p>", are kept.
 //
 // The other FB2 tags that sit inside a line of text (a, sub, sup,
 // strikethrough, code, style) leave only their text, in its place: a
@@ -456,15 +482,15 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				// the block the tag is in ends the line
 			} else if isInBookInfo(tags) {
 				if se.Name.Local == "genre" {
-					binfo.Genre = curr.text
+					binfo.Genre = curr.content()
 				} else if se.Name.Local == "first-name" && isInside(tags, "author") {
-					binfo.FirstName = curr.text
+					binfo.FirstName = curr.content()
 				} else if se.Name.Local == "last-name" && isInside(tags, "author") {
-					binfo.LastName = curr.text
+					binfo.LastName = curr.content()
 				} else if se.Name.Local == "book-title" {
-					binfo.Title = curr.text
+					binfo.Title = curr.content()
 				} else if se.Name.Local == "lang" {
-					binfo.Language = curr.text
+					binfo.Language = curr.content()
 				}
 			} else if isInBookContent(tags) {
 				if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
@@ -482,6 +508,8 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 			ss := string(se)
 			if strings.Trim(ss, "\n\r ") != "" {
 				curr.add(squeezeSpaces(ss))
+			} else {
+				curr.space()
 			}
 		}
 	}

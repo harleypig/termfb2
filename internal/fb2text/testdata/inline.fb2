@@ -46,6 +46,9 @@
       <p><style name="foreign lang" xml:lang="la">Style</style> at the start, a <style name="foreign lang" xml:lang="la">lorem ipsum</style> in the middle, and at the end <style name="foreign lang" xml:lang="la">finis</style></p>
       <p>All of them <emphasis>inside emphasis: x<sub>1</sub>, y<sup>2</sup>, <strikethrough>struck</strikethrough>, <code>code</code>, <style name="s">style</style></emphasis> and after it.</p>
       <p>Tags in tags: <code>a<sub>i<sup>2</sup></sub></code>, and that is all.</p>
+      <p><emphasis>Emphasis</emphasis> <strong>strong</strong> <a l:href="#n1" type="note">[1]</a> <a l:href="#n2" type="note">[2]</a> <sub>sub</sub> <sup>sup</sup> <code>code</code>: tags with nothing but a space between them.</p>
+      <p>A line break between two tags, <emphasis>one</emphasis>
+      <strong>two</strong>, and a space between the last tag and the end: <strikethrough>three</strikethrough> </p>
       <empty-line/>
       <p><image l:href="#picture.png"/>A picture starts this paragraph.</p>
       <p>A picture <image l:href="#picture.png"/> in the middle of a paragraph, and a picture<image l:href="#picture.png"/>, right before a comma.</p>

@@ -22,6 +22,8 @@ paragraph |Code at the start, a call of ParseBook(name, true) in the middle, and
 paragraph |Style at the start, a lorem ipsum in the middle, and at the end finis|
 paragraph |All of them inside emphasis: x1, y2, struck, code, style and after it.| [12:56 "inside emphasis: x1, y2, struck, code, style"]
 paragraph |Tags in tags: ai2, and that is all.|
+paragraph |Emphasis strong [1] [2] sub sup code: tags with nothing but a space between them.| [0:8 "Emphasis"] [9:15 "strong"]
+paragraph |A line break between two tags, one two, and a space between the last tag and the end: three| [31:34 "one"] [35:38 "two"]
 empty line
 paragraph |A picture starts this paragraph.|
 paragraph |A picture in the middle of a paragraph, and a picture, right before a comma.|
@@ -84,6 +86,13 @@ paragraph |The second note.|
 |code, style and after it.|
 |  Tags in tags: ai2, and that|
 |is all.|
+|  Emphasis strong [1] [2] sub|
+|sup code: tags with nothing|
+|but a space between them.|
+|  A line break between two|
+|tags, one two, and a space|
+|between the last tag and the|
+|end: three|
 |  |
 |A   picture   starts    this|
 |paragraph.|
@@ -154,6 +163,13 @@ paragraph |The second note.|
 |code, style and after it.|
 |  Tags in tags: ai2, and  that|
 |is all.|
+|  Emphasis strong [1] [2]  sub|
+|sup code:  tags  with  nothing|
+|but a space between them.|
+|  A  line  break  between  two|
+|tags, one  two,  and  a  space|
+|between the last  tag and  the|
+|end: three|
 |  |
 |A   picture   starts    this|
 |paragraph.|
@@ -221,6 +237,12 @@ paragraph |The second note.|
 |after it.|
 |Tags in tags: ai2, and that  is|
 |all.|
+|  Emphasis strong [1] [2] sub|
+|sup code: tags with nothing but|
+|a space between them.|
+|  A line break between two tags,|
+|one two, and a space between the|
+|last tag and the end: three|
 |  |
 |A picture starts this paragraph.|
 |  A picture in the middle of a|
@@ -283,6 +305,12 @@ paragraph |The second note.|
 |after it.|
 |Tags in tags: ai2, and that  is|
 |all.|
+|  Emphasis  strong  [1]  [2]  sub|
+|sup code: tags  with nothing  but|
+|a space between them.|
+|  A line break between two  tags,|
+|one two, and a space between  the|
+|last tag and the end: three|
 |  |
 |A picture starts this paragraph.|
 |  A picture  in the  middle of  a|
@@ -329,6 +357,10 @@ paragraph |The second note.|
 |  Style at the start, a lorem ipsum in the middle, and at the end finis|
 |  All of them inside emphasis: x1, y2, struck, code, style and after it.|
 |  Tags in tags: ai2, and that is all.|
+|Emphasis strong [1] [2] sub  sup code: tags with  nothing but a space  between|
+|them.|
+|  A line break between two tags, one two, and a space between the last tag and|
+|the end: three|
 |  |
 |  A picture starts this paragraph.|
 |  A picture in the middle of a paragraph, and a picture, right before a comma.|
@@ -372,6 +404,10 @@ paragraph |The second note.|
 |  Style at the start, a lorem ipsum in the middle, and at the end finis|
 |  All of them inside emphasis: x1, y2, struck, code, style and after it.|
 |  Tags in tags: ai2, and that is all.|
+|Emphasis strong [1] [2] sub  sup code: tags with  nothing but a space  between|
+|them.|
+|  A line break between two tags, one two,  and a space between the last tag  and|
+|the end: three|
 |  |
 |  A picture starts this paragraph.|
 |  A picture in the middle of a paragraph, and a picture, right before a comma.|
@@ -452,6 +488,17 @@ paragraph |The second note.|
 |after it.|
 |  Tags in tags:|
 |ai2, and that is all.|
+|  Emphasis strong|
+|[1] [2] sub sup|
+|code: tags with|
+|nothing but a space|
+|between them.|
+|  A line break|
+|between two tags,|
+|one two, and a|
+|space between the|
+|last tag and the|
+|end: three|
 |  |
 |  A picture starts|
 |this paragraph.|
@@ -545,6 +592,17 @@ paragraph |The second note.|
 |after it.|
 |  Tags   in    tags:|
 |ai2, and that is all.|
+|  Emphasis    strong|
+|[1]  [2]   sub   sup|
+|code:   tags    with|
+|nothing but a  space|
+|between them.|
+|  A    line    break|
+|between  two   tags,|
+|one   two,   and   a|
+|space  between   the|
+|last  tag  and   the|
+|end: three|
 |  |
 |  A  picture  starts|
 |this paragraph.|
@@ -628,6 +686,14 @@ paragraph |The second note.|
 |after it.|
 |  Tags in tags: ai2, and|
 |that is all.|
+|  Emphasis strong [1]|
+|[2] sub sup code: tags|
+|with nothing but a space|
+|between them.|
+|  A line break between|
+|two tags, one two, and a|
+|space between the last|
+|tag and the end: three|
 |  |
 |A picture  starts  this|
 |paragraph.|
@@ -708,6 +774,14 @@ paragraph |The second note.|
 |after it.|
 |  Tags in tags: ai2,  and|
 |that is all.|
+|  Emphasis   strong   [1]|
+|[2] sub  sup  code:  tags|
+|with nothing but a  space|
+|between them.|
+|  A  line  break  between|
+|two tags, one two, and  a|
+|space  between  the  last|
+|tag and the end: three|
 |  |
 |A picture  starts  this|
 |paragraph.|

@@ -329,6 +329,91 @@ func TestParseBookImage(t *testing.T) {
 		"{{section}}", "{{title}}Title", "Text.")
 }
 
+// White space that is all there is between two tags inside a line is one
+// space (#76): it used to be dropped, and the words on its two sides ran
+// together. At the beginning and at the end of a line, and between
+// paragraphs, it is nothing.
+func TestParseBookSpaceBetweenTags(t *testing.T) {
+	p := func(content string) string { return "<section><p>" + content + "</p></section>" }
+	const note1, note2 = `<a l:href="#n1" type="note">[1]</a>`, `<a l:href="#n2" type="note">[2]</a>`
+
+	checkLines(t, p("<emphasis>a</emphasis> <strong>b</strong>"), "{{section}}", "{{emon}}a{{emoff}} {{emon}}b{{emoff}}")
+	checkLines(t, p(note1+" "+note2), "{{section}}", "[1] [2]")
+	checkLines(t, p("See"+note1+" "+note2+" and <emphasis>more</emphasis> <strong>words</strong> here."),
+		"{{section}}", "See[1] [2] and {{emon}}more{{emoff}} {{emon}}words{{emoff}} here.")
+	for _, tag := range []string{"a", "sub", "sup", "strikethrough", "code", "style", "emphasis", "strong"} {
+		open, end := "<"+tag+">", "</"+tag+">"
+		got := parseBody(t, p(open+"a"+end+" "+open+"b"+end+" <sub>c</sub> "+open+"d"+end))
+		if len(got) != 2 || got[1].Text != "a b c d" {
+			t.Errorf("%s: lines:\n%swant the text |a b c d|", tag, show(got))
+		}
+	}
+
+	// any white space, and any amount of it, is one space
+	checkLines(t, p("<sub>a</sub>\n<sup>b</sup>   <sub>c</sub>\r\n      <sup>d</sup>"), "{{section}}", "a b c d")
+	// and none where the text has a space of its own
+	checkLines(t, p("<sub>a </sub> <sup>b</sup>"), "{{section}}", "a b")
+	checkLines(t, p("<sub>a</sub> <sup> b</sup>"), "{{section}}", "a b")
+	checkLines(t, p("a <sub> </sub> <sup> </sup> b"), "{{section}}", "a b")
+
+	// nothing at the beginning and at the end of a line
+	checkLines(t, p(" <emphasis>a</emphasis> "), "{{section}}", "{{emon}}a{{emoff}}")
+	checkLines(t, p("\n  <sub>a</sub> <sup>b</sup>\n"), "{{section}}", "a b")
+	checkLines(t, p("<sub>a</sub> <sup> </sup> <code></code> "), "{{section}}", "a")
+	checkLines(t, p(" <sub> </sub> "), "{{section}}")
+
+	// inside emphasis, and at its borders: emphasis does not end with the
+	// space, and does not begin with one that stands before it
+	checkLines(t, p("<emphasis><sub>a</sub> <sup>b</sup></emphasis> c"), "{{section}}", "{{emon}}a b{{emoff}} c")
+	checkLines(t, p("x<emphasis><sub>a</sub> </emphasis><sup>b</sup>"), "{{section}}", "x{{emon}}a{{emoff}} b")
+	checkLines(t, p("<sub>a</sub> <emphasis><sup>b</sup></emphasis>"), "{{section}}", "a {{emon}}b{{emoff}}")
+	checkLines(t, p("<sub>a</sub><emphasis> </emphasis><sup>b</sup>"), "{{section}}", "a b")
+	checkLines(t, p("<sub>a</sub> <emphasis> </emphasis>"), "{{section}}", "a")
+
+	// around an image, which leaves nothing itself
+	const image = `<image l:href="#picture.png"/>`
+	checkLines(t, p("<emphasis>a</emphasis> "+image+" <strong>b</strong>"), "{{section}}", "{{emon}}a{{emoff}} {{emon}}b{{emoff}}")
+	checkLines(t, p(image+" <emphasis>a</emphasis> "+image), "{{section}}", "{{emon}}a{{emoff}}")
+
+	// in the other kinds of lines
+	checkLines(t, "<title><p><emphasis>A</emphasis> <strong>title</strong></p></title>"+
+		"<epigraph><p><sub>An</sub> <sup>epigraph</sup></p><text-author><emphasis>Its</emphasis> <strong>author</strong></text-author></epigraph>"+
+		"<section><subtitle><sub>A</sub> <sup>subtitle</sup></subtitle><poem><stanza><v><sub>A</sub> <sup>verse</sup></v></stanza></poem></section>",
+		"{{title}}{{emon}}A{{emoff}} {{emon}}title{{emoff}}", "{{epi}}An epigraph", "{{epiauth}}{{emon}}Its{{emoff}} {{emon}}author{{emoff}}",
+		"{{section}}", "A subtitle", "A verse")
+
+	// White space between paragraphs and the other blocks is nothing, as
+	// before.
+	checkLines(t, "\n <title> <p>A</p> <p>B</p> </title> <epigraph> <p>C</p> <text-author>D</text-author> </epigraph>\n"+
+		" <section> <p>a</p> \n <p>b</p>\n <empty-line/> <poem> <stanza> <v>c</v> <v>d</v> </stanza> </poem> <cite> <p>e</p> </cite> </section> ",
+		"{{title}}A", "{{title}}B", "{{epi}}C", "{{epiauth}}D", "{{section}}", "a", "b", "", "c", "d", "e")
+
+	// One space where emphasis begins or ends between two spaces. There
+	// were two as long as a mark of the emphasis stood between them (#89).
+	checkLines(t, p("a <emphasis> b </emphasis> c"), "{{section}}", "a {{emon}}b {{emoff}}c")
+	checkLines(t, p("a <strong> <emphasis> b</emphasis></strong>"), "{{section}}", "a {{emon}}b{{emoff}}")
+}
+
+// In the description as well.
+func TestParseBookSpaceBetweenTagsInDescription(t *testing.T) {
+	const doc = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook><description><title-info>
+  <genre> <sub>s</sub><sup>f</sup> </genre>
+  <author> <first-name><emphasis>Mary</emphasis> <strong>Jane</strong> </first-name> <last-name>Doe</last-name> </author>
+  <book-title><emphasis>A</emphasis> <strong>Sample</strong> <sub>Book</sub></book-title>
+  <lang>en</lang>
+</title-info></description><body><section><p>Text.</p></section></body></FictionBook>`
+
+	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (BookInfo{FirstName: "Mary Jane", LastName: "Doe", Title: "A Sample Book", Language: "en", Genre: "sf"}); info != want {
+		t.Errorf("info = %+v, want %+v", info, want)
+	}
+	checkParsed(t, lines, "{{section}}", "Text.")
+}
+
 // The tags that make a paragraph of their own still do.
 func TestParseBookBlocks(t *testing.T) {
 	checkLines(t, `<title><p>Book</p><p>Title</p></title>
