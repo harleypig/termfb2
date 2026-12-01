@@ -122,6 +122,25 @@ func shownTime(t *testing.T, saved string) string {
 	return at.Local().Format("2006-01-02 15:04")
 }
 
+// underTable returns what the line under the table shows of a text in the
+// size of the window now: its beginning, as much as the line holds. A test
+// that expects the path of a book there needs it, because the temporary
+// directory of a test may have a long name, and on macOS it does
+// (/var/folders/<two levels>/T/ and then the name of the test): the whole
+// path does not fit into 78 cells. cut, which the program draws the line
+// with, has a test of its own.
+func (s *shown) underTable(text string) string {
+	head, _ := cut(text, s.display.statusWidth(), s.display.cells)
+	return strings.TrimRight(head, " ")
+}
+
+// wideEnoughFor makes the window wide enough for the line under the table
+// to hold a text whole, and some more, for a reason in front of it.
+func (s *shown) wideEnoughFor(text string) {
+	s.t.Helper()
+	s.resize(max(250, len(text)+120), 30)
+}
+
 // status returns the line under the table of the library.
 func (s *shown) status() string {
 	text := s.text()
