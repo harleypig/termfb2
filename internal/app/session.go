@@ -243,7 +243,10 @@ type LibraryKeyResult struct {
 //   - The progress of the book that was open is saved, and the book that is
 //     open now is in the library from now on, as after Start.
 //   - If the book cannot be read, the one that was open stays open, and the
-//     library stays as well, to tell why (Err).
+//     library stays as well, to tell why (Err). If the progress of the open
+//     book could not be saved either, Err tells both, the book first. Finish
+//     does not repeat that: the progress is saved again then, and it tells
+//     if that fails.
 //   - If the progress of the book that was open could not be saved, or the
 //     new one could not be recorded, the new book is open all the same. The
 //     library stays to tell that, and Finish tells it again.
@@ -271,9 +274,13 @@ func (s *Session) openLibraryBook(row, width int) LibraryKeyResult {
 	saveErr := s.closeBook()
 	position, err := s.prepareLibraryBook(book, width)
 	if err != nil {
-		// the current book stays open, and its progress is saved again
-		// when it is closed
-		return LibraryKeyResult{Action: LibraryKeyHandled, Err: err}
+		// The current book stays open. If its progress could not be saved
+		// just now, that is told as well, after the reason the user asked
+		// for (issue #106: it was dropped). It is not kept for Finish: the
+		// progress is saved again when the book is closed, and Finish tells
+		// if that fails too. Telling at the end about a failure that a later
+		// save has made good would be a false alarm.
+		return LibraryKeyResult{Action: LibraryKeyHandled, Err: JoinErrors(err, saveErr)}
 	}
 	view := s.showAt(position)
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/harleypig/termfb2/internal/common"
@@ -417,6 +418,72 @@ func TestSessionLibraryKeyBookCannotBeRead(t *testing.T) {
 	if err := s.Finish(); err != nil {
 		t.Errorf("Finish: %v", err)
 	}
+}
+
+// A book that cannot be read while the progress of the open one cannot be
+// saved either (#106): the library tells both, first why the book was not
+// opened. The failed save was dropped without a word.
+//
+// The open book stays open, so its progress is saved again at the end. What
+// Finish tells is how that goes: nothing if it works by then, the failure
+// once if it still does not.
+func TestSessionLibraryKeyBookCannotBeReadAndSaveFails(t *testing.T) {
+	libraryErr := errors.New("library is read-only")
+
+	open := func(t *testing.T) (*Session, *fakeDb) {
+		t.Helper()
+		bookPath := sampleBookPath(t)
+		missing := filepath.Join(t.TempDir(), "missing.fb2")
+
+		s, view := startSession(t, t.TempDir(), bookPath, false)
+		fake := &fakeDb{
+			books:     []common.BookRecord{{FilePath: missing, LineLast: 7, LineTotal: 70}},
+			updateErr: libraryErr,
+		}
+		s.library = fake
+		s.ReaderMoved(3, view.Lines)
+		before, firstLine := s.LastFileInfo(), s.BookLine(0)
+
+		got := s.LibraryKey(KeyEnter, 0, 0, 60)
+		if got.Action != LibraryKeyHandled || got.Book != nil {
+			t.Errorf("Enter on a missing book: %+v, want the library kept open and no book to show", got)
+		}
+		if !errors.Is(got.Err, fs.ErrNotExist) || !errors.Is(got.Err, libraryErr) {
+			t.Errorf("error = %v, want both why the book was not opened and that the progress was not saved", got.Err)
+		}
+		// in the bottom line: the book the user asked for first
+		status := StatusText(got.Err, 500)
+		if !strings.HasPrefix(status, "cannot open book: ") || !strings.HasSuffix(status, "; "+libraryErr.Error()) {
+			t.Errorf("status text = %q, want the book first and the failed save after it", status)
+		}
+		if s.LastFileInfo() != before || s.BookLine(0) != firstLine {
+			t.Errorf("the open book was changed: %+v, want %+v", s.LastFileInfo(), before)
+		}
+		// the save was tried, once, for the open book
+		if fake.updates != 1 || fake.lastPath != bookPath || fake.lastPosition != 3 {
+			t.Errorf("the library was asked %d time(s), last for %q at %d; want once for the open book at 3",
+				fake.updates, fake.lastPath, fake.lastPosition)
+		}
+		return s, fake
+	}
+
+	t.Run("the save works at the end", func(t *testing.T) {
+		s, fake := open(t)
+		fake.updateErr = nil
+		if err := s.Finish(); err != nil {
+			t.Errorf("Finish: %v, want nothing: the progress is saved now", err)
+		}
+		if fake.updates != 2 || fake.lastPosition != 3 {
+			t.Errorf("the library was asked %d time(s), last at %d; want a second time at 3", fake.updates, fake.lastPosition)
+		}
+	})
+
+	t.Run("the save still fails at the end", func(t *testing.T) {
+		s, _ := open(t)
+		if err := s.Finish(); err != libraryErr {
+			t.Errorf("Finish error = %v, want the failure of the library, once", err)
+		}
+	})
 }
 
 // The progress of the book that was open cannot be saved, or the new book
