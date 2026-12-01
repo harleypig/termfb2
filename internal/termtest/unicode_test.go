@@ -15,13 +15,12 @@ import (
 // Text outside ASCII: Russian in UTF-8 and in windows-1251, East Asian wide
 // characters, combining marks and emoji.
 //
-// How it is: text whose characters take one cell each (Russian) is right,
-// apart from the placement mistakes of issue #49. Characters that take two
-// cells, marks that are drawn over the character before them and emoji are
-// drawn whole and in their place, and the frame stays whole. The formatter
-// counts characters, not cells (issue #49), so a line of wide characters is
-// up to twice as wide as the window; it is cut at the frame and its end is
-// not shown.
+// How it is: text whose characters take one cell each (Russian) is right.
+// Characters that take two cells, marks that are drawn over the character
+// before them and emoji are drawn whole and in their place, and the frame
+// stays whole. The formatter counts characters, not cells (issue #49), so a
+// line of wide characters is up to twice as wide as the window; it is cut
+// at the frame and its end is not shown.
 //
 // (Issue #72 is what these tests found with the UI library the program was
 // first written with: after a kana, a fullwidth letter or an emoji the next
@@ -125,13 +124,12 @@ func TestRussianTitleIsShortened(t *testing.T) {
 	}
 }
 
-// The placement of Russian text, where widths are measured in bytes today
-// (issue #49). At 80 columns the epigraph starts 15 columns too far left and
-// the second paragraph, which fits into a line, loses its indent; at 40
-// columns the epigraph starts at column 6 instead of 21.
+// The placement of Russian text, whose letters take two bytes each and one
+// cell. When the formatter measured widths in bytes (issue #49), at 80
+// columns the epigraph started 15 columns too far left and the second
+// paragraph, which fits into a line, lost its indent; at 40 columns the
+// epigraph started at column 6 instead of 21.
 func TestRussianTextPlacement(t *testing.T) {
-	knownBug(t, "#49: widths are measured in bytes, so Russian epigraphs and short paragraphs are placed wrongly")
-
 	for _, cols := range []int{80, 40} {
 		dir := t.TempDir()
 		s := Start(t, Options{Dir: dir, Cols: cols, Rows: 24}, Book(t, dir, russianBook))

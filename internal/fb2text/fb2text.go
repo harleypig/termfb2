@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"unicode/utf8"
 
 	"golang.org/x/net/html/charset"
 )
@@ -153,10 +152,10 @@ func extension(name string) string {
 	return name[len(name)-4:]
 }
 
-// Justify expands a string to maxWidth characters by adding spaces between
-// its words. Words are separated by spaces. A string that is maxWidth
-// characters or longer, or has no spaces, is returned as it is. Extra spaces
-// that cannot be spread evenly go to the gaps at the end.
+// Justify expands a string to maxWidth terminal cells by adding spaces
+// between its words. Words are separated by spaces. A string that takes
+// maxWidth cells or more, or has no spaces, is returned as it is. Extra
+// spaces that cannot be spread evenly go to the gaps at the end.
 //
 //	Justify("a b c", 7)   == "a  b  c"
 //	Justify("a b c d", 8) == "a b c  d"
@@ -166,7 +165,7 @@ func Justify(s string, maxWidth int) string {
 		return s
 	}
 
-	strLen := utf8.RuneCountInString(s)
+	strLen := cellsOf(s, terminalCells)
 	if strLen >= maxWidth {
 		return s
 	}
@@ -636,8 +635,8 @@ func epiMaxWidth(parsed []Line, lineStart int) int {
 			break
 		}
 
-		if line.Kind != EmptyLine && len(line.Text) > maxWidth {
-			maxWidth = len(line.Text)
+		if w := cellsOf(line.Text, terminalCells); w > maxWidth {
+			maxWidth = w
 		}
 
 		lineStart++
@@ -655,8 +654,8 @@ func formatSection(text string, maxWidth int, justify bool, newLine bool) []stri
 		indentStr = strings.Repeat(" ", indent)
 	}
 
-	if len(text) <= maxWidth {
-		if len(text)+indent <= maxWidth {
+	if w := cellsOf(text, terminalCells); w <= maxWidth {
+		if w+indent <= maxWidth {
 			text = indentStr + text
 		}
 		lines = append(lines, text)
@@ -731,10 +730,10 @@ func formatSection(text string, maxWidth int, justify bool, newLine bool) []stri
 	return lines
 }
 
-// center puts s in the middle of width characters. If the spaces cannot be
-// split evenly, the extra one goes to the right.
+// center puts s in the middle of width terminal cells. If the spaces
+// cannot be split evenly, the extra one goes to the right.
 func center(s string, width int) string {
-	remains := width - utf8.RuneCountInString(s)
+	remains := width - cellsOf(s, terminalCells)
 	if remains <= 0 {
 		return s
 	}
@@ -775,7 +774,7 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 		case Title:
 			inEpi = false
 			s := line.Text
-			if len(s) <= maxWidth {
+			if cellsOf(s, terminalCells) <= maxWidth {
 				formatted = append(formatted, center(s, maxWidth))
 			} else {
 				lines := formatSection(s, maxWidth, false, false)

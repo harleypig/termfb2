@@ -80,3 +80,27 @@ func TestNoEmptyRowAtTheStart(t *testing.T) {
 		})
 	}
 }
+
+// Text outside ASCII is measured in cells, not in bytes: a Russian title
+// that fits is centred, a short paragraph is indented, and an epigraph ends
+// at the right edge.
+func TestFormatBookCyrillic(t *testing.T) {
+	lines := []Line{
+		{Kind: Title, Text: "Глава четвёртая"},
+		{Kind: Epigraph, Text: "Короткий эпиграф."},
+		{Kind: EpigraphAuthor, Text: "Автор"},
+		{Text: "Короткий абзац."},
+	}
+	checkRows(t, formatted(t, lines, 25, false),
+		"     Глава четвёртая     ",
+		"        Короткий эпиграф.",
+		"        Автор",
+		"  Короткий абзац.",
+	)
+}
+
+// A title of wide characters is centred by the cells it takes.
+func TestWideTitleIsCentredByCells(t *testing.T) {
+	checkRows(t, formatted(t, []Line{{Kind: Title, Text: "中文标题"}}, 20, false), "      中文标题      ")
+	checkRows(t, formatted(t, []Line{{Kind: Title, Text: "中文标题"}}, 21, false), "      中文标题       ")
+}
