@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termfb2/internal/tui"
 )
 
 // The size and the place of the "Remove book" confirmation. Issue #83: it
@@ -100,7 +100,7 @@ var confirmColourTag = regexp.MustCompile(`<c:[^>]*>`)
 //   - inside the frame there are an empty row, the question with an empty
 //     column at each side, another empty row, and the two buttons at the
 //     right, with nothing cut off;
-//   - the window is where app.RemoveBookConfirm puts it for this terminal,
+//   - the window is where tui.RemoveBookConfirm puts it for this terminal,
 //     and the question has the lines it has there.
 func confirmationProblem(screen []string, cols, rows int, title string) string {
 	if len(screen) != rows {
@@ -148,7 +148,7 @@ func confirmationProblem(screen []string, cols, rows int, title string) string {
 		}
 	}
 
-	want := app.RemoveBookConfirm(title, cols, rows)
+	want := tui.RemoveBookConfirm(title, cols, rows)
 	if view.Col != want.X || view.Row != want.Y || view.Width != want.Width || view.Height != want.Height {
 		return fmt.Sprintf("the window is %dx%d at %d,%d, want %dx%d at %d,%d", view.Width, view.Height, view.Col, view.Row,
 			want.Width, want.Height, want.X, want.Y)

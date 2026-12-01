@@ -3,11 +3,9 @@ package config
 import (
 	"bufio"
 	"fmt"
-	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/common"
 	"github.com/harleypig/termfb2/internal/db"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
-	term "github.com/nsf/termbox-go"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -31,8 +29,8 @@ type Config struct {
 
 	BinPath   string
 	Portable  bool
-	BackColor term.Attribute
-	TextColor term.Attribute
+	BackColor Colour
+	TextColor Colour
 	Justify   bool
 
 	// info about last opened book
@@ -251,8 +249,8 @@ func parseBool(value string) bool {
 }
 
 func (conf *Config) readOptions() {
-	conf.BackColor = term.ColorDefault
-	conf.TextColor = term.ColorDefault
+	conf.BackColor = Colour{}
+	conf.TextColor = Colour{}
 	conf.UseDb = true
 
 	file, err := os.Open(filepath.Join(conf.confPath, common.CONFIGFILE))
@@ -279,9 +277,9 @@ func (conf *Config) readOptions() {
 		if strings.EqualFold(name, "useDb") {
 			conf.UseDb = parseBool(value)
 		} else if strings.EqualFold(name, "textColor") {
-			conf.TextColor = ui.StringToColor(value)
+			conf.TextColor = ParseColour(value)
 		} else if strings.EqualFold(name, "backColor") {
-			conf.BackColor = ui.StringToColor(value)
+			conf.BackColor = ParseColour(value)
 		} else if strings.EqualFold(name, "justify") {
 			conf.Justify = parseBool(value)
 		}

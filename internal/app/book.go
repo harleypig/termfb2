@@ -1,38 +1,11 @@
 package app
 
 import (
-	"fmt"
-	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 	"strings"
 	"unicode/utf8"
 )
-
-// Generate a text for TableView control that displays book library
-func GetBookColumnText(book common.BookRecord, col int) string {
-	text := ""
-	switch col {
-	case 0:
-		text = book.LastName + ", " + book.FirstName
-	case 1:
-		text = book.Title
-	case 2:
-		text = fmt.Sprintf("%v%%", common.PercentRead(book.LineLast, book.LineTotal))
-	case 3:
-		text = book.Sequence
-	case 4:
-		text = book.Genre
-	case 5:
-		text = book.Added
-	case 6:
-		text = book.Completed
-	case 7:
-		text = book.FilePath
-	}
-
-	return text
-}
 
 // RecordBook saves the current book and its reading position (conf.LastFile,
 // conf.LastPosition of conf.LastLength lines) to the library, adding the book

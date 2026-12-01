@@ -4,16 +4,15 @@ import (
 	"strconv"
 
 	ui "github.com/VladimirMarkelov/clui"
-	"github.com/harleypig/termfb2/internal/app"
 )
 
 // Text that does not come from the program - a title, an author, the name
 // of a file, the filter the user types - on its way to clui (issue #93).
 //
 // clui reads a text it draws for colour tags, such as "<c:red>", and the
-// program takes them out of its way (see plain.go of the app package). That
-// is done here, where a text is handed to clui, and nowhere before: the
-// program keeps and measures every text as it is.
+// program takes them out of its way (see tags.go). That is done here, where
+// a text is handed to clui, and nowhere before: the program keeps and
+// measures every text as it is.
 //
 // A text that does not fit into its place has to be cut before that, by the
 // program and not by clui. The place has the size of the terminal, which
@@ -53,7 +52,7 @@ func titleWidth(window *ui.Window) int {
 // fitWindowTitle gives a window the title it shows for a title that is
 // meant as it is, at the size the window has now.
 func fitWindowTitle(window *ui.Window, title string) {
-	window.SetTitle(app.PlainTitle(title, titleWidth(window)))
+	window.SetTitle(plainTitle(title, titleWidth(window)))
 }
 
 // setReaderTitle sets the title of the reader window.
@@ -75,7 +74,7 @@ func fitLibraryStatus(controls *ControlList) {
 		return
 	}
 	width, _ := controls.bookInfoDetail.Size()
-	controls.bookInfoDetail.SetTitle(app.PlainFit(controls.libraryStatus, width, ui.AlignLeft))
+	controls.bookInfoDetail.SetTitle(plainFit(controls.libraryStatus, width, ui.AlignLeft))
 }
 
 // setLibraryStatus sets the text of the bottom line of the library.
@@ -119,5 +118,5 @@ func cellWidth(table *ui.TableView, col int) int {
 // libraryCell returns the text of a cell of the library table as clui must
 // be given it: what fits into the cell, with the alignment of its column.
 func libraryCell(table *ui.TableView, col int, alignment ui.Align, text string) string {
-	return app.PlainFit(text, cellWidth(table, col), alignment)
+	return plainFit(text, cellWidth(table, col), alignment)
 }

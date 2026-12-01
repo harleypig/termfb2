@@ -4,15 +4,13 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
-	term "github.com/nsf/termbox-go"
 )
 
 // This file holds the application logic that does not need a terminal, so it
-// can be unit tested. The widgets and event handlers in termfb2.go call it.
+// can be unit tested. The display (package tui) calls it.
 
 // ChooseBook decides which book to open at startup: the one given on the
 // command line (argFile, see ResolveBookPath) or, without an argument, the
@@ -203,36 +201,34 @@ const (
 )
 
 // HandleLibraryKey decides what a key press in the library dialog does and
-// applies filter changes to the library. key and ch are the Key and Ch of
-// the terminal event: termbox reports a printable character in ch with a
-// zero key, and everything else - including Space - as a key with a zero ch.
+// applies filter changes to the library. ch is the character of a KeyChar
+// and is not looked at for any other key.
 //
-// Backspace has two codes because terminals disagree on what the key sends:
-// 0x08 (KeyBackspace, the same as Ctrl+H) or 0x7F (KeyBackspace2, what most
-// Linux and macOS terminals send).
-func HandleLibraryKey(db common.BookDb, key term.Key, ch rune) LibraryKeyAction {
-	if ch != 0 {
+// A typed character, a space as well, is added to the filter. Backspace
+// takes the last character of the filter back and Ctrl+U all of them;
+// Escape closes the dialog and Enter opens the selected book.
+func HandleLibraryKey(db common.BookDb, key Key, ch rune) LibraryKeyAction {
+	switch key {
+	case KeyChar:
+		// a key that types nothing is no key of the dialog
+		if ch == 0 {
+			return LibraryKeyIgnored
+		}
 		FilterAddRune(db, ch)
 		return LibraryKeyFilterChanged
-	}
-
-	switch key {
-	case term.KeySpace:
-		FilterAddRune(db, ' ')
-		return LibraryKeyFilterChanged
-	case term.KeyBackspace, term.KeyBackspace2:
+	case KeyBackspace:
 		if _, changed := FilterBackspace(db); changed {
 			return LibraryKeyFilterChanged
 		}
 		return LibraryKeyHandled
-	case term.KeyCtrlU:
+	case KeyCtrlU:
 		if FilterClear(db) {
 			return LibraryKeyFilterChanged
 		}
 		return LibraryKeyHandled
-	case term.KeyEsc:
+	case KeyEscape:
 		return LibraryKeyClose
-	case term.KeyEnter:
+	case KeyEnter:
 		return LibraryKeyOpen
 	}
 
@@ -316,60 +312,6 @@ func LibraryRows(selected, top, count, page int) (newSelected, newTop int) {
 	return newSelected, newTop
 }
 
-// libraryColumnFields lists the field every column of the library table
-// sorts by, in the order of the columns (see GetBookColumnText).
-var libraryColumnFields = []string{
-	common.FIELD_AUTHOR,
-	common.FIELD_TITLE,
-	common.FIELD_PERCENT,
-	common.FIELD_SEQUENCE,
-	common.FIELD_GENRE,
-	common.FIELD_ADDED,
-	common.FIELD_COMPLETED,
-	common.FIELD_FILEPATH,
-}
-
-// ApplySort changes the library sort mode after a column is chosen for
-// sorting. Every column sorts by its own field (see libraryColumnFields).
-func ApplySort(db common.BookDb, col int, sort ui.SortOrder) {
-	if col == -1 {
-		return
-	}
-
-	if sort == ui.SortNone || col >= len(libraryColumnFields) {
-		db.SetSortMode(common.FIELD_AUTHOR, true)
-		return
-	}
-
-	db.SetSortMode(libraryColumnFields[col], sort == ui.SortAsc)
-}
-
-// LibrarySortMark tells which column header of the library table must show a
-// sort mark for the order the library is in, and which one. It is the
-// reverse of ApplySort and is used when the dialog is opened: the library
-// keeps its order while the program runs, a new table knows nothing of it.
-//
-// The column is -1 and the order SortNone if no header gets a mark: for the
-// default order (by author, ascending), which is also what switching the
-// sort off gives, and for a field that has no column.
-func LibrarySortMark(db common.BookDb) (col int, sort ui.SortOrder) {
-	field, asc := db.SortMode()
-	if field == common.FIELD_AUTHOR && asc {
-		return -1, ui.SortNone
-	}
-
-	for i, f := range libraryColumnFields {
-		if f == field {
-			if asc {
-				return i, ui.SortAsc
-			}
-			return i, ui.SortDesc
-		}
-	}
-
-	return -1, ui.SortNone
-}
-
 // ConfirmKeyAction tells the "Remove book" confirmation what a key press
 // resulted in.
 type ConfirmKeyAction int
@@ -383,15 +325,15 @@ const (
 	ConfirmKeyPress
 )
 
-// HandleConfirmKey decides what a key that the buttons of the "Remove book"
-// confirmation did not use does. The buttons of the UI library react to
-// Space only, and nothing in a window reacts to Escape; people expect Escape
-// to cancel and Enter to press the button that has the focus.
-func HandleConfirmKey(key term.Key) ConfirmKeyAction {
+// HandleConfirmKey decides what a key does in the "Remove book"
+// confirmation, apart from the keys with which the display lets its buttons
+// be chosen and pressed: people expect Escape to cancel and Enter to press
+// the button that has the focus.
+func HandleConfirmKey(key Key) ConfirmKeyAction {
 	switch key {
-	case term.KeyEsc:
+	case KeyEscape:
 		return ConfirmKeyCancel
-	case term.KeyEnter:
+	case KeyEnter:
 		return ConfirmKeyPress
 	}
 

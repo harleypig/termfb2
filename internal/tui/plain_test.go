@@ -59,8 +59,8 @@ func TestFitWindowTitle(t *testing.T) {
 			fitWindowTitle(controls.mainWindow, controls.readerTitle)
 		}
 		got := controls.mainWindow.Title()
-		if got != app.PlainTitle(title, width-2) {
-			t.Errorf("at %d columns the window holds %q, want %q", width, got, app.PlainTitle(title, width-2))
+		if got != plainTitle(title, width-2) {
+			t.Errorf("at %d columns the window holds %q, want %q", width, got, plainTitle(title, width-2))
 		}
 		if shown := shownBy(got); shown != want {
 			t.Errorf("at %d columns the title is %q, want %q", width, shown, want)
@@ -116,8 +116,8 @@ func TestLibraryStatus(t *testing.T) {
 			fitLibraryStatus(controls)
 		}
 		got := controls.bookInfoDetail.Title()
-		if got != app.PlainFit(text, width, ui.AlignLeft) {
-			t.Errorf("at %d columns the line holds %q, want %q", width, got, app.PlainFit(text, width, ui.AlignLeft))
+		if got != plainFit(text, width, ui.AlignLeft) {
+			t.Errorf("at %d columns the line holds %q, want %q", width, got, plainFit(text, width, ui.AlignLeft))
 		}
 		if shown := shownBy(got); shown != want {
 			t.Errorf("at %d columns the line shows %q, want %q", width, shown, want)
