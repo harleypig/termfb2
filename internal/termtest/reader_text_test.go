@@ -180,6 +180,9 @@ func TestReaderColours(t *testing.T) {
 			if tt.fg != 39 && tt.bg == 49 {
 				skipOnWindows(t, windowsBlankCells)
 			}
+			if tt.fg != 39 {
+				needsTextColourInBlankCells(t)
+			}
 			r := openReader(t, "reader-long.fb2", readerOptions{Conf: tt.conf})
 			// to the end, so that rows with text, empty rows and the end
 			// marker are all on the screen
@@ -234,6 +237,7 @@ func TestReaderDefaultColours(t *testing.T) {
 	r.Press("End", "Up", "Up")
 	r.WaitAt(r.Last() - 2)
 	check("end of the book")
+	needsLibrary(t)
 	r.Press("F2")
 	r.WaitTitle("Book list")
 	check("library")

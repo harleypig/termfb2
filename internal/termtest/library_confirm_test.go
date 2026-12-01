@@ -196,6 +196,7 @@ func startLibraryAt(t *testing.T, cols, rows int, books ...libBook) (*library, *
 	t.Helper()
 	lib := newLibrary(t, books...)
 	s := lib.Start("found.fb2", Options{Cols: cols, Rows: rows})
+	needsLibrary(t)
 	s.Press("F2")
 	s.waitFrame("Book list []", cols, rows)
 	s.Press("Down")

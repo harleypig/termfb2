@@ -22,7 +22,7 @@ import (
 // to see whether the bug is still there:
 //
 //	TERMFB2_KNOWN_BUGS=1 go test -tags terminal ./internal/termtest
-//	WSLENV=TERMFB2_KNOWN_BUGS TERMFB2_KNOWN_BUGS=1 scripts/terminal-tests.sh   (Windows)
+//	TERMFB2_KNOWN_BUGS=1 scripts/terminal-tests.sh
 const knownBugsEnv = "TERMFB2_KNOWN_BUGS"
 
 // knownBug skips a test that describes how the program should behave but

@@ -88,6 +88,11 @@ func TestTermTypesThatCannotWork(t *testing.T) {
 		{"unknown", []string{"env", "TERM=no-such-terminal"}, `TERM is "no-such-terminal"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name == "unknown" {
+				oldDisplayOnly(t, "the test asserts that a TERM without an entry in the terminfo database stops the program with an error; "+
+					"that came from the terminal library looking TERM up there. The new display looks nothing up: it refuses a TERM that is "+
+					"\"dumb\" or not set and draws on every other terminal with the usual escape sequences")
+			}
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir, Wrap: c.wrap}, Book(t, dir, "english.fb2"))
 
@@ -183,6 +188,9 @@ func TestColours(t *testing.T) {
 		t.Run("configured/"+c.name, func(t *testing.T) {
 			if c.name == "text only" {
 				skipOnWindows(t, windowsBlankCells)
+			}
+			if c.name == "both" || c.name == "text only" {
+				needsTextColourInBlankCells(t)
 			}
 			dir := t.TempDir()
 			confDir := filepath.Join(dir, "conf")

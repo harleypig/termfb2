@@ -54,12 +54,27 @@
 // imported by terminal_windows_test.go only: the program does not depend on
 // them.
 //
+// While the UI library is replaced (issue #19) the program has two displays,
+// and the tests run against either: the one it uses, drawn with clui, and,
+// with TERMFB2_UI=tea, the one that is written with Bubble Tea. They are the
+// same tests, and the new display has to pass them as they are. Two kinds of
+// test end early on the new display, skipped with a reason that starts with
+// "new display:" (display_test.go): a test that goes on to the library,
+// which that display does not have yet, and a test of something that only
+// the old libraries do. The new display draws with escape sequences on
+// Windows as well; what is said above about the console API is about the
+// old one. The terminals of the tests are the same for both.
+//
 // Environment:
 //
 //   - TERMFB2_BIN: a termfb2 binary to test. Without it the tests build one
 //     with the Go toolchain.
+//   - TERMFB2_UI: the display the program draws with, which is the variable
+//     the program reads itself: "tea" for the new one, anything else or
+//     nothing for the one it uses.
 //   - TERMFB2_KNOWN_BUGS: if set, the tests that are skipped because of a
-//     known bug run as well, to see whether the bug is still there. (Through
-//     scripts/terminal-tests.sh in WSL, also set WSLENV=TERMFB2_KNOWN_BUGS
-//     to hand the variable over to the Linux subsystem.)
+//     known bug run as well, to see whether the bug is still there.
+//
+// scripts/terminal-tests.sh hands the last two over to the Linux subsystem
+// when it runs the tests there.
 package termtest

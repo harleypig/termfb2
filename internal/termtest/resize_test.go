@@ -270,6 +270,7 @@ func TestResizeTooSmallAndBackWithDialogs(t *testing.T) {
 
 	s := Start(t, Options{Dir: first.Dir, ConfDir: first.ConfDir}, book)
 	s.waitFrame("[4/33]", 80, 24)
+	needsLibrary(t)
 	s.Press("F2")
 	withLibrary := s.waitFrame("Book list []", 80, 24)
 
@@ -326,6 +327,7 @@ func TestResizeWithTheLibraryOpen(t *testing.T) {
 
 	s := Start(t, Options{Dir: first.Dir, ConfDir: first.ConfDir}, book)
 	s.waitFrame("[4/33]", 80, 24)
+	needsLibrary(t)
 	s.Press("F2")
 	screen := s.waitFrame("Book list []", 80, 24)
 	if strings.Contains(screen[1], "Completed") {
