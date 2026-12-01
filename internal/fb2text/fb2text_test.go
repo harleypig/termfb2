@@ -200,7 +200,9 @@ func TestSqueezeSpaces(t *testing.T) {
 		{"windows\r\nbreak", "windows break"},
 		{"  around  ", " around "},
 		{"\n\n indented\n  text \n", " indented text "},
-		{"tab\tstays", "tab\tstays"},
+		{"a\ttab", "a tab"},
+		{"\t tabs \t\tand\n\t\tspaces\t", " tabs and spaces "},
+		{" \t\r\n", " "},
 		{"кириллица  и\nпробелы", "кириллица и пробелы"},
 		{"", ""},
 	}
@@ -394,6 +396,159 @@ func TestParseBookSpaceBetweenTags(t *testing.T) {
 	checkLines(t, p("a <strong> <emphasis> b</emphasis></strong>"), "{{section}}", "a {{emon}}b{{emoff}}")
 }
 
+// Spaces at the beginning and at the end of the text of a line are not a
+// part of it (#96). They were kept, and "<p> Text </p>" was shown with an
+// indent of three spaces instead of two.
+func TestParseBookSpacesAroundText(t *testing.T) {
+	p := func(content string) string { return "<section><p>" + content + "</p></section>" }
+
+	checkLines(t, p(" Text "), "{{section}}", "Text")
+	checkLines(t, p("   Leading and trailing spaces,   and   several   inside.   "),
+		"{{section}}", "Leading and trailing spaces, and several inside.")
+	checkLines(t, p("\n      A paragraph\r\n      of two lines.\n    "), "{{section}}", "A paragraph of two lines.")
+
+	// the spaces of a tag inside the line that begins or ends it
+	checkLines(t, p("<sub> a </sub>"), "{{section}}", "a")
+	checkLines(t, p("<sub> a</sub> b <sup>c </sup>"), "{{section}}", "a b c")
+	checkLines(t, p(" <code> a </code> "), "{{section}}", "a")
+	checkLines(t, p("a <sub> </sub>"), "{{section}}", "a")
+
+	// an image at the very beginning or end of a paragraph leaves nothing,
+	// and the space that parted it from the text is none now
+	const image = `<image l:href="#picture.png"/>`
+	checkLines(t, p(image+" At the start."), "{{section}}", "At the start.")
+	checkLines(t, p("At the end. "+image), "{{section}}", "At the end.")
+	checkLines(t, p(" "+image+" Both. "+image+" "), "{{section}}", "Both.")
+
+	// Emphasis does not begin or end with a space that is not in the text.
+	sameLines(t, parseBody(t, p("<emphasis> a </emphasis>")+p(" <emphasis> a</emphasis> b <strong>c </strong> ")+
+		p("a <emphasis>b </emphasis>")+p("<strong> a</strong> b")+p(" Это <strong>важно </strong>")), []Line{
+		{Kind: SectionStart}, {Text: "a", Emphasis: []Span{{0, 1}}},
+		{Kind: SectionStart}, {Text: "a b c", Emphasis: []Span{{0, 1}, {4, 5}}},
+		{Kind: SectionStart}, {Text: "a b", Emphasis: []Span{{2, 3}}},
+		{Kind: SectionStart}, {Text: "a b", Emphasis: []Span{{0, 1}}},
+		{Kind: SectionStart}, {Text: "Это важно", Emphasis: []Span{{7, 17}}},
+	})
+	// A space inside the line stays where it is, emphasised or not.
+	checkLines(t, p(" a<emphasis> b </emphasis>c "), "{{section}}", "a{{emon}} b {{emoff}}c")
+
+	// in every kind of line
+	checkLines(t, "<title><p> A title </p></title>"+
+		"<epigraph><p> An epigraph </p><text-author> Its author </text-author></epigraph>"+
+		"<section><subtitle> A subtitle </subtitle><poem><stanza><v> A verse </v></stanza></poem>"+
+		"<cite><text-author> Somebody </text-author></cite><table><tr><td> A cell </td></tr></table></section>",
+		"{{title}}A title", "{{epi}}An epigraph", "{{epiauth}}Its author",
+		"{{section}}", "A subtitle", "A verse", "Somebody", "A cell")
+
+	// What it is about: a paragraph is indented by two spaces, a title is
+	// centred and an epigraph ends at the right edge.
+	got, err := FormatBook(parseBody(t, "<title><p> Title </p></title><epigraph><p> Epigraph </p></epigraph>"+p(" Text ")), 21, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"        Title        ", "             Epigraph", "", "  Text"}; strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("formatted text: %q, want %q", got, want)
+	}
+}
+
+// A tab is white space, as a space and a line break are (#96). It was taken
+// for text: it stayed in the line, a tag that held nothing else counted as
+// text, and in a book that is indented with tabs the indent before an end tag
+// became a line of its own.
+func TestParseBookTabs(t *testing.T) {
+	p := func(content string) string { return "<section><p>" + content + "</p></section>" }
+
+	checkLines(t, p("one\ttwo \t three\t\tfour\n\tfive"), "{{section}}", "one two three four five")
+	checkLines(t, p("\tText.\t"), "{{section}}", "Text.")
+	checkLines(t, p("\n\t\t\tA paragraph\n\t\t\tof two lines.\n\t\t"), "{{section}}", "A paragraph of two lines.")
+
+	// a tag that holds nothing but a tab has no text
+	checkLines(t, p("a<sub>\t</sub>b"), "{{section}}", "a b")
+	checkLines(t, p("a<emphasis>\t</emphasis>b"), "{{section}}", "a b")
+	checkLines(t, p("a<sub>\t</sub>"), "{{section}}", "a")
+	checkLines(t, p("\t<sub>\t</sub>\t"), "{{section}}")
+	checkLines(t, p("\t"), "{{section}}")
+
+	// between two tags it is one space, as other white space is
+	checkLines(t, p("<emphasis>a</emphasis>\t<strong>b</strong>\n\t<sub>c</sub>"), "{{section}}", "{{emon}}a{{emoff}} {{emon}}b{{emoff}} c")
+	// and it is not emphasised at the end of a line
+	checkLines(t, p("a <emphasis>b\t</emphasis>"), "{{section}}", "a {{emon}}b{{emoff}}")
+
+	// A book that is indented with tabs has the same lines as one that is
+	// indented with spaces.
+	const indented = `
+ <title>
+  <p>A title</p>
+ </title>
+ <epigraph>
+  <p>An epigraph</p>
+  <text-author>Its author</text-author>
+ </epigraph>
+ <section>
+  <title>
+   <p>Chapter</p>
+  </title>
+  <p>One.</p>
+  <empty-line/>
+  <poem>
+   <stanza>
+    <v>A verse.</v>
+   </stanza>
+  </poem>
+  <section>
+   <p>Two.</p>
+  </section>
+ </section>
+`
+	want := lns("{{title}}A title", "{{epi}}An epigraph", "{{epiauth}}Its author",
+		"{{section}}", "{{title}}Chapter", "One.", "", "A verse.", "{{section}}", "Two.")
+	sameLines(t, parseBody(t, indented), want)
+	sameLines(t, parseBody(t, strings.ReplaceAll(indented, "\n ", "\n\t")), want)
+	// with a tab between the words as well
+	sameLines(t, parseBody(t, strings.ReplaceAll(indented, " ", "\t")), want)
+
+	// in the description
+	const doc = "<FictionBook>\n\t<description>\n\t\t<title-info>\n" +
+		"\t\t\t<genre>\tsf\t</genre>\n" +
+		"\t\t\t<author>\n\t\t\t\t<first-name>Mary\tJane</first-name>\n\t\t\t\t<last-name>\n\t\t\t\t\tDoe\n\t\t\t\t</last-name>\n\t\t\t</author>\n" +
+		"\t\t\t<book-title><emphasis>A</emphasis>\t<strong>Sample</strong>\tBook</book-title>\n" +
+		"\t\t\t<lang>en</lang>\n" +
+		"\t\t</title-info>\n\t</description>\n\t<body>\n\t\t<section>\n\t\t\t<p>Text.</p>\n\t\t</section>\n\t</body>\n</FictionBook>\n"
+	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (BookInfo{FirstName: "Mary Jane", LastName: "Doe", Title: "A Sample Book", Language: "en", Genre: "sf"}); info != want {
+		t.Errorf("info = %+v, want %+v", info, want)
+	}
+	checkParsed(t, lines, "{{section}}", "Text.")
+}
+
+// The description is read in the same way: no spaces around a value.
+func TestParseBookSpacesAroundTextInDescription(t *testing.T) {
+	const doc = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook><description><title-info>
+  <genre> sf </genre>
+  <author>
+    <first-name> Mary   Jane </first-name>
+    <last-name>
+      Doe
+    </last-name>
+  </author>
+  <book-title>  A <emphasis>Sample </emphasis> Book </book-title>
+  <lang> en </lang>
+</title-info></description><body><section><p>Text.</p></section></body></FictionBook>`
+
+	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (BookInfo{FirstName: "Mary Jane", LastName: "Doe", Title: "A Sample Book", Language: "en", Genre: "sf"}); info != want {
+		t.Errorf("info = %+v, want %+v", info, want)
+	}
+	checkParsed(t, lines, "{{section}}", "Text.")
+}
+
 // In the description as well.
 func TestParseBookSpaceBetweenTagsInDescription(t *testing.T) {
 	const doc = `<?xml version="1.0" encoding="UTF-8"?>
@@ -468,6 +623,96 @@ func TestParseBookInlineInDescription(t *testing.T) {
 		t.Errorf("info = %+v, want %+v", info, bookInfo)
 	}
 	checkParsed(t, lines, "{{section}}", "Text.")
+}
+
+// Only what is in a body is the text of a book (#96). An <empty-line/> in
+// the annotation was the first line of the book, and a <section> outside a
+// body started a section in it.
+func TestParseBookNothingOutsideBody(t *testing.T) {
+	const doc = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>sf</genre>
+      <author><first-name>Jane</first-name><last-name>Doe</last-name></author>
+      <book-title>Sample Book</book-title>
+      <annotation>
+        <p>The first paragraph of the annotation.</p>
+        <empty-line/>
+        <p>The second, with <emphasis>emphasis</emphasis> and a note<a l:href="#n1" type="note">[1]</a>.</p>
+        <subtitle>A subtitle</subtitle>
+        <poem><title><p>A poem</p></title><epigraph><p>Its epigraph</p></epigraph><stanza><v>A verse</v></stanza></poem>
+        <cite><p>A cite</p><empty-line/><text-author>Its author</text-author></cite>
+        <table><tr><td>A cell</td></tr></table>
+        <empty-line/>
+      </annotation>
+      <lang>en</lang>
+      <sequence name="Samples" number="3"/>
+    </title-info>
+    <document-info>
+      <history><p>Version 1.0</p><empty-line/><p>Version 1.1</p></history>
+    </document-info>
+    <custom-info info-type="notes"><section><title><p>Not a section of the book</p></title><empty-line/><p>Nor its text.</p></section></custom-info>
+  </description>
+  <section><title><p>Before the body</p></title><p>Not the text.</p><empty-line/></section>
+  <empty-line/>
+  <body>
+    <section><p>Text.</p><empty-line/><p>More text.</p></section>
+  </body>
+  <section><p>After the body.</p><section><empty-line/></section></section>
+  <empty-line/>
+</FictionBook>
+`
+	path := writeFile(t, "book.fb2", []byte(doc))
+
+	info, lines, err := ParseBook(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info != bookInfo {
+		t.Errorf("info = %+v, want %+v", info, bookInfo)
+	}
+	checkParsed(t, lines, "{{section}}", "Text.", "", "More text.")
+
+	// And nothing of it is there when only the description is read.
+	info, lines, err = ParseBook(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info != bookInfo || len(lines) != 0 {
+		t.Errorf("parseBody=false: info %+v and lines:\n%swant the description and no lines", info, show(lines))
+	}
+
+	// A description whose annotation is all there is before the other
+	// values, and one whose annotation has nothing but empty lines.
+	for _, annotation := range []string{
+		"<annotation><p>One.</p><p>Two.</p></annotation>",
+		"<annotation><p> One. </p>\n<empty-line/>\n<p>Jane</p><p>Doe</p></annotation>",
+		"<annotation><empty-line/><empty-line/></annotation>",
+		"<annotation><section><p>One.</p></section></annotation>",
+	} {
+		for _, book := range []string{
+			"<FictionBook><description><title-info>" + annotation +
+				"<genre>sf</genre><author><first-name>Jane</first-name><last-name>Doe</last-name></author>" +
+				"<book-title>Sample Book</book-title><lang>en</lang><sequence name=\"Samples\"/></title-info></description>" +
+				"<body><title><p>Title</p></title><section><p>Text.</p></section></body></FictionBook>",
+			"<FictionBook><description><title-info>" +
+				"<genre>sf</genre><author><first-name>Jane</first-name><last-name>Doe</last-name></author>" +
+				"<book-title>Sample Book</book-title><lang>en</lang><sequence name=\"Samples\"/>" + annotation + "</title-info></description>" +
+				"<body><title><p>Title</p></title><section><p>Text.</p></section></body></FictionBook>",
+		} {
+			info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info != bookInfo {
+				t.Errorf("%s\ninfo = %+v, want %+v", book, info, bookInfo)
+			}
+			if want := lns("{{title}}Title", "{{section}}", "Text."); show(lines) != show(want) {
+				t.Errorf("%s\nlines:\n%swant:\n%s", book, show(lines), show(want))
+			}
+		}
+	}
 }
 
 func TestParseBookPacked(t *testing.T) {
@@ -618,6 +863,8 @@ func TestParseBookErrors(t *testing.T) {
 		"empty file": "",
 		"plain text": "Just some notes.\nNot a book.\n",
 		"other XML":  "<html><body><p>Not a book</p></body></html>",
+		// its sections and empty lines are not those of a book (#96)
+		"other XML with sections": "<html><body><section><p>Not a book</p><empty-line/></section></body></html>",
 	}
 	for name, content := range notBooks {
 		t.Run(name, func(t *testing.T) {

@@ -243,15 +243,16 @@ func isInside(path []string, sectionName string) bool {
 	return false
 }
 
-// squeezeSpaces turns line breaks into spaces and every run of spaces into a
-// single one.
+// squeezeSpaces turns line breaks and tabs into spaces and every run of
+// spaces into a single one. These four characters are all the white space
+// XML knows, and all that is white space to the parser.
 func squeezeSpaces(s string) string {
 	var out strings.Builder
 	out.Grow(len(s))
 
 	afterSpace := false
 	for _, c := range s {
-		if c == '\n' || c == '\r' {
+		if c == '\n' || c == '\r' || c == '\t' {
 			c = ' '
 		}
 		if c == ' ' {
@@ -278,33 +279,32 @@ type lineBuilder struct {
 	// one began.
 	emOpen, emStart int
 
-	// The line is there even if it has no text: it is a line of a title or
-	// of an epigraph, or emphasis began or ended in it.
-	started bool
 	// The space at the end of the text is white space that stood alone
-	// between two tags. It is kept only if more text follows.
+	// between two tags. It is not emphasised, whatever tags it stood in.
 	loose bool
 }
 
 // reset starts a new line of the given kind.
 func (b *lineBuilder) reset(kind LineKind) {
-	*b = lineBuilder{kind: kind, started: kind != Paragraph}
+	*b = lineBuilder{kind: kind}
 }
 
 // add adds a piece of text, in which the spaces are squeezed already.
 func (b *lineBuilder) add(s string) {
-	// One space is enough where two pieces of text meet, whatever tags
-	// stand between them: an image, the beginning or the end of emphasis.
-	if strings.HasSuffix(b.text, " ") {
+	// A line does not begin with a space. And one space is enough where two
+	// pieces of text meet, whatever tags stand between them: an image, the
+	// beginning or the end of emphasis.
+	if b.text == "" || strings.HasSuffix(b.text, " ") {
 		s = strings.TrimPrefix(s, " ")
 	}
 	b.text += s
-	b.started, b.loose = true, false
+	b.loose = false
 }
 
 // space adds the white space that is all there is between two tags: one
 // space after the text of the line, unless one is there. At the beginning
-// of a line it is nothing, and at its end it is taken back, see content.
+// of a line it is nothing, and at its end it is taken back, as any space
+// is, see content.
 func (b *lineBuilder) space() {
 	if b.text == "" || strings.HasSuffix(b.text, " ") {
 		return
@@ -313,13 +313,11 @@ func (b *lineBuilder) space() {
 	b.loose = true
 }
 
-// content returns the text of the line as it is now: without the space
-// that is kept only if more text follows.
+// content returns the text of the line as it is now: without the space at
+// its end, which is a part of the line only if more text follows. There is
+// one at most, and none at the beginning, see add.
 func (b *lineBuilder) content() string {
-	if b.loose {
-		return b.text[:len(b.text)-1]
-	}
-	return b.text
+	return strings.TrimSuffix(b.text, " ")
 }
 
 func (b *lineBuilder) emphasisOn() {
@@ -327,11 +325,9 @@ func (b *lineBuilder) emphasisOn() {
 		b.emStart = len(b.text)
 	}
 	b.emOpen++
-	b.started = true
 }
 
 func (b *lineBuilder) emphasisOff() {
-	b.started = true
 	if b.emOpen == 0 {
 		return
 	}
@@ -343,18 +339,31 @@ func (b *lineBuilder) emphasisOff() {
 
 // endSpan notes the text since the beginning of emphasis as emphasised.
 func (b *lineBuilder) endSpan() {
-	if end := len(b.content()); b.emStart < end {
+	end := len(b.text)
+	if b.loose {
+		end--
+	}
+	if b.emStart < end {
 		b.emphasis = append(b.emphasis, Span{Start: b.emStart, End: end})
 	}
 }
 
-// line returns the line as it is now.
+// line returns the line as it is now. Without text it is no line: see
+// ParseBook.
 func (b *lineBuilder) line() Line {
 	if b.emOpen > 0 {
 		b.emOpen = 0
 		b.endSpan()
 	}
-	return Line{Kind: b.kind, Text: b.content(), Emphasis: b.emphasis}
+
+	// The space at the end of the text is not in the line, so it is not
+	// emphasised either. Only the last emphasised part can reach it, and
+	// that part has more in it than the space: add never adds a space alone.
+	text := b.content()
+	if n := len(b.emphasis); n > 0 && b.emphasis[n-1].End > len(text) {
+		b.emphasis[n-1].End = len(text)
+	}
+	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis}
 }
 
 // ParseBook reads an FB2 file and returns its description and its text as a
@@ -392,8 +401,17 @@ func (b *lineBuilder) line() Line {
 //
 // How FormatBook formats each kind is described with the kinds.
 //
-// The text of a line is the text of the book, with every run of spaces and
-// line breaks squeezed into one space, and nothing else: no tag of any kind
+// A SectionStart and an EmptyLine have no text, and every other line has
+// some: a tag without text, as "<p></p>" or "<p><emphasis> </emphasis></p>",
+// is no line, in a title and in an epigraph as anywhere else. An empty line
+// is where the book asks for one with <empty-line>.
+//
+// Only what is inside a <body> is the text of the book. The description is
+// not: the paragraphs of its annotation, an <empty-line> between them, or a
+// <section> that strayed out of a body add no lines.
+//
+// The text of a line is the text of the book, with every run of spaces, tabs
+// and line breaks squeezed into one space, and nothing else: no tag of any kind
 // is written into it, so a book is free to hold any characters. Text that is
 // emphasised, <emphasis> or <strong> in FB2, is listed in Emphasis by its
 // place in the text.
@@ -401,8 +419,9 @@ func (b *lineBuilder) line() Line {
 // White space that is all there is between two tags is one space if text of
 // the same line stands before it and after it, as in "<emphasis>two</emphasis>
 // <strong>words</strong>", and nothing otherwise: at the beginning and at the
-// end of a line, and between paragraphs. Spaces at the beginning and at the
-// end of the text of a paragraph itself, as in "<p> text </p>", are kept.
+// end of a line, and between paragraphs. A line does not begin or end with a
+// space of its own text either: "<p> text </p>" is the line "text". The same
+// holds for the values of the description.
 //
 // The other FB2 tags that sit inside a line of text (a, sub, sup,
 // strikethrough, code, style) leave only their text, in its place: a
@@ -439,11 +458,16 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				return binfo, lines, nil
 			}
 
-			if se.Name.Local == "empty-line" {
-				lines = append(lines, Line{Kind: EmptyLine})
-				curr.reset(Paragraph)
-			} else if se.Name.Local == "section" {
-				lines = append(lines, Line{Kind: SectionStart})
+			if se.Name.Local == "empty-line" || se.Name.Local == "section" {
+				// Only in a body: the annotation of a book can have empty
+				// lines too, and they are not lines of the book.
+				if isInBookContent(tags) {
+					kind := EmptyLine
+					if se.Name.Local == "section" {
+						kind = SectionStart
+					}
+					lines = append(lines, Line{Kind: kind})
+				}
 				curr.reset(Paragraph)
 			} else if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
 				curr.emphasisOn()
@@ -496,8 +520,9 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
 					curr.emphasisOff()
 				} else {
-					if curr.started {
-						lines = append(lines, curr.line())
+					// A tag without text is no line.
+					if line := curr.line(); line.Text != "" {
+						lines = append(lines, line)
 					}
 					curr.reset(Paragraph)
 				}
@@ -505,9 +530,9 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				curr.reset(Paragraph)
 			}
 		case xml.CharData:
-			ss := string(se)
-			if strings.Trim(ss, "\n\r ") != "" {
-				curr.add(squeezeSpaces(ss))
+			// Nothing but white space is one space at most.
+			if s := squeezeSpaces(string(se)); s != "" && s != " " {
+				curr.add(s)
 			} else {
 				curr.space()
 			}

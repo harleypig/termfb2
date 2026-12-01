@@ -21,7 +21,7 @@ paragraph |A quotation inside the text.|
 paragraph |Quoted Person|
 section
 title |Chapter Two|
-paragraph | Leading and trailing spaces, and several spaces inside. |
+paragraph |Leading and trailing spaces, and several spaces inside.|
 paragraph |The last paragraph of the book.|
 title |Notes|
 section
@@ -72,8 +72,8 @@ paragraph |The text of the note.|
 ||
 |         Chapter Two          |
 |  Leading and trailing|
-|spaces, and several spaces|
-|inside. |
+|spaces,  and  several   spaces|
+|inside.|
 |The last  paragraph  of  the|
 |book.|
 |            Notes             |
@@ -126,7 +126,7 @@ paragraph |The text of the note.|
 |         Chapter Two          |
 |  Leading     and     trailing|
 |spaces,  and  several   spaces|
-|inside. |
+|inside.|
 |The last  paragraph  of  the|
 |book.|
 |            Notes             |
@@ -175,7 +175,7 @@ paragraph |The text of the note.|
 ||
 |           Chapter Two           |
 |  Leading and trailing spaces,|
-|and several spaces inside. |
+|and several spaces inside.|
 |  The last paragraph of the book.|
 |              Notes              |
 ||
@@ -223,7 +223,7 @@ paragraph |The text of the note.|
 ||
 |           Chapter Two           |
 |  Leading  and  trailing  spaces,|
-|and several spaces inside. |
+|and several spaces inside.|
 |  The last paragraph of the book.|
 |              Notes              |
 ||
@@ -257,7 +257,7 @@ paragraph |The text of the note.|
 |  Quoted Person|
 ||
 |                                  Chapter Two                                   |
-|   Leading and trailing spaces, and several spaces inside. |
+|  Leading and trailing spaces, and several spaces inside.|
 |  The last paragraph of the book.|
 |                                     Notes                                      |
 ||
@@ -291,7 +291,7 @@ paragraph |The text of the note.|
 |  Quoted Person|
 ||
 |                                  Chapter Two                                   |
-|   Leading and trailing spaces, and several spaces inside. |
+|  Leading and trailing spaces, and several spaces inside.|
 |  The last paragraph of the book.|
 |                                     Notes                                      |
 ||
@@ -361,8 +361,8 @@ paragraph |The text of the note.|
 |    Chapter Two     |
 |  Leading and|
 |trailing spaces,|
-|and several spaces|
-|inside. |
+|and  several  spaces|
+|inside.|
 |  The last|
 |paragraph   of   the|
 |book.|
@@ -436,7 +436,7 @@ paragraph |The text of the note.|
 |  Leading        and|
 |trailing     spaces,|
 |and  several  spaces|
-|inside. |
+|inside.|
 |  The           last|
 |paragraph   of   the|
 |book.|
@@ -496,7 +496,7 @@ paragraph |The text of the note.|
 |       Chapter Two       |
 |  Leading and trailing|
 |spaces, and several|
-|spaces inside. |
+|spaces inside.|
 |  The last paragraph of|
 |the book.|
 |          Notes          |
@@ -554,7 +554,7 @@ paragraph |The text of the note.|
 |       Chapter Two       |
 |  Leading  and   trailing|
 |spaces,    and    several|
-|spaces inside. |
+|spaces inside.|
 |  The last  paragraph  of|
 |the book.|
 |          Notes          |
