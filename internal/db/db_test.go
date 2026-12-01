@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -943,9 +944,10 @@ func TestCompareHelpers(t *testing.T) {
 		Genre: "sf", Added: "2024-01-01T00:00:00Z", LineLast: 50, LineTotal: 200,
 	}
 	same := book
+	d := openDb(t, t.TempDir())
 
 	// Identical books are never placed before each other, in either direction.
-	if compareByAuthorTitleSequence(&book, &same, true) || compareByAuthorTitleSequence(&book, &same, false) {
+	if d.compareByAuthorTitleSequence(&book, &same, true) || d.compareByAuthorTitleSequence(&book, &same, false) {
 		t.Error("identical books are reported as ordered")
 	}
 	for _, field := range []string{
@@ -953,7 +955,7 @@ func TestCompareHelpers(t *testing.T) {
 		common.FIELD_COMPLETED, common.FIELD_PERCENT, common.FIELD_SEQUENCE,
 		common.FIELD_FILEPATH, "unknown",
 	} {
-		if c := compareByField(&book, &same, field); c != 0 {
+		if c := d.compareByField(&book, &same, field); c != 0 {
 			t.Errorf("compareByField(%s) of identical books = %d, want 0", field, c)
 		}
 	}
@@ -967,10 +969,10 @@ func TestCompareHelpers(t *testing.T) {
 	early.Sequence = "Alpha"
 	early.FilePath = "/books/a.fb2"
 	for _, field := range []string{common.FIELD_SEQUENCE, common.FIELD_FILEPATH} {
-		if c := compareByField(&early, &later, field); c >= 0 {
+		if c := d.compareByField(&early, &later, field); c >= 0 {
 			t.Errorf("compareByField(%s) = %d, want negative", field, c)
 		}
-		if c := compareByField(&later, &early, field); c <= 0 {
+		if c := d.compareByField(&later, &early, field); c <= 0 {
 			t.Errorf("compareByField(%s) reversed = %d, want positive", field, c)
 		}
 	}
@@ -978,7 +980,7 @@ func TestCompareHelpers(t *testing.T) {
 	// Sorting by author has no field of its own, even for different authors.
 	other := book
 	other.LastName = "Smith"
-	if c := compareByField(&book, &other, common.FIELD_AUTHOR); c != 0 {
+	if c := d.compareByField(&book, &other, common.FIELD_AUTHOR); c != 0 {
 		t.Errorf("compareByField(author) = %d, want 0", c)
 	}
 
@@ -989,7 +991,7 @@ func TestCompareHelpers(t *testing.T) {
 	if got := percentRead(&unread); got != 0 {
 		t.Errorf("percentRead with no total = %d, want 0", got)
 	}
-	if c := compareByField(&unread, &book, common.FIELD_PERCENT); c >= 0 {
+	if c := d.compareByField(&unread, &book, common.FIELD_PERCENT); c >= 0 {
 		t.Errorf("compareByField(percent) of 0%% and 25%% = %d, want negative", c)
 	}
 }
@@ -1269,6 +1271,10 @@ func TestStoreWriteErrorNamesTheDirectory(t *testing.T) {
 	if errors.Unwrap(err) == nil {
 		t.Errorf("error %q has no reason in its chain", msg)
 	}
+	// the temporary file is not left behind (issue #37)
+	if _, statErr := os.Lstat(filepath.Join(s.dir, "id.json.tmp")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("the temporary file is still there after the failed write: %v", statErr)
+	}
 }
 
 // Added and Completed are saved in UTC, whatever the local zone is (issue
@@ -1352,6 +1358,114 @@ func TestCompareTimes(t *testing.T) {
 			if got := compareTimes(tt.t1, tt.t2); got != tt.want {
 				t.Errorf("compareTimes(%q, %q) = %d, want %d", tt.t1, tt.t2, got, tt.want)
 			}
+		})
+	}
+}
+
+// Sorting by a text column does not depend on letter case and puts the
+// letters of every script in the order a reader expects, not in the order of
+// their bytes (issue #37).
+func TestSortIgnoresCaseAndScript(t *testing.T) {
+	// in the root order of Unicode: Latin before Cyrillic, É with E
+	words := []string{"apple", "Banana", "cherry", "Éclair", "zebra", "банан", "Яблоко"}
+
+	dir := t.TempDir()
+	// added in reverse, so the order of loading is not the answer
+	for i := len(words) - 1; i >= 0; i-- {
+		w := words[i]
+		writeRecord(t, dir, common.BookRecord{
+			Id:       fmt.Sprintf("00000000-0000-4000-8000-%012d", len(words)-i),
+			FilePath: "/books/" + w + ".fb2", Title: w, LastName: w, FirstName: w,
+			Genre: w, Sequence: w, Added: "2020-01-01T00:00:00Z", LineTotal: 100,
+		})
+	}
+	d := openDb(t, dir)
+
+	reversed := slices.Clone(words)
+	slices.Reverse(reversed)
+	for _, field := range []string{
+		common.FIELD_AUTHOR, common.FIELD_TITLE, common.FIELD_GENRE,
+		common.FIELD_SEQUENCE, common.FIELD_FILEPATH,
+	} {
+		t.Run(field, func(t *testing.T) {
+			d.SetSortMode(field, true)
+			checkTitles(t, "ascending", d.FilteredBooks(), words...)
+			d.SetSortMode(field, false)
+			checkTitles(t, "descending", d.FilteredBooks(), reversed...)
+		})
+	}
+}
+
+// Books that are equal in the sorted column, letter case aside, are in the
+// default order, by author. Books that differ in nothing but letter case are
+// ordered by their bytes, capitals first, whatever order they were loaded
+// in (issue #37).
+func TestSortTiesThatDifferInCase(t *testing.T) {
+	tests := []struct {
+		name  string
+		books []common.BookRecord
+		field string
+		asc   bool
+		want  []string
+	}{
+		{
+			name: "same title in another case, by author",
+			books: []common.BookRecord{
+				{Title: "same", LastName: "Beta"},
+				{Title: "Same", LastName: "Alpha"},
+			},
+			field: common.FIELD_TITLE, asc: true,
+			want: []string{"Same", "same"},
+		},
+		{
+			name: "same title in another case, by author, descending",
+			books: []common.BookRecord{
+				{Title: "same", LastName: "Alpha"},
+				{Title: "Same", LastName: "Beta"},
+			},
+			field: common.FIELD_TITLE, asc: false,
+			want: []string{"Same", "same"},
+		},
+		{
+			name: "books that differ in case only",
+			books: []common.BookRecord{
+				{Title: "book", LastName: "doe"},
+				{Title: "Book", LastName: "Doe"},
+			},
+			field: common.FIELD_AUTHOR, asc: true,
+			want: []string{"Book", "book"},
+		},
+		{
+			name: "books that differ in case only, descending",
+			books: []common.BookRecord{
+				{Title: "Book", LastName: "Doe"},
+				{Title: "book", LastName: "doe"},
+			},
+			field: common.FIELD_AUTHOR, asc: false,
+			want: []string{"book", "Book"},
+		},
+		{
+			name: "books that differ in case only, by title",
+			books: []common.BookRecord{
+				{Title: "book", LastName: "doe"},
+				{Title: "Book", LastName: "Doe"},
+			},
+			field: common.FIELD_TITLE, asc: true,
+			want: []string{"Book", "book"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			// the first book is loaded first
+			for i, b := range tt.books {
+				b.Id = fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+				b.FilePath = fmt.Sprintf("/books/%d.fb2", i)
+				writeRecord(t, dir, b)
+			}
+			d := openDb(t, dir)
+			d.SetSortMode(tt.field, tt.asc)
+			checkTitles(t, "sorted", d.FilteredBooks(), tt.want...)
 		})
 	}
 }
