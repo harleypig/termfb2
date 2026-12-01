@@ -81,7 +81,7 @@ func TestLibrarySortCycle(t *testing.T) {
 // Each column sorts by its own value. The books of the standard library are
 // in a different order for every column.
 func TestLibrarySortByEveryColumn(t *testing.T) {
-	_, s := startStandardLibrary(t, Options{Cols: 200, Rows: 24})
+	_, s := startStandardLibrary(t, Options{Cols: libWideCols, Rows: 24})
 
 	columns := []struct {
 		name      string

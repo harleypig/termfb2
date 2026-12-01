@@ -401,3 +401,34 @@ func TestReaderColours(t *testing.T) {
 		})
 	}
 }
+
+// endKept keeps the end of a text whole in a place that is too narrow for
+// the whole text: the beginning is cut and "…" put in its place. A text that
+// fits, or that has no end to keep, is as it was; in a place that has no
+// room for any of the beginning the end of the text is what is left.
+func TestEndKept(t *testing.T) {
+	tests := []struct {
+		name, text, end string
+		room            int
+		want            string
+	}{
+		{"fits", "Foundation #2", " #2", 16, "Foundation #2"},
+		{"fits exactly", "Foundation #2", " #2", 13, "Foundation #2"},
+		{"the name is cut", "Chronicles of Narnia #4", " #4", 16, "Chronicles o… #4"},
+		{"a space before the cut goes", "The Wheel of Time #14", " #14", 15, "The Wheel… #14"},
+		{"one character of the name", "Saga #12", " #12", 6, "S… #12"},
+		{"no room for the name", "Saga #12", " #12", 5, "a #12"},
+		{"no room for the number", "Saga #123456", " #123456", 4, "3456"},
+		{"nothing to keep", "Chronicles of Narnia", "", 10, "Chronicles of Narnia"},
+		{"not the end of the text", "Chronicles of Narnia", " #4", 10, "Chronicles of Narnia"},
+		{"wide characters", "宽字符宽字符 #2", " #2", 10, "宽字符… #2"},
+		{"a wide character that has half a cell", "宽字符宽字符 #2", " #2", 9, "宽字… #2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := endKept(tt.text, tt.end, tt.room, ansi.WcWidth); got != tt.want {
+				t.Errorf("endKept(%q, %q, %d) = %q, want %q", tt.text, tt.end, tt.room, got, tt.want)
+			}
+		})
+	}
+}

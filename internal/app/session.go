@@ -220,6 +220,18 @@ func (s *Session) LibraryCell(row, col int) (string, bool) {
 	return LibraryCellText(s.library, row, col, s.zone)
 }
 
+// LibraryCellEnd returns the end of the text of a cell of the list of the
+// library that the table keeps when the cell is too narrow for the whole
+// text; see GetBookColumnEnd. It is empty for a row outside the list.
+func (s *Session) LibraryCellEnd(row, col int) string {
+	book, ok := LibraryBookAt(s.library, row)
+	if !ok {
+		return ""
+	}
+
+	return GetBookColumnEnd(book, col)
+}
+
 // LibraryStatus returns the text for the bottom line of the library while
 // the cell in this row and this column is the selected one; see
 // LibraryStatusText.

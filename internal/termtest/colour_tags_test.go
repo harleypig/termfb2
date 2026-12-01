@@ -412,8 +412,8 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 		t.Fatalf("the library shows the titles %q, want %q", v.Titles(), tagLibraryTitles())
 	}
 	for i, want := range [][]string{
-		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "25%", cut(tagOpenSequenceShown, 9), tagOpenGenre},
-		{"2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", cut(tagGoneSequence, 9), tagGoneGenre},
+		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "25%", tagOpenSequenceShown, tagOpenGenre},
+		{"2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
 		{"3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
 		{"4", "Plain, Carl", "Plain", "1%", "", "prose"},
 	} {
@@ -488,7 +488,7 @@ func tagTableCells(line string) []string {
 // right, and spaces in the rest of the cell. added is when the first book
 // was added to the library.
 func (lib *tagLibrary) tableProblem(screen []string, added string) string {
-	const colDone = 2
+	const colDone, colSequence = 2, 3
 	names := []string{"Author", "Title", "Done", "Sequence", "Genre", "Added", "Completed", "FilePath"}
 	records := [][]string{
 		{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequenceShown, tagOpenGenre, shownTime(added), "", lib.Open},
@@ -534,6 +534,9 @@ func (lib *tagLibrary) tableProblem(screen []string, added string) string {
 				want = want[len(want)-width:]
 			case col == colDone:
 				want = []rune(pad + string(want))
+			case col == colSequence:
+				shown := libSequenceCell(string(want), width)
+				want = []rune(shown + strings.Repeat(" ", max(width-utf8.RuneCountInString(shown), 0)))
 			case len(want) > width:
 				want = want[:width]
 			default:

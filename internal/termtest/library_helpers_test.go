@@ -253,6 +253,34 @@ const (
 	libColFilePath
 )
 
+// libWideCols is a terminal wide enough for every column of the table in
+// full, whichever is selected: their widths and the lines between them, the
+// numbers of the rows, the scroll bar and the frame.
+const libWideCols = 220
+
+// libSequenceCell returns what a cell of the Sequence column that is width
+// characters wide shows of a text: the text if it fits; if not, the
+// beginning of the name of the series, "…" and the number, which is kept
+// whole (#36). The number is what follows the last " #"; the texts of the
+// tests have no " #" in a name. If the number alone fills the cell, the cell
+// shows as much of the end of the text as fits.
+func libSequenceCell(text string, width int) string {
+	runes := []rune(text)
+	if len(runes) <= width {
+		return text
+	}
+	at := strings.LastIndex(text, " #")
+	if at < 0 {
+		return string(runes[:width])
+	}
+	end := []rune(text[at:])
+	head := width - len(end) - 1
+	if head < 1 {
+		return string(runes[len(runes)-width:])
+	}
+	return strings.TrimRight(string([]rune(text[:at])[:head]), " ") + "…" + string(end)
+}
+
 // The marks the table draws at the right end of the header of a sorted column.
 const (
 	libMarkAscending  = "▼"

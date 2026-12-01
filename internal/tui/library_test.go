@@ -105,18 +105,22 @@ func TestLibrarySelectionFollowsTheKeys(t *testing.T) {
 // wider than the window.
 func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	s := openLibrary(t, standardLibrary())
-	const first = "# Author Title Done Sequence Genre Added"
+	// Genre is the last column that has room
+	const first = "# Author Title Done Sequence Genre"
 	if got := strings.Join(s.header(), " "); got != first {
 		t.Fatalf("the names of the columns in 80 columns are %q, want %q", got, first)
 	}
 
-	// Added is on the screen with its first half: the table stays, and the
-	// line under it has the whole text. Foundation's time was saved with an
-	// offset; it shows as the same time saved in UTC would.
+	// Added is not on the screen: the table moves by one column, so that it
+	// is there in full, and the line under it has the whole text.
+	// Foundation's time was saved with an offset; it shows as the same time
+	// saved in UTC would.
 	s.press("Right", "Right", "Right", "Right", "Right")
-	if got := strings.Join(s.header(), " "); got != first || s.status() != shownTime(t, "2023-03-03T10:00:00Z") {
-		t.Errorf("with Added selected the columns are %q and the line is %q", got, s.status())
+	added := shownTime(t, "2023-03-03T10:00:00Z")
+	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence Genre Added" {
+		t.Errorf("with Added selected the columns are %q", got)
 	}
+	s.wantSelected("1", added, added)
 
 	s.press("Down", "Right")
 	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != shownTime(t, "2020-06-06T10:00:00Z") {
@@ -359,6 +363,36 @@ func TestLibrarySequenceNumber(t *testing.T) {
 			t.Errorf("the Sequence column is %q, want %q", got, step.sequences)
 		}
 	}
+}
+
+// The Sequence column is wide enough for a usual name of a series with its
+// number, in 80 columns. A name that is too long is cut, not the number:
+// the end of the name gives way to "…". A number that is too long for the
+// column shows as much of its end as fits (#36).
+func TestLibrarySequenceNumberIsSeen(t *testing.T) {
+	record := func(file, title, sequence, number string) common.BookRecord {
+		return common.BookRecord{FilePath: file, FirstName: "Anna", LastName: "Scribe", Title: title,
+			Sequence: sequence, SequenceNumber: number, LineTotal: 2}
+	}
+	s := openLibrary(t, bookOptions{
+		first: "Anna", last: "Scribe", title: "Alone", paragraphs: []string{"One."},
+		records: []common.BookRecord{
+			record("book.fb2", "Alone", "", ""),
+			record("found.fb2", "Foundation and Empire", "Foundation", "2"),
+			record("long.fb2", "Many", "Saga", "123456789012345"),
+			record("narnia.fb2", "Prince Caspian", "Chronicles of Narnia", "4"),
+			record("wheel.fb2", "The Shadow Rising", "The Wheel of Time", "14"),
+		},
+	})
+	const sequence = 4 // the column of the rows
+
+	want := ", Foundation #2, #123456789012345, Chronicles of… #4, The Wheel of… #14"
+	if got := s.column(sequence); got != want {
+		t.Errorf("the Sequence column is %q, want %q", got, want)
+	}
+	// the line under the table has the whole text
+	s.press("Down", "Down", "Down", "Right", "Right", "Right")
+	s.wantSelected("4", "Chronicles of… #4", "Chronicles of Narnia #4")
 }
 
 // Enter opens the book of the selected row in the reader, at the line it

@@ -314,24 +314,11 @@ func (l library) colMoved(col, width int) library {
 
 	// The selected column becomes the last one on the screen: as many
 	// columns before it as fit are shown with it.
-	room := l.columnsRoom(width)
+	room := l.columnsRoom(width) - libraryColumns[l.col].Width
 	first := l.col
-	for room > 0 {
-		switch w := libraryColumns[first].Width; {
-		case w > room:
-			if first != l.col {
-				first++
-			}
-			room = 0
-		case w == room:
-			room = 0
-		default:
-			room -= w
-			first--
-			if first == 0 {
-				room = 0
-			}
-		}
+	for first > 0 && libraryColumns[first-1].Width <= room {
+		first--
+		room -= libraryColumns[first].Width
 	}
 	l.left = first
 

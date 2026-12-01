@@ -159,7 +159,7 @@ func TestLibraryFilterThatMatchesNothing(t *testing.T) {
 	if len(v.Rows) != 0 {
 		t.Errorf("rows with a filter that matches nothing: %q", v.Rows)
 	}
-	if got := len(v.Header); got < 7 {
+	if got := len(v.Header); got < 6 {
 		t.Errorf("the header is gone: %q", v.Header)
 	}
 
