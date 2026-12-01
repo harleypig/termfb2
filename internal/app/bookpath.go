@@ -43,14 +43,19 @@ import (
 // without a drive letter (\books\a.fb2) or relative to a drive's current
 // directory (C:a.fb2).
 
+// absPath is filepath.Abs, a variable so that a test can make it fail: it
+// fails only when the current directory cannot be read.
+var absPath = filepath.Abs
+
 // ResolveBookPath turns a file name from the command line into the open path
-// of the book. A relative name is relative to the current directory.
+// of the book. A relative name is relative to the current directory. If the
+// current directory cannot be read, the name is used as it is, cleaned.
 func ResolveBookPath(fileName string) string {
 	if fileName == "" {
 		return ""
 	}
 
-	absName, err := filepath.Abs(fileName)
+	absName, err := absPath(fileName)
 	if err != nil {
 		return filepath.Clean(fileName)
 	}
@@ -104,8 +109,14 @@ func BookStoredPath(conf *cf.Config, name string) string {
 // SameBook tells whether two names, stored or open paths in any spelling,
 // are the same book file.
 func SameBook(conf *cf.Config, name1, name2 string) bool {
+	return sameBook(runtime.GOOS, conf, name1, name2)
+}
+
+// sameBook is SameBook on the operating system goos, so that the comparison
+// of each system can be tested on every one.
+func sameBook(goos string, conf *cf.Config, name1, name2 string) bool {
 	path1, path2 := BookOpenPath(conf, name1), BookOpenPath(conf, name2)
-	if runtime.GOOS == "windows" {
+	if goos == "windows" {
 		return strings.EqualFold(path1, path2)
 	}
 

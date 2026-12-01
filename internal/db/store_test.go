@@ -1,6 +1,7 @@
 package db
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -176,5 +177,73 @@ func TestStoreWriteFailsWhenDirIsAFile(t *testing.T) {
 
 	if err := s.write("id", struct{}{}); err == nil {
 		t.Error("write into a directory that cannot be created returned no error")
+	}
+}
+
+func TestStoreAbsentWithOtherStatErrors(t *testing.T) {
+	// absent tells "the library directory is not there yet, so the library
+	// is empty" from "something is wrong with the place". It looks at the
+	// nearest thing that exists, with errors that a real file system gives
+	// only on some systems or to some users, so statPath gives them here.
+	// Swaps statPath, so not parallel.
+	base := t.TempDir()
+	dir := filepath.Join(base, "books")
+	notFound := func(name string) error {
+		return &fs.PathError{Op: "stat", Path: name, Err: fs.ErrNotExist}
+	}
+
+	tests := []struct {
+		name string
+		// stat answers for every path, but for base if baseExists
+		stat       func(name string) error
+		baseExists bool
+		want       bool
+	}{
+		{
+			// The directory exists but cannot be looked at, as on Linux
+			// below a directory without the right to search it. That is no
+			// empty library: nothing could be saved there either. Goes red
+			// if an error other than "not found" is passed over and the
+			// walk goes on to the parent, which exists.
+			name: "permission denied",
+			stat: func(name string) error {
+				return &fs.PathError{Op: "stat", Path: name, Err: fs.ErrPermission}
+			},
+			baseExists: true,
+			want:       false,
+		},
+		{
+			// Nothing exists up to the root of the file system, as for a
+			// drive that is not there on Windows: the library is empty.
+			// Goes red if the root is not noticed, see the bound below.
+			name: "nothing up to the root",
+			stat: notFound,
+			want: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			saved := statPath
+			t.Cleanup(func() { statPath = saved })
+			statPath = func(name string) (fs.FileInfo, error) {
+				// The walk goes up one directory per call, so a deep
+				// temporary directory is still far below this. Past it the
+				// root was not noticed and the walk would never end.
+				calls++
+				if calls > 1000 {
+					t.Fatalf("absent looked at %d paths, the last %q: the walk does not stop at the root", calls, name)
+				}
+				if name == base && tt.baseExists {
+					return os.Stat(name)
+				}
+				return nil, tt.stat(name)
+			}
+
+			s := &jsonStore{dir: dir}
+			if got := s.absent(notFound(dir)); got != tt.want {
+				t.Errorf("absent = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
