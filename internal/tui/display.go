@@ -142,11 +142,18 @@ func (d display) resized(width, height int) display {
 // for Escape, which only takes the Ctrl+Q back. The mouse takes nothing
 // back.
 func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
+	if isModifierKey(key) {
+		return d, nil
+	}
+
 	// A terminal sends Alt with a key as Escape followed by the key, and
 	// Escape followed at once by a key cannot be told from that. This
 	// program has no use for Alt, so such a key is what it may have been as
-	// well: Escape, and then the key.
-	if key.Mod.Contains(tea.ModAlt) {
+	// well: Escape, and then the key. A character typed with AltGr is no
+	// such key: it is the character.
+	if typed, ok := typedWithAltGr(key); ok {
+		key = typed
+	} else if key.Mod.Contains(tea.ModAlt) {
 		d = d.pressedOne(tea.Key{Code: tea.KeyEscape})
 		key = withoutAlt(key)
 	}
