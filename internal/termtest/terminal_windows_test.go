@@ -13,9 +13,11 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/UserExistsError/conpty"
 	"github.com/hinshun/vt10x"
+	"golang.org/x/sys/windows"
 )
 
 // The terminal of Windows: a pseudo-console (ConPTY). The Windows build of
@@ -510,12 +512,65 @@ func (t *consoleTerminal) Exit() (code int, ended bool, err error) {
 }
 
 func (t *consoleTerminal) Close() {
+	running := t.processes()
 	t.stop()
 	t.pty.Close()
+
+	// Closing the console tells its programs to end, and that is all it does
+	// on a newer Windows: it used to wait until they had ended. A program
+	// that is told so may still save something first - the display that is
+	// written with Bubble Tea saves the place in the book - and the files of
+	// the test must not be removed under it. So wait here.
+	deadline := time.Now().Add(closeWait)
+	for _, process := range running {
+		windows.WaitForSingleObject(process, uint32(max(time.Until(deadline), 0).Milliseconds()))
+		windows.CloseHandle(process)
+	}
+
 	select {
 	case <-t.drained:
 	case <-time.After(5 * time.Second):
 	}
+}
+
+// closeWait is how long Close waits for the programs of the terminal to end.
+// Windows itself ends a program that has not ended five seconds after its
+// console was closed.
+const closeWait = 6 * time.Second
+
+// processes returns the processes that run in the terminal now, each as a
+// handle to wait on, which the caller closes: the command, and whatever it
+// has started, directly or not. The command is cmd.exe, which runs the
+// program under test.
+func (t *consoleTerminal) processes() []windows.Handle {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer windows.CloseHandle(snapshot)
+
+	children := map[uint32][]uint32{}
+	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err := windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		children[entry.ParentProcessID] = append(children[entry.ParentProcessID], entry.ProcessID)
+	}
+
+	var running []windows.Handle
+	seen := map[uint32]bool{}
+	for queue := []uint32{uint32(t.pty.Pid())}; len(queue) > 0; queue = queue[1:] {
+		pid := queue[0]
+		// the number of a process that has ended is given to another one:
+		// a list of children can lead back to where it came from
+		if seen[pid] {
+			continue
+		}
+		seen[pid] = true
+		if process, err := windows.OpenProcess(windows.SYNCHRONIZE, false, pid); err == nil {
+			running = append(running, process)
+		}
+		queue = append(queue, children[pid]...)
+	}
+	return running
 }
 
 // Raw returns every byte the console host has written for the terminal
