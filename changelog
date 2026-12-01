@@ -4,6 +4,10 @@ unreleased
 [*] Japanese, fullwidth and emoji characters and combining marks are shown whole and in their place
 [*] Windows: the window follows the console also when it is resized several times at once
 [*] The window commands of CLUI (Ctrl+W, Ctrl+S, Ctrl+P and a second key) are gone
+[*] A TERM that is not known does not stop the reader any more; only 'dumb' and no TERM do
+[*] 'bold' or 'bright' in backColor gives the lighter color on every system, not only on Windows
+[*] Library: pasted text goes into the filter and cannot open a book
+[*] Library: a button of the question about removing a book is pressed only by a click on the button itself
 
 2022-09-08
 0.7

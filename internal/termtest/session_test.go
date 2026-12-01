@@ -185,9 +185,6 @@ func skipOnWindows(t *testing.T, why string) {
 // onWindows tells whether the tests run on the Windows console.
 const onWindows = runtime.GOOS == "windows"
 
-// What the console host does with the text colour of a cell without text.
-const windowsBlankCells = "the console host does not send the text colour of a blank cell that has the terminal's own background, so the screen cannot show that the program set it"
-
 // What the Windows terminal of the tests makes of characters that are not
 // one cell wide. The console host knows that a Chinese character, a kana, a
 // fullwidth letter or an emoji takes two cells, and writes a line with them

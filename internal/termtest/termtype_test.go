@@ -14,11 +14,13 @@ import (
 // tmux sets TERM for everything it starts (to "tmux-256color" or "screen",
 // depending on its version) whatever the value outside is, so Options.Env
 // cannot change it. These tests start the program through env(1) instead
-// (Options.Wrap). The terminal is tmux in every case: a test with another
-// TERM shows that the program finds the description of that terminal and
-// draws with it, as far as that terminal and tmux agree. They agree on the
-// drawing and on Page Down; function and arrow keys differ, so they are not
-// pressed here.
+// (Options.Wrap). The terminal is tmux in every case.
+//
+// The program does not look TERM up anywhere: it draws with the escape
+// sequences every terminal of today understands, whatever TERM names. It
+// reads TERM for one thing only, to refuse a terminal that says of itself
+// that it cannot be drawn on: "dumb", or no value at all. That is a
+// courtesy, not support for terminal types (issue #110, and the README).
 
 // printTerm is a wrapper that writes the TERM the program gets to standard
 // error and then runs the program.
@@ -38,8 +40,11 @@ func TestTermIsSetByTmux(t *testing.T) {
 	}
 }
 
+// The last one is a name no terminal has: the program starts with it like
+// with any other. (The libraries the program was first written with looked
+// TERM up in the terminfo database and refused a name that was not there.)
 func TestTermTypesThatWork(t *testing.T) {
-	for _, term := range []string{"xterm-256color", "xterm", "screen", "screen-256color", "tmux-256color", "linux"} {
+	for _, term := range []string{"xterm-256color", "xterm", "screen", "screen-256color", "tmux-256color", "linux", "no-such-terminal"} {
 		t.Run(term, func(t *testing.T) {
 			dir := t.TempDir()
 			book := Book(t, dir, "english.fb2")
@@ -85,14 +90,8 @@ func TestTermTypesThatCannotWork(t *testing.T) {
 		{"dumb", []string{"env", "TERM=dumb"}, `TERM is "dumb"`},
 		{"unset", []string{"env", "-u", "TERM"}, "TERM is not set"},
 		{"empty", []string{"env", "TERM="}, "TERM is not set"},
-		{"unknown", []string{"env", "TERM=no-such-terminal"}, `TERM is "no-such-terminal"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if c.name == "unknown" {
-				undecided(t, "the test asserts that a TERM without an entry in the terminfo database stops the program with an error; "+
-					"that came from the old terminal library looking TERM up there. The display looks nothing up: it refuses a TERM that is "+
-					"\"dumb\" or not set and draws on every other terminal with the usual escape sequences")
-			}
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir, Wrap: c.wrap}, Book(t, dir, "english.fb2"))
 
@@ -141,7 +140,6 @@ func (s *Session) textColours() string {
 func TestColours(t *testing.T) {
 	const (
 		esc    = "\x1b["
-		fgNone = esc + "39m" // back to the terminal's text colour
 		bgNone = esc + "49m" // back to the terminal's background
 		jane   = "Jane Doe"
 	)
@@ -173,25 +171,49 @@ func TestColours(t *testing.T) {
 		})
 	}
 
+	// With a text colour the line is checked cell by cell and not as what
+	// the terminal reports for it: where the text colour begins and ends in
+	// a line depends on which cells without a character the terminal gives
+	// it (see hasTextColours).
+	checkCells := func(t *testing.T, s *Session, fg, bg int) {
+		t.Helper()
+		s.waitFrame("[1/33]", 80, 24)
+		row := readerCells(s)[1]
+		var text strings.Builder
+		for x, cell := range row {
+			text.WriteRune(cell.Char)
+			if x == 0 || x == len(row)-1 {
+				if cell.Fg != 39 || cell.Bg != 49 {
+					t.Errorf("column %d (%q, the frame) has the colours %d on %d, want the terminal's own (39 on 49)",
+						x+1, cell.Char, cell.Fg, cell.Bg)
+				}
+			} else if !cell.hasTextColours(fg, bg) {
+				t.Errorf("column %d (%q) has the colours %d on %d, want %d on %d", x+1, cell.Char, cell.Fg, cell.Bg, fg, bg)
+			}
+		}
+		if got, want := text.String(), "║"+spaces+jane+spaces+"║"; got != want {
+			t.Errorf("the first line of text is\n%q\nwant\n%q", got, want)
+		}
+		if code := s.Quit(); code != 0 {
+			t.Errorf("exit code = %d, want 0", code)
+		}
+	}
+
 	for _, c := range []struct {
-		name, conf, want string
+		name, conf string
+		// what the terminal reports for the line; or, if it is empty, the
+		// colours of the cells of the text
+		want   string
+		fg, bg int
 	}{
-		{"both", "textColor=green\nbackColor=blue\n",
-			"║" + esc + "32m" + esc + "44m" + spaces + jane + spaces + fgNone + bgNone + "║"},
-		{"text only", "textColor=green\n",
-			"║" + esc + "32m" + spaces + jane + spaces + fgNone + "║"},
+		{"both", "textColor=green\nbackColor=blue\n", "", 32, 44},
+		{"text only", "textColor=green\n", "", 32, 49},
 		{"background only", "backColor=blue\n",
-			"║" + esc + "44m" + spaces + jane + spaces + bgNone + "║"},
+			"║" + esc + "44m" + spaces + jane + spaces + bgNone + "║", 0, 0},
 		{"default by name", "textColor=default\nbackColor=default\n",
-			"║" + spaces + jane + spaces + "║"},
+			"║" + spaces + jane + spaces + "║", 0, 0},
 	} {
 		t.Run("configured/"+c.name, func(t *testing.T) {
-			if c.name == "text only" {
-				skipOnWindows(t, windowsBlankCells)
-			}
-			if c.name == "both" || c.name == "text only" {
-				needsTextColourInBlankCells(t)
-			}
 			dir := t.TempDir()
 			confDir := filepath.Join(dir, "conf")
 			if err := os.MkdirAll(confDir, 0o755); err != nil {
@@ -200,7 +222,12 @@ func TestColours(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(confDir, "termfb2.conf"), []byte(c.conf), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			check(t, Start(t, Options{Dir: dir, ConfDir: confDir}, Book(t, dir, "english.fb2")), c.want)
+			s := Start(t, Options{Dir: dir, ConfDir: confDir}, Book(t, dir, "english.fb2"))
+			if c.want == "" {
+				checkCells(t, s, c.fg, c.bg)
+			} else {
+				check(t, s, c.want)
+			}
 		})
 	}
 }

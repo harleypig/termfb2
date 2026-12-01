@@ -30,9 +30,8 @@ func TestLibraryTitleBarHasNoButtons(t *testing.T) {
 }
 
 // The library always fills the terminal: clicks where the buttons of clui
-// were, its keys for resizing (Ctrl+S and arrows) and moving (Ctrl+P and
-// arrows) and dragging the frame change nothing. The arrow keys after
-// Ctrl+S and Ctrl+P move the selection as they always do.
+// were and dragging the frame change nothing. (The keys clui had for
+// resizing and moving a window are in TestLibraryOldWindowKeysDoNothing.)
 func TestLibraryWindowCannotBeResizedOrMoved(t *testing.T) {
 	_, s := startStandardLibrary(t, Options{})
 	s.Press("Down")
@@ -47,22 +46,12 @@ func TestLibraryWindowCannotBeResizedOrMoved(t *testing.T) {
 		{"click where the maximize button was", func() { readerMouse(s, 0, 4, 1) }, "Bronte, Charlotte"},
 		{"click where the bottom button was", func() { readerMouse(s, 0, 3, 1) }, "Bronte, Charlotte"},
 		{"click where the close button was", func() { readerMouse(s, 0, 79, 1) }, "Bronte, Charlotte"},
-		{"Ctrl+S Right", func() { s.Press("C-s", "Right", "Escape") }, "Villette"},
-		{"Ctrl+S Down Down", func() { s.Press("C-s", "Down", "Down", "Escape") }, "Anna Karenina"},
-		{"Ctrl+P Left", func() { s.Press("C-p", "Left", "Escape") }, "Tolstoy, Leo"},
-		{"Ctrl+P Up Up", func() { s.Press("C-p", "Up", "Up", "Escape") }, "Bronte, Charlotte"},
 		{"drag the title", func() { readerMouseDrag(s, [][2]int{{40, 1}, {45, 1}, {50, 1}}) }, "Bronte, Charlotte"},
 		{"drag the left border", func() { readerMouseDrag(s, [][2]int{{1, 10}, {1, 12}, {1, 14}}) }, "Bronte, Charlotte"},
 		{"drag the bottom border", func() { readerMouseDrag(s, [][2]int{{40, 24}, {30, 24}}) }, "Bronte, Charlotte"},
 		{"drag the bottom right corner", func() { readerMouseDrag(s, [][2]int{{80, 24}, {79, 24}}) }, "Bronte, Charlotte"},
 	}
 	for _, command := range commands {
-		// The four commands with keys move the selection round and back to
-		// where it was, so the others expect the same without them.
-		if strings.HasPrefix(command.name, "Ctrl+") {
-			undecidedPart(t, command.name, noWindowCommands)
-			continue
-		}
 		t.Logf("%s", command.name)
 		command.do()
 		// The keys are handled in order: when the selection has moved
@@ -307,71 +296,60 @@ func TestLibraryClickOutsideTheTableKeepsTheKeyboard(t *testing.T) {
 	}
 }
 
-// Ctrl+W Ctrl+C, the key of clui that closed the window on top, closes the
-// library as Escape does: the reader is back with the book it had.
-func TestLibraryCtrlWCtrlCClosesTheDialog(t *testing.T) {
-	undecided(t, "the test asserts that Ctrl+W Ctrl+C closes the library as Escape does; "+noWindowCommands+
-		". The library stays open after the two keys, and Escape closes it")
+// Ctrl+W, Ctrl+S and Ctrl+P were the first keys of the window commands of
+// clui: followed by a second key they closed a window, sent it behind the
+// others, resized it or moved it. They are keys without a meaning now (issue
+// #110): the library stays open and as it is, nothing is typed into the
+// filter, nothing waits for a second key, and the key after them acts once.
+// The same holds while the confirmation is shown.
+func TestLibraryOldWindowKeysDoNothing(t *testing.T) {
 	lib, s := startStandardLibrary(t, Options{})
 	s.Press("Down")
 	s.WaitLibraryStatus("Bronte, Charlotte")
 
-	s.Press("C-w", "C-c")
-	s.WaitTitle(libraryFoundationTitle)
-	s.Press("Down")
-	s.WaitTitle("[33/63] I.Asimov - Foundation")
-
-	// the library opens again, and there is one of it: Escape leads back to
-	// the reader
-	s.OpenLibrary()
-	s.Press("Escape")
-	s.WaitTitle("[33/63] I.Asimov - Foundation")
-	s.LibraryQuit()
-	if got := lib.RecordFiles(); got != libraryStandardFiles {
-		t.Errorf("records = %q, want %q", got, libraryStandardFiles)
-	}
-}
-
-// Ctrl+W Ctrl+H is the key of clui that sent the window on top behind the
-// others. The library stays on top, also after the confirmation
-// was shown and closed: it used to go behind the reader then, still open.
-// (In a terminal Ctrl+H is Backspace, which the library takes as well: it
-// removes the last character of the filter, and there is none here.)
-func TestLibraryCtrlWCtrlHKeepsTheDialogOnTop(t *testing.T) {
-	undecided(t, "the test asserts that Ctrl+W Ctrl+H does not send the library behind the reader, and takes the Ctrl+W back with Escape; "+
-		noWindowCommands+". There is nothing a view could be sent behind")
-	_, s := startStandardLibrary(t, Options{})
-	s.Press("Down")
-	s.WaitLibraryStatus("Bronte, Charlotte")
-
-	stillOnTop := func(when string) {
-		t.Helper()
-		t.Logf("%s", when)
-		s.Press("C-w", "C-h", "Escape")
+	// What clui took for a command, and each first key alone. (Not Ctrl+W
+	// Ctrl+M: Ctrl+M is Enter, which opens a book.)
+	for _, keys := range [][]string{
+		{"C-w"}, {"C-s"}, {"C-p"},
+		{"C-w", "C-c"}, {"C-w", "C-h"},
+	} {
+		name := strings.Join(keys, " ")
+		s.Press(keys...)
+		// The keys are handled in order: when the selection has moved one
+		// cell and back, the keys before were handled, and the arrows
+		// acted once each.
 		s.Press("Right")
 		s.WaitLibraryStatus("Villette")
 		s.Press("Left")
 		v := s.WaitLibraryStatus("Bronte, Charlotte")
 		if v.Title != "Book list []" || v.Titles() != libraryStandardOrder {
-			t.Errorf("%s: the library shows %q %q", when, v.Title, v.Titles())
+			t.Errorf("after %s the library shows %q %q, want it as it was", name, v.Title, v.Titles())
 		}
 	}
-	stillOnTop("a library that was just opened")
 
+	// with the confirmation on top they do nothing either
 	libraryAskRemove(s, 1, "Villette")
-	// with the confirmation on top the command does nothing either
-	s.Press("C-w", "C-h", "Escape")
+	s.Press("C-w", "C-c", "C-s", "C-p", "C-w")
+	// Cancel is still the chosen answer, and two Tabs lead back to it. If
+	// one of the keys had closed the confirmation or chosen Remove, the
+	// Space would be typed into the filter or remove the book.
+	s.Press("Tab", "Tab")
 	s.Press("Space")
 	s.WaitGone("Remove book")
-	s.WaitLibraryStatus("Bronte, Charlotte")
-	stillOnTop("after Cancel in the confirmation")
+	v := s.WaitLibraryStatus("Bronte, Charlotte")
+	if v.Title != "Book list []" || v.Titles() != libraryStandardOrder {
+		t.Errorf("after the confirmation the library shows %q %q, want it as it was", v.Title, v.Titles())
+	}
 
-	// One Escape closes the library, and nothing is left behind it.
+	// One Escape closes the library, and the reader is as it was.
 	s.Press("Escape")
 	s.WaitTitle(libraryFoundationTitle)
 	s.Press("Down")
 	s.WaitTitle("[33/63] I.Asimov - Foundation")
 	s.LibraryQuit()
+	if got := lib.RecordFiles(); got != libraryStandardFiles {
+		t.Errorf("records = %q, want %q", got, libraryStandardFiles)
+	}
 }
 
 // The confirmation has a close button at the end of its title bar and no
