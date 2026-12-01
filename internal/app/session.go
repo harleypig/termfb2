@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	"github.com/harleypig/termfb2/internal/db"
@@ -26,6 +28,8 @@ type Session struct {
 	// began: the book that is opened if none is asked for, and the position
 	// it continues from.
 	saved cf.LastFileInfo
+	// zone is the time zone the library shows its times in.
+	zone *time.Location
 
 	// book is the open book as it was read, and file the name it is stored
 	// under (see bookpath.go); file is set before the book is read, by
@@ -53,9 +57,10 @@ type Session struct {
 }
 
 // NewSession begins a session with these settings. It reads the last opened
-// book and where it was left.
+// book and where it was left. The library shows its times in the local time
+// zone.
 func NewSession(conf *cf.Config) *Session {
-	return &Session{conf: *conf, saved: conf.ReadLastFileInfo()}
+	return &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local}
 }
 
 // OpenLibrary opens the library and reads it, if the settings have it on;
@@ -197,14 +202,14 @@ func (s *Session) LibraryList() LibraryList {
 // LibraryCell returns the text of a cell of the list of the library; see
 // LibraryCellText.
 func (s *Session) LibraryCell(row, col int) (string, bool) {
-	return LibraryCellText(s.library, row, col)
+	return LibraryCellText(s.library, row, col, s.zone)
 }
 
 // LibraryStatus returns the text for the bottom line of the library while
 // the cell in this row and this column is the selected one; see
 // LibraryStatusText.
 func (s *Session) LibraryStatus(row, col int) string {
-	return LibraryStatusText(s.library, row, col)
+	return LibraryStatusText(s.library, row, col, s.zone)
 }
 
 // SortLibrary sorts the list of the library by a column (see ApplySort) and

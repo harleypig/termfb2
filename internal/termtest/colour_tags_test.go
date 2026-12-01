@@ -489,10 +489,10 @@ func (lib *tagLibrary) tableProblem(screen []string, added string) string {
 	const colDone = 2
 	names := []string{"Author", "Title", "Done", "Sequence", "Genre", "Added", "Completed", "FilePath"}
 	records := [][]string{
-		{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequence, tagOpenGenre, added, "", lib.Open},
-		{tagGoneAuthor, tagGoneTitle, "1%", tagGoneSequence, tagGoneGenre, "2020-01-01T00:00:00Z", "", lib.Gone},
-		{"Long, Bob", tagLongTitle, "1%", "", "prose", "2020-01-01T00:00:00Z", "", lib.Path("long.fb2")},
-		{"Plain, Carl", "Plain", "1%", "", "prose", "2020-01-01T00:00:00Z", "", lib.Path("plain.fb2")},
+		{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequence, tagOpenGenre, shownTime(added), "", lib.Open},
+		{tagGoneAuthor, tagGoneTitle, "1%", tagGoneSequence, tagGoneGenre, shownTime("2020-01-01T00:00:00Z"), "", lib.Gone},
+		{"Long, Bob", tagLongTitle, "1%", "", "prose", shownTime("2020-01-01T00:00:00Z"), "", lib.Path("long.fb2")},
+		{"Plain, Carl", "Plain", "1%", "", "prose", shownTime("2020-01-01T00:00:00Z"), "", lib.Path("plain.fb2")},
 	}
 
 	text := textOf(screen)
@@ -556,7 +556,7 @@ func TestColourTagsInAScrolledLibraryTable(t *testing.T) {
 	if added == "" {
 		t.Fatal("the book that is open has no record")
 	}
-	selected := []string{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequence, tagOpenGenre, added, "", lib.Open}
+	selected := []string{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequence, tagOpenGenre, shownTime(added), "", lib.Open}
 
 	col := 0
 	check := func(cols int) {

@@ -111,14 +111,15 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	}
 
 	// Added is on the screen with its first half: the table stays, and the
-	// line under it has the whole text
+	// line under it has the whole text. Foundation's time was saved with an
+	// offset; it shows as the same time saved in UTC would.
 	s.press("Right", "Right", "Right", "Right", "Right")
-	if got := strings.Join(s.header(), " "); got != first || s.status() != "2023-03-03T10:00:00Z" {
+	if got := strings.Join(s.header(), " "); got != first || s.status() != shownTime(t, "2023-03-03T10:00:00Z") {
 		t.Errorf("with Added selected the columns are %q and the line is %q", got, s.status())
 	}
 
 	s.press("Down", "Right")
-	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != "2020-06-06T10:00:00Z" {
+	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != shownTime(t, "2020-06-06T10:00:00Z") {
 		t.Errorf("with Completed selected the columns are %q and the line is %q", got, s.status())
 	}
 	s.checkLaidOutFrame()
