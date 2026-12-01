@@ -1,5 +1,5 @@
 == info
-{FirstName:Ann LastName:First Title:A Full Description Sequence:The Book's Own Series Language:en Genre:sf_space}
+{FirstName:Ann LastName:First Title:A Full Description Sequence:The Book's Own Series SequenceNumber:2 Language:en Genre:sf_space}
 == parsed
 title |A Full Description|
 empty line

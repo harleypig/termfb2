@@ -54,8 +54,12 @@ type BookInfo struct {
 	LastName  string
 	Title     string
 	Sequence  string
-	Language  string
-	Genre     string
+	// SequenceNumber is the number of the book in Sequence, as the book
+	// gives it: "2", or "1.5" in some books. It is empty if the book gives
+	// none, and always if Sequence is empty.
+	SequenceNumber string
+	Language       string
+	Genre          string
 }
 
 // The largest book that is read, unpacked. An FB2 file holds its pictures,
@@ -523,12 +527,19 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				// Only the sequence of the book itself: <publish-info> has
 				// the publisher's, and <src-title-info> that of the
 				// original. The first one with a name; a sequence inside it
-				// is a part of that one.
+				// is a part of that one. The number is that of the same one.
 				if binfo.Sequence == "" && isInBookInfo(tags) {
+					var name, number string
 					for i := 0; i < len(se.Attr); i++ {
-						if se.Attr[i].Name.Local == "name" {
-							binfo.Sequence = strings.Trim(squeezeSpaces(se.Attr[i].Value), " ")
+						switch se.Attr[i].Name.Local {
+						case "name":
+							name = strings.Trim(squeezeSpaces(se.Attr[i].Value), " ")
+						case "number":
+							number = strings.Trim(squeezeSpaces(se.Attr[i].Value), " ")
 						}
+					}
+					if name != "" {
+						binfo.Sequence, binfo.SequenceNumber = name, number
 					}
 				}
 			} else {

@@ -34,6 +34,7 @@ type opf struct {
 	creators            []creator
 	language, subject   string
 	calibreSeries       string
+	calibreSeriesIndex  string
 	// refines holds the EPUB 3 metadata about other metadata: by the id of
 	// the element that is refined, then by property.
 	refines map[string]map[string]string
@@ -75,8 +76,12 @@ func parsePackage(data []byte) (*opf, error) {
 				e := e.Copy()
 				current = &e
 				text.Reset()
-				if name := attrOf(e, "name"); strings.EqualFold(clean(name), "calibre:series") && p.calibreSeries == "" {
+				name := clean(attrOf(e, "name"))
+				if strings.EqualFold(name, "calibre:series") && p.calibreSeries == "" {
 					p.calibreSeries = clean(attrOf(e, "content"))
+				}
+				if strings.EqualFold(name, "calibre:series_index") && p.calibreSeriesIndex == "" {
+					p.calibreSeriesIndex = clean(attrOf(e, "content"))
 				}
 			case "item":
 				if id := attrOf(e, "id"); id != "" {
@@ -193,18 +198,25 @@ func (p *opf) info() fb2text.BookInfo {
 	}
 
 	// A collection can be a series or a set, a list the book is on; one
-	// that does not say what it is is taken for a series.
+	// that does not say what it is is taken for a series. The number always
+	// comes from where the name came from: the group-position of that
+	// collection, or calibre:series_index beside calibre:series.
 	info.Sequence = p.calibreSeries
+	if info.Sequence != "" {
+		info.SequenceNumber = p.calibreSeriesIndex
+	}
 	untyped := false
 	for _, c := range p.collections {
 		kind := p.refined(c.id, "collection-type")
 		if kind == "series" {
 			info.Sequence = c.text
+			info.SequenceNumber = p.refined(c.id, "group-position")
 			break
 		}
 		if kind == "" && !untyped && p.calibreSeries == "" {
 			untyped = true
 			info.Sequence = c.text
+			info.SequenceNumber = p.refined(c.id, "group-position")
 		}
 	}
 

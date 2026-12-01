@@ -34,7 +34,7 @@ func TestMetadata(t *testing.T) {
 			<meta name="calibre:series" content="The Series"/>
 			<meta name="calibre:series_index" content="2"/>
 			<meta name="cover" content="cover-image"/>`,
-			fb2text.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "The Title", Sequence: "The Series", Language: "en-GB", Genre: "Fiction"}},
+			fb2text.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "The Title", Sequence: "The Series", SequenceNumber: "2", Language: "en-GB", Genre: "Fiction"}},
 		{"EPUB 3", `
 			<dc:title id="t1">The Title</dc:title>
 			<meta refines="#t1" property="title-type">main</meta>
@@ -47,7 +47,7 @@ func TestMetadata(t *testing.T) {
 			<meta refines="#s1" property="collection-type">series</meta>
 			<meta refines="#s1" property="group-position">2</meta>
 			<meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>`,
-			fb2text.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "The Title", Sequence: "The Series", Language: "ru", Genre: "Science fiction"}},
+			fb2text.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "The Title", Sequence: "The Series", SequenceNumber: "2", Language: "ru", Genre: "Science fiction"}},
 		{"nothing", ``, fb2text.BookInfo{}},
 
 		// titles
@@ -116,8 +116,39 @@ func TestMetadata(t *testing.T) {
 			<meta property="belongs-to-collection" id="a">A Set</meta><meta refines="#a" property="collection-type">set</meta>
 			<meta property="belongs-to-collection" id="b">First</meta><meta property="belongs-to-collection" id="c">Second</meta>`,
 			fb2text.BookInfo{Sequence: "First"}},
+
+		// the number of the book in its series: from where the name came
+		// from, never from another source
+		{"calibre series and index", `<meta name="calibre:series_index" content="1.5"/><meta name="calibre:series" content="A Series"/>
+			<meta name="calibre:series_index" content="3"/>`, fb2text.BookInfo{Sequence: "A Series", SequenceNumber: "1.5"}},
+		{"calibre index without a series", `<meta name="calibre:series_index" content="2"/>`, fb2text.BookInfo{}},
+		{"calibre series without an index", `<meta name="calibre:series" content="A Series"/>`, fb2text.BookInfo{Sequence: "A Series"}},
+		{"group position of the series", `
+			<meta property="belongs-to-collection" id="a">A Set</meta><meta refines="#a" property="collection-type">set</meta>
+			<meta refines="#a" property="group-position">7</meta>
+			<meta property="belongs-to-collection" id="b">A Series</meta><meta refines="#b" property="collection-type">series</meta>
+			<meta refines="#b" property="group-position"> 12 </meta>
+			<meta name="calibre:series" content="Calibre"/><meta name="calibre:series_index" content="3"/>`,
+			fb2text.BookInfo{Sequence: "A Series", SequenceNumber: "12"}},
+		{"a series without a position, calibre with an index", `
+			<meta property="belongs-to-collection" id="b">A Series</meta><meta refines="#b" property="collection-type">series</meta>
+			<meta name="calibre:series" content="Calibre"/><meta name="calibre:series_index" content="3"/>`,
+			fb2text.BookInfo{Sequence: "A Series"}},
+		{"calibre before a collection without a type", `
+			<meta property="belongs-to-collection" id="a">Untyped</meta><meta refines="#a" property="group-position">9</meta>
+			<meta name="calibre:series" content="Calibre"/><meta name="calibre:series_index" content="3"/>`,
+			fb2text.BookInfo{Sequence: "Calibre", SequenceNumber: "3"}},
+		{"group position of the first collection without a type", `
+			<meta property="belongs-to-collection" id="b">First</meta><meta refines="#b" property="group-position">4</meta>
+			<meta property="belongs-to-collection" id="c">Second</meta><meta refines="#c" property="group-position">5</meta>`,
+			fb2text.BookInfo{Sequence: "First", SequenceNumber: "4"}},
+		{"a position of several numbers", `
+			<meta property="belongs-to-collection" id="p">Physical Review D</meta><meta refines="#p" property="collection-type">series</meta>
+			<meta refines="#p" property="group-position">98.4</meta>`,
+			fb2text.BookInfo{Sequence: "Physical Review D", SequenceNumber: "98.4"}},
 		{"empty values", `<meta name="calibre:series" content=""/><meta property="belongs-to-collection"> </meta><dc:language/><dc:subject> </dc:subject>
-			<meta refines="" property="x">y</meta><meta property="other">z</meta>`, fb2text.BookInfo{}},
+			<meta refines="" property="x">y</meta><meta property="other">z</meta>
+			<meta name="calibre:series_index" content=" "/>`, fb2text.BookInfo{}},
 	}
 
 	for _, tt := range tests {

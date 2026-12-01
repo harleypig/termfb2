@@ -24,6 +24,7 @@ func (s *Session) recordBook() error {
 	}
 
 	brec := BookRecordFromInfo(s.book.Info)
+	brec.SequenceNumber = s.book.Info.SequenceNumber
 
 	return s.library.UpdateBookInDb(s.libraryRecordKey(s.file), s.position, s.length, &brec)
 }

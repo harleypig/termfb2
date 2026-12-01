@@ -1,5 +1,5 @@
 == info
-{FirstName:Ann LastName:Inline Title:Tags Inside a Line Sequence:Inline Language:en Genre:reference}
+{FirstName:Ann LastName:Inline Title:Tags Inside a Line Sequence:Inline SequenceNumber:1 Language:en Genre:reference}
 == parsed
 title |Tags Inside a Line[1]|
 epigraph |An epigraph with a note[2] in it.|

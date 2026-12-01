@@ -256,17 +256,22 @@ func TestLibrarySortIgnoresCase(t *testing.T) {
 	librarySorted(s, libColTitle, libMarkDescending, "cherry, Banana, apple")
 }
 
-// Books of one series are in the order of their numbers in the series.
+// Books of one series are in the order of their numbers in the series, by
+// their value: 2 before 10 (#36). The records of b and c have the number;
+// that of a, the open book, gets it when the book is opened. A book of the
+// series whose record has no number, as one of an earlier version, comes
+// before the numbered ones.
 func TestLibrarySortsASeriesByNumber(t *testing.T) {
-	t.Skip("known bug, issue #36: the number of a book in its series is not stored, so a series is ordered by title")
-
 	lib := newLibrary(t,
 		libBook{File: "a.fb2", First: "Ann", Last: "Author", Title: "The Beginning", Sequence: "Saga", SeqNumber: 1},
-		libBook{File: "b.fb2", First: "Ann", Last: "Author", Title: "A Middle", Sequence: "Saga", SeqNumber: 2},
-		libBook{File: "c.fb2", First: "Ann", Last: "Author", Title: "An End", Sequence: "Saga", SeqNumber: 10},
+		libBook{File: "b.fb2", First: "Ann", Last: "Author", Title: "A Middle", Sequence: "Saga", SeqNumber: 2, NumberInRecord: true},
+		libBook{File: "c.fb2", First: "Ann", Last: "Author", Title: "An End", Sequence: "Saga", SeqNumber: 10, NumberInRecord: true},
+		libBook{File: "d.fb2", First: "Ann", Last: "Author", Title: "Old Record", Sequence: "Saga", SeqNumber: 3, NoFile: true},
 	)
 	s := lib.Start("a.fb2", Options{})
 	s.OpenLibrary()
 	s.Press("Right", "Right", "Right", "F4")
-	librarySorted(s, libColSequence, libMarkAscending, "The Beginning, A Middle, An End")
+	librarySorted(s, libColSequence, libMarkAscending, "Old Record, The Beginning, A Middle, An End")
+	s.Press("F4")
+	librarySorted(s, libColSequence, libMarkDescending, "An End, A Middle, The Beginning, Old Record")
 }

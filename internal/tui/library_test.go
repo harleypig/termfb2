@@ -325,6 +325,42 @@ func TestLibrarySort(t *testing.T) {
 	}
 }
 
+// The Sequence column shows the number of a book in its series after the
+// name, and F4 on it sorts by the name and then by the number, by its
+// value: 2 before 10. A book of the series without a number comes before
+// the numbered ones (#36).
+func TestLibrarySequenceNumber(t *testing.T) {
+	record := func(file, title, sequence, number string) common.BookRecord {
+		return common.BookRecord{FilePath: file, FirstName: "Anna", LastName: "Scribe", Title: title,
+			Sequence: sequence, SequenceNumber: number, LineTotal: 2}
+	}
+	s := openLibrary(t, bookOptions{
+		first: "Anna", last: "Scribe", title: "Alone", paragraphs: []string{"One."},
+		records: []common.BookRecord{
+			record("book.fb2", "Alone", "", ""),
+			record("ring10.fb2", "Ring Ten", "Ring", "10"),
+			record("ring2.fb2", "Ring Two", "Ring", "2"),
+			record("ring.fb2", "Ring Extra", "Ring", ""),
+			record("arc.fb2", "Arc One", "Arc", "1.5"),
+		},
+	})
+	const sequence = 4 // the column of the rows
+
+	s.press("Right", "Right", "Right")
+	for _, step := range []struct{ titles, sequences string }{
+		{"Alone, Arc One, Ring Extra, Ring Two, Ring Ten", ", Arc #1.5, Ring, Ring #2, Ring #10"},
+		{"Ring Ten, Ring Two, Ring Extra, Arc One, Alone", "Ring #10, Ring #2, Ring, Arc #1.5, "},
+	} {
+		s.press("F4")
+		if got := s.titles(); got != step.titles {
+			t.Errorf("the books are %q, want %q", got, step.titles)
+		}
+		if got := s.column(sequence); got != step.sequences {
+			t.Errorf("the Sequence column is %q, want %q", got, step.sequences)
+		}
+	}
+}
+
 // Enter opens the book of the selected row in the reader, at the line it
 // was left at, and closes the library. The book that was open is saved
 // first. Enter on the book that is open only closes the library.

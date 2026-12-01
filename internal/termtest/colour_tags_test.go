@@ -100,7 +100,9 @@ const (
 	tagOpenAuthor   = "<c:red>Doe, Jane"
 	tagOpenTitle    = "Tags <b:blue> in <c:red>titles"
 	tagOpenSequence = "<t:green>S"
-	tagOpenGenre    = "<f:x>sf"
+	// the Sequence column: tagBook.fb2 gives the book the number 1
+	tagOpenSequenceShown = tagOpenSequence + " #1"
+	tagOpenGenre         = "<f:x>sf"
 
 	tagTitleBookTitle = "J.<c:red>Doe - " + tagOpenTitle
 )
@@ -410,7 +412,7 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 		t.Fatalf("the library shows the titles %q, want %q", v.Titles(), tagLibraryTitles())
 	}
 	for i, want := range [][]string{
-		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "25%", cut(tagOpenSequence, 9), tagOpenGenre},
+		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "25%", cut(tagOpenSequenceShown, 9), tagOpenGenre},
 		{"2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", cut(tagGoneSequence, 9), tagGoneGenre},
 		{"3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
 		{"4", "Plain, Carl", "Plain", "1%", "", "prose"},
@@ -489,7 +491,7 @@ func (lib *tagLibrary) tableProblem(screen []string, added string) string {
 	const colDone = 2
 	names := []string{"Author", "Title", "Done", "Sequence", "Genre", "Added", "Completed", "FilePath"}
 	records := [][]string{
-		{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequence, tagOpenGenre, shownTime(added), "", lib.Open},
+		{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequenceShown, tagOpenGenre, shownTime(added), "", lib.Open},
 		{tagGoneAuthor, tagGoneTitle, "1%", tagGoneSequence, tagGoneGenre, shownTime("2020-01-01T00:00:00Z"), "", lib.Gone},
 		{"Long, Bob", tagLongTitle, "1%", "", "prose", shownTime("2020-01-01T00:00:00Z"), "", lib.Path("long.fb2")},
 		{"Plain, Carl", "Plain", "1%", "", "prose", shownTime("2020-01-01T00:00:00Z"), "", lib.Path("plain.fb2")},
@@ -556,7 +558,7 @@ func TestColourTagsInAScrolledLibraryTable(t *testing.T) {
 	if added == "" {
 		t.Fatal("the book that is open has no record")
 	}
-	selected := []string{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequence, tagOpenGenre, shownTime(added), "", lib.Open}
+	selected := []string{tagOpenAuthor, tagOpenTitle, "25%", tagOpenSequenceShown, tagOpenGenre, shownTime(added), "", lib.Open}
 
 	col := 0
 	check := func(cols int) {

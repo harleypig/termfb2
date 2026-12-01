@@ -26,8 +26,11 @@ type libBook struct {
 	// What the FB2 file says about the book, and the record too.
 	First, Last, Title, Sequence, Genre string
 	// SeqNumber is the number of the book in its series; 1 if zero. It is in
-	// the book file only: the record has no field for it (issue #36).
-	SeqNumber int
+	// the book file, and in the record only if NumberInRecord is set: without
+	// it the record is one of a version that did not keep the number, and
+	// gets it when its book is opened.
+	SeqNumber      int
+	NumberInRecord bool
 
 	// The progress and the dates of the record. LineTotal 0 means "as many
 	// lines as the book has" (libBookLines).
@@ -90,6 +93,9 @@ func newLibrary(t *testing.T, books ...libBook) *library {
 			FirstName: b.First, LastName: b.Last, Title: b.Title,
 			Sequence: b.Sequence, Language: "en", Genre: b.Genre,
 		}
+		if b.NumberInRecord && b.Sequence != "" {
+			record.SequenceNumber = fmt.Sprint(max(b.SeqNumber, 1))
+		}
 		data, err := json.MarshalIndent(record, "", "\t")
 		if err != nil {
 			t.Fatal(err)
@@ -145,8 +151,10 @@ type libraryRecord struct {
 	LastName  string
 	Title     string
 	Sequence  string
-	Language  string
-	Genre     string
+	// SequenceNumber is not written when it is empty, as the program does.
+	SequenceNumber string `json:",omitempty"`
+	Language       string
+	Genre          string
 
 	// fileName is the name of the record file.
 	fileName string
