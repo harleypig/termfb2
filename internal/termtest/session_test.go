@@ -59,6 +59,20 @@ func runTests(m *testing.M) int {
 		}
 	}
 
+	// A program started with no directory for its settings would make a new
+	// installation in the system's directories: these, in place of the ones
+	// of the user who runs the tests. Set after the build, which reads the
+	// go command's own settings from there.
+	system, err := os.MkdirTemp("", "termfb2-system-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer os.RemoveAll(system)
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+		os.Setenv(name, filepath.Join(system, name))
+	}
+
 	return m.Run()
 }
 

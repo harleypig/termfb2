@@ -471,6 +471,9 @@ func TestRunOldHomeNotice(t *testing.T) {
 	}
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOME", oldHome)
+	// a new installation: the system's directories, not the runner's
+	t.Setenv("AppData", t.TempDir())
+	t.Setenv("LocalAppData", t.TempDir())
 	t.Setenv(cf.ConfigDirEnv, "")
 	book := sampleBook(t, t.TempDir())
 

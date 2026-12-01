@@ -24,6 +24,11 @@ func TestMain(m *testing.M) {
 	testHome = dir
 	os.Setenv("HOME", dir)
 	os.Setenv("USERPROFILE", dir)
+	// a new installation goes to the system's directories: these, not the
+	// ones of the user who runs the tests
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+		os.Setenv(name, filepath.Join(dir, "system", name))
+	}
 
 	code := m.Run()
 	os.RemoveAll(dir)
@@ -41,7 +46,7 @@ func writeConfig(t *testing.T, dir, content string) {
 }
 
 func TestReadOptionsDefaults(t *testing.T) {
-	conf := &Config{confPath: t.TempDir()}
+	conf := &Config{settingsPath: t.TempDir()}
 	conf.readOptions()
 
 	if !conf.UseDb {
@@ -119,7 +124,7 @@ func TestReadOptions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeConfig(t, dir, tt.content)
-			conf := &Config{confPath: dir}
+			conf := &Config{settingsPath: dir}
 			conf.readOptions()
 
 			got := want{conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor}

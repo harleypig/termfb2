@@ -144,6 +144,15 @@ func newTestSession(t *testing.T) (*Session, string) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	// the system's directories of a new installation, in the test's home
+	// and not in the ones of the user who runs the tests
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+		t.Setenv(name, filepath.Join(home, "system", name))
+	}
+	// an earlier installation, so that all files are in one directory
+	if err := os.MkdirAll(filepath.Join(home, common.VENDOR, common.APPNAME), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	s := mustNewSession(t)
 	if s.conf.Portable {
@@ -1456,7 +1465,7 @@ func TestCloseBookReportsEveryFailure(t *testing.T) {
 	// A file where the configuration directory must be: neither the last
 	// file nor the library can be written.
 	s, confDir := newTestSession(t)
-	if err := os.MkdirAll(filepath.Dir(confDir), 0o755); err != nil {
+	if err := os.Remove(confDir); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(confDir, nil, 0o644); err != nil {
