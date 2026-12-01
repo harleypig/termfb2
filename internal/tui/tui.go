@@ -239,30 +239,77 @@ func showBook(controls *ControlList, conf *cf.Config, position int) {
 	controls.mainWindow.SetTitle(app.ReaderTitle(position, lines, conf.Info))
 }
 
-// setLibraryRowCount tells the library table how many books there are now
-// and keeps a row selected whenever there is one.
+// tableFixedRows is the number of rows of a clui TableView that never show a
+// row of the list: the header, the line under it and the scroll bar at the
+// bottom.
+const tableFixedRows = 3
+
+// selectTableRow selects a row of the table, -1 for none, and leaves the
+// table with exactly the rows up to that one.
 //
-// clui's SetRowCount leaves the selected row where it was, so after a filter
-// or a delete has shortened the list the selection can point past its end.
-// SetSelectedRow limits a row to the list (and does nothing else in clui
-// v1.2.1), so setting the selected row to itself brings it back inside.
+// clui v1.2.1 has no call that selects a given row: SetSelectedRow only
+// limits a row to the list, but a row past the end becomes the last row. So
+// the table is told that the row is its last one.
+func selectTableRow(table *ui.TableView, row int) {
+	table.SetRowCount(row + 1)
+	table.SetSelectedRow(row + 1)
+}
+
+// scrollTableTo makes top the first row of the table on the screen, for a
+// table that shows page rows at a time. It leaves the table with another
+// selected row and another number of rows; the caller sets both afterwards.
 //
-// For an empty list that makes the selection "none" (-1), and it stays so
-// when the books come back: Enter and Delete would do nothing until an arrow
-// key is pressed. clui has no call that selects a given row, but limiting a
-// row to a list of one row selects the first one, so the table is told for a
-// moment that it has one row. The table may still be scrolled to where the
-// selection was before, so it is asked to show the selected row.
+// clui v1.2.1 has no call for that either. The table scrolls only to bring
+// its selected row onto the screen, and only if it has more rows than it
+// can show: up until the selected row is the first one on the screen, down
+// until it is the last one. So the table is given more rows than a page, and
+// then top is selected, which scrolls the table up if it was further down,
+// and after it the row that is the last one of the page that starts with top,
+// which scrolls it down if it was further up.
+func scrollTableTo(table *ui.TableView, top, page int) {
+	enough := top + 2*page + 1
+
+	selectTableRow(table, top)
+	table.SetRowCount(enough)
+	table.EnsureRowVisible()
+
+	selectTableRow(table, top+page-1)
+	table.SetRowCount(enough)
+	table.EnsureRowVisible()
+}
+
+// setLibraryRowCount tells the library table how many books there are now,
+// keeps a row selected whenever there is one, and keeps that row and nothing
+// but rows of the list on the screen (app.LibraryRows decides which). It is
+// also what to call when the table has got another height.
+//
+// clui v1.2.1 does none of that on its own (issue #78):
+//
+//   - SetRowCount leaves the selected row where it was, so after a filter or
+//     a delete has shortened the list the selection can point past its end.
+//   - An empty list has no selected row (-1), and that stays so when the
+//     books come back: Enter and Delete would do nothing until an arrow key
+//     is pressed.
+//   - The table keeps the number of the first row on the screen, and
+//     EnsureRowVisible does not look at it when all rows fit on the screen.
+//     After a list that was scrolled down got short, the table went on
+//     drawing from that row: no rows at all, or the list without its first
+//     rows, and no key brought them back.
+//
+// The table reports every change of the selected row (OnSelectCell), also
+// the rows that are selected for a moment here, which may not be in the
+// list. If a row stays selected, that is the one it reports last.
 func setLibraryRowCount(table *ui.TableView, count int) {
-	if count > 0 && table.SelectedRow() < 0 {
-		table.SetRowCount(1)
-		table.SetSelectedRow(1)
-		table.SetRowCount(count)
-		table.EnsureRowVisible()
-		return
+	_, height := table.Size()
+	page := max(height-tableFixedRows, 1)
+	_, top, _, _ := table.VisibleArea()
+
+	selected, newTop := app.LibraryRows(table.SelectedRow(), top, count, page)
+	if newTop != top {
+		scrollTableTo(table, newTop, page)
 	}
+	selectTableRow(table, selected)
 	table.SetRowCount(count)
-	table.SetSelectedRow(table.SelectedRow())
 }
 
 // showLibraryCell shows the full text of the selected cell in the bottom
@@ -583,8 +630,67 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 		libraryListChanged(controls, conf)
 	})
 
+	// A terminal of another size gives the table another height: more rows
+	// fit, or the selected row does not fit anymore. clui has resized the
+	// window and the table when it calls this. Neither the list nor the
+	// selection has changed, so the bottom line stays as it is, also if it
+	// shows a message.
+	controls.bookListWindow.OnScreenResize(func(ui.Event) {
+		status := controls.bookInfoDetail.Title()
+		setLibraryRowCount(controls.bookTable, controls.bookTable.RowCount())
+		controls.bookInfoDetail.SetTitle(status)
+	})
+
 	// the dialog opens with its list, title and bottom line up to date
 	libraryListChanged(controls, conf)
+
+	// The dialog covers the reader; the reader comes back when the dialog is
+	// closed, whichever way: Escape, Enter or Ctrl+W Ctrl+C.
+	hideReader(controls)
+	controls.bookListWindow.OnClose(func(ui.Event) bool {
+		showReader(controls)
+		return true
+	})
+}
+
+// hideReader keeps clui from drawing the reader window while the library
+// dialog is open and covers all of it. It must be called with the dialog on
+// top of the reader.
+//
+// After every event clui v1.2.1 draws all windows again, from the bottom one
+// up, and sends each to the terminal on its own (RefreshScreen). So after
+// every key in the library the whole reader was on the screen for a moment,
+// and then the library again (issue #78). A window that is not visible is
+// left out; nothing else keeps a window from being sent to the terminal,
+// also not moving it off the screen: then an empty screen is sent.
+//
+// Window.SetVisible does more than its name says, and the two calls are made
+// where that does no harm:
+//
+//   - Hiding the window on top would put another window on top. The reader
+//     is hidden only while the dialog is on top of it.
+//   - Hiding a window makes it not modal, and showing it puts it on top of
+//     all windows. showReader runs when the dialog is about to be closed:
+//     the reader is the window that is on top after that anyway, and it is
+//     made modal again.
+//
+// The reader goes on being resized with the terminal and being moved off
+// the screen with the other windows while the terminal is too small (see
+// sizeGuard): neither asks whether a window is visible.
+func hideReader(controls *ControlList) {
+	controls.mainWindow.SetVisible(false)
+}
+
+// showReader makes clui draw the reader window again, on top of all windows.
+// It does nothing if the reader is not hidden. The dialog that hid the reader
+// calls it when clui asks whether the dialog may be closed; clui then removes
+// the dialog and draws what is left.
+func showReader(controls *ControlList) {
+	if controls.mainWindow.Visible() {
+		return
+	}
+	controls.mainWindow.SetVisible(true)
+	controls.mainWindow.SetModal(true)
 }
 
 // ErrNoTerminal is the error of Run when the terminal UI cannot be started:
