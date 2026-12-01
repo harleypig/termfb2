@@ -19,6 +19,14 @@ const ConfigDirEnv = "TERMFB2_CONFIG_DIR"
 // about data in another home directory has been shown.
 const oldHomeNoticeFile = "old-home-notice"
 
+// The system calls detectPaths makes, variables so that a test can make
+// them fail.
+var (
+	executable  = os.Executable
+	userHomeDir = os.UserHomeDir
+	getwd       = os.Getwd
+)
+
 // Config is the settings of the program and the places of its files. What
 // the program does while it runs - the book that is open, where it is read,
 // the library - is not here: that is the session of package app.
@@ -82,7 +90,7 @@ func (conf *Config) detectPaths(configDir string) error {
 	// Without the path of the executable BinPath stays empty: there is no
 	// portable mode then, and nothing is looked for in the current directory
 	// by mistake.
-	if execName, err := os.Executable(); err == nil {
+	if execName, err := executable(); err == nil {
 		conf.BinPath = filepath.Dir(execName)
 	}
 
@@ -109,10 +117,10 @@ func (conf *Config) detectPaths(configDir string) error {
 		}
 	}
 
-	hd, homeerr := os.UserHomeDir()
+	hd, homeerr := userHomeDir()
 	if homeerr != nil {
 		var cwderr error
-		hd, cwderr = os.Getwd()
+		hd, cwderr = getwd()
 		if cwderr != nil {
 			return fmt.Errorf("cannot find a directory for the settings: no home directory (%v) and no current directory (%v); use -config-dir or %s",
 				homeerr, cwderr, ConfigDirEnv)

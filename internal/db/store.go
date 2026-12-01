@@ -13,6 +13,10 @@ import (
 
 const recordExt = ".json"
 
+// statPath is os.Stat, a variable so that a test can give the errors that a
+// real file system gives only on some systems or to some users.
+var statPath = os.Stat
+
 // jsonStore keeps one JSON file per record in a single directory.
 //
 // The layout (<dir>/<id>.json, tab-indented) is the one written by
@@ -117,7 +121,7 @@ func (s *jsonStore) absent(err error) bool {
 	}
 
 	for dir := s.dir; ; {
-		stat, statErr := os.Stat(dir)
+		stat, statErr := statPath(dir)
 		if statErr == nil {
 			return stat.IsDir()
 		}
