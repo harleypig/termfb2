@@ -161,64 +161,29 @@ func extension(name string) string {
 //	Justify("a b c d", 8) == "a b c  d"
 //	Justify("abcde", 10)  == "abcde"
 func Justify(s string, maxWidth int) string {
-	if s == "" {
+	extra := maxWidth - cellsOf(s, terminalCells)
+	gaps := strings.Count(s, " ")
+	if extra <= 0 || gaps == 0 {
 		return s
 	}
 
-	strLen := cellsOf(s, terminalCells)
-	if strLen >= maxWidth {
-		return s
-	}
-
-	spNo := strings.Count(s, " ")
-	if spNo == 0 {
-		return s
-	}
-
-	var last, used float32
-	var counter int
-	counter = maxWidth - strLen
-	step := float32(counter) / float32(spNo)
-
-	out := make([]rune, 0, maxWidth)
-	chars := true
-
-	for _, c := range s {
-		if counter == 0 || (c != ' ' && chars) || (c == ' ' && !chars) {
-			out = append(out, c)
-			if c == ' ' {
-				spNo--
-			}
-		} else if c == ' ' {
-			out = append(out, c)
-			chars = false
-			used += step
-
-			var toAdd int
-			if spNo == 1 {
-				toAdd = counter
-			} else if int(used) > int(last) {
-				toAdd = int(used) - int(last)
-			}
-
-			if toAdd > 0 {
-				for i := 0; i < toAdd; i++ {
-					out = append(out, ' ')
-				}
-
-				counter -= toAdd
-			}
-			spNo--
-
-			last = used
-		} else if c != ' ' {
-			out = append(out, c)
-			chars = true
+	// Every space is a gap, also one of a run of spaces. Gap g gets the
+	// extra spaces between g and g+1 gaps' share, rounded down, so that
+	// the ones left over go to the gaps at the end.
+	var out strings.Builder
+	out.Grow(len(s) + extra)
+	gap := 0
+	for i := 0; i < len(s); i++ {
+		out.WriteByte(s[i])
+		if s[i] != ' ' {
+			continue
 		}
-
+		for n := (gap+1)*extra/gaps - gap*extra/gaps; n > 0; n-- {
+			out.WriteByte(' ')
+		}
+		gap++
 	}
-
-	return string(out)
+	return out.String()
 }
 
 func isInBookInfo(path []string) bool {
