@@ -4,8 +4,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
+
+	"github.com/harleypig/termfb2/internal/fb2text"
 )
 
+// The lines that are expected are written as ln reads them.
 const (
 	on  = "{{emon}}"
 	off = "{{emoff}}"
@@ -243,20 +247,45 @@ func FuzzConvertHTML(f *testing.F) {
 		`<pre> a\n b</pre><p class="epigraph">e<cite>c</cite></p><q>q</q>`,
 		`<svg><g/></svg><title/><p hidden>x</p></br></p><hr>&nbsp;<br><br>`,
 		"<p>a<p>b</div></li><h1>t<h2>u</h1><![CDATA[x]]><!-- c -->",
+		"<p>{{title}}a</p><hr><h1>{{section}}</h1><p><em>{{emon}}</em>}} <b>é</b></p>",
 	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, doc string) {
 		lines := convertHTML([]byte(doc))
 		for i, line := range lines {
-			if line == "" && (i == 0 || i == len(lines)-1 || lines[i-1] == "" || lines[i-1] == tagSection) {
-				t.Fatalf("empty line %d where none belongs:\n%s", i, show(lines))
+			switch line.Kind {
+			case fb2text.EmptyLine:
+				if i == 0 || i == len(lines)-1 || lines[i-1].Kind == fb2text.EmptyLine || lines[i-1].Kind == fb2text.SectionStart {
+					t.Fatalf("empty line %d where none belongs:\n%s", i, show(lines))
+				}
+				fallthrough
+			case fb2text.SectionStart:
+				if line.Text != "" || len(line.Emphasis) != 0 {
+					t.Fatalf("line %d has text and should have none: %v", i, line)
+				}
+				continue
+			case fb2text.Paragraph, fb2text.Title, fb2text.Epigraph, fb2text.EpigraphAuthor:
+			default:
+				t.Fatalf("line %d is of an unknown kind: %v", i, line)
 			}
-			if strings.Count(line, tagEmOn) != strings.Count(line, tagEmOff) {
-				t.Fatalf("emphasis marks do not match in %q", line)
+
+			if line.Text == "" {
+				t.Fatalf("line %d has no text: %v", i, line)
 			}
-			if strings.HasSuffix(line, " ") {
-				t.Fatalf("line %q ends with a space", line)
+			if strings.HasSuffix(line.Text, " ") {
+				t.Fatalf("line %q ends with a space", line.Text)
+			}
+			// the emphasised parts are parts of the text, one after the other
+			end := 0
+			for _, span := range line.Emphasis {
+				if span.Start < end || span.Start >= span.End || span.End > len(line.Text) {
+					t.Fatalf("emphasis from %d to %d does not fit, after %d in %d bytes: %v", span.Start, span.End, end, len(line.Text), line)
+				}
+				if !utf8.RuneStart(line.Text[span.Start]) || (span.End < len(line.Text) && !utf8.RuneStart(line.Text[span.End])) {
+					t.Fatalf("emphasis from %d to %d splits a character: %v", span.Start, span.End, line)
+				}
+				end = span.End
 			}
 		}
 	})

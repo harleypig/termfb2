@@ -1,8 +1,7 @@
 // Package epub reads EPUB books (versions 2 and 3) and returns what the FB2
-// parser returns: the description of the book and its text as lines in the
-// internal format of package fb2text, which fb2text.FormatBook turns into
-// text of a given width. Nothing after the parser knows which format a book
-// was in.
+// parser returns: the description of the book and its text as the lines of
+// package fb2text (fb2text.Line), which fb2text.FormatBook turns into text of
+// a given width. Nothing after the parser knows which format a book was in.
 //
 // # How a book is read
 //
@@ -44,37 +43,39 @@
 //
 // What the elements become:
 //
-//   - Every spine document that has any text starts a section ({{section}}).
-//     A document without text, such as a cover page that only shows a
-//     picture, leaves nothing at all.
-//   - h1 to h6 are title lines ({{title}}). A heading that is not at the
-//     beginning of its document starts a section of its own first, so that
-//     chapters that share a file are set apart like chapters in files of
-//     their own. Headings that follow each other are one title.
+//   - Every spine document that has any text starts a section
+//     (fb2text.SectionStart). A document without text, such as a cover page
+//     that only shows a picture, leaves nothing at all.
+//   - h1 to h6 are title lines (fb2text.Title). A heading that is not at
+//     the beginning of its document starts a section of its own first, so
+//     that chapters that share a file are set apart like chapters in files
+//     of their own. Headings that follow each other are one title.
 //   - Block elements end the line collected so far, and their text is a
 //     paragraph: p, div, blockquote, li, dt, dd, table rows, section, article
 //     and the like. Blocks may be nested: text that stands directly in a
 //     block, before or after a block inside it, is a paragraph of its own. An
 //     element without text gives no line.
-//   - br ends the line. hr is an empty line, and so are a br that follows a
-//     br and a paragraph that holds nothing but non-breaking spaces. There is
-//     never more than one empty line in a row, and none at the beginning or
-//     the end of a section.
-//   - em, i, strong and b are emphasis ({{emon}}, {{emoff}}); each line has
-//     its own pair of marks.
+//   - br ends the line. hr is an empty line (fb2text.EmptyLine), and so are
+//     a br that follows a br and a paragraph that holds nothing but
+//     non-breaking spaces. There is never more than one empty line in a row,
+//     and none at the beginning or the end of a section.
+//   - em, i, strong and b are emphasis: their text is listed in the Emphasis
+//     of its line, without the white space around it. Emphasis that goes on
+//     over several lines is noted in each of them, and emphasis inside
+//     emphasis is one emphasised part.
 //   - li starts with a marker: "- " in ul, the number and a dot in ol (the
 //     start attribute is honoured). Nested lists are not indented.
 //   - A table row is one paragraph, its cells separated by " | ". A cell
 //     that holds blocks is split into the paragraphs of these blocks.
 //   - pre keeps its lines and its spaces; a tab is four spaces.
-//   - An element is an epigraph ({{epi}}) if one of its classes or one of
-//     the words of its epub:type is "epigraph" or begins or ends with it
-//     ("epigraph-text", "chapter-epigraph"), unless it is in a nav element.
-//     Inside it, footer, cite at the beginning of a line, and elements
-//     whose class or epub:type contains "attribution", "author" or
-//     "source" are its author ({{epiauth}}). A blockquote that is not marked
-//     so is ordinary paragraphs: in most books it is a letter or a long
-//     quotation, which would read badly pushed to the right edge.
+//   - An element is an epigraph (fb2text.Epigraph) if one of its classes or
+//     one of the words of its epub:type is "epigraph" or begins or ends with
+//     it ("epigraph-text", "chapter-epigraph"), unless it is in a nav
+//     element. Inside it, footer, cite at the beginning of a line, and
+//     elements whose class or epub:type contains "attribution", "author" or
+//     "source" are its author (fb2text.EpigraphAuthor). A blockquote that is
+//     not marked so is ordinary paragraphs: in most books it is a letter or
+//     a long quotation, which would read badly pushed to the right edge.
 //   - q puts its text in straight quotation marks.
 //   - a, span, sub, sup, code and every other inline or unknown element keep
 //     their text in place.
@@ -89,7 +90,8 @@
 // <strong>b</strong>" keeps its space), and there is none at the beginning
 // or the end of a paragraph. A non-breaking space inside a paragraph stays
 // what it is. Soft hyphens, zero-width spaces and control characters are
-// removed.
+// removed. Nothing else is: whatever characters the text of a book consists
+// of, curly brackets included, is its text.
 //
 // An EPUB 3 navigation document is not read as such: the table of contents
 // as navigation is another matter. If it is in the spine it is a document

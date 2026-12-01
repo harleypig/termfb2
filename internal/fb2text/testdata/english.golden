@@ -1,32 +1,32 @@
 == info
 {FirstName:Jane LastName:Doe Title:The Golden Sample Sequence:Samples Language:en Genre:sf_history}
 == parsed
-|{{title}}Jane Doe|
-|{{title}}The Golden Sample: a title that is rather longer than a narrow terminal is wide|
-|{{epi}}A short epigraph.|
-|{{epiauth}}Its Author|
-|{{section}}|
-|{{title}}Chapter One|
-|{{epi}}An epigraph that is so long that it cannot fit into a single line of a narrow terminal and therefore has to be wrapped onto several lines.|
-|{{epiauth}}A Very Talkative Author|
-|The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width.|
-|A second paragraph with {{emon}}emphasised{{emoff}} and {{emon}}strong{{emoff}} words, a link[1] to a note, and a line break in the source.|
-||
-|Short.|
-|Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalcouldeverbe and then some more words after it.|
-|* * *|
-|First line of a poem,|
-|second line of a poem.|
-|A quotation inside the text.|
-|Quoted Person|
-|{{section}}|
-|{{title}}Chapter Two|
-| Leading and trailing spaces, and several spaces inside. |
-|The last paragraph of the book.|
-|{{title}}Notes|
-|{{section}}|
-|{{title}}1|
-|The text of the note.|
+title |Jane Doe|
+title |The Golden Sample: a title that is rather longer than a narrow terminal is wide|
+epigraph |A short epigraph.|
+epigraph author |Its Author|
+section
+title |Chapter One|
+epigraph |An epigraph that is so long that it cannot fit into a single line of a narrow terminal and therefore has to be wrapped onto several lines.|
+epigraph author |A Very Talkative Author|
+paragraph |The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width.|
+paragraph |A second paragraph with emphasised and strong words, a link[1] to a note, and a line break in the source.| [24:34 "emphasised"] [39:45 "strong"]
+empty line
+paragraph |Short.|
+paragraph |Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalcouldeverbe and then some more words after it.|
+paragraph |* * *|
+paragraph |First line of a poem,|
+paragraph |second line of a poem.|
+paragraph |A quotation inside the text.|
+paragraph |Quoted Person|
+section
+title |Chapter Two|
+paragraph | Leading and trailing spaces, and several spaces inside. |
+paragraph |The last paragraph of the book.|
+title |Notes|
+section
+title |1|
+paragraph |The text of the note.|
 == width 30 justify false
 |           Jane Doe           |
 |The Golden Sample: a title that|

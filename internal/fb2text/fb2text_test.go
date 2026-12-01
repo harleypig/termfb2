@@ -91,6 +91,74 @@ func gzipOf(t *testing.T, content string) []byte {
 	return buf.Bytes()
 }
 
+// The tests write a line as one string, for the sake of reading them:
+// "{{section}}" is the start of a section and "" an empty line; "{{title}}",
+// "{{epi}}" or "{{epiauth}}" before the text make it a line of a title, of an
+// epigraph or the author of one; "{{emon}}" and "{{emoff}}" are around
+// emphasised text. This is the form the parsers once handed their lines to
+// the formatter in (#89). A test about text that holds such brackets itself
+// writes its lines as they are, as Line values.
+func ln(s string) Line {
+	switch s {
+	case "":
+		return Line{Kind: EmptyLine}
+	case "{{section}}":
+		return Line{Kind: SectionStart}
+	}
+
+	var line Line
+	for prefix, kind := range map[string]LineKind{"{{title}}": Title, "{{epi}}": Epigraph, "{{epiauth}}": EpigraphAuthor} {
+		if rest, ok := strings.CutPrefix(s, prefix); ok {
+			line.Kind, s = kind, rest
+			break
+		}
+	}
+	for {
+		before, rest, ok := strings.Cut(s, "{{emon}}")
+		line.Text += before
+		if !ok {
+			return line
+		}
+		inside, after, _ := strings.Cut(rest, "{{emoff}}")
+		if inside != "" {
+			line.Emphasis = append(line.Emphasis, Span{Start: len(line.Text), End: len(line.Text) + len(inside)})
+		}
+		line.Text += inside
+		s = after
+	}
+}
+
+func lns(ss ...string) []Line {
+	lines := make([]Line, 0, len(ss))
+	for _, s := range ss {
+		lines = append(lines, ln(s))
+	}
+	return lines
+}
+
+// show prints lines one below the other, as the golden files do.
+func show(lines []Line) string {
+	var out strings.Builder
+	for _, line := range lines {
+		out.WriteString(line.String() + "\n")
+	}
+	return out.String()
+}
+
+// checkParsed compares lines with the lines that are expected, which are
+// written as ln reads them.
+func checkParsed(t *testing.T, got []Line, want ...string) {
+	t.Helper()
+	sameLines(t, got, lns(want...))
+}
+
+func sameLines(t *testing.T, got, want []Line) {
+	t.Helper()
+	if show(got) != show(want) {
+		t.Errorf("lines:\n%swant:\n%s", show(got), show(want))
+	}
+}
+
 func TestJustify(t *testing.T) {
 	tests := []struct {
 		s     string
@@ -174,19 +242,12 @@ func TestParseBook(t *testing.T) {
 		t.Errorf("info = %+v, want %+v", info, bookInfo)
 	}
 
-	text := strings.Join(lines, "\n")
-	for _, marker := range []string{
-		"{{section}}", "{{title}}Chapter One", "{{epi}}Short epigraph.", "{{epiauth}}Somebody",
-		"{{emon}}emphasis{{emoff}}", "{{emon}}strong{{emoff}}",
-	} {
-		if !strings.Contains(text, marker) {
-			t.Errorf("parsed lines do not contain %q:\n%s", marker, text)
-		}
-	}
 	// Every body is read: the notes follow the book as ordinary paragraphs.
-	if !strings.Contains(text, "A footnote in the second body.") {
-		t.Error("the second body was not read")
-	}
+	checkParsed(t, lines,
+		"{{section}}", "{{title}}Chapter One", "{{epi}}Short epigraph.", "{{epiauth}}Somebody",
+		"The quick brown fox jumps over the lazy dog and keeps running until this paragraph needs wrapping.",
+		"With {{emon}}emphasis{{emoff}} and {{emon}}strong{{emoff}} words.", "", "Last paragraph of the first body.",
+		"{{section}}", "A footnote in the second body.")
 
 	// Without the body only the description is read.
 	info, lines, err = ParseBook(path, false)
@@ -199,7 +260,7 @@ func TestParseBook(t *testing.T) {
 }
 
 // parseBody parses a book whose only body holds the given XML.
-func parseBody(t *testing.T, body string) []string {
+func parseBody(t *testing.T, body string) []Line {
 	t.Helper()
 	const head = `<?xml version="1.0" encoding="UTF-8"?>
 <FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info>` +
@@ -215,8 +276,8 @@ func parseBody(t *testing.T, body string) []string {
 func checkLines(t *testing.T, body string, want ...string) {
 	t.Helper()
 	got := parseBody(t, body)
-	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(got) != len(want) {
-		t.Errorf("%s\n got  %q\n want %q", body, got, want)
+	if show(got) != show(lns(want...)) {
+		t.Errorf("%s\nlines:\n%swant:\n%s", body, show(got), show(lns(want...)))
 	}
 }
 
@@ -266,6 +327,91 @@ func TestParseBookImage(t *testing.T) {
 	checkLines(t, "<section><p>One.</p>"+image+"<p>Two.</p></section>", "{{section}}", "One.", "Two.")
 	checkLines(t, image+"<section>"+image+"<title><p>Title</p></title>"+image+"<p>Text.</p>"+image+"</section>",
 		"{{section}}", "{{title}}Title", "Text.")
+}
+
+// White space that is all there is between two tags inside a line is one
+// space (#76): it used to be dropped, and the words on its two sides ran
+// together. At the beginning and at the end of a line, and between
+// paragraphs, it is nothing.
+func TestParseBookSpaceBetweenTags(t *testing.T) {
+	p := func(content string) string { return "<section><p>" + content + "</p></section>" }
+	const note1, note2 = `<a l:href="#n1" type="note">[1]</a>`, `<a l:href="#n2" type="note">[2]</a>`
+
+	checkLines(t, p("<emphasis>a</emphasis> <strong>b</strong>"), "{{section}}", "{{emon}}a{{emoff}} {{emon}}b{{emoff}}")
+	checkLines(t, p(note1+" "+note2), "{{section}}", "[1] [2]")
+	checkLines(t, p("See"+note1+" "+note2+" and <emphasis>more</emphasis> <strong>words</strong> here."),
+		"{{section}}", "See[1] [2] and {{emon}}more{{emoff}} {{emon}}words{{emoff}} here.")
+	for _, tag := range []string{"a", "sub", "sup", "strikethrough", "code", "style", "emphasis", "strong"} {
+		open, end := "<"+tag+">", "</"+tag+">"
+		got := parseBody(t, p(open+"a"+end+" "+open+"b"+end+" <sub>c</sub> "+open+"d"+end))
+		if len(got) != 2 || got[1].Text != "a b c d" {
+			t.Errorf("%s: lines:\n%swant the text |a b c d|", tag, show(got))
+		}
+	}
+
+	// any white space, and any amount of it, is one space
+	checkLines(t, p("<sub>a</sub>\n<sup>b</sup>   <sub>c</sub>\r\n      <sup>d</sup>"), "{{section}}", "a b c d")
+	// and none where the text has a space of its own
+	checkLines(t, p("<sub>a </sub> <sup>b</sup>"), "{{section}}", "a b")
+	checkLines(t, p("<sub>a</sub> <sup> b</sup>"), "{{section}}", "a b")
+	checkLines(t, p("a <sub> </sub> <sup> </sup> b"), "{{section}}", "a b")
+
+	// nothing at the beginning and at the end of a line
+	checkLines(t, p(" <emphasis>a</emphasis> "), "{{section}}", "{{emon}}a{{emoff}}")
+	checkLines(t, p("\n  <sub>a</sub> <sup>b</sup>\n"), "{{section}}", "a b")
+	checkLines(t, p("<sub>a</sub> <sup> </sup> <code></code> "), "{{section}}", "a")
+	checkLines(t, p(" <sub> </sub> "), "{{section}}")
+
+	// inside emphasis, and at its borders: emphasis does not end with the
+	// space, and does not begin with one that stands before it
+	checkLines(t, p("<emphasis><sub>a</sub> <sup>b</sup></emphasis> c"), "{{section}}", "{{emon}}a b{{emoff}} c")
+	checkLines(t, p("x<emphasis><sub>a</sub> </emphasis><sup>b</sup>"), "{{section}}", "x{{emon}}a{{emoff}} b")
+	checkLines(t, p("<sub>a</sub> <emphasis><sup>b</sup></emphasis>"), "{{section}}", "a {{emon}}b{{emoff}}")
+	checkLines(t, p("<sub>a</sub><emphasis> </emphasis><sup>b</sup>"), "{{section}}", "a b")
+	checkLines(t, p("<sub>a</sub> <emphasis> </emphasis>"), "{{section}}", "a")
+
+	// around an image, which leaves nothing itself
+	const image = `<image l:href="#picture.png"/>`
+	checkLines(t, p("<emphasis>a</emphasis> "+image+" <strong>b</strong>"), "{{section}}", "{{emon}}a{{emoff}} {{emon}}b{{emoff}}")
+	checkLines(t, p(image+" <emphasis>a</emphasis> "+image), "{{section}}", "{{emon}}a{{emoff}}")
+
+	// in the other kinds of lines
+	checkLines(t, "<title><p><emphasis>A</emphasis> <strong>title</strong></p></title>"+
+		"<epigraph><p><sub>An</sub> <sup>epigraph</sup></p><text-author><emphasis>Its</emphasis> <strong>author</strong></text-author></epigraph>"+
+		"<section><subtitle><sub>A</sub> <sup>subtitle</sup></subtitle><poem><stanza><v><sub>A</sub> <sup>verse</sup></v></stanza></poem></section>",
+		"{{title}}{{emon}}A{{emoff}} {{emon}}title{{emoff}}", "{{epi}}An epigraph", "{{epiauth}}{{emon}}Its{{emoff}} {{emon}}author{{emoff}}",
+		"{{section}}", "A subtitle", "A verse")
+
+	// White space between paragraphs and the other blocks is nothing, as
+	// before.
+	checkLines(t, "\n <title> <p>A</p> <p>B</p> </title> <epigraph> <p>C</p> <text-author>D</text-author> </epigraph>\n"+
+		" <section> <p>a</p> \n <p>b</p>\n <empty-line/> <poem> <stanza> <v>c</v> <v>d</v> </stanza> </poem> <cite> <p>e</p> </cite> </section> ",
+		"{{title}}A", "{{title}}B", "{{epi}}C", "{{epiauth}}D", "{{section}}", "a", "b", "", "c", "d", "e")
+
+	// One space where emphasis begins or ends between two spaces. There
+	// were two as long as a mark of the emphasis stood between them (#89).
+	checkLines(t, p("a <emphasis> b </emphasis> c"), "{{section}}", "a {{emon}}b {{emoff}}c")
+	checkLines(t, p("a <strong> <emphasis> b</emphasis></strong>"), "{{section}}", "a {{emon}}b{{emoff}}")
+}
+
+// In the description as well.
+func TestParseBookSpaceBetweenTagsInDescription(t *testing.T) {
+	const doc = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook><description><title-info>
+  <genre> <sub>s</sub><sup>f</sup> </genre>
+  <author> <first-name><emphasis>Mary</emphasis> <strong>Jane</strong> </first-name> <last-name>Doe</last-name> </author>
+  <book-title><emphasis>A</emphasis> <strong>Sample</strong> <sub>Book</sub></book-title>
+  <lang>en</lang>
+</title-info></description><body><section><p>Text.</p></section></body></FictionBook>`
+
+	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (BookInfo{FirstName: "Mary Jane", LastName: "Doe", Title: "A Sample Book", Language: "en", Genre: "sf"}); info != want {
+		t.Errorf("info = %+v, want %+v", info, want)
+	}
+	checkParsed(t, lines, "{{section}}", "Text.")
 }
 
 // The tags that make a paragraph of their own still do.
@@ -321,9 +467,7 @@ func TestParseBookInlineInDescription(t *testing.T) {
 	if info != bookInfo {
 		t.Errorf("info = %+v, want %+v", info, bookInfo)
 	}
-	if want := []string{"{{section}}", "Text."}; strings.Join(lines, "\n") != strings.Join(want, "\n") {
-		t.Errorf("lines = %q, want %q", lines, want)
-	}
+	checkParsed(t, lines, "{{section}}", "Text.")
 }
 
 func TestParseBookPacked(t *testing.T) {
@@ -331,7 +475,7 @@ func TestParseBookPacked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Join(plain, "\n")
+	want := show(plain)
 
 	tests := []struct {
 		name    string
@@ -355,7 +499,7 @@ func TestParseBookPacked(t *testing.T) {
 			if info != bookInfo {
 				t.Errorf("info = %+v, want %+v", info, bookInfo)
 			}
-			if got := strings.Join(lines, "\n"); got != want {
+			if got := show(lines); got != want {
 				t.Errorf("the packed book is parsed differently from the plain one:\n%s", got)
 			}
 		})
@@ -383,9 +527,10 @@ func TestParseBookEncoding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Title != "Привет" || !strings.Contains(strings.Join(lines, "\n"), "Привет") {
-		t.Errorf("title %q, lines %q; want the text decoded", info.Title, lines)
+	if info.Title != "Привет" {
+		t.Errorf("title %q, want it decoded", info.Title)
 	}
+	checkParsed(t, lines, "{{section}}", "Привет")
 }
 
 func TestParseBookErrors(t *testing.T) {
@@ -462,8 +607,8 @@ func TestParseBookErrors(t *testing.T) {
 			if info.Title != tt.wantTitle {
 				t.Errorf("title = %q, want %q", info.Title, tt.wantTitle)
 			}
-			if text := strings.Join(lines, "\n"); !strings.Contains(text, tt.wantText) {
-				t.Errorf("lines %q do not contain %q", text, tt.wantText)
+			if text := show(lines); !strings.Contains(text, tt.wantText) {
+				t.Errorf("lines do not contain %q:\n%s", tt.wantText, text)
 			}
 		})
 	}
@@ -499,11 +644,6 @@ func TestFormatBook(t *testing.T) {
 			if len(lines) == 0 {
 				t.Fatalf("width %d: no lines", width)
 			}
-			for i, line := range lines {
-				if strings.Contains(line, "{{") {
-					t.Errorf("width %d justify %v: line %d keeps a tag: %q", width, justify, i, line)
-				}
-			}
 			text := strings.Join(lines, "\n")
 			for _, want := range []string{"Chapter One", "Short epigraph.", "Somebody", "emphasis", "lazy", "Last paragraph"} {
 				if !strings.Contains(text, want) {
@@ -515,7 +655,7 @@ func TestFormatBook(t *testing.T) {
 
 	format := func(width int, justify bool, lines ...string) []string {
 		t.Helper()
-		out, err := FormatBook(lines, width, justify)
+		out, err := FormatBook(lns(lines...), width, justify)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -552,7 +692,7 @@ func TestFormatBook(t *testing.T) {
 }
 
 func TestFormatBookWidth(t *testing.T) {
-	lines := []string{"some text to format"}
+	lines := lns("some text to format")
 
 	for _, width := range []int{MinWidth - 1, 1, 0, -5} {
 		if got, err := FormatBook(lines, width, false); !errors.Is(err, ErrTooNarrow) || got != nil {
@@ -569,9 +709,9 @@ func TestFormatBookWidth(t *testing.T) {
 
 	// An epigraph too long for one line is formatted in two thirds of the
 	// width. That used to fail for every width below 30.
-	long := "{{epi}}" + strings.Repeat("epigraph ", 12)
+	long := lns("{{epi}}" + strings.Repeat("epigraph ", 12))
 	for width := MinWidth; width < 32; width++ {
-		got, err := FormatBook([]string{long}, width, false)
+		got, err := FormatBook(long, width, false)
 		if err != nil || len(got) < 2 {
 			t.Errorf("long epigraph at width %d: %d lines, error %v", width, len(got), err)
 		}

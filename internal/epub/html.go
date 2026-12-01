@@ -6,16 +6,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
-)
 
-// The tags of the internal format, see fb2text.ParseBook.
-const (
-	tagSection = "{{section}}"
-	tagTitle   = "{{title}}"
-	tagEpi     = "{{epi}}"
-	tagEpiAuth = "{{epiauth}}"
-	tagEmOn    = "{{emon}}"
-	tagEmOff   = "{{emoff}}"
+	"github.com/harleypig/termfb2/internal/fb2text"
 )
 
 const noBreakSpace = 0xa0
@@ -73,9 +65,9 @@ type list struct {
 	next    int
 }
 
-// converter turns one HTML document into lines of the internal format.
+// converter turns one HTML document into lines for fb2text.FormatBook.
 type converter struct {
-	lines []string
+	lines []fb2text.Line
 
 	// The open elements, innermost last, and how many of each name are open:
 	// an end tag for something that is not open is known at once.
@@ -86,10 +78,15 @@ type converter struct {
 	// How many open elements skip their content, emphasise it and so on.
 	skip, em, title, epi, epiAuth, pre int
 
-	// The line being collected.
-	cur     strings.Builder
-	hasText bool
-	emOpen  bool // an {{emon}} of the line has no {{emoff}} yet
+	// The line being collected: its text, what it is, which is known when
+	// its first character is, and its emphasised parts.
+	cur      strings.Builder
+	kind     fb2text.LineKind
+	emphasis []fb2text.Span
+	hasText  bool
+	// An emphasised part of the line began at emStart and has not ended.
+	emOpen  bool
+	emStart int
 	// White space that is written only if more text follows.
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
@@ -102,11 +99,11 @@ type converter struct {
 	preStart bool
 }
 
-// convertHTML returns the text of an HTML document as lines of the internal
-// format, without a {{section}} at the beginning. It reads to the end
-// whatever the document looks like: the tokenizer knows no error but the
-// end of its input, which is in memory here.
-func convertHTML(data []byte) []string {
+// convertHTML returns the text of an HTML document as lines for
+// fb2text.FormatBook, without the start of a section at the beginning. It
+// reads to the end whatever the document looks like: the tokenizer knows no
+// error but the end of its input, which is in memory here.
+func convertHTML(data []byte) []fb2text.Line {
 	c := &converter{open: map[string]int{}}
 
 	z := html.NewTokenizer(bytes.NewReader(data))
@@ -216,8 +213,7 @@ func (c *converter) pop() {
 		c.em--
 		if c.em == 0 && c.emOpen {
 			// before the white space that may follow
-			c.cur.WriteString(tagEmOff)
-			c.emOpen = false
+			c.endEmphasis()
 		}
 	}
 	if e.flags&fTitle != 0 {
@@ -283,7 +279,7 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		return
 	case "hr":
 		c.flush()
-		c.emit("")
+		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 		return
 	case "td", "th":
 		if c.hasText {
@@ -426,11 +422,13 @@ func (c *converter) put(r rune) {
 		c.hasText = true
 		switch {
 		case c.title > 0:
-			c.cur.WriteString(tagTitle)
+			c.kind = fb2text.Title
 		case c.epiAuth > 0:
-			c.cur.WriteString(tagEpiAuth)
+			c.kind = fb2text.EpigraphAuthor
 		case c.epi > 0:
-			c.cur.WriteString(tagEpi)
+			c.kind = fb2text.Epigraph
+		default:
+			c.kind = fb2text.Paragraph
 		}
 		c.cur.WriteString(c.marker)
 		c.marker = ""
@@ -450,11 +448,16 @@ func (c *converter) put(r rune) {
 	}
 	c.cellSep, c.spaces, c.nbsp = false, 0, 0
 	if c.em > 0 && !c.emOpen {
-		c.cur.WriteString(tagEmOn)
-		c.emOpen = true
+		c.emOpen, c.emStart = true, c.cur.Len()
 	}
 
 	c.cur.WriteRune(r)
+}
+
+// endEmphasis ends the emphasised part of the line at the text there is.
+func (c *converter) endEmphasis() {
+	c.emphasis = append(c.emphasis, fb2text.Span{Start: c.emStart, End: c.cur.Len()})
+	c.emOpen = false
 }
 
 // flush ends the line that is being collected. Without text there is no
@@ -463,14 +466,15 @@ func (c *converter) flush() {
 	switch {
 	case c.hasText:
 		if c.emOpen {
-			c.cur.WriteString(tagEmOff)
+			c.endEmphasis()
 		}
-		c.emit(c.cur.String())
+		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis})
 	case c.blank:
-		c.emit("")
+		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
 
 	c.cur.Reset()
+	c.emphasis = nil
 	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
 	c.spaces, c.nbsp = 0, 0
 }
@@ -482,28 +486,29 @@ func (c *converter) lineBreak() {
 		return
 	}
 	c.flush()
-	c.emit("")
+	c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 }
 
 // emit adds a line to the result.
-func (c *converter) emit(line string) {
-	last := ""
+func (c *converter) emit(line fb2text.Line) {
+	// what the line follows; a section if it is the first
+	last := fb2text.SectionStart
 	if n := len(c.lines); n > 0 {
-		last = c.lines[n-1]
+		last = c.lines[n-1].Kind
 	}
 
-	switch {
-	case line == "":
+	switch line.Kind {
+	case fb2text.EmptyLine:
 		// no empty line at the beginning, after another one, or where the
 		// formatter puts one anyway
-		if len(c.lines) == 0 || last == "" || last == tagSection {
+		if last == fb2text.EmptyLine || last == fb2text.SectionStart {
 			return
 		}
-	case strings.HasPrefix(line, tagTitle):
+	case fb2text.Title:
 		// a heading in the middle of a document starts a section
-		if len(c.lines) > 0 && last != tagSection && !strings.HasPrefix(last, tagTitle) {
+		if last != fb2text.SectionStart && last != fb2text.Title {
 			c.trimEmpty()
-			c.lines = append(c.lines, tagSection)
+			c.lines = append(c.lines, fb2text.Line{Kind: fb2text.SectionStart})
 		}
 	}
 	c.lines = append(c.lines, line)
@@ -511,7 +516,7 @@ func (c *converter) emit(line string) {
 
 // trimEmpty removes empty lines from the end of the result.
 func (c *converter) trimEmpty() {
-	for n := len(c.lines); n > 0 && c.lines[n-1] == ""; n-- {
+	for n := len(c.lines); n > 0 && c.lines[n-1].Kind == fb2text.EmptyLine; n-- {
 		c.lines = c.lines[:n-1]
 	}
 }

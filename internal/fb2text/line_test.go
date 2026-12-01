@@ -1,0 +1,226 @@
+package fb2text
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestLineString(t *testing.T) {
+	tests := []struct {
+		line Line
+		want string
+	}{
+		{Line{}, "paragraph ||"},
+		{Line{Text: "Some text."}, "paragraph |Some text.|"},
+		{Line{Kind: Title, Text: "Chapter One"}, "title |Chapter One|"},
+		{Line{Kind: Epigraph, Text: "Words."}, "epigraph |Words.|"},
+		{Line{Kind: EpigraphAuthor, Text: "Somebody"}, "epigraph author |Somebody|"},
+		{Line{Kind: SectionStart}, "section"},
+		{Line{Kind: EmptyLine}, "empty line"},
+		{Line{Text: "Some strong words.", Emphasis: []Span{{5, 11}}}, `paragraph |Some strong words.| [5:11 "strong"]`},
+		// positions are counted in bytes
+		{Line{Text: "Это важно, да.", Emphasis: []Span{{0, 6}, {7, 17}}}, `paragraph |Это важно, да.| [0:6 "Это"] [7:17 "важно"]`},
+		// what should not be is shown and does no harm
+		{Line{Kind: SectionStart, Text: "x"}, "section |x|"},
+		{Line{Text: "abc", Emphasis: []Span{{2, 9}, {2, 1}, {-1, 2}}}, "paragraph |abc| [2:9 outside the text] [2:1 outside the text] [-1:2 outside the text]"},
+		{Line{Kind: 77, Text: "x"}, "kind 77 |x|"},
+	}
+	for _, tt := range tests {
+		if got := tt.line.String(); got != tt.want {
+			t.Errorf("String() = %q, want %q", got, tt.want)
+		}
+	}
+}
+
+// A book whose own text looks like the marks the lines once carried inside
+// them: {{title}}, {{emon}} and the like (#89). Every "{{...}}" was removed
+// from the text, a paragraph that began with one of them was taken for what
+// the mark stood for, and after emphasised text everything up to a "}}" was
+// lost, a single "}" right behind it as well.
+const bracketsBook = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook>
+  <description>
+    <title-info>
+      <author><first-name>{{emon}}Jane</first-name><last-name>Doe{{emoff}}</last-name></author>
+      <book-title>{{title}}Templates: {{name}}</book-title>
+    </title-info>
+  </description>
+  <body>
+    <title><p>{{title}}Templates: {{name}}</p></title>
+    <epigraph><p>{{epi}}An epigraph, {{x}}</p><text-author>{{epiauth}}Its author</text-author></epigraph>
+    <section>
+      <title><p>{{section}}</p></title>
+      <p>Hello, {{name}}, and {{emon}}this{{emoff}} too.</p>
+      <p>{{title}}Not a title</p>
+      <p>{{section}}</p>
+      <p>{{epi}}Not an epigraph</p>
+      <p>{{epiauth}}Nor its author</p>
+      <p>An <emphasis>emphasised</emphasis> word, and }} after it.</p>
+      <p>\textbf{<strong>bold</strong>}</p>
+      <p>{{</p>
+      <p>}}</p>
+      <p>{{}}</p>
+    </section>
+  </body>
+</FictionBook>
+`
+
+func TestParseBookBrackets(t *testing.T) {
+	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(bracketsBook)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (BookInfo{FirstName: "{{emon}}Jane", LastName: "Doe{{emoff}}", Title: "{{title}}Templates: {{name}}"}); info != want {
+		t.Errorf("info = %+v, want %+v", info, want)
+	}
+
+	// The text is the text of the book, and what a line is does not depend
+	// on it.
+	sameLines(t, lines, []Line{
+		{Kind: Title, Text: "{{title}}Templates: {{name}}"},
+		{Kind: Epigraph, Text: "{{epi}}An epigraph, {{x}}"},
+		{Kind: EpigraphAuthor, Text: "{{epiauth}}Its author"},
+		{Kind: SectionStart},
+		{Kind: Title, Text: "{{section}}"},
+		{Kind: Paragraph, Text: "Hello, {{name}}, and {{emon}}this{{emoff}} too."},
+		{Kind: Paragraph, Text: "{{title}}Not a title"},
+		{Kind: Paragraph, Text: "{{section}}"},
+		{Kind: Paragraph, Text: "{{epi}}Not an epigraph"},
+		{Kind: Paragraph, Text: "{{epiauth}}Nor its author"},
+		{Kind: Paragraph, Text: "An emphasised word, and }} after it.", Emphasis: []Span{{3, 13}}},
+		{Kind: Paragraph, Text: `\textbf{bold}`, Emphasis: []Span{{8, 12}}},
+		{Kind: Paragraph, Text: "{{"},
+		{Kind: Paragraph, Text: "}}"},
+		{Kind: Paragraph, Text: "{{}}"},
+	})
+
+	// All of it is shown, each line as what it is.
+	const width = 60
+	for _, justify := range []bool{false, true} {
+		got, err := FormatBook(lines, width, justify)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{
+			center("{{title}}Templates: {{name}}", width),
+			strings.Repeat(" ", width-len("{{epi}}An epigraph, {{x}}")) + "{{epi}}An epigraph, {{x}}",
+			strings.Repeat(" ", width-len("{{epi}}An epigraph, {{x}}")) + "{{epiauth}}Its author",
+			"",
+			center("{{section}}", width),
+			"  Hello, {{name}}, and {{emon}}this{{emoff}} too.",
+			"  {{title}}Not a title",
+			"  {{section}}",
+			"  {{epi}}Not an epigraph",
+			"  {{epiauth}}Nor its author",
+			"  An emphasised word, and }} after it.",
+			`  \textbf{bold}`,
+			"  {{",
+			"  }}",
+			"  {{}}",
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("justify %v: formatted text:\n%q\nwant:\n%q", justify, got, want)
+		}
+	}
+}
+
+// FormatBook goes by the kind of a line alone and shows any text as it is,
+// at every width.
+func TestFormatBookBrackets(t *testing.T) {
+	const text = "{{title}}{{emon}}text{{emoff}} with {{name}} and {{section}} and }} and {{ in it"
+	// a narrow line cuts a long word, so the spaces are left out of account
+	letters := func(s string) string { return strings.ReplaceAll(s, " ", "") }
+
+	for _, kind := range []LineKind{Paragraph, Title, Epigraph, EpigraphAuthor} {
+		for _, width := range []int{MinWidth, 33, 60, 200} {
+			for _, justify := range []bool{false, true} {
+				got, err := FormatBook([]Line{{Kind: kind, Text: text}}, width, justify)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if shown := letters(strings.Join(got, "")); shown != letters(text) {
+					t.Errorf("%v at width %d, justify %v: shown is %q, want all of %q", kind, width, justify, got, text)
+				}
+			}
+		}
+	}
+
+	// The start of a section is one, and a paragraph that reads like one is
+	// a paragraph.
+	got, err := FormatBook([]Line{{Kind: SectionStart}, {Text: "{{section}}"}, {Text: "{{epi}}"}}, 40, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"", "  {{section}}", "  {{epi}}"}; strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("formatted text: %q, want %q", got, want)
+	}
+}
+
+// The description holds the text of its tags and nothing else: emphasis in
+// it used to leave a mark in the title.
+func TestParseBookEmphasisInDescription(t *testing.T) {
+	const doc = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook><description><title-info>
+<genre><emphasis>sf</emphasis></genre>
+<author><first-name>Ja<strong>ne</strong></first-name><last-name><emphasis>Doe</emphasis></last-name></author>
+<book-title>A <emphasis>Sample</emphasis> Book</book-title>
+<lang><strong>en</strong></lang>
+</title-info></description><body><section><p>Text.</p></section></body></FictionBook>`
+
+	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (BookInfo{FirstName: "Jane", LastName: "Doe", Title: "A Sample Book", Language: "en", Genre: "sf"}); info != want {
+		t.Errorf("info = %+v, want %+v", info, want)
+	}
+	checkParsed(t, lines, "{{section}}", "Text.")
+}
+
+// What is emphasised is told by its place in the text, in bytes.
+func TestParseBookEmphasis(t *testing.T) {
+	sameLines(t, parseBody(t, `<section>
+<p>Some <emphasis>emphasised</emphasis> and <strong>strong</strong> words.</p>
+<p>Это <strong>важно</strong>, да.</p>
+</section>`), []Line{
+		{Kind: SectionStart},
+		{Text: "Some emphasised and strong words.", Emphasis: []Span{{5, 15}, {20, 26}}},
+		{Text: "Это важно, да.", Emphasis: []Span{{7, 17}}},
+	})
+
+	checkLines(t, "<section><p><emphasis>All of it.</emphasis></p></section>", "{{section}}", "{{emon}}All of it.{{emoff}}")
+	checkLines(t, "<section><p>At the <strong>end</strong></p></section>", "{{section}}", "At the {{emon}}end{{emoff}}")
+	// emphasis inside emphasis is one emphasised part
+	checkLines(t, "<section><p>a<emphasis>b<strong>c</strong>d</emphasis>e</p></section>", "{{section}}", "a{{emon}}bcd{{emoff}}e")
+	checkLines(t, "<section><p><strong><emphasis>a</emphasis></strong>b</p></section>", "{{section}}", "{{emon}}a{{emoff}}b")
+	// two that touch are two
+	sameLines(t, parseBody(t, "<section><p><emphasis>a</emphasis><strong>b</strong>c</p></section>"), []Line{
+		{Kind: SectionStart},
+		{Text: "abc", Emphasis: []Span{{0, 1}, {1, 2}}},
+	})
+	// emphasis without text is none
+	checkLines(t, "<section><p>a<emphasis></emphasis>b<strong><emphasis></emphasis></strong>c</p></section>", "{{section}}", "abc")
+	// the text of other tags inside emphasis is emphasised too
+	checkLines(t, `<section><p>x<emphasis>y<sub>2</sub><a l:href="#n">[1]</a></emphasis>z</p></section>`,
+		"{{section}}", "x{{emon}}y2[1]{{emoff}}z")
+	// in every kind of line
+	checkLines(t, "<title><p>A <emphasis>title</emphasis></p></title>"+
+		"<epigraph><p>An <strong>epigraph</strong></p><text-author><emphasis>Its</emphasis> author</text-author></epigraph>",
+		"{{title}}A {{emon}}title{{emoff}}", "{{epi}}An {{emon}}epigraph{{emoff}}", "{{epiauth}}{{emon}}Its{{emoff}} author")
+}
+
+// Which tags without text are lines all the same. This is as it was before
+// the lines became structured (#89), and FormatBook gives each of them a
+// line of its own.
+func TestParseBookLinesWithoutText(t *testing.T) {
+	// a paragraph without text is no line
+	checkLines(t, "<section><p></p><p>   </p><p>\n</p><subtitle/><p>Text.</p></section>", "{{section}}", "Text.")
+	// a line of a title or of an epigraph is
+	sameLines(t, parseBody(t, "<title><p></p></title><epigraph><p></p><text-author></text-author></epigraph><section><p>Text.</p></section>"), []Line{
+		{Kind: Title}, {Kind: Epigraph}, {Kind: EpigraphAuthor}, {Kind: SectionStart}, {Text: "Text."},
+	})
+	// and so is a paragraph with nothing but emphasis without text
+	sameLines(t, parseBody(t, "<section><p><emphasis></emphasis></p><p><strong> </strong></p></section>"), []Line{
+		{Kind: SectionStart}, {Kind: Paragraph}, {Kind: Paragraph},
+	})
+}
