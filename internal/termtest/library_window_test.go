@@ -9,11 +9,14 @@ import (
 	"unicode/utf8"
 )
 
-// The library dialog and its confirmation as windows: the buttons and the
-// commands the UI library has for every window (issue #65). The same for the
-// reader is in reader_keys_test.go.
+// The library dialog and its confirmation as windows (issue #65). The UI
+// library the program was first written with (clui) gave every window
+// buttons in its title bar and commands of its own, to close, move, resize
+// and reorder it. The windows of this program fill the terminal and stay
+// where they are; these tests hold that. The same for the reader is in
+// reader_keys_test.go.
 
-// The title bar of the library has no buttons of the UI library.
+// The title bar of the library has no buttons.
 func TestLibraryTitleBarHasNoButtons(t *testing.T) {
 	_, s := startStandardLibrary(t, Options{})
 
@@ -26,9 +29,9 @@ func TestLibraryTitleBarHasNoButtons(t *testing.T) {
 	s.LibraryQuit()
 }
 
-// The library always fills the terminal: clicks where the buttons of the UI
-// library were, its keys for resizing (Ctrl+S and arrows) and moving (Ctrl+P
-// and arrows) and dragging the frame change nothing. The arrow keys after
+// The library always fills the terminal: clicks where the buttons of clui
+// were, its keys for resizing (Ctrl+S and arrows) and moving (Ctrl+P and
+// arrows) and dragging the frame change nothing. The arrow keys after
 // Ctrl+S and Ctrl+P move the selection as they always do.
 func TestLibraryWindowCannotBeResizedOrMoved(t *testing.T) {
 	_, s := startStandardLibrary(t, Options{})
@@ -56,7 +59,8 @@ func TestLibraryWindowCannotBeResizedOrMoved(t *testing.T) {
 	for _, command := range commands {
 		// The four commands with keys move the selection round and back to
 		// where it was, so the others expect the same without them.
-		if strings.HasPrefix(command.name, "Ctrl+") && leftOutOnNewDisplay(t, command.name, noWindowCommands) {
+		if strings.HasPrefix(command.name, "Ctrl+") {
+			undecidedPart(t, command.name, noWindowCommands)
 			continue
 		}
 		t.Logf("%s", command.name)
@@ -80,10 +84,11 @@ func TestLibraryWindowCannotBeResizedOrMoved(t *testing.T) {
 	s.LibraryQuit()
 }
 
-// While the library is open the reader is not drawn. The UI library draws
-// every window again after each key, from the bottom one up, and sends each
-// to the terminal on its own: the whole reader was on the screen for a moment
-// after every key in the library, and then the library again (issue #78).
+// While the library is open the reader is not drawn. (Issue #78: the UI
+// library the program had then drew every window again after each key, from
+// the bottom one up, and sent each to the terminal on its own: the whole
+// reader was on the screen for a moment after every key in the library, and
+// then the library again.)
 //
 // The screen is looked at as often as the terminal allows while keys are
 // pressed, and every look must find the library.
@@ -262,9 +267,10 @@ func libraryOnScreen(screen []string) bool {
 
 // A click on the frame of the library or on its bottom line does not take
 // the keyboard from the table: the next arrow key moves the selection, and
-// Delete asks. (The UI library takes the focus from a control when a place
-// without a control that takes keys is clicked; an arrow key then only
-// brought the focus back, and Delete did nothing.)
+// Delete asks. (The UI library the program was first written with took the
+// focus from a control when a place without a control that takes keys was
+// clicked; an arrow key then only brought the focus back, and Delete did
+// nothing.)
 func TestLibraryClickOutsideTheTableKeepsTheKeyboard(t *testing.T) {
 	places := []struct {
 		name     string
@@ -301,10 +307,10 @@ func TestLibraryClickOutsideTheTableKeepsTheKeyboard(t *testing.T) {
 	}
 }
 
-// Ctrl+W Ctrl+C, the key of the UI library that closes the window on top,
-// closes the library as Escape does: the reader is back with the book it had.
+// Ctrl+W Ctrl+C, the key of clui that closed the window on top, closes the
+// library as Escape does: the reader is back with the book it had.
 func TestLibraryCtrlWCtrlCClosesTheDialog(t *testing.T) {
-	oldDisplayOnly(t, "the test asserts that Ctrl+W Ctrl+C closes the library as Escape does; "+noWindowCommands+
+	undecided(t, "the test asserts that Ctrl+W Ctrl+C closes the library as Escape does; "+noWindowCommands+
 		". The library stays open after the two keys, and Escape closes it")
 	lib, s := startStandardLibrary(t, Options{})
 	s.Press("Down")
@@ -326,13 +332,13 @@ func TestLibraryCtrlWCtrlCClosesTheDialog(t *testing.T) {
 	}
 }
 
-// Ctrl+W Ctrl+H is the key of the UI library that sends the window on top
-// behind the others. The library stays on top, also after the confirmation
+// Ctrl+W Ctrl+H is the key of clui that sent the window on top behind the
+// others. The library stays on top, also after the confirmation
 // was shown and closed: it used to go behind the reader then, still open.
 // (In a terminal Ctrl+H is Backspace, which the library takes as well: it
 // removes the last character of the filter, and there is none here.)
 func TestLibraryCtrlWCtrlHKeepsTheDialogOnTop(t *testing.T) {
-	oldDisplayOnly(t, "the test asserts that Ctrl+W Ctrl+H does not send the library behind the reader, and takes the Ctrl+W back with Escape; "+
+	undecided(t, "the test asserts that Ctrl+W Ctrl+H does not send the library behind the reader, and takes the Ctrl+W back with Escape; "+
 		noWindowCommands+". There is nothing a view could be sent behind")
 	_, s := startStandardLibrary(t, Options{})
 	s.Press("Down")
@@ -368,8 +374,9 @@ func TestLibraryCtrlWCtrlHKeepsTheDialogOnTop(t *testing.T) {
 	s.LibraryQuit()
 }
 
-// The confirmation has the close button of the UI library and no others. A
-// click on it closes the confirmation and removes nothing.
+// The confirmation has a close button at the end of its title bar and no
+// other buttons there. A click on it closes the confirmation and removes
+// nothing.
 func TestLibraryConfirmationCloseButton(t *testing.T) {
 	lib, s := startStandardLibrary(t, Options{})
 	s.Press("Down")

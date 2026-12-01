@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -14,8 +13,6 @@ import (
 	"github.com/harleypig/termfb2/internal/app"
 	cf "github.com/harleypig/termfb2/internal/config"
 	"github.com/harleypig/termfb2/internal/db"
-	"github.com/harleypig/termfb2/internal/teaui"
-	"github.com/harleypig/termfb2/internal/tui"
 )
 
 func TestGetFilenameFromArgsWithoutArguments(t *testing.T) {
@@ -111,23 +108,6 @@ func TestLibraryWarning(t *testing.T) {
 	}
 	if got, want := out.String(), "termfb2: cannot read the library: access denied\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
-	}
-}
-
-// The display the program always had is the one that is used, unless the
-// environment asks for the new one by exactly its name.
-func TestDisplay(t *testing.T) {
-	same := func(a, b func(*cf.Config, *app.Session, *app.Book) error) bool {
-		return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
-	}
-
-	if !same(display("tea"), teaui.Run) {
-		t.Errorf("%s=tea does not choose the display written with Bubble Tea", displayEnv)
-	}
-	for _, name := range []string{"", "clui", "tui", "Tea", "TEA", " tea", "tea ", "teaui", "bubbletea", "1", "true"} {
-		if !same(display(name), tui.Run) {
-			t.Errorf("%s=%q does not choose the display the program always had", displayEnv, name)
-		}
 	}
 }
 

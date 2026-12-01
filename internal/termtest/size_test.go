@@ -7,17 +7,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/tui"
+	"github.com/harleypig/termfb2/internal/app"
 )
 
 // Window sizes: the smallest terminal the reader and the library dialog can
 // be used in, what happens below it, and a very large terminal.
 //
-// How it is (termfb2 with clui v1.2.1, in tmux):
+// How it is:
 //
-//   - The smallest terminal is tui.MinTerminalWidth x tui.MinTerminalHeight,
-//     27x17: the reader widget and the table of the library are at least 25
-//     columns and 14 rows, the window adds a frame of one cell at each side,
+//   - The smallest terminal is app.MinTerminalWidth x app.MinTerminalHeight,
+//     27x17: the text of the reader and the table of the library are at
+//     least 25 columns and 14 rows, the window adds a frame of one cell at
+//     each side,
 //     and the library dialog has one more row, the line that shows the whole
 //     text of the selected cell. The reader alone would fit into 27x16, but
 //     there is one limit for both.
@@ -31,7 +32,7 @@ import (
 //     saved as it was.
 
 // The smallest size at which the program shows its windows.
-const minCols, minRows = tui.MinTerminalWidth, tui.MinTerminalHeight
+const minCols, minRows = app.MinTerminalWidth, app.MinTerminalHeight
 
 // usableSizes are terminal sizes at which the reader and the library must be
 // complete: the smallest one, the size the changelog names, the usual one.
@@ -233,8 +234,8 @@ func TestTooSmallTerminalKeysAndQuit(t *testing.T) {
 			// quit below these have been handled.
 			s.Press("PageDown", "Down", "F2", "End", "Escape", "Enter", "Tab", "Space")
 			s.waitTooSmall(size.cols, size.rows)
-			// the commands of the UI library for the top window: close it,
-			// send it to the back, change its size
+			// what were the commands of the first UI library for the top
+			// window: close it, send it to the back, change its size
 			s.Press("C-w", "C-c", "C-w", "C-h", "C-w", "C-m", "C-s", "Left", "C-p", "Left", "Escape")
 			s.waitTooSmall(size.cols, size.rows)
 

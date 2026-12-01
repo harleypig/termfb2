@@ -149,14 +149,13 @@ func (t *tmuxTerminal) capture(args ...string) (string, error) {
 // a character that the tab stands for.
 //
 // A program may move the cursor to the right with a tab character instead of
-// an escape sequence; the display that is written with Bubble Tea does, the
-// one drawn with clui never did. A newer tmux does not take such a tab for a
-// move only: where the cursor passes cells without a character, it keeps
-// them as a tab, and capture-pane writes a tab for them where an older tmux
-// writes the spaces. (Seen with tmux 3.6a, on the runners of GitHub; tmux
-// 3.4 writes spaces.) What is on the screen is the same in both: a tab goes
-// to the next column that is a multiple of eight, and not past the last
-// column of the screen.
+// an escape sequence, and Bubble Tea, which the program draws with, does. A
+// newer tmux does not take such a tab for a move only: where the cursor
+// passes cells without a character, it keeps them as a tab, and capture-pane
+// writes a tab for them where an older tmux writes the spaces. (Seen with
+// tmux 3.6a, on the runners of GitHub; tmux 3.4 writes spaces.) What is on
+// the screen is the same in both: a tab goes to the next column that is a
+// multiple of eight, and not past the last column of the screen.
 //
 // The escape sequences of "capture-pane -e", which select colours, take no
 // cell.

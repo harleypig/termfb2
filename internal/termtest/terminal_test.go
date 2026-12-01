@@ -3,11 +3,10 @@
 package termtest
 
 // A terminal is what the program under test runs in. There are two: a tmux
-// session (terminal_tmux_test.go), for the build of the program that draws
-// with escape sequences, and a pseudo-console (terminal_windows_test.go), for
-// the Windows build, which draws through the console API. Session and all
-// the helpers of the tests are written against this interface, so that the
-// same tests run in both.
+// session (terminal_tmux_test.go), on Linux and macOS, and a pseudo-console
+// (terminal_windows_test.go), for the Windows build. Session and all the
+// helpers of the tests are written against this interface, so that the same
+// tests run in both.
 //
 // Each of the two files also has:
 //

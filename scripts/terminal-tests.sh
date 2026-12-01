@@ -8,26 +8,23 @@
 #
 # On Linux and macOS the tests run directly, in tmux.
 #
-# On Windows (Git Bash) there are two terminals to test, because the program
-# draws in two ways:
+# On Windows (Git Bash) there are two terminals to test:
 #
-#   wsl      the Linux build, which draws with escape sequences, in tmux in
-#            the Windows Subsystem for Linux. The program and the tests are
-#            built here, so the subsystem needs tmux but not Go. This is what
-#            runs if nothing is said.
-#   console  the Windows build, which draws through the console API, in a
-#            pseudo-console. It needs nothing but Go; it is the same as
+#   wsl      the Linux build in tmux in the Windows Subsystem for Linux,
+#            which is how the program meets a terminal on the other systems.
+#            The program and the tests are built here, so the subsystem needs
+#            tmux but not Go. This is what runs if nothing is said.
+#   console  the Windows build in a pseudo-console. It needs nothing but Go;
+#            it is the same as
 #            go test -tags terminal ./internal/termtest
 #   both     one after the other.
 #
-# Two environment variables of the tests (see internal/termtest/doc.go) are
+# An environment variable of the tests (see internal/termtest/doc.go) is
 # handed on to the tests wherever they run, the Linux subsystem included:
 #
-#   TERMFB2_UI=tea        test the display that is written with Bubble Tea
-#                         instead of the one the program uses (issue #19)
 #   TERMFB2_KNOWN_BUGS=1  run the tests that are skipped for a known bug too
 #
-#   TERMFB2_UI=tea scripts/terminal-tests.sh both
+#   TERMFB2_KNOWN_BUGS=1 scripts/terminal-tests.sh both
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -62,7 +59,7 @@ run_wsl() {
 
   # WSLENV names the variables of Windows that the Linux subsystem is given;
   # one that is not set here is not set there.
-  WSLENV="${WSLENV:+$WSLENV:}TERMFB2_UI:TERMFB2_KNOWN_BUGS" MSYS_NO_PATHCONV=1 \
+  WSLENV="${WSLENV:+$WSLENV:}TERMFB2_KNOWN_BUGS" MSYS_NO_PATHCONV=1 \
     wsl.exe --cd "$pkg" -e env "TERMFB2_BIN=$pkg/.wsl/termfb2" \
     ./.wsl/termtest.test -test.v "${flags[@]}"
 }

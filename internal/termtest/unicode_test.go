@@ -15,16 +15,20 @@ import (
 // Text outside ASCII: Russian in UTF-8 and in windows-1251, East Asian wide
 // characters, combining marks and emoji.
 //
-// What the tests found: text whose characters take one cell each (Russian)
-// is right, apart from the placement mistakes of issue #49. Of the characters
-// that take two cells, only Chinese ideographs are drawn as two cells wide
-// (DrawText of clui v1.2.1 knows the Han script and nothing else). After any
-// other wide character (Japanese kana, fullwidth punctuation, emoji) the
-// next character is lost. A combining mark gets a cell of its own and leaves
-// a gap after its letter. Parts of such lines stay on the screen when the
-// text is scrolled. And the formatter counts characters, not cells, so a
-// line of wide characters is up to twice as wide as the window: it pushes
-// the border off the screen and loses its end.
+// How it is: text whose characters take one cell each (Russian) is right,
+// apart from the placement mistakes of issue #49. Characters that take two
+// cells, marks that are drawn over the character before them and emoji are
+// drawn whole and in their place, and the frame stays whole. The formatter
+// counts characters, not cells (issue #49), so a line of wide characters is
+// up to twice as wide as the window; it is cut at the frame and its end is
+// not shown.
+//
+// (Issue #72 is what these tests found with the UI library the program was
+// first written with: after a kana, a fullwidth letter or an emoji the next
+// character was lost, a combining mark got a cell of its own, parts of such
+// lines stayed on the screen when the text was scrolled, and a line that was
+// too wide pushed the border off the screen. Of that only the last is left,
+// as the cut line.)
 
 const russianBook = "platform-russian.fb2"
 
@@ -217,21 +221,19 @@ var wideTexts = []struct {
 	// text after the indent of a paragraph, every character whole and in
 	// its place.
 	paragraph string
-	// bug is why that is not so today, if it is not.
-	bug string
 }{
-	{"chinese", "中文 abc 汉字.", ""},
-	{"japanese", "日本語 かな カナ.",
-		"the character after a Japanese kana is lost: clui advances one cell for a wide character that is not a Chinese ideograph (related to #49)"},
-	{"fullwidth", "中文，中文。 Ａ end.",
-		"the character after a fullwidth punctuation mark or letter is lost: clui advances one cell for a wide character that is not a Chinese ideograph (related to #49)"},
+	{"chinese", "中文 abc 汉字."},
+	{"japanese", "日本語 かな カナ."},
+	{"fullwidth", "中文，中文。 Ａ end."},
 	// e + combining acute accent, i + combining diaeresis, o + combining
 	// circumflex: a mark belongs to the cell of its letter
-	{"combining marks", "Cafe\u0301 nai\u0308ve o\u0302 end.",
-		"a combining mark gets a cell of its own, which leaves a gap after its letter (related to #49)"},
-	{"emoji", "Smile \U0001F600 rocket \U0001F680 end.",
-		"the character after an emoji is lost: clui advances one cell for a wide character that is not a Chinese ideograph (related to #49)"},
+	{"combining marks", "Cafe\u0301 nai\u0308ve o\u0302 end."},
+	{"emoji", "Smile \U0001F600 rocket \U0001F680 end."},
 }
+
+// combiningMarks is the name of the one of wideTexts that the Windows
+// console cannot show (windowsCombiningMarks).
+const combiningMarks = "combining marks"
 
 func wideBook(t *testing.T, dir string, paragraphs ...string) string {
 	t.Helper()
@@ -248,8 +250,8 @@ func wideBook(t *testing.T, dir string, paragraphs ...string) string {
 func TestWideCharactersKeepTheFrame(t *testing.T) {
 	for _, text := range wideTexts {
 		t.Run(text.name, func(t *testing.T) {
-			if text.name != "emoji" { // of which the Windows console shows a replacement character, one cell wide
-				skipOnWindows(t, windowsWideCharacters)
+			if text.name == combiningMarks {
+				skipOnWindows(t, windowsCombiningMarks)
 			}
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir}, wideBook(t, dir, text.paragraph))
@@ -267,15 +269,18 @@ func TestWideCharactersKeepTheFrame(t *testing.T) {
 	}
 }
 
-// The characters themselves should all be on the screen, each in its place.
-// Today that is so for Chinese only.
+// The characters themselves are all on the screen, each in its place.
+//
+// (Issue #72: with the UI library the program was first written with that
+// was so for Chinese only. The character after a kana, a fullwidth letter or
+// an emoji was lost, because that library took such a character for one
+// cell, and a combining mark got a cell of its own.)
 func TestWideCharactersAreComplete(t *testing.T) {
 	for _, text := range wideTexts {
 		t.Run(text.name, func(t *testing.T) {
-			if text.bug != "" {
-				knownBug(t, text.bug)
+			if text.name == combiningMarks {
+				skipOnWindows(t, windowsCombiningMarks)
 			}
-			skipOnWindows(t, windowsWideCharacters)
 
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir}, wideBook(t, dir, text.paragraph))
@@ -291,11 +296,12 @@ func TestWideCharactersAreComplete(t *testing.T) {
 }
 
 // A paragraph of Chinese is wrapped by the number of its characters, so its
-// lines are twice as wide as the window: the border at the right is pushed
-// off the screen and the end of each line is lost. (The characters after the
-// fullwidth commas are lost as well, see TestWideCharactersAreComplete.)
+// lines are twice as wide as the window. The display cuts them at the frame,
+// which stays whole, and the end of each line is not on the screen. (Issue
+// #72: the border at the right used to be pushed off the screen as well.
+// What is left is the formatter's, issue #49.)
 func TestWideCharactersLongParagraph(t *testing.T) {
-	knownBug(t, "a line of wide characters is wrapped by characters, not by cells: it is up to twice as wide as the window, breaks the frame and loses its end (#49: widths are not display widths)")
+	knownBug(t, "#49: a line of wide characters is wrapped by characters, not by cells: it is up to twice as wide as the window, and its end is cut off at the frame")
 
 	const paragraph = "这是一个很长的中文段落，没有任何空格，所以它必须在某个地方换行，否则它会超出窗口的右边框并且破坏整个界面的布局。"
 	for _, cols := range []int{80, 40} {
@@ -317,9 +323,12 @@ func TestWideCharactersLongParagraph(t *testing.T) {
 }
 
 // Scrolling moves every line up by one and leaves nothing of the old lines
-// behind. Today parts of a line with wide characters stay where they were.
+// behind. (Issue #72: with the UI library the program was first written
+// with, parts of a line with wide characters stayed where they were.)
 func TestWideCharactersScrolling(t *testing.T) {
-	knownBug(t, "after scrolling, cells of a line with wide characters or combining marks are left on the screen in the line that took its place (related to #49)")
+	// one of the lines has combining marks, and lines with wide characters
+	// are drawn over each other (windowsWideOverwritten)
+	skipOnWindows(t, windowsCombiningMarks)
 
 	dir := t.TempDir()
 	paragraphs := make([]string, 0, len(wideTexts))
@@ -349,7 +358,7 @@ func TestWideCharactersScrolling(t *testing.T) {
 // Wide characters in the names of the author and the book: the title line
 // and the library show them and the frame stays whole.
 func TestWideCharactersInTheTitle(t *testing.T) {
-	skipOnWindows(t, windowsWideCharacters)
+	skipOnWindows(t, windowsWideOverwritten)
 	dir := t.TempDir()
 	book := writeBook(t, dir, "platform-wide-title.fb2", bookSource{
 		First: "伟", Last: "张", Title: "宽字符", Heading: "Plain heading",

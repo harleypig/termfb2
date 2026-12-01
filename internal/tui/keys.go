@@ -1,4 +1,4 @@
-package teaui
+package tui
 
 import (
 	"unicode"

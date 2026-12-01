@@ -7,7 +7,6 @@ import (
 	"github.com/harleypig/termfb2/internal/app"
 	cf "github.com/harleypig/termfb2/internal/config"
 	"github.com/harleypig/termfb2/internal/db"
-	"github.com/harleypig/termfb2/internal/teaui"
 	"github.com/harleypig/termfb2/internal/tui"
 	"io"
 	"os"
@@ -31,27 +30,6 @@ its name. Without an argument the last opened book is opened again.
 `
 
 var configDir = flag.String("config-dir", "", "directory of the settings, the last opened book and the library")
-
-// displayEnv names the environment variable that chooses the display, the
-// part of the program that draws on the terminal: with the value "tea" the
-// one that is being written with Bubble Tea (internal/teaui), with any other
-// value or none the one the program always had (internal/tui).
-//
-// It is there only while the new display is not complete (issue #19), so
-// that both can be run and tested; it is not for users and not in the
-// documentation. It goes away, with the old display, in the last stage of
-// that issue.
-const displayEnv = "TERMFB2_UI"
-
-// display returns the function that shows a book for a value of displayEnv.
-// Both displays are started the same way and return the same errors; see
-// tui.Run.
-func display(name string) func(*cf.Config, *app.Session, *app.Book) error {
-	if name == "tea" {
-		return teaui.Run
-	}
-	return tui.Run
-}
 
 // showOldHomeNotice tells the user, once, that data of an earlier version is
 // in a directory that is not read any more. If it cannot be recorded that the
@@ -117,7 +95,7 @@ func main() {
 	}
 
 	// the terminal is restored when the display returns
-	err = display(os.Getenv(displayEnv))(conf, session, book)
+	err = tui.Run(conf, session, book)
 
 	// shown after the UI has closed, so that the UI does not draw over it
 	if warning != nil {

@@ -1,119 +1,112 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
-	ui "github.com/VladimirMarkelov/clui"
+	"github.com/charmbracelet/x/ansi"
 	cf "github.com/harleypig/termfb2/internal/config"
-	term "github.com/nsf/termbox-go"
 )
 
-// termDefault must be a value that clui does not take for "use the theme"
-// and in which termbox finds neither a colour nor a style.
-func TestTermDefaultIsNoColourAndNoStyle(t *testing.T) {
-	if termDefault == ui.ColorDefault {
-		t.Errorf("termDefault is clui's ColorDefault: clui would use its theme")
-	}
-	// the bits termbox reads a colour from, in any of its output modes but
-	// RGB (which clui does not use)
-	if colour := termDefault & 0x1FF; colour != term.ColorDefault {
-		t.Errorf("termDefault has the colour %d for termbox, want its default colour", colour)
-	}
-	styles := term.AttrBold | term.AttrBlink | term.AttrHidden | term.AttrDim |
-		term.AttrUnderline | term.AttrCursive | term.AttrReverse
-	if termDefault&styles != 0 {
-		t.Errorf("termDefault has the style bits %#x", termDefault&styles)
-	}
-	if selected&styles != term.AttrReverse || selected&0x1FF != term.ColorDefault {
-		t.Errorf("selected = %#x, want reverse video of the default colour", selected)
-	}
-}
+// The colours of the settings as escape sequences: what is written in front
+// of the text of a row. The numbers are those of every terminal: 30 to 37
+// for the text and 40 to 47 for the background in the order black, red,
+// green, yellow, blue, magenta, cyan, white; 90 to 97 and 100 to 107 for the
+// lighter ones; 1 for bold, 4 for underlined, 7 for reverse video.
+func TestTextStyle(t *testing.T) {
+	for _, tt := range []struct {
+		text, back string
+		want       string
+	}{
+		// nothing configured, or the terminal's own colours by name: no
+		// escape sequence at all
+		{"", "", ""},
+		{"default", "default", ""},
+		{"nosuch", "", ""},
 
-// clui must hand the value on as it is, without asking its theme (there is
-// none here: the UI is not started).
-func TestTermDefaultPassesClui(t *testing.T) {
-	for _, id := range []string{ui.ColorViewText, ui.ColorViewBack, ui.ColorEditText, ui.ColorEditActiveBack, ui.ColorTableText} {
-		if got := ui.RealColor(termDefault, "", id); got != termDefault {
-			t.Errorf("clui turns termDefault into %#x for %s", got, id)
-		}
-	}
-}
+		{"black", "", "30"},
+		{"red", "", "31"},
+		{"green", "", "32"},
+		{"yellow", "", "33"},
+		{"blue", "", "34"},
+		{"magenta", "", "35"},
+		{"cyan", "", "36"},
+		{"white", "", "37"},
+		{"", "black", "40"},
+		{"", "red", "41"},
+		{"", "blue", "44"},
+		{"", "white", "47"},
+		{"green", "blue", "32;44"},
+		{"black", "green", "30;42"},
+		{"default", "blue", "44"},
 
-func TestOrTerminal(t *testing.T) {
-	if got := orTerminal(term.ColorDefault); got != termDefault {
-		t.Errorf("no colour configured: %#x, want termDefault", got)
-	}
-	if got := orTerminal(ui.StringToColor("default")); got != termDefault {
-		t.Errorf("the colour \"default\": %#x, want termDefault", got)
-	}
-	for _, colour := range []term.Attribute{term.ColorBlack, term.ColorRed, term.ColorWhite, term.ColorGreen | term.AttrBold} {
-		if got := orTerminal(colour); got != colour {
-			t.Errorf("orTerminal(%#x) = %#x, want the colour itself", colour, got)
-		}
-	}
+		// the ways the text is drawn
+		{"bold red", "", "1;31"},
+		{"bright red", "", "1;31"},
+		{"red+bold", "", "1;31"},
+		{"bold", "", "1"},
+		{"underline", "", "4"},
+		{"green+underline+bold", "", "1;4;32"},
+		{"reverse", "", "7"},
+		{"white reverse underlined bold", "black", "1;4;7;37;40"},
+		// either colour reverses both
+		{"red", "reverse blue", "7;31;44"},
+		{"reverse red", "reverse blue", "7;31;44"},
 
-	// as the reader gets its colours from the settings
-	if got := orTerminal(colourAttribute(cf.Colour{})); got != termDefault {
-		t.Errorf("a colour the settings do not name: %#x, want termDefault", got)
-	}
-	for value, want := range map[string]term.Attribute{
-		"default":   termDefault,
-		"":          termDefault,
-		"nosuch":    termDefault,
-		"black":     term.ColorBlack,
-		"white":     term.ColorWhite,
-		"bold red":  term.ColorRed | term.AttrBold,
-		"bold":      term.AttrBold,
-		"underline": term.AttrUnderline,
+		// a bold background is the lighter colour
+		{"", "bold blue", "104"},
+		{"", "bright black", "100"},
+		{"red", "bold white", "31;107"},
+		{"bold red", "bold blue", "1;31;104"},
+		// without a colour there is nothing to make lighter
+		{"", "bold", ""},
+		// and a background is not underlined
+		{"", "underline blue", "44"},
+		{"", "underline", ""},
+
+		// two names in one value: the lighter colours of the settings
+		{"white red", "", "91"},
+		{"white blue", "", "94"},
+		{"white black", "", "90"},
+		{"", "white red", "101"},
+		{"", "bold white red", "101"},
 	} {
-		if got := orTerminal(colourAttribute(cf.ParseColour(value))); got != want {
-			t.Errorf("the colour %q of the settings: %#x, want %#x", value, got, want)
+		style := textStyle(cf.ParseColour(tt.text), cf.ParseColour(tt.back))
+
+		got := strings.Join(style, ";")
+		if got != tt.want {
+			t.Errorf("textColor %q, backColor %q: the style is %q, want %q", tt.text, tt.back, got, tt.want)
+		}
+		// drawn text: the sequence, the text, and everything back to the
+		// terminal's own; nothing around text that has no style
+		want := "text"
+		if tt.want != "" {
+			want = "\x1b[" + tt.want + "m" + "text" + "\x1b[m"
+		}
+		if drawn := style.Styled("text"); drawn != want {
+			t.Errorf("textColor %q, backColor %q: the text is drawn as %q, want %q", tt.text, tt.back, drawn, want)
 		}
 	}
 }
 
-// Every widget of a window gets the terminal's colours, and the widgets
-// whose theme colours cannot be set get a painter behind them.
-func TestUseTerminalColours(t *testing.T) {
-	window := ui.CreateWindow(0, 0, 12, 7, "")
-	window.SetPack(ui.Vertical)
-	table := ui.CreateTableView(window, minWidth, minHeight, 1)
-	label := ui.CreateLabel(window, 1, 1, "", ui.Fixed)
-	frame := ui.CreateFrame(window, 16, 4, ui.BorderNone, ui.Fixed)
-	button := ui.CreateButton(frame, ui.AutoSize, ui.AutoSize, "Cancel", ui.Fixed)
-	// a table in the wrapper the library dialog uses
-	wrapped := ui.CreateTableView(nil, minWidth, minHeight, 1)
-	wrapped.SetParent(frame)
-	frame.AddChild(&tableControl{TableView: wrapped})
-	minW, minH := window.MinimalSize()
-
-	useTerminalColours(window)
-
-	for name, control := range map[string]ui.Control{"window": window, "table": table, "label": label, "frame": frame, "button": button, "wrapped table": wrapped} {
-		if control.TextColor() != termDefault || control.BackColor() != termDefault {
-			t.Errorf("%s: colours %#x on %#x, want termDefault", name, control.TextColor(), control.BackColor())
+// Every colour the settings can hold is one of the sixteen of a terminal,
+// in the order terminals number them; the terminal's own is none of them.
+func TestTerminalColour(t *testing.T) {
+	want := map[cf.ColourName]ansi.BasicColor{
+		cf.ColourBlack: ansi.Black, cf.ColourRed: ansi.Red, cf.ColourGreen: ansi.Green, cf.ColourYellow: ansi.Yellow,
+		cf.ColourBlue: ansi.Blue, cf.ColourMagenta: ansi.Magenta, cf.ColourCyan: ansi.Cyan, cf.ColourWhite: ansi.White,
+		cf.ColourDarkGray: ansi.BrightBlack, cf.ColourLightRed: ansi.BrightRed, cf.ColourLightGreen: ansi.BrightGreen,
+		cf.ColourLightYellow: ansi.BrightYellow, cf.ColourLightBlue: ansi.BrightBlue, cf.ColourLightMagenta: ansi.BrightMagenta,
+		cf.ColourLightCyan: ansi.BrightCyan,
+	}
+	for name, colour := range want {
+		if got, ok := terminalColour(name); !ok || got != colour {
+			t.Errorf("terminalColour(%d) = %d, %v; want %d", name, got, ok, colour)
 		}
 	}
-	if fg, _ := button.ActiveColors(); fg != termDefault {
-		t.Errorf("active button: text colour %#x, want termDefault", fg)
-	}
-
-	painters := func(control ui.Control) (n int) {
-		for _, child := range control.Children() {
-			if _, ok := child.(*painter); ok {
-				n++
-			}
+	for _, name := range []cf.ColourName{cf.ColourDefault, -1, cf.ColourLightCyan + 1, 100} {
+		if got, ok := terminalColour(name); ok {
+			t.Errorf("terminalColour(%d) = %d, want no colour", name, got)
 		}
-		return n
-	}
-	if painters(window) != 1 {
-		t.Errorf("the window has %d painters, want one for the table", painters(window))
-	}
-	if painters(frame) != 2 {
-		t.Errorf("the frame has %d painters, want one for the button and one for the wrapped table", painters(frame))
-	}
-	// The painters take no room.
-	if w, h := window.MinimalSize(); w != minW || h != minH {
-		t.Errorf("smallest size of the window = %dx%d, was %dx%d without painters", w, h, minW, minH)
 	}
 }

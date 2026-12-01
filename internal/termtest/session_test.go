@@ -185,20 +185,23 @@ func skipOnWindows(t *testing.T, why string) {
 // onWindows tells whether the tests run on the Windows console.
 const onWindows = runtime.GOOS == "windows"
 
-// windowsMinRows is the smallest number of rows a Windows console has for
-// the program. The terminal library (termbox-go) does not take a console
-// window for smaller than Windows lets a window be, and makes the console
-// that large; for a pseudo-console that works out as three rows. In a
-// terminal of fewer rows the program is told three, draws three, and the
-// console host writes three lines: the first ones are scrolled off the
-// screen.
-const windowsMinRows = 3
-
 // What the console host does with the text colour of a cell without text.
 const windowsBlankCells = "the console host does not send the text colour of a blank cell that has the terminal's own background, so the screen cannot show that the program set it"
 
-// What the Windows console does with characters that are not one cell wide.
-const windowsWideCharacters = "the console host writes a line with wide characters with more characters than the terminal has cells, and a line with combining marks with fewer cells, and no new position for the line after it: everything after such a line is out of place. A terminal that knows wide characters is sent the same bytes, but what a reader sees in it was not checked (the screen of these tests takes every character for one cell)"
+// What the Windows terminal of the tests makes of characters that are not
+// one cell wide. The console host knows that a Chinese character, a kana, a
+// fullwidth letter or an emoji takes two cells, and writes a line with them
+// as the characters it has, without a new position after each. The screen
+// of these tests takes every character for one cell (the emulator knows no
+// others), so on it such a line is shorter than the terminal is wide. That
+// does no harm to a line that is written on an empty screen: the characters
+// are all there, in their order, and the tests of such lines run. A line
+// that is written over another one keeps the end of the old line.
+const windowsWideOverwritten = "the screen of these tests takes every character for one cell: a line with wide characters is shorter on it than the terminal is wide, and where it is drawn over another line the end of that line stays behind it. What the console host shows of it was not checked"
+
+// What the Windows console does with a mark that is drawn over the character
+// before it.
+const windowsCombiningMarks = "the console host writes a line with combining marks with fewer cells than the terminal is wide: the border after it is out of place. What a reader sees in a terminal that knows such marks was not checked"
 
 // quote makes a string a single word for the shell.
 func quote(s string) string {
@@ -379,6 +382,11 @@ func (s *Session) Send(text string) {
 }
 
 // Resize changes the size of the terminal while the program runs.
+//
+// It returns when the terminal has the new size, which is before the program
+// knows of it: a key that is pressed right after it may reach the program
+// first. A test that goes on with a key waits for what the program draws
+// for the new size (waitFrame, waitTooSmall).
 func (s *Session) Resize(cols, rows int) {
 	s.t.Helper()
 	if err := s.term.Resize(cols, rows); err != nil {

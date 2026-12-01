@@ -15,15 +15,17 @@ import (
 	"github.com/harleypig/termfb2/internal/app"
 )
 
-// Text that is shaped like a colour tag of the UI library (issue #93).
+// Text that is shaped like a colour tag (issue #93).
 //
-// The UI library reads "<c:red>" in a text it draws as "from here on the
-// text is red", and the same with "t" or "f" for the text and "b" for the
-// background: it shows nothing of the tag, and what follows has another
-// colour. The text of a book, its title and its author, the name of a
-// directory and what a user types into the filter of the library are not
-// written for the UI library. They must be on the screen as they are, in the
-// colours of everything around them.
+// The UI library the program was first written with (clui) read "<c:red>"
+// in a text it drew as "from here on the text is red", and the same with
+// "t" or "f" for the text and "b" for the background: it showed nothing of
+// the tag, and what followed had another colour. The text of a book, its
+// title and its author, the name of a directory and what a user types into
+// the filter of the library were not written for that library, and are not
+// written for a terminal either. They must be on the screen as they are, in
+// the colours of everything around them. The display that draws now knows
+// no tags; these tests stay, as tests that text is text.
 
 // tagBook is a book that a test writes itself, with what the library shows
 // of a book.
@@ -710,7 +712,14 @@ func TestColourTagsInALibraryMessage(t *testing.T) {
 	// does, the line shows the beginning of the message with the name
 	// without its directories.)
 	reason := strings.TrimSuffix(v.Status, " ("+lib.Gone+")")
+	// The message for the wide line goes first: it stays through a resize,
+	// and what the narrower line shows of it could be taken for the new one.
+	s.Press("Right")
+	s.WaitLibrary("the selected cell in the bottom line", func(v libraryView) bool {
+		return v.Status != "" && !strings.HasPrefix(v.Status, "cannot open book: ")
+	})
 	s.Resize(80, 24)
+	s.waitFrame("Book list []", 80, 24)
 	s.Press("Enter")
 	v = s.WaitLibrary("the reason in a shorter bottom line", func(v libraryView) bool {
 		return strings.HasPrefix(v.Status, "cannot open book: ") && utf8.RuneCountInString(v.Status) <= 78

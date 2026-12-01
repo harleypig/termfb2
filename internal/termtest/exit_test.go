@@ -138,11 +138,11 @@ func TestExitOtherKeysDoNotQuit(t *testing.T) {
 	}
 }
 
-// The UI library has a key of its own to close the window on top: Ctrl+W,
-// Ctrl+C. It does not close the reader (#65): the book stays, and the
+// Ctrl+W, Ctrl+C does not close the reader (#65): the book stays, and the
 // program ends with Ctrl+Q Ctrl+Q as always and saves the place in the book.
-// It used to close the reader window but not the program, which went on
-// running with nothing on the screen.
+// (The UI library the program was first written with, clui, had this key of
+// its own to close the window on top. It used to close the reader window
+// but not the program, which went on running with nothing on the screen.)
 func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
 	dir := t.TempDir()
 	book := Book(t, dir, "english.fb2")

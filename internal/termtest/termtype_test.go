@@ -89,8 +89,8 @@ func TestTermTypesThatCannotWork(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if c.name == "unknown" {
-				oldDisplayOnly(t, "the test asserts that a TERM without an entry in the terminfo database stops the program with an error; "+
-					"that came from the terminal library looking TERM up there. The new display looks nothing up: it refuses a TERM that is "+
+				undecided(t, "the test asserts that a TERM without an entry in the terminfo database stops the program with an error; "+
+					"that came from the old terminal library looking TERM up there. The display looks nothing up: it refuses a TERM that is "+
 					"\"dumb\" or not set and draws on every other terminal with the usual escape sequences")
 			}
 			dir := t.TempDir()
