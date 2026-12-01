@@ -765,7 +765,11 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 	for ind, line := range parsed {
 		switch line.Kind {
 		case SectionStart:
-			formatted = append(formatted, "")
+			// A section that begins the book needs no empty row to set it
+			// apart from what is before it.
+			if len(formatted) > 0 {
+				formatted = append(formatted, "")
+			}
 			inEpi = false
 
 		case Title:
@@ -800,8 +804,7 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 
 		case EmptyLine:
 			// An empty line inside an epigraph does not end it.
-			lines := formatSection("", maxWidth, justify, true)
-			formatted = append(formatted, lines...)
+			formatted = append(formatted, "")
 
 		default:
 			inEpi = false

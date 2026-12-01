@@ -28,9 +28,10 @@ const (
 	// Epigraph.
 	EpigraphAuthor
 	// SectionStart starts a section. It has no text. FormatBook puts an
-	// empty line there.
+	// empty row there, but not at the very start of the book.
 	SectionStart
 	// EmptyLine is an empty line the book asks for. It has no text.
+	// FormatBook puts an empty row there.
 	EmptyLine
 )
 

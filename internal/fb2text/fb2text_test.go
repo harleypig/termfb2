@@ -1033,8 +1033,9 @@ func TestFormatBook(t *testing.T) {
 		t.Errorf("epigraph = %q, want it right-aligned in 20 characters", got)
 	}
 
-	// A section starts with an empty line; a paragraph is indented.
-	if got := format(40, false, "{{section}}", "A paragraph."); len(got) != 2 || got[0] != "" || got[1] != "  A paragraph." {
+	// A section starts with an empty line, but not at the start of the
+	// book; a paragraph is indented.
+	if got := format(40, false, "A paragraph.", "{{section}}", "A paragraph."); len(got) != 3 || got[1] != "" || got[2] != "  A paragraph." {
 		t.Errorf("section and paragraph = %q", got)
 	}
 

@@ -56,7 +56,7 @@ paragraph |The text of the note.|
 |emphasised and strong words,|
 |a link[1] to a note, and a|
 |line break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwitho|
@@ -109,7 +109,7 @@ paragraph |The text of the note.|
 |emphasised and  strong  words,|
 |a link[1]  to  a note,  and  a|
 |line break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwitho|
@@ -160,7 +160,7 @@ paragraph |The text of the note.|
 |emphasised and strong words, a|
 |link[1] to a note, and a line|
 |break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithouta|
@@ -208,7 +208,7 @@ paragraph |The text of the note.|
 |emphasised and  strong  words,  a|
 |link[1] to  a  note, and  a  line|
 |break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithouta|
@@ -245,7 +245,7 @@ paragraph |The text of the note.|
 |terminal width.|
 |  A second paragraph with emphasised and strong words, a link[1] to a note, and|
 |a line break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
@@ -279,7 +279,7 @@ paragraph |The text of the note.|
 |terminal width.|
 |  A second paragraph with emphasised and strong words, a link[1] to a note,  and|
 |a line break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
@@ -339,7 +339,7 @@ paragraph |The text of the note.|
 |link[1] to a note,|
 |and a line break in|
 |the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylon|
@@ -413,7 +413,7 @@ paragraph |The text of the note.|
 |link[1] to  a  note,|
 |and a line break  in|
 |the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylon|
@@ -478,7 +478,7 @@ paragraph |The text of the note.|
 |strong words, a link[1]|
 |to a note, and a line|
 |break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongword|
@@ -536,7 +536,7 @@ paragraph |The text of the note.|
 |strong words,  a  link[1]|
 |to a  note,  and  a  line|
 |break in the source.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongword|

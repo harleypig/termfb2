@@ -93,7 +93,7 @@ paragraph |The second note.|
 |tags, one two, and a space|
 |between the last tag and the|
 |end: three|
-|  |
+||
 |A   picture   starts    this|
 |paragraph.|
 |  A picture in the middle of|
@@ -170,7 +170,7 @@ paragraph |The second note.|
 |tags, one  two,  and  a  space|
 |between the last  tag and  the|
 |end: three|
-|  |
+||
 |A   picture   starts    this|
 |paragraph.|
 |  A picture in  the middle  of|
@@ -243,7 +243,7 @@ paragraph |The second note.|
 |  A line break between two tags,|
 |one two, and a space between the|
 |last tag and the end: three|
-|  |
+||
 |A picture starts this paragraph.|
 |  A picture in the middle of a|
 |paragraph, and a picture, right|
@@ -311,7 +311,7 @@ paragraph |The second note.|
 |  A line break between two  tags,|
 |one two, and a space between  the|
 |last tag and the end: three|
-|  |
+||
 |A picture starts this paragraph.|
 |  A picture  in the  middle of  a|
 |paragraph, and  a picture,  right|
@@ -361,7 +361,7 @@ paragraph |The second note.|
 |them.|
 |  A line break between two tags, one two, and a space between the last tag and|
 |the end: three|
-|  |
+||
 |  A picture starts this paragraph.|
 |  A picture in the middle of a paragraph, and a picture, right before a comma.|
 |  A picture ends this paragraph.|
@@ -408,7 +408,7 @@ paragraph |The second note.|
 |them.|
 |  A line break between two tags, one two,  and a space between the last tag  and|
 |the end: three|
-|  |
+||
 |  A picture starts this paragraph.|
 |  A picture in the middle of a paragraph, and a picture, right before a comma.|
 |  A picture ends this paragraph.|
@@ -499,7 +499,7 @@ paragraph |The second note.|
 |space between the|
 |last tag and the|
 |end: three|
-|  |
+||
 |  A picture starts|
 |this paragraph.|
 |  A picture in the|
@@ -603,7 +603,7 @@ paragraph |The second note.|
 |space  between   the|
 |last  tag  and   the|
 |end: three|
-|  |
+||
 |  A  picture  starts|
 |this paragraph.|
 |  A picture  in  the|
@@ -694,7 +694,7 @@ paragraph |The second note.|
 |two tags, one two, and a|
 |space between the last|
 |tag and the end: three|
-|  |
+||
 |A picture  starts  this|
 |paragraph.|
 |  A picture in the|
@@ -782,7 +782,7 @@ paragraph |The second note.|
 |two tags, one two, and  a|
 |space  between  the  last|
 |tag and the end: three|
-|  |
+||
 |A picture  starts  this|
 |paragraph.|
 |  A   picture   in    the|

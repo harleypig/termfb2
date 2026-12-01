@@ -19,10 +19,11 @@ import (
 // epubParagraphs is the number of paragraphs of each of the two chapters of
 // the generated book, and epubLines the number of lines the reader shows for
 // it in a terminal of 80 columns: for each chapter the empty line of its
-// section, its title, and every paragraph on a line of its own.
+// section, its title, and every paragraph on a line of its own. The first
+// chapter has no empty line, as nothing is before it.
 const (
 	epubParagraphs = 30
-	epubLines      = 2 * (2 + epubParagraphs)
+	epubLines      = 2*(2+epubParagraphs) - 1
 )
 
 // epubFiles returns the files of a small EPUB 2 book, name and content in
@@ -143,16 +144,13 @@ func TestEPUBOpenPageAndQuit(t *testing.T) {
 		t.Fatalf("the window has %d lines of text:\n%s", len(text), strings.Join(text, "\n"))
 	}
 	// The cover page left nothing: the book begins with the first chapter,
-	// an empty line for its section and its title in the middle of the line.
-	if text[0] != "" {
-		t.Errorf("first line of text = %q, want the empty line of a section", text[0])
-	}
-	if got, want := text[1], strings.Repeat(" ", (78-len("Chapter One"))/2)+"Chapter One"; got != want {
-		t.Errorf("second line of text = %q, want the centred title %q", got, want)
+	// its title in the middle of the first line, with no empty line before.
+	if got, want := text[0], strings.Repeat(" ", (78-len("Chapter One"))/2)+"Chapter One"; got != want {
+		t.Errorf("first line of text = %q, want the centred title %q", got, want)
 	}
 	for i, want := range []string{"  Chapter One, paragraph 1.", "  Chapter One, paragraph 2."} {
-		if got := text[2+i]; got != want {
-			t.Errorf("line %d of text = %q, want %q", 3+i, got, want)
+		if got := text[1+i]; got != want {
+			t.Errorf("line %d of text = %q, want %q", 2+i, got, want)
 		}
 	}
 	if joined := strings.Join(text, "\n"); strings.ContainsAny(joined, "{}<>") || strings.Contains(joined, "Not shown") {
@@ -183,8 +181,10 @@ func TestEPUBOpenPageAndQuit(t *testing.T) {
 	// To the end of the book and a page back.
 	s.Press("PageDown")
 	s.WaitTitle(fmt.Sprintf("[%d/%d]", 1+2*page, epubLines))
-	if text = s.Text(); text[len(text)-1] != "  Chapter Two, paragraph 30." {
-		t.Errorf("the last line on the screen is %q, want the last paragraph of the book", text[len(text)-1])
+	// the last line of the book, epubLines-1, is on the row of its own
+	// distance from the top line
+	if text = s.Text(); text[epubLines-1-2*page] != "  Chapter Two, paragraph 30." {
+		t.Errorf("row %d of the text is %q, want the last paragraph of the book", epubLines-2*page, text[epubLines-1-2*page])
 	}
 	s.Press("PageUp")
 	s.WaitTitle(fmt.Sprintf("[%d/%d]", 1+page, epubLines))

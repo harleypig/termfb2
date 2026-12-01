@@ -31,7 +31,7 @@ import (
 func standardLibrary() bookOptions {
 	paragraphs := func(title string) []string {
 		var out []string
-		for i := 1; i <= 62; i++ {
+		for i := 1; i <= standardBookLines; i++ {
 			out = append(out, fmt.Sprintf("%s, paragraph %02d.", title, i))
 		}
 		return out
@@ -57,6 +57,11 @@ func standardLibrary() bookOptions {
 }
 
 const (
+	// standardBookLines is the number of lines of each book file of the
+	// standard library at any width: a paragraph on each line, and no empty
+	// line for the section that begins the book. It is the 63 lines a record
+	// gets by default (writeRecords).
+	standardBookLines = 63
 	// The titles of the standard library in the order it has without
 	// sorting.
 	standardOrder = "Foundation, Villette, Bleak House, Anna Karenina, War and Peace"

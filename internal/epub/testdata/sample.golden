@@ -60,7 +60,6 @@ title |Глава четвёртая|
 paragraph |Съешь же ещё этих мягких французских булок, да выпей чаю — в другой кодировке, чем остальные главы.|
 paragraph |The last paragraph of the book.|
 == width 30 justify false
-||
 |         Jane Q. Doe          |
 |The Golden EPUB: a title that|
 |is rather longer than a narrow|
@@ -99,7 +98,7 @@ paragraph |The last paragraph of the book.|
 |entities — “like these” &|
 |café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwitho|
@@ -107,7 +106,7 @@ paragraph |The last paragraph of the book.|
 |nanynarrowterminalcouldeverbe|
 |and then some more words|
 |after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the|
@@ -138,7 +137,7 @@ paragraph |The last paragraph of the book.|
 |  func main() {|
 |fmt.Println("kept  as  it   |
 |is")|
-|  |
+||
 |  }|
 ||
 |        Chapter Three         |
@@ -158,7 +157,6 @@ paragraph |The last paragraph of the book.|
 |The last  paragraph  of  the|
 |book.|
 == width 30 justify true
-||
 |         Jane Q. Doe          |
 |The Golden EPUB: a title that|
 |is rather longer than a narrow|
@@ -197,7 +195,7 @@ paragraph |The last paragraph of the book.|
 |entities  —  “like  these”   &|
 |café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwitho|
@@ -205,7 +203,7 @@ paragraph |The last paragraph of the book.|
 |nanynarrowterminalcouldeverbe|
 |and  then   some  more   words|
 |after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A   quotation   inside   the|
@@ -236,7 +234,7 @@ paragraph |The last paragraph of the book.|
 |  func main() {|
 |fmt.Println("kept  as  it   |
 |is")|
-|  |
+||
 |  }|
 ||
 |        Chapter Three         |
@@ -256,7 +254,6 @@ paragraph |The last paragraph of the book.|
 |The last  paragraph  of  the|
 |book.|
 == width 33 justify false
-||
 |           Jane Q. Doe           |
 |The Golden EPUB: a title that is|
 |rather longer than a narrow|
@@ -292,14 +289,14 @@ paragraph |The last paragraph of the book.|
 |a non-breaking space, entities —|
 |“like these” & café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithouta|
 |nyspacesatallthatiswiderthananyna|
 |rrowterminalcouldeverbe and then|
 |some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the text,|
@@ -327,7 +324,7 @@ paragraph |The last paragraph of the book.|
 |  The reading order of a book.|
 |  func main() {|
 |fmt.Println("kept  as  it  is")|
-|  |
+||
 |  }|
 ||
 |          Chapter Three          |
@@ -346,7 +343,6 @@ paragraph |The last paragraph of the book.|
 |остальные главы.|
 |  The last paragraph of the book.|
 == width 33 justify true
-||
 |           Jane Q. Doe           |
 |The Golden EPUB: a title that is|
 |rather longer than a narrow|
@@ -382,14 +378,14 @@ paragraph |The last paragraph of the book.|
 |a non-breaking space, entities  —|
 |“like these” & café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithouta|
 |nyspacesatallthatiswiderthananyna|
 |rrowterminalcouldeverbe and  then|
 |some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation  inside  the  text,|
@@ -417,7 +413,7 @@ paragraph |The last paragraph of the book.|
 |  The reading order of a book.|
 |  func main() {|
 |fmt.Println("kept  as  it  is")|
-|  |
+||
 |  }|
 ||
 |          Chapter Three          |
@@ -436,7 +432,6 @@ paragraph |The last paragraph of the book.|
 |остальные главы.|
 |  The last paragraph of the book.|
 == width 80 justify false
-||
 |                                  Jane Q. Doe                                   |
 | The Golden EPUB: a title that is rather longer than a narrow terminal is wide  |
 |                                                               A short epigraph.|
@@ -461,12 +456,12 @@ paragraph |The last paragraph of the book.|
 |link[1] to a note, a non-breaking space, entities  — “like these” & café, and  a|
 |line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
 |uldeverbe and then some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the text, which is an ordinary paragraph.|
@@ -491,7 +486,7 @@ paragraph |The last paragraph of the book.|
 |  The reading order of a book.|
 |  func main() {|
 |      fmt.Println("kept  as  it  is")|
-|  |
+||
 |  }|
 ||
 |                                 Chapter Three                                  |
@@ -505,7 +500,6 @@ paragraph |The last paragraph of the book.|
 |кодировке, чем остальные главы.|
 |  The last paragraph of the book.|
 == width 80 justify true
-||
 |                                  Jane Q. Doe                                   |
 | The Golden EPUB: a title that is rather longer than a narrow terminal is wide  |
 |                                                               A short epigraph.|
@@ -530,12 +524,12 @@ paragraph |The last paragraph of the book.|
 |link[1] to a note, a non-breaking space, entities  — “like these” & café, and  a|
 |line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
 |uldeverbe and then some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the text, which is an ordinary paragraph.|
@@ -560,7 +554,7 @@ paragraph |The last paragraph of the book.|
 |  The reading order of a book.|
 |  func main() {|
 |      fmt.Println("kept  as  it  is")|
-|  |
+||
 |  }|
 ||
 |                                 Chapter Three                                  |
@@ -574,7 +568,6 @@ paragraph |The last paragraph of the book.|
 |кодировке, чем остальные главы.|
 |  The last paragraph of the book.|
 == width 20 justify false
-||
 |    Jane Q. Doe     |
 |The Golden EPUB: a|
 |title that is rather|
@@ -629,7 +622,7 @@ paragraph |The last paragraph of the book.|
 |these” & café, and|
 |a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylon|
@@ -639,7 +632,7 @@ paragraph |The last paragraph of the book.|
 |uldeverbe and then|
 |some more words|
 |after it.|
-|  |
+||
 |First  line  of  a|
 |poem,|
 |second line  of  a|
@@ -677,7 +670,7 @@ paragraph |The last paragraph of the book.|
 |  |
 |fmt.Println("kept |
 |as  it  is")|
-|  |
+||
 |  }|
 ||
 |   Chapter Three    |
@@ -703,7 +696,6 @@ paragraph |The last paragraph of the book.|
 |paragraph   of   the|
 |book.|
 == width 20 justify true
-||
 |    Jane Q. Doe     |
 |The Golden EPUB: a|
 |title that is rather|
@@ -758,7 +750,7 @@ paragraph |The last paragraph of the book.|
 |these” &  café,  and|
 |a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylon|
@@ -768,7 +760,7 @@ paragraph |The last paragraph of the book.|
 |uldeverbe  and  then|
 |some   more    words|
 |after it.|
-|  |
+||
 |First  line  of  a|
 |poem,|
 |second line  of  a|
@@ -806,7 +798,7 @@ paragraph |The last paragraph of the book.|
 |  |
 |fmt.Println("kept   |
 |as  it  is")|
-|  |
+||
 |  }|
 ||
 |   Chapter Three    |
@@ -832,7 +824,6 @@ paragraph |The last paragraph of the book.|
 |paragraph   of   the|
 |book.|
 == width 25 justify false
-||
 |       Jane Q. Doe       |
 |The Golden EPUB: a title|
 |that is rather longer than|
@@ -876,7 +867,7 @@ paragraph |The last paragraph of the book.|
 |entities — “like these”|
 |& café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongword|
@@ -884,7 +875,7 @@ paragraph |The last paragraph of the book.|
 |iswiderthananynarrowtermi|
 |nalcouldeverbe and then|
 |some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the|
@@ -917,7 +908,7 @@ paragraph |The last paragraph of the book.|
 |  func main() {|
 |  fmt.Println("kept  as |
 |it  is")|
-|  |
+||
 |  }|
 ||
 |      Chapter Three      |
@@ -939,7 +930,6 @@ paragraph |The last paragraph of the book.|
 |  The last paragraph of|
 |the book.|
 == width 25 justify true
-||
 |       Jane Q. Doe       |
 |The Golden EPUB: a title|
 |that is rather longer than|
@@ -983,7 +973,7 @@ paragraph |The last paragraph of the book.|
 |entities —  “like  these”|
 |& café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
 |  |
 |Averyveryveryverylongword|
@@ -991,7 +981,7 @@ paragraph |The last paragraph of the book.|
 |iswiderthananynarrowtermi|
 |nalcouldeverbe  and  then|
 |some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside  the|
@@ -1024,7 +1014,7 @@ paragraph |The last paragraph of the book.|
 |  func main() {|
 |  fmt.Println("kept  as  |
 |it  is")|
-|  |
+||
 |  }|
 ||
 |      Chapter Three      |
