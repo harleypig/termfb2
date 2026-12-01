@@ -224,8 +224,7 @@ func TestGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the golden file can be checked out with other line endings
-	wantLines := strings.Split(strings.ReplaceAll(string(want), "\r\n", "\n"), "\n")
+	wantLines := strings.Split(string(want), "\n")
 	gotLines := strings.Split(got, "\n")
 	for i := 0; i < len(gotLines) || i < len(wantLines); i++ {
 		var g, w string
