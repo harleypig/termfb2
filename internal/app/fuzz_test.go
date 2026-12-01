@@ -39,13 +39,6 @@ func FuzzScalePosition(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, position, total, lines int) {
-		// Left out: a position times the lines past what an int64 holds,
-		// which gives a line outside the book today
-		// (TestScalePositionFuzzFindings).
-		if position > 0 && lines > 1 && int64(lines-1) > math.MaxInt64/int64(position) {
-			return
-		}
-
 		checkScaledPosition(t, position, total, lines)
 	})
 }
@@ -71,23 +64,27 @@ func checkScaledPosition(t *testing.T, position, total, lines int) {
 	}
 }
 
-// Inputs that fail today, kept here and skipped so that the seeds of
-// FuzzScalePosition stay green. Each is to be fixed in ScalePosition, not
-// here. They were not found by a run of the fuzzer but by reading the
-// product in ScalePosition, which is int64 on every system: a book of more
-// than 2^61 lines is far beyond any real one, but "any integers" is what
-// #54 asks.
+// Inputs found by reading ScalePosition rather than by a run of the fuzzer.
+// The product position*(lines-1) did not fit an int64: a book of more than
+// 2^61 lines is far beyond any real one, but "any integers" is what #54
+// asks.
 func TestScalePositionFuzzFindings(t *testing.T) {
 	tests := []struct {
 		name                   string
 		position, total, lines int
+		want                   int
 	}{
-		{"product past int64", 3, 5, 1<<62 + 1},
+		// 3 * 2^62 / 4
+		{"product past int64", 3, 5, 1<<62 + 1, 3 << 60},
+		// with total == lines the position does not change
+		{"the largest numbers", math.MaxInt - 2, math.MaxInt, math.MaxInt, math.MaxInt - 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Skip("fails today: position*(lines-1) overflows int64 and the line is negative")
 			checkScaledPosition(t, tt.position, tt.total, tt.lines)
+			if got := ScalePosition(tt.position, tt.total, tt.lines); got != tt.want {
+				t.Errorf("ScalePosition(%d, %d, %d) = %d, want %d", tt.position, tt.total, tt.lines, got, tt.want)
+			}
 		})
 	}
 }

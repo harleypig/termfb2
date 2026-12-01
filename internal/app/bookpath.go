@@ -32,7 +32,9 @@ import (
 // mode (saved while running from the directory of the executable), or
 // absolute but not cleaned. They are never compared as strings: SameBook
 // compares open paths, and libraryRecord finds a library record whatever
-// spelling it was saved under.
+// spelling it was saved under. A record under such a name is moved to the
+// stored name when the library is opened (tidyLibrary), and if that fails,
+// when its book is saved to the library (libraryRecordKey).
 //
 // Symbolic links are not resolved: a book reached through a link and the
 // same book reached directly are two books. On Windows names are compared
@@ -126,25 +128,21 @@ func sameBook(goos string, conf *cf.Config, name1, name2 string) bool {
 // libraryRecord finds the library record of a book. name is an open path or
 // a stored name in any spelling. The record is found as well if an earlier
 // version saved it under a name that is not canonical; its FilePath is then
-// that old name. Without a library nothing is found.
+// that old name. If the book has a record under its stored name and another
+// one under an old name, the one under the stored name is found. Without a
+// library nothing is found.
 func (s *Session) libraryRecord(name string) (common.BookRecord, bool) {
 	if name == "" || s.library == nil {
 		return common.BookRecord{}, false
 	}
 
-	db := s.library
-	if b, found := db.BookByFilePath(BookStoredPath(&s.conf, name)); found {
+	if b, found := s.library.BookByFilePath(BookStoredPath(&s.conf, name)); found {
 		return b, true
 	}
 
 	// The library can only be asked for an exact key, so a record under
-	// another spelling is looked for among all the books. The filter of the
-	// library dialog is lifted for that and put back.
-	if filter := db.Filter(); filter != "" {
-		db.SetFilter("")
-		defer db.SetFilter(filter)
-	}
-	for _, b := range db.FilteredBooks() {
+	// another spelling is looked for among all the books.
+	for _, b := range s.library.Books() {
 		if SameBook(&s.conf, b.FilePath, name) {
 			return b, true
 		}
@@ -153,14 +151,71 @@ func (s *Session) libraryRecord(name string) (common.BookRecord, bool) {
 	return common.BookRecord{}, false
 }
 
-// libraryRecordKey returns the key to save a book to the library with: the
-// key of its record if it has one - so that a record saved under an old
-// spelling is updated and no second record for the same book appears - and
-// the stored name for a book that is new to the library.
-func (s *Session) libraryRecordKey(name string) string {
-	if b, found := s.libraryRecord(name); found {
-		return b.FilePath
+// tidyLibrary gives every record of the library the stored name of its
+// book, and makes one record of the records of one book. Earlier versions
+// saved a book under whatever spelling it was opened with, and so could
+// save a second record for it; db.FileDb.MergeBooks says what the merged
+// record keeps. Only the names are compared, the files are not looked at.
+//
+// The error tells what could not be changed; those records stay as they
+// were, and are found under their old names all the same.
+func (s *Session) tidyLibrary() error {
+	var groups [][]string
+	group := map[string]int{}
+	for _, b := range s.library.Books() {
+		key := libraryKey(runtime.GOOS, &s.conf, b.FilePath)
+		i, found := group[key]
+		if !found {
+			i = len(groups)
+			group[key] = i
+			groups = append(groups, nil)
+		}
+		groups[i] = append(groups[i], b.FilePath)
 	}
 
-	return BookStoredPath(&s.conf, name)
+	var errs []error
+	for _, paths := range groups {
+		// On Windows the names of one group can differ in letter case; the
+		// stored name of the first is taken. A record under that name is in
+		// the group, so MergeBooks can write over it.
+		newPath := BookStoredPath(&s.conf, paths[0])
+		if len(paths) > 1 || paths[0] != newPath {
+			errs = append(errs, s.library.MergeBooks(paths, newPath))
+		}
+	}
+
+	return JoinErrors(errs...)
+}
+
+// libraryKey returns a text that is the same for two names, stored or open
+// paths in any spelling, of one book file on the operating system goos, as
+// sameBook compares them. On Windows that is without regard to letter case.
+func libraryKey(goos string, conf *cf.Config, name string) string {
+	key := BookOpenPath(conf, name)
+	if goos == "windows" {
+		key = strings.ToLower(key)
+	}
+
+	return key
+}
+
+// libraryRecordKey returns the key to save a book to the library with: its
+// stored name. A record that an earlier version saved under another spelling
+// is moved to the stored name first, so that it is updated and no second
+// record for the same book appears.
+//
+// If the record cannot be moved, its old key is returned with the error, so
+// that the progress can still be saved in it.
+func (s *Session) libraryRecordKey(name string) (string, error) {
+	stored := BookStoredPath(&s.conf, name)
+	b, found := s.libraryRecord(name)
+	if !found || b.FilePath == stored {
+		return stored, nil
+	}
+
+	if err := s.library.MergeBooks([]string{b.FilePath}, stored); err != nil {
+		return b.FilePath, err
+	}
+
+	return stored, nil
 }

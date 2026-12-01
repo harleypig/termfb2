@@ -27,6 +27,10 @@ its name. Without an argument the last opened book is opened again.
         keep the settings, the last opened book and the library in DIR.
         The environment variable TERMFB2_CONFIG_DIR does the same; the
         option wins if both are given.
+  -o NAME=VALUE
+        set an option of the settings file for this start, over what the
+        file says: -o useDb=0, -o justify=1, -o "textColor=bold white".
+        It can be given more than once.
 `
 
 // showOldHomeNotice tells the user, once, that data of an earlier version is
@@ -40,6 +44,15 @@ func showOldHomeNotice(w io.Writer, conf *cf.Config) {
 
 	fmt.Fprintln(w, "termfb2: note:", notice)
 	conf.OldHomeNoticeShown()
+}
+
+// showConfigProblems writes a line for each problem found in the
+// configuration file. They are warnings: the program runs with what could be
+// read.
+func showConfigProblems(w io.Writer, conf *cf.Config) {
+	for _, problem := range conf.Problems() {
+		fmt.Fprintf(w, "termfb2: %v\n", problem)
+	}
 }
 
 // reportError writes the message for a start-up error and returns the exit
@@ -70,6 +83,11 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		fmt.Fprint(stderr, usageText)
 	}
 	configDir := flags.String("config-dir", "", "directory of the settings, the last opened book and the library")
+	var options []string
+	flags.Func("o", "an option of the settings, NAME=VALUE", func(opt string) error {
+		options = append(options, opt)
+		return nil
+	})
 
 	// the flag package has written the message and the usage text already
 	err := flags.Parse(args)
@@ -91,6 +109,22 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		return reportError(stderr, err)
 	}
 
+	for _, opt := range options {
+		if err := conf.SetOption(opt); err != nil {
+			showConfigProblems(stderr, conf)
+			fmt.Fprintf(stderr, "termfb2: -o %s: %v\n\n%s", opt, err, usageText)
+			return exitUsage
+		}
+	}
+
+	// The problems in the configuration are written once, as the program
+	// ends: after the UI, which would hide them and then bring back what was
+	// on the screen before it, or before an error that keeps it from starting.
+	stop := func(err error) int {
+		showConfigProblems(stderr, conf)
+		return reportError(stderr, err)
+	}
+
 	// the session reads the last book file name, for the case that the
 	// argument list is empty
 	session := app.NewSession(conf)
@@ -100,19 +134,20 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	// is not a book is reported without touching the terminal
 	book, err := app.ReadBook(fileName)
 	if err != nil {
-		return reportError(stderr, err)
+		return stop(err)
 	}
 
 	// read book database if it is ON
 	warning, err := libraryWarning(session.OpenLibrary())
 	if err != nil {
-		return reportError(stderr, err)
+		return stop(err)
 	}
 
 	// the terminal is restored when the display returns
 	err = startUI(conf, session, book)
 
 	// shown after the UI has closed, so that the UI does not draw over it
+	showConfigProblems(stderr, conf)
 	if warning != nil {
 		fmt.Fprintf(stderr, "termfb2: warning: %v\n", warning)
 	}

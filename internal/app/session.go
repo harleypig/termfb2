@@ -67,6 +67,11 @@ func NewSession(conf *cf.Config) *Session {
 // without it the session has no library. The error is the one of db.InitDb:
 // a *db.SkippedRecordsError is a warning and leaves a library that can be
 // used.
+//
+// The records that earlier versions saved under other spellings of the
+// names of their books are moved to the stored names then, and the records
+// of one book are merged into one (see tidyLibrary). What cannot be changed
+// does not keep the library from being used; Finish tells it.
 func (s *Session) OpenLibrary() error {
 	if !s.conf.UseDb {
 		return nil
@@ -74,6 +79,7 @@ func (s *Session) OpenLibrary() error {
 
 	library, err := db.InitDb(s.conf.Dir())
 	s.library = library
+	s.failures = append(s.failures, s.tidyLibrary())
 	return err
 }
 

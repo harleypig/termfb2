@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"github.com/harleypig/termfb2/internal/common"
 	"os"
@@ -22,18 +23,21 @@ const oldHomeNoticeFile = "old-home-notice"
 // The system calls detectPaths makes, variables so that a test can make
 // them fail.
 var (
-	executable  = os.Executable
-	userHomeDir = os.UserHomeDir
-	getwd       = os.Getwd
+	executable    = os.Executable
+	userHomeDir   = os.UserHomeDir
+	getwd         = os.Getwd
+	userConfigDir = os.UserConfigDir
+	userDataDir   = func(home string) (string, error) { return systemDataDir(runtime.GOOS, os.Getenv, home) }
 )
 
 // Config is the settings of the program and the places of its files. What
 // the program does while it runs - the book that is open, where it is read,
 // the library - is not here: that is the session of package app.
 type Config struct {
-	// directory of the settings, the last opened book and the library; see
-	// Dir
+	// directory of the last opened book and the library; see Dir
 	confPath string
+	// directory of the settings file; see SettingsDir
+	settingsPath string
 	// directory an earlier version used on Windows, if it differs from
 	// confPath and exists; see OldHomeNotice
 	oldHomePath string
@@ -51,6 +55,9 @@ type Config struct {
 	Justify bool
 	// UseDb tells that the library is on.
 	UseDb bool
+
+	// problems found in the configuration file; see Problems
+	problems []Problem
 }
 
 // LastFileInfo is what the "last file" holds: the book that was open when
@@ -64,28 +71,36 @@ type LastFileInfo struct {
 	Length   int
 }
 
-// InitConfigIn reads the configuration. The directory of the settings, the
-// last opened book and the library is, in this order:
-//
-//   - configDir, if it is not empty (the -config-dir option);
-//   - the directory named by the environment variable TERMFB2_CONFIG_DIR;
-//   - the directory of the executable, if it holds a configuration file
-//     (portable mode);
-//   - .rionnag/termfb2 in the home directory of the user.
-//
-// An error means that no directory could be determined; the configuration is
-// not usable then.
+// InitConfigIn finds the directories of the program (see detectPaths) and
+// reads the settings. An error means that no directory could be determined;
+// the configuration is not usable then.
 func InitConfigIn(configDir string) (*Config, error) {
 	conf := new(Config)
 
 	if err := conf.detectPaths(configDir); err != nil {
 		return nil, err
 	}
-	conf.readOptions()
+	conf.problems = conf.readOptions()
 
 	return conf, nil
 }
 
+// detectPaths finds the directory of the settings and the directory of the
+// last opened book and the library. The first of these that applies wins:
+//
+//  1. configDir, the -config-dir option, and then the directory named by
+//     the environment variable TERMFB2_CONFIG_DIR: all in that directory.
+//  2. Portable mode: a termfb2.conf beside the executable. All in the
+//     directory of the executable.
+//  3. An installation of an earlier version: .rionnag/termfb2 in the home
+//     directory exists. It is used for all, as before; nothing is moved.
+//  4. A new installation: the settings in termfb2 in the user's directory
+//     for settings (os.UserConfigDir), the rest in termfb2 in the user's
+//     directory for data (see systemDataDir).
+//
+// Without a home directory .rionnag/termfb2 in the current directory is
+// used for all, and so it is where the system has no directory for
+// settings or for data.
 func (conf *Config) detectPaths(configDir string) error {
 	// Without the path of the executable BinPath stays empty: there is no
 	// portable mode then, and nothing is looked for in the current directory
@@ -103,18 +118,14 @@ func (conf *Config) detectPaths(configDir string) error {
 		if absDir, err := filepath.Abs(configDir); err == nil {
 			configDir = absDir
 		}
-		conf.confPath = filepath.Clean(configDir)
-		conf.Portable = false
+		conf.setDir(filepath.Clean(configDir))
 		return nil
 	}
 
-	if conf.BinPath != "" {
-		cfile := filepath.Join(conf.BinPath, common.CONFIGFILE)
-		if _, err := os.Stat(cfile); err == nil || !os.IsNotExist(err) {
-			conf.confPath = conf.BinPath
-			conf.Portable = true
-			return nil
-		}
+	if conf.BinPath != "" && exists(filepath.Join(conf.BinPath, common.CONFIGFILE)) {
+		conf.setDir(conf.BinPath)
+		conf.Portable = true
+		return nil
 	}
 
 	hd, homeerr := userHomeDir()
@@ -126,11 +137,64 @@ func (conf *Config) detectPaths(configDir string) error {
 				homeerr, cwderr, ConfigDirEnv)
 		}
 	}
-	conf.confPath = filepath.Join(hd, common.VENDOR, common.APPNAME)
-	conf.Portable = false
-	conf.oldHomePath = oldHomeConfigDir(runtime.GOOS, os.Getenv("HOME"), conf.confPath)
+	oldDir := filepath.Join(hd, common.VENDOR, common.APPNAME)
+	conf.oldHomePath = oldHomeConfigDir(runtime.GOOS, os.Getenv("HOME"), oldDir)
+	conf.setDir(oldDir)
+	if homeerr != nil || exists(oldDir) {
+		return nil
+	}
+
+	settingsBase, err := userConfigDir()
+	if err != nil {
+		return nil
+	}
+	dataBase, err := userDataDir(hd)
+	if err != nil {
+		return nil
+	}
+	conf.settingsPath = filepath.Join(settingsBase, common.APPNAME)
+	conf.confPath = filepath.Join(dataBase, common.APPNAME)
 
 	return nil
+}
+
+// setDir puts the settings, the last opened book and the library in dir.
+func (conf *Config) setDir(dir string) {
+	conf.confPath = dir
+	conf.settingsPath = dir
+}
+
+// exists reports whether path is there. A path that cannot be looked at
+// counts as there, so that it is not passed over and something else used.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil || !os.IsNotExist(err)
+}
+
+// systemDataDir returns the directory for the data of the user's programs
+// on the system goos, with getenv for the environment and home the home
+// directory: %LocalAppData% on Windows, Library/Application Support in the
+// home directory on macOS, lib in it on Plan 9, and elsewhere
+// $XDG_DATA_HOME, or .local/share in the home directory if that is not set
+// or is not an absolute path (the XDG Base Directory Specification).
+func systemDataDir(goos string, getenv func(string) string, home string) (string, error) {
+	switch goos {
+	case "windows":
+		dir := getenv("LocalAppData")
+		if dir == "" {
+			return "", errors.New("%LocalAppData% is not set")
+		}
+		return dir, nil
+	case "darwin", "ios":
+		return filepath.Join(home, "Library", "Application Support"), nil
+	case "plan9":
+		return filepath.Join(home, "lib"), nil
+	}
+
+	if dir := getenv("XDG_DATA_HOME"); filepath.IsAbs(dir) {
+		return dir, nil
+	}
+	return filepath.Join(home, ".local", "share"), nil
 }
 
 // oldHomeConfigDir returns the configuration directory that earlier versions
@@ -174,9 +238,13 @@ func (conf *Config) OldHomeNotice() string {
 		return ""
 	}
 
+	inUse := conf.confPath
+	if conf.settingsPath != conf.confPath {
+		inUse = conf.settingsPath + " and " + conf.confPath
+	}
 	return fmt.Sprintf("settings or a library of an earlier version are in %s, but this version uses %s. "+
 		"Copy the files across to keep them, or set %s (or use -config-dir) to go on using the old place. "+
-		"This note is shown once.", conf.oldHomePath, conf.confPath, ConfigDirEnv)
+		"This note is shown once.", conf.oldHomePath, inUse, ConfigDirEnv)
 }
 
 // OldHomeNoticeShown records that the user has seen the note of
@@ -190,10 +258,15 @@ func (conf *Config) OldHomeNoticeShown() error {
 	return os.WriteFile(filepath.Join(conf.confPath, oldHomeNoticeFile), []byte(text), 0644)
 }
 
-// Dir returns the directory of the settings, the last opened book and the
-// library.
+// Dir returns the directory of the last opened book and the library.
 func (conf *Config) Dir() string {
 	return conf.confPath
+}
+
+// SettingsDir returns the directory of the settings file. It is Dir, but
+// for a new installation that is in the system's directories.
+func (conf *Config) SettingsDir() string {
+	return conf.settingsPath
 }
 
 // ReadLastFileInfo reads the "last file": the book that was open when the
@@ -257,46 +330,186 @@ func (conf *Config) SaveLastFileInfo(last LastFileInfo) error {
 	return nil
 }
 
-// parseBool reports whether an option value switches the option on. Anything
-// other than "1", "on" or "true" (in any letter case) is off.
-func parseBool(value string) bool {
-	return value == "1" || strings.EqualFold(value, "on") || strings.EqualFold(value, "true")
+// boolValues are the values an option that is on or off takes, in any
+// letter case, and whether each is on.
+var boolValues = map[string]bool{
+	"1": true, "on": true, "true": true,
+	"0": false, "off": false, "false": false,
 }
 
-func (conf *Config) readOptions() {
+// parseBool reports whether an option value switches the option on, and
+// whether it is one of boolValues. Anything else is off, as it always was.
+func parseBool(value string) (on, ok bool) {
+	on, ok = boolValues[strings.ToLower(value)]
+	return on, ok
+}
+
+// notAnOption is what is wrong with a line that is neither an option nor a
+// comment.
+const notAnOption = "is not an option: an option is name = value, and a comment starts with # or /"
+
+// readOptions reads the configuration file and returns what it found wrong
+// in it. Without a file every option has its default and nothing is wrong.
+func (conf *Config) readOptions() []Problem {
 	conf.BackColor = Colour{}
 	conf.TextColor = Colour{}
 	conf.UseDb = true
 
-	file, err := os.Open(filepath.Join(conf.confPath, common.CONFIGFILE))
+	path := filepath.Join(conf.settingsPath, common.CONFIGFILE)
+	file, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+
 	if err != nil {
-		return
+		return []Problem{{File: path, Text: fmt.Sprintf("cannot read the settings: %v", err)}}
 	}
 	defer file.Close()
 
+	var problems []Problem
+	report := func(line int, format string, args ...any) {
+		problems = append(problems, Problem{File: path, Line: line, Text: fmt.Sprintf(format, args...)})
+	}
+
+	lineNo := 0
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
+		lineNo++
 		line := scanner.Text()
-		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, "/") {
+		if lineNo == 1 {
+			// some editors on Windows start the file with a byte order mark
+			line = strings.TrimPrefix(line, "\ufeff")
+		}
+		trimmed := strings.TrimSpace(line)
+		// No value can hold # or /, but a comment is only a whole line: one
+		// syntax for comments is enough.
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") {
 			continue
 		}
 
-		items := strings.SplitN(line, "=", 2)
-		if len(items) != 2 {
-			continue
-		}
-
-		name := strings.TrimSpace(items[0])
-		value := strings.TrimSpace(items[1])
-
-		if strings.EqualFold(name, "useDb") {
-			conf.UseDb = parseBool(value)
-		} else if strings.EqualFold(name, "textColor") {
-			conf.TextColor = ParseColour(value)
-		} else if strings.EqualFold(name, "backColor") {
-			conf.BackColor = ParseColour(value)
-		} else if strings.EqualFold(name, "justify") {
-			conf.Justify = parseBool(value)
+		lineReport := func(format string, args ...any) { report(lineNo, format, args...) }
+		if !conf.setOption(line, lineReport, true) {
+			report(lineNo, "%q %s", trimmed, notAnOption)
 		}
 	}
+
+	if err := scanner.Err(); err != nil {
+		report(lineNo+1, "cannot read the settings: %v", err)
+	}
+
+	return problems
+}
+
+// setOption reads line, "name = value", and sets the option it names; what
+// is wrong with the value goes to report, and with it how the value is read
+// if fromFile, as the program then goes on. It returns false, and sets
+// nothing, if line is not of that form.
+func (conf *Config) setOption(line string, report func(string, ...any), fromFile bool) bool {
+	items := strings.SplitN(line, "=", 2)
+	name := strings.TrimSpace(items[0])
+	if len(items) != 2 || name == "" {
+		return false
+	}
+
+	value := strings.TrimSpace(items[1])
+
+	switch {
+	case strings.EqualFold(name, "useDb"):
+		conf.UseDb = readBool(report, "useDb", value, fromFile)
+	case strings.EqualFold(name, "justify"):
+		conf.Justify = readBool(report, "justify", value, fromFile)
+	case strings.EqualFold(name, "textColor"):
+		conf.TextColor = readColour(report, "textColor", value, fromFile)
+	case strings.EqualFold(name, "backColor"):
+		conf.BackColor = readColour(report, "backColor", value, fromFile)
+	default:
+		report("unknown option %q; the options are useDb, textColor, backColor and justify", name)
+	}
+	return true
+}
+
+// readBool reads the value of an option that is on or off, and reports a
+// value that is neither; see setOption for fromFile.
+func readBool(report func(string, ...any), name, value string, fromFile bool) bool {
+	on, ok := parseBool(value)
+	if !ok {
+		readAs := ""
+		if fromFile {
+			readAs = ". It is read as off"
+		}
+		report("%s = %q is not on or off; use 1, on or true, or 0, off or false%s", name, value, readAs)
+	}
+	return on
+}
+
+// readColour reads the value of a colour option, and reports each word of
+// it that is left out, or a value that names nothing; see setOption for
+// fromFile.
+func readColour(report func(string, ...any), name, value string, fromFile bool) Colour {
+	leftOut, readAs := "", ""
+	if fromFile {
+		leftOut, readAs = ", so it is left out", "; it is read as the terminal's own colour"
+	}
+
+	colour, unknown, known := parseColourWords(value)
+	for _, word := range unknown {
+		hint := ""
+		if strings.ContainsAny(word, " |+") {
+			hint = " (only one of +, | and space separates the words of a value)"
+		}
+		report("%s: %q is not a colour, bold, bright, underline or reverse%s%s", name, word, leftOut, hint)
+	}
+	if !known && len(unknown) == 0 {
+		report("%s = %q names no colour%s", name, value, readAs)
+	}
+	return colour
+}
+
+// Problem is a line of the configuration file that is not used as it is
+// written: an option that is not known, a value that is not one the option
+// takes, a line that is neither an option nor a comment. It is a warning
+// only; the program runs with what it could read.
+type Problem struct {
+	// File is the path of the configuration file.
+	File string
+	// Line is the number of the line, from 1; 0 if the problem is with the
+	// whole file.
+	Line int
+	// Text says what is wrong.
+	Text string
+}
+
+// String returns the problem as "file:line: text", or "file: text" if it
+// is not on one line.
+func (p Problem) String() string {
+	if p.Line == 0 {
+		return fmt.Sprintf("%s: %s", p.File, p.Text)
+	}
+	return fmt.Sprintf("%s:%d: %s", p.File, p.Line, p.Text)
+}
+
+// Problems returns what InitConfigIn found wrong in the configuration file,
+// in the order of the lines.
+func (conf *Config) Problems() []Problem {
+	return conf.problems
+}
+
+// SetOption reads opt as a line of the configuration file, "name = value",
+// and sets the option it names over what the file says.
+// An option the file sets wrongly is a warning, but one given this way is an
+// error, after which the program does not go on.
+func (conf *Config) SetOption(opt string) error {
+	var problems []string
+	report := func(format string, args ...any) {
+		problems = append(problems, fmt.Sprintf(format, args...))
+	}
+
+	trimmed := strings.TrimSpace(opt)
+	if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") || !conf.setOption(opt, report, false) {
+		return fmt.Errorf("%q is not an option: an option is name=value", trimmed)
+	}
+	if problems != nil {
+		return errors.New(strings.Join(problems, "; "))
+	}
+	return nil
 }

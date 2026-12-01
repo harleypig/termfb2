@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,10 @@ type fakeDb struct {
 	onUpdate func()
 	// deleteErr is returned by DeleteBookByIndex
 	deleteErr error
+	// merged are the MergeBooks calls; mergeErr is returned by MergeBooks,
+	// which changes nothing then
+	merged   []mergeCall
+	mergeErr error
 }
 
 type sortCall struct {
@@ -50,6 +55,38 @@ func (f *fakeDb) SetFilter(filter string) {
 func (f *fakeDb) Filter() string { return f.filter }
 
 func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
+
+// Books returns every book; the fake does not filter.
+func (f *fakeDb) Books() []common.BookRecord { return f.books }
+
+// MergeBooks keeps the first record under paths, under newPath, and drops
+// the other ones; the fake does not merge their fields. The books are copied
+// first, as a test may share them between fakes.
+func (f *fakeDb) MergeBooks(paths []string, newPath string) error {
+	f.merged = append(f.merged, mergeCall{paths, newPath})
+	if f.mergeErr != nil {
+		return f.mergeErr
+	}
+
+	kept := false
+	books := make([]common.BookRecord, 0, len(f.books))
+	for _, b := range f.books {
+		if slices.Contains(paths, b.FilePath) {
+			if kept {
+				continue
+			}
+			b.FilePath, kept = newPath, true
+		}
+		books = append(books, b)
+	}
+	f.books = books
+	return nil
+}
+
+type mergeCall struct {
+	paths   []string
+	newPath string
+}
 
 func (f *fakeDb) DeleteBookByIndex(index int) error {
 	f.deleted = append(f.deleted, index)
@@ -107,6 +144,15 @@ func newTestSession(t *testing.T) (*Session, string) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	// the system's directories of a new installation, in the test's home
+	// and not in the ones of the user who runs the tests
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+		t.Setenv(name, filepath.Join(home, "system", name))
+	}
+	// an earlier installation, so that all files are in one directory
+	if err := os.MkdirAll(filepath.Join(home, common.VENDOR, common.APPNAME), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	s := mustNewSession(t)
 	if s.conf.Portable {
@@ -1260,11 +1306,11 @@ func TestHandleConfirmKey(t *testing.T) {
 func TestBookRecordFromInfo(t *testing.T) {
 	info := fbutils.BookInfo{
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-		Sequence: "Samples", Language: "en", Genre: "sf",
+		Sequence: "Samples", SequenceNumber: "2", Language: "en", Genre: "sf",
 	}
 	want := common.BookRecord{
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-		Sequence: "Samples", Language: "en", Genre: "sf",
+		Sequence: "Samples", SequenceNumber: "2", Language: "en", Genre: "sf",
 	}
 	if got := BookRecordFromInfo(info); got != want {
 		t.Errorf("BookRecordFromInfo() = %+v, want %+v", got, want)
@@ -1419,7 +1465,7 @@ func TestCloseBookReportsEveryFailure(t *testing.T) {
 	// A file where the configuration directory must be: neither the last
 	// file nor the library can be written.
 	s, confDir := newTestSession(t)
-	if err := os.MkdirAll(filepath.Dir(confDir), 0o755); err != nil {
+	if err := os.Remove(confDir); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(confDir, nil, 0o644); err != nil {

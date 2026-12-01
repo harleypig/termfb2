@@ -122,6 +122,9 @@ func TestShowOldHomeNoticeOnce(t *testing.T) {
 	}
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOME", oldHome)
+	// a new installation: the system's directories, not the runner's
+	t.Setenv("AppData", t.TempDir())
+	t.Setenv("LocalAppData", t.TempDir())
 
 	var out strings.Builder
 	showOldHomeNotice(&out, mustInitConfigIn(t, ""))

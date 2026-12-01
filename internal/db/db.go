@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/harleypig/termfb2/internal/common"
 	"io/fs"
+	"math/bits"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -422,6 +424,149 @@ func (db *FileDb) Filter() string {
 // slice returned earlier as it was.
 func (db *FileDb) FilteredBooks() []common.BookRecord {
 	return db.filtered
+}
+
+// Books returns every book of the library, whatever the filter, in the order
+// the records were loaded or added. Like FilteredBooks it is a snapshot.
+func (db *FileDb) Books() []common.BookRecord {
+	books := make([]common.BookRecord, 0, len(db.books))
+	for _, b := range db.books {
+		books = append(books, *b)
+	}
+	return books
+}
+
+// MergeBooks makes one record of the records under paths, which are all of
+// one book, and keeps it under newPath. It is for the records that earlier
+// versions saved for one book under one or several spellings of its name
+// other than newPath: with one path it changes the path of that record and
+// nothing else.
+//
+// The merged record is the one with the furthest progress, as a share of
+// its lines, with its details and its position. To that it gets the
+// earliest Added, the earliest Completed of any of them, and the series
+// name and number of the first record that has a number, or else a name.
+// It keeps the ID of the record under newPath if there is one, or else of
+// the record with the furthest progress.
+//
+// newPath must be one of paths or have no record. It is an error if a path
+// has no record. The merged record is written first and the others are
+// removed after; if the write fails nothing is changed. If a removal fails,
+// the error is returned and that record stays in the library, beside the
+// merged one.
+func (db *FileDb) MergeBooks(paths []string, newPath string) error {
+	what := "cannot merge the library records of " + newPath
+	if len(paths) == 1 {
+		what = "cannot move the library record of " + paths[0] + " to " + newPath
+	}
+
+	books := make([]*common.BookRecord, 0, len(paths))
+	for _, p := range paths {
+		b, found := db.byPath[p]
+		if !found {
+			return fmt.Errorf("%s: %s is not in the library", what, p)
+		}
+		books = append(books, b)
+	}
+	if len(books) == 0 {
+		return nil
+	}
+
+	kept := books[0]
+	for _, b := range books[1:] {
+		if furtherRead(b, kept) {
+			kept = b
+		}
+	}
+	// The merged record is written over the record that is under newPath
+	// already, if there is one, so that no two records ever have that path.
+	target := kept
+	if b, taken := db.byPath[newPath]; taken {
+		if !slices.Contains(books, b) {
+			return fmt.Errorf("%s: it has another record already", what)
+		}
+		target = b
+	}
+	merged := *kept
+	merged.Id = target.Id
+	merged.FilePath = newPath
+	for _, b := range books {
+		if earlierTime(b.Added, merged.Added) {
+			merged.Added = b.Added
+		}
+		if earlierTime(b.Completed, merged.Completed) {
+			merged.Completed = b.Completed
+		}
+	}
+	series := slices.IndexFunc(books, func(b *common.BookRecord) bool {
+		return b.Sequence != "" && b.SequenceNumber != ""
+	})
+	if series < 0 {
+		series = slices.IndexFunc(books, func(b *common.BookRecord) bool { return b.Sequence != "" })
+	}
+	if series >= 0 {
+		merged.Sequence, merged.SequenceNumber = books[series].Sequence, books[series].SequenceNumber
+	}
+
+	if err := db.store.write(merged.Id, &merged); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	*target = merged
+
+	var removeErr error
+	for _, b := range books {
+		if b == target {
+			continue
+		}
+		if err := db.store.remove(b.Id); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			removeErr = fmt.Errorf("cannot remove a second library record of %s: %w", newPath, err)
+			continue
+		}
+		db.books = slices.DeleteFunc(db.books, func(x *common.BookRecord) bool { return x == b })
+	}
+
+	// The path is a column of the list: the book can move in the sort order,
+	// or in or out of the filtered view.
+	db.rebuild()
+	return removeErr
+}
+
+// furtherRead tells whether b1 is read further than b2, as a share of its
+// lines: the line it is at of the last line. A record at its last line is
+// read to the end, and one without a number of lines is not read. The
+// shares are compared in 128 bits, so that no product overflows.
+func furtherRead(b1, b2 *common.BookRecord) bool {
+	share := func(b *common.BookRecord) (line, of uint64) {
+		switch {
+		case common.LastLine(b.LineLast, b.LineTotal):
+			return 1, 1
+		case b.LineTotal <= 0 || b.LineLast <= 0:
+			return 0, 1
+		}
+		return uint64(b.LineLast), uint64(b.LineTotal - 1)
+	}
+	line1, of1 := share(b1)
+	line2, of2 := share(b2)
+
+	hi1, lo1 := bits.Mul64(line1, of2)
+	hi2, lo2 := bits.Mul64(line2, of1)
+	return hi1 > hi2 || hi1 == hi2 && lo1 > lo2
+}
+
+// earlierTime tells whether the saved time t is earlier than than. An empty
+// t is never earlier, and an empty than is later than any t that is not. A
+// time that can be read is earlier than one that cannot.
+func earlierTime(t, than string) bool {
+	if t == "" || than == "" {
+		return t != ""
+	}
+
+	_, err1 := time.Parse(time.RFC3339, t)
+	_, err2 := time.Parse(time.RFC3339, than)
+	if (err1 == nil) != (err2 == nil) {
+		return err1 == nil
+	}
+	return compareTimes(t, than) < 0
 }
 
 // DeleteBookByIndex deletes a book by its index in FilteredBooks. An index

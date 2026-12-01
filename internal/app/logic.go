@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math/bits"
 	"time"
 	"unicode/utf8"
 
@@ -45,9 +46,13 @@ func ScalePosition(position, total, lines int) int {
 		return lines - 1
 	}
 
-	// here 0 < position < total-1, so total-1 is at least 2; int64 keeps the
-	// product from overflowing where int is 32 bits wide
-	return int(int64(position) * int64(lines-1) / int64(total-1))
+	// Here 0 < position < total-1. The product can need more than 64 bits,
+	// so it is taken in 128; its high half is less than total-1, as
+	// Div64 requires, and the quotient is less than lines-1.
+	hi, lo := bits.Mul64(uint64(position), uint64(lines-1))
+	line, _ := bits.Div64(hi, lo, uint64(total-1))
+
+	return int(line)
 }
 
 // restorePosition sets the position to start reading from, scaled to the
@@ -341,6 +346,7 @@ func BookRecordFromInfo(info fbutils.BookInfo) common.BookRecord {
 	brec.Title = info.Title
 	brec.Language = info.Language
 	brec.Sequence = info.Sequence
+	brec.SequenceNumber = info.SequenceNumber
 	brec.Genre = info.Genre
 
 	return brec
