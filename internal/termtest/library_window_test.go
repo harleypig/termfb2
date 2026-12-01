@@ -202,7 +202,12 @@ func TestLibraryReaderIsBackAfterResizeAndConfirmation(t *testing.T) {
 	s.WaitLibraryScreen(withLibrary)
 
 	libraryAskRemove(s, 1, "Villette")
-	withQuestion := s.Screen()
+	// The library and the confirmation are sent to the terminal one after
+	// the other: the screen to compare with is one that has both.
+	withQuestion := s.waitFor("the whole confirmation", func(screen []string) bool {
+		_, ok := parseConfirmation(screen)
+		return ok
+	})
 	if joined := strings.Join(withQuestion, "\n"); strings.Contains(joined, "I.Asimov") {
 		t.Errorf("the reader is on the screen with the confirmation:\n%s", joined)
 	}
