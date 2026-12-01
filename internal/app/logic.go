@@ -284,6 +284,43 @@ func LibraryStatusText(db common.BookDb, row, col int) string {
 	return GetBookColumnText(book, col)
 }
 
+// LibraryRows decides which row of the library table is selected and which
+// row is the first one on the screen, after the list has changed or the
+// table has got another height. selected and top are what the table has now
+// (selected is -1 if no row is selected), count is the number of books in the
+// list now and page the number of rows the table can show.
+//
+// The rows on the screen are always rows of the list, and the selected row
+// is one of them:
+//
+//   - An empty list has no selected row.
+//   - A selection past the end of the list moves to the last row; a list
+//     that had no selected row gets its first row selected.
+//   - A list that fits on the screen is shown from its first row.
+//   - A longer list fills the screen: it is never scrolled further than to
+//     its last page. It is scrolled no more than it takes to bring the
+//     selected row onto the screen.
+func LibraryRows(selected, top, count, page int) (newSelected, newTop int) {
+	if count <= 0 {
+		return -1, 0
+	}
+	page = max(page, 1)
+
+	newSelected = min(max(selected, 0), count-1)
+	if count <= page {
+		return newSelected, 0
+	}
+
+	newTop = min(max(top, 0), count-page)
+	if newSelected < newTop {
+		newTop = newSelected
+	} else if newSelected >= newTop+page {
+		newTop = newSelected - page + 1
+	}
+
+	return newSelected, newTop
+}
+
 // libraryColumnFields lists the field every column of the library table
 // sorts by, in the order of the columns (see GetBookColumnText).
 var libraryColumnFields = []string{

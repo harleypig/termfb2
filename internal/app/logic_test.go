@@ -1124,6 +1124,113 @@ func TestLibraryStatusText(t *testing.T) {
 	}
 }
 
+func TestLibraryRows(t *testing.T) {
+	tests := []struct {
+		name                       string
+		selected, top, count, page int
+		wantSelected, wantTop      int
+	}{
+		// issue #78: Page Down twice in 45 books (rows 20 to 37 on the screen,
+		// row 37 selected), then a filter that leaves nine
+		{"scrolled list gets shorter than a page", 36, 19, 9, 18, 8, 0},
+		// and Ctrl+U: 45 books again, the selection in row 9
+		{"short list gets long again", 8, 0, 45, 18, 8, 0},
+		{"scrolled list gets as long as a page", 18, 1, 18, 18, 17, 0},
+		{"last row of a list one longer than a page deleted", 18, 1, 18, 18, 17, 0},
+		{"list that fits, shown from a later row", 2, 5, 9, 18, 2, 0},
+
+		{"empty list", 36, 19, 0, 18, -1, 0},
+		{"empty list, nothing selected", -1, 0, 0, 18, -1, 0},
+		{"negative count", 3, 2, -1, 18, -1, 0},
+		{"books come back to an empty list", -1, 0, 45, 18, 0, 0},
+		{"books come back to a list that was scrolled", -1, 19, 45, 18, 0, 0},
+		{"one book comes back", -1, 19, 1, 18, 0, 0},
+
+		{"nothing to change at the start", 0, 0, 45, 18, 0, 0},
+		{"nothing to change in the middle", 25, 19, 45, 18, 25, 19},
+		{"selection in the first row of the screen", 19, 19, 45, 18, 19, 19},
+		{"selection in the last row of the screen", 36, 19, 45, 18, 36, 19},
+		{"nothing to change on the last page", 44, 27, 45, 18, 44, 27},
+		{"list exactly one page long", 17, 0, 18, 18, 17, 0},
+
+		// the list is scrolled only as far as its last page
+		{"last row of the last page deleted", 44, 27, 44, 18, 43, 26},
+		{"still longer than a page but shorter than where it was scrolled to", 44, 27, 30, 18, 29, 12},
+		{"selection stays, list shorter than the last row on the screen", 20, 19, 30, 18, 20, 12},
+		{"one row more than a page", 18, 27, 19, 18, 18, 1},
+
+		// the selected row is brought onto the screen
+		{"selection above the screen", 7, 19, 45, 18, 7, 7},
+		{"selection below the screen", 40, 5, 45, 18, 40, 23},
+		{"selection just below the screen", 37, 19, 45, 18, 37, 20},
+		{"selection just above the screen", 18, 19, 45, 18, 18, 18},
+		{"selection past the end and above the screen", 100, 30, 20, 18, 19, 2},
+
+		// another height of the table
+		{"table gets taller than the list", 44, 27, 45, 50, 44, 0},
+		{"table gets taller", 44, 27, 45, 30, 44, 15},
+		{"table gets shorter and loses the selected row", 36, 19, 45, 11, 36, 26},
+		{"table gets shorter and keeps the selected row", 20, 19, 45, 11, 20, 19},
+
+		// values that should not happen
+		{"negative top", 3, -4, 45, 18, 3, 0},
+		{"no room for a row", 5, 2, 45, 0, 5, 5},
+		{"negative page", 5, 9, 45, -3, 5, 5},
+		{"selection below -1", -7, 3, 45, 18, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			selected, top := LibraryRows(tt.selected, tt.top, tt.count, tt.page)
+			if selected != tt.wantSelected || top != tt.wantTop {
+				t.Errorf("LibraryRows(%d, %d, %d, %d) = selected %d, top %d; want selected %d, top %d",
+					tt.selected, tt.top, tt.count, tt.page, selected, top, tt.wantSelected, tt.wantTop)
+			}
+		})
+	}
+}
+
+// Whatever the table had before, the rows on the screen are rows of the list
+// and the selected row is among them.
+func TestLibraryRowsAreAlwaysOnTheScreen(t *testing.T) {
+	for count := 0; count <= 40; count++ {
+		for page := 1; page <= 20; page += 3 {
+			for selected := -1; selected <= 45; selected++ {
+				for top := 0; top <= 45; top++ {
+					gotSelected, gotTop := LibraryRows(selected, top, count, page)
+					fail := func(why string) {
+						t.Helper()
+						t.Fatalf("LibraryRows(%d, %d, %d, %d) = selected %d, top %d: %s",
+							selected, top, count, page, gotSelected, gotTop, why)
+					}
+
+					if count == 0 {
+						if gotSelected != -1 || gotTop != 0 {
+							fail("want -1, 0 for an empty list")
+						}
+						continue
+					}
+					if gotSelected < 0 || gotSelected >= count {
+						fail("the selected row is not in the list")
+					}
+					if gotSelected < gotTop || gotSelected >= gotTop+page {
+						fail("the selected row is not on the screen")
+					}
+					if gotTop < 0 || gotTop > max(count-page, 0) {
+						fail("the screen is not filled with rows of the list")
+					}
+					// a row that is selected and on the screen stays there
+					if selected >= 0 && selected < count && gotSelected != selected {
+						fail("the selection moved")
+					}
+					if top <= max(count-page, 0) && selected >= top && selected < top+page && selected < count && gotTop != top {
+						fail("the list was scrolled without need")
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestHandleConfirmKey(t *testing.T) {
 	tests := []struct {
 		name string

@@ -5,6 +5,7 @@ package termtest
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -72,6 +73,181 @@ func TestLibraryWindowCannotBeResizedOrMoved(t *testing.T) {
 	s.Press("Escape")
 	s.WaitTitle(libraryFoundationTitle)
 	s.LibraryQuit()
+}
+
+// While the library is open the reader is not drawn. The UI library draws
+// every window again after each key, from the bottom one up, and sends each
+// to the terminal on its own: the whole reader was on the screen for a moment
+// after every key in the library, and then the library again (issue #78).
+//
+// The screen is looked at as often as the terminal allows while keys are
+// pressed, and every look must find the library.
+//
+// The terminal of the Windows console hands back the screen only when the
+// console host has stopped writing, so a look cannot find a reader that is
+// there for a moment. There the bytes the console host writes for the
+// terminal are read as well: the title of the reader must not be among them.
+// (The console host does not write every state of the console. With keys
+// that wait for each other, as here, the title was written in one run of ten;
+// with keys that do not wait it was written a few times for every hundred.)
+func TestLibraryKeysDoNotShowTheReader(t *testing.T) {
+	_, s := startStandardLibrary(t, Options{})
+
+	// what was written before the keys does not count; Screen waits for the
+	// console host to finish it
+	s.Screen()
+	raw, hasRaw := s.term.(interface{ Raw() string })
+	written := 0
+	if hasRaw {
+		written = len(raw.Raw())
+	}
+
+	type looks struct {
+		all, other int
+		// the first screen that was not the library
+		first []string
+		err   error
+	}
+	stop := make(chan struct{})
+	done := make(chan looks, 1)
+	go func() {
+		var l looks
+		defer func() { done <- l }()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			screen, err := s.term.Screen()
+			if err != nil {
+				l.err = err
+				return
+			}
+			l.all++
+			if lines := screenLines(screen); !libraryOnScreen(lines) {
+				l.other++
+				if l.first == nil {
+					l.first = lines
+				}
+			}
+			// a terminal that hands back the screen at once would keep a
+			// processor busy with this
+			time.Sleep(time.Millisecond)
+		}
+	}()
+
+	// Keys that change the screen, and one that does not (F3). The keys are
+	// handled in order, so when the selection is in the other row, the four
+	// keys of a round have been handled. The next round waits for that: a
+	// long row of keys does not arrive whole on the Windows console (see
+	// Session.Press).
+	const rounds = 30
+	var v libraryView
+	for i := 0; i < rounds; i++ {
+		s.Press("Right", "Left", "F3", "Down")
+		s.WaitLibraryStatus("Bronte, Charlotte")
+		s.Press("Right", "Left", "F3", "Up")
+		v = s.WaitLibraryStatus("Asimov, Isaac")
+	}
+	close(stop)
+	l := <-done
+
+	if l.err != nil {
+		t.Fatalf("cannot read the screen: %v", l.err)
+	}
+	t.Logf("%d keys, %d looks at the screen, %d of them without the library", rounds*8, l.all, l.other)
+	if l.all == 0 {
+		t.Error("the screen was never looked at")
+	}
+	if l.other > 0 {
+		t.Errorf("%d of %d looks at the screen did not find the library; the first:\n%s",
+			l.other, l.all, strings.Join(l.first, "\n"))
+	}
+
+	if v.Titles() != libraryStandardOrder {
+		t.Errorf("the list is %q, want %q", v.Titles(), libraryStandardOrder)
+	}
+
+	if hasRaw {
+		s.Screen()
+		sent := raw.Raw()[written:]
+		const readerTitle = "I.Asimov - Foundation"
+		n := strings.Count(sent, readerTitle)
+		t.Logf("%d bytes written to the terminal, the title of the reader %d times", len(sent), n)
+		if n > 0 {
+			t.Errorf("the title of the reader was written to the terminal %d times while the library was open", n)
+		}
+	}
+
+	s.Press("Escape")
+	s.WaitTitle(libraryFoundationTitle)
+	s.LibraryQuit()
+}
+
+// The reader, which is not drawn while the library is open, stays away
+// while the terminal is too small and when it is large enough again, with
+// the library alone and with the confirmation on top of it. It is back when
+// the dialog closes, with the book that was opened from the dialog, and it
+// has the keys.
+func TestLibraryReaderIsBackAfterResizeAndConfirmation(t *testing.T) {
+	lib, s := startStandardLibrary(t, Options{})
+	s.Press("Down")
+	s.WaitLibraryStatus("Bronte, Charlotte")
+	withLibrary := s.Screen()
+
+	s.Resize(26, 16)
+	s.waitTooSmall(26, 16)
+	s.Resize(80, 24)
+	s.WaitLibraryScreen(withLibrary)
+
+	libraryAskRemove(s, 1, "Villette")
+	withQuestion := s.Screen()
+	if joined := strings.Join(withQuestion, "\n"); strings.Contains(joined, "I.Asimov") {
+		t.Errorf("the reader is on the screen with the confirmation:\n%s", joined)
+	}
+	s.Resize(80, 10)
+	s.waitTooSmall(80, 10)
+	s.Resize(80, 24)
+	s.WaitLibraryScreen(withQuestion)
+	s.Press("Space")
+	s.WaitGone("Remove book")
+	s.WaitLibraryScreen(withLibrary)
+	if got := lib.RecordFiles(); got != libraryStandardFiles {
+		t.Errorf("records = %q, want %q", got, libraryStandardFiles)
+	}
+
+	// Enter opens the selected book: the reader shows it where it was left,
+	// at its last line
+	s.Press("Enter")
+	screen := s.waitFrame("[100%] [63/63] C.Bronte - Villette", 80, 24)
+	if got := strings.TrimSpace(textOf(screen)[0]); got != "Villette, paragraph 60." {
+		t.Errorf("the first line of the reader is %q, want the last paragraph of Villette", got)
+	}
+	s.Press("Up")
+	s.waitFrame("[62/63] C.Bronte - Villette", 80, 24)
+
+	// too small and back with the reader alone, and the dialog once more
+	s.Resize(26, 16)
+	s.waitTooSmall(26, 16)
+	s.Resize(80, 24)
+	reader := s.waitFrame("[62/63] C.Bronte - Villette", 80, 24)
+	s.OpenLibrary()
+	s.Press("Escape")
+	s.WaitLibraryScreen(reader)
+	s.Press("Up")
+	s.WaitTitle("[61/63] C.Bronte - Villette")
+
+	s.LibraryQuit()
+}
+
+// libraryOnScreen tells whether the screen is the library dialog of the
+// standard library with all its books and nothing else: no other window, in
+// whole or in part.
+func libraryOnScreen(screen []string) bool {
+	v, ok := parseLibrary(screen)
+	return ok && v.Title == "Book list []" && v.Titles() == libraryStandardOrder &&
+		frameProblem(screen, 80, 24) == ""
 }
 
 // A click on the frame of the library or on its bottom line does not take

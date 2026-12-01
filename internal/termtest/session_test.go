@@ -210,6 +210,12 @@ func (s *Session) Screen() []string {
 	if err != nil {
 		s.t.Fatalf("cannot read the screen: %v", err)
 	}
+	return screenLines(screen)
+}
+
+// screenLines cuts the screen as a terminal hands it back into its lines,
+// without trailing spaces.
+func screenLines(screen string) []string {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i, line := range lines {
 		lines[i] = strings.TrimRight(line, " ")
@@ -335,6 +341,15 @@ func (s *Session) WaitTitle(text string) []string {
 // Press sends keys by their tmux names: "Down", "PageUp", "F2", "Enter",
 // "Escape", "BSpace", "DC" (Delete), "Space", "Tab", "C-q" (Ctrl+Q), or a
 // single character. Each key is sent on its own, as a person would press it.
+//
+// A test must not send a long row of keys without waiting for what they do
+// on the screen. Seen on the Windows console (Windows 11 23H2) with 200 arrow
+// keys sent in one go to the library dialog: in most runs the dialog was
+// closed, and in some of them its filter was "[" afterwards. An arrow key,
+// which is sent as Escape, "[" and a letter, must have arrived as these
+// three keys. It is rarer the fewer keys there are and the less the program
+// draws for each; the few keys in a row that the tests send have not shown
+// it.
 func (s *Session) Press(keys ...string) {
 	s.t.Helper()
 	for _, key := range keys {
