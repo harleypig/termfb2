@@ -810,6 +810,67 @@ func TestParseBookHTMLEntities(t *testing.T) {
 	})
 }
 
+// setMaxBookSize makes the limit small for a test.
+func setMaxBookSize(t *testing.T, size int64) {
+	t.Helper()
+	old := maxBookSize
+	maxBookSize = size
+	t.Cleanup(func() { maxBookSize = old })
+}
+
+// A book larger than the limit, unpacked, is damaged where the limit is: a
+// small packed file must not fill the memory (#119).
+func TestParseBookSizeLimit(t *testing.T) {
+	packings := []struct {
+		name string
+		file string
+		pack func(string) []byte
+	}{
+		{"plain", "book.fb2", func(s string) []byte { return []byte(s) }},
+		{"gzip", "book.fb2.gz", func(s string) []byte { return gzipOf(t, s) }},
+		{"zip", "book.zip", func(s string) []byte { return zipOf(t, [2]string{"book.fb2", s}) }},
+	}
+	for _, p := range packings {
+		t.Run(p.name+", too large", func(t *testing.T) {
+			setMaxBookSize(t, int64(strings.Index(book, "Last paragraph")))
+			info, lines, err := ParseBook(writeFile(t, p.file, p.pack(book)), true)
+			var damaged *DamagedError
+			if !errors.As(err, &damaged) || !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: it is too large" {
+				t.Fatalf("error = %v, want a DamagedError for a book that is too large", err)
+			}
+			if info != bookInfo {
+				t.Errorf("info = %+v, want %+v", info, bookInfo)
+			}
+			if text := show(lines); !strings.Contains(text, "With") || strings.Contains(text, "Last") {
+				t.Errorf("lines, want those before the limit:\n%s", text)
+			}
+		})
+
+		t.Run(p.name+", exactly the limit", func(t *testing.T) {
+			setMaxBookSize(t, int64(len(book)))
+			if _, _, err := ParseBook(writeFile(t, p.file, p.pack(book)), true); err != nil {
+				t.Errorf("error = %v, want none", err)
+			}
+		})
+
+		t.Run(p.name+", one byte more", func(t *testing.T) {
+			setMaxBookSize(t, int64(len(book)-1))
+			if _, _, err := ParseBook(writeFile(t, p.file, p.pack(book)), true); !errors.Is(err, errTooLarge) {
+				t.Errorf("error = %v, want one for a book that is too large", err)
+			}
+		})
+	}
+
+	// The description alone is read without reaching the limit.
+	t.Run("description of a large book", func(t *testing.T) {
+		setMaxBookSize(t, int64(strings.Index(book, "<body>")+10))
+		info, _, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), false)
+		if err != nil || info != bookInfo {
+			t.Errorf("info = %+v, error = %v; want the description and no error", info, err)
+		}
+	})
+}
+
 func TestParseBookEncoding(t *testing.T) {
 	// "Привет" in windows-1251
 	word := []byte{0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2}

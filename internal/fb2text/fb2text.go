@@ -58,6 +58,33 @@ type BookInfo struct {
 	Genre     string
 }
 
+// The largest book that is read, unpacked. An FB2 file holds its pictures,
+// so it is as large as the largest EPUB book. A variable for the tests.
+var maxBookSize int64 = 256 << 20
+
+var errTooLarge = errors.New("it is too large")
+
+// limitedReader reads from r until more than left bytes would have been
+// read, and then returns errTooLarge in place of the bytes past the limit.
+type limitedReader struct {
+	r    io.Reader
+	left int64
+}
+
+func (l *limitedReader) Read(p []byte) (int, error) {
+	// One byte past the limit is asked for, to tell a book of exactly the
+	// limit from a larger one.
+	if int64(len(p)) > l.left+1 {
+		p = p[:l.left+1]
+	}
+	n, err := l.r.Read(p)
+	if int64(n) > l.left {
+		return int(l.left), errTooLarge
+	}
+	l.left -= int64(n)
+	return n, err
+}
+
 // The first bytes of the archive formats a book can be packed in.
 var (
 	zipMagic  = []byte("PK\x03\x04")
@@ -391,6 +418,8 @@ func (b *lineBuilder) line() Line {
 // An error is returned if the file cannot be opened or unpacked
 // (ErrNoBookInArchive for an archive without a book), or if its XML is
 // damaged (a *DamagedError, together with what was read before the damage).
+// A book of more than 256 MiB, unpacked, is damaged where that size is
+// reached, so that a small packed file cannot fill the memory.
 // A file that is well-formed XML but not an FB2 book gives no lines and no
 // error.
 //
@@ -452,7 +481,7 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 
 	// Strict all the same: a book that is not well-formed is reported as
 	// damaged, and only the entities themselves are let through.
-	decoder := xml.NewDecoder(reader)
+	decoder := xml.NewDecoder(&limitedReader{r: reader, left: maxBookSize})
 	decoder.CharsetReader = charset.NewReaderLabel
 	decoder.Entity = xml.HTMLEntity
 
