@@ -376,6 +376,10 @@ func (conf *Config) readOptions() []Problem {
 	for scanner.Scan() {
 		lineNo++
 		line := scanner.Text()
+		if lineNo == 1 {
+			// some editors on Windows start the file with a byte order mark
+			line = strings.TrimPrefix(line, "\ufeff")
+		}
 		trimmed := strings.TrimSpace(line)
 		// No value can hold # or /, but a comment is only a whole line: one
 		// syntax for comments is enough.
@@ -384,7 +388,7 @@ func (conf *Config) readOptions() []Problem {
 		}
 
 		lineReport := func(format string, args ...any) { report(lineNo, format, args...) }
-		if !conf.setOption(line, lineReport) {
+		if !conf.setOption(line, lineReport, true) {
 			report(lineNo, "%q %s", trimmed, notAnOption)
 		}
 	}
@@ -397,9 +401,10 @@ func (conf *Config) readOptions() []Problem {
 }
 
 // setOption reads line, "name = value", and sets the option it names; what
-// is wrong with the value goes to report. It returns false, and sets
+// is wrong with the value goes to report, and with it how the value is read
+// if fromFile, as the program then goes on. It returns false, and sets
 // nothing, if line is not of that form.
-func (conf *Config) setOption(line string, report func(string, ...any)) bool {
+func (conf *Config) setOption(line string, report func(string, ...any), fromFile bool) bool {
 	items := strings.SplitN(line, "=", 2)
 	name := strings.TrimSpace(items[0])
 	if len(items) != 2 || name == "" {
@@ -410,13 +415,13 @@ func (conf *Config) setOption(line string, report func(string, ...any)) bool {
 
 	switch {
 	case strings.EqualFold(name, "useDb"):
-		conf.UseDb = readBool(report, "useDb", value)
+		conf.UseDb = readBool(report, "useDb", value, fromFile)
 	case strings.EqualFold(name, "justify"):
-		conf.Justify = readBool(report, "justify", value)
+		conf.Justify = readBool(report, "justify", value, fromFile)
 	case strings.EqualFold(name, "textColor"):
-		conf.TextColor = readColour(report, "textColor", value)
+		conf.TextColor = readColour(report, "textColor", value, fromFile)
 	case strings.EqualFold(name, "backColor"):
-		conf.BackColor = readColour(report, "backColor", value)
+		conf.BackColor = readColour(report, "backColor", value, fromFile)
 	default:
 		report("unknown option %q; the options are useDb, textColor, backColor and justify", name)
 	}
@@ -424,28 +429,38 @@ func (conf *Config) setOption(line string, report func(string, ...any)) bool {
 }
 
 // readBool reads the value of an option that is on or off, and reports a
-// value that is neither.
-func readBool(report func(string, ...any), name, value string) bool {
+// value that is neither; see setOption for fromFile.
+func readBool(report func(string, ...any), name, value string, fromFile bool) bool {
 	on, ok := parseBool(value)
 	if !ok {
-		report("%s = %q is not on or off; use 1, on or true, or 0, off or false. It is read as off", name, value)
+		readAs := ""
+		if fromFile {
+			readAs = ". It is read as off"
+		}
+		report("%s = %q is not on or off; use 1, on or true, or 0, off or false%s", name, value, readAs)
 	}
 	return on
 }
 
 // readColour reads the value of a colour option, and reports each word of
-// it that is left out, or a value that names nothing.
-func readColour(report func(string, ...any), name, value string) Colour {
+// it that is left out, or a value that names nothing; see setOption for
+// fromFile.
+func readColour(report func(string, ...any), name, value string, fromFile bool) Colour {
+	leftOut, readAs := "", ""
+	if fromFile {
+		leftOut, readAs = ", so it is left out", "; it is read as the terminal's own colour"
+	}
+
 	colour, unknown, known := parseColourWords(value)
 	for _, word := range unknown {
 		hint := ""
 		if strings.ContainsAny(word, " |+") {
 			hint = " (only one of +, | and space separates the words of a value)"
 		}
-		report("%s: %q is not a colour, bold, bright, underline or reverse, so it is left out%s", name, word, hint)
+		report("%s: %q is not a colour, bold, bright, underline or reverse%s%s", name, word, leftOut, hint)
 	}
 	if !known && len(unknown) == 0 {
-		report("%s = %q names no colour; it is read as the terminal's own colour", name, value)
+		report("%s = %q names no colour%s", name, value, readAs)
 	}
 	return colour
 }
@@ -482,7 +497,7 @@ func (conf *Config) Problems() []Problem {
 // SetOption reads opt as a line of the configuration file, "name = value",
 // and sets the option it names over what the file says.
 // An option the file sets wrongly is a warning, but one given this way is an
-// error: it is told about, and the option is set as the file would set it.
+// error, after which the program does not go on.
 func (conf *Config) SetOption(opt string) error {
 	var problems []string
 	report := func(format string, args ...any) {
@@ -490,7 +505,7 @@ func (conf *Config) SetOption(opt string) error {
 	}
 
 	trimmed := strings.TrimSpace(opt)
-	if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") || !conf.setOption(opt, report) {
+	if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") || !conf.setOption(opt, report, false) {
 		return fmt.Errorf("%q is not an option: an option is name=value", trimmed)
 	}
 	if problems != nil {
