@@ -20,7 +20,7 @@ paragraph |An empty section of character data adds nothing, and one with text is
 == width 30 justify false
 |      A Full Description      |
 ||
-|A book in  two series, by  two|
+|A book in two series, by two|
 |authors|
 ||
 |         Empty lines          |
@@ -49,7 +49,7 @@ paragraph |An empty section of character data adds nothing, and one with text is
 == width 30 justify true
 |      A Full Description      |
 ||
-|A book in  two series, by  two|
+|A book in two series, by two|
 |authors|
 ||
 |         Empty lines          |
@@ -78,7 +78,7 @@ paragraph |An empty section of character data adds nothing, and one with text is
 == width 33 justify false
 |       A Full Description        |
 ||
-|A book  in  two  series,  by  two|
+|A book in two series, by two|
 |authors|
 ||
 |           Empty lines           |
@@ -105,7 +105,7 @@ paragraph |An empty section of character data adds nothing, and one with text is
 == width 33 justify true
 |       A Full Description        |
 ||
-|A book  in  two  series,  by  two|
+|A book in two series, by two|
 |authors|
 ||
 |           Empty lines           |
@@ -168,8 +168,9 @@ paragraph |An empty section of character data adds nothing, and one with text is
 == width 20 justify false
 | A Full Description |
 ||
-|A book in two series,|
-|by two authors|
+|A book in two|
+|series, by two|
+|authors|
 ||
 |    Empty lines     |
 |  This paragraph is|
@@ -188,7 +189,7 @@ paragraph |An empty section of character data adds nothing, and one with text is
 |number and its unit|
 |stays: 10 km.|
 ||
-|Emphasis   and   its|
+|Emphasis and its|
 |spaces|
 |  Here the emphasis|
 |has its spaces|
@@ -205,8 +206,9 @@ paragraph |An empty section of character data adds nothing, and one with text is
 == width 20 justify true
 | A Full Description |
 ||
-|A book in two series,|
-|by two authors|
+|A book in two|
+|series, by two|
+|authors|
 ||
 |    Empty lines     |
 |  This paragraph  is|
@@ -225,7 +227,7 @@ paragraph |An empty section of character data adds nothing, and one with text is
 |number and its  unit|
 |stays: 10 km.|
 ||
-|Emphasis   and   its|
+|Emphasis and its|
 |spaces|
 |  Here the  emphasis|
 |has    its    spaces|

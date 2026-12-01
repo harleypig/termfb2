@@ -29,9 +29,9 @@ title |1|
 paragraph |The text of the note.|
 == width 30 justify false
 |           Jane Doe           |
-|The Golden Sample: a title that|
-|is rather longer than a narrow|
-|terminal is wide|
+|The Golden Sample: a title|
+|that is rather longer than a|
+|narrow terminal is wide|
 |             A short epigraph.|
 |             Its Author|
 ||
@@ -44,7 +44,7 @@ paragraph |The text of the note.|
 |          therefore has to be|
 |          wrapped onto several|
 |          lines.|
-|          A   Very   Talkative|
+|          A Very Talkative|
 |          Author|
 |  The quick brown fox jumps|
 |over the lazy dog, and then|
@@ -82,9 +82,9 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 30 justify true
 |           Jane Doe           |
-|The Golden Sample: a title that|
-|is rather longer than a narrow|
-|terminal is wide|
+|The Golden Sample: a title|
+|that is rather longer than a|
+|narrow terminal is wide|
 |             A short epigraph.|
 |             Its Author|
 ||
@@ -135,21 +135,22 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 33 justify false
 |            Jane Doe             |
-|The Golden Sample: a title that is|
-|rather longer than a narrow|
+|The Golden Sample: a title that|
+|is rather longer than a narrow|
 |terminal is wide|
 |                A short epigraph.|
 |                Its Author|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow terminal and|
-|           therefore has to be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long that it cannot|
+|           fit into a single line|
+|           of a narrow terminal|
+|           and therefore has to|
+|           be wrapped onto|
+|           several lines.|
+|           A Very Talkative|
+|           Author|
 |  The quick brown fox jumps over|
 |the lazy dog, and then keeps|
 |running through the forest until|
@@ -183,21 +184,22 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 33 justify true
 |            Jane Doe             |
-|The Golden Sample: a title that is|
-|rather longer than a narrow|
+|The Golden Sample: a title that|
+|is rather longer than a narrow|
 |terminal is wide|
 |                A short epigraph.|
 |                Its Author|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow  terminal   and|
-|           therefore  has  to  be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long  that  it  cannot|
+|           fit into a single line|
+|           of a  narrow  terminal|
+|           and therefore  has  to|
+|           be    wrapped     onto|
+|           several lines.|
+|           A    Very    Talkative|
+|           Author|
 |  The quick brown fox jumps  over|
 |the  lazy  dog,  and  then  keeps|
 |running through the forest  until|
@@ -317,7 +319,7 @@ paragraph |The text of the note.|
 |       terminal and|
 |       therefore has|
 |       to be wrapped|
-|       onto  several|
+|       onto several|
 |       lines.|
 |       A Very|
 |       Talkative|
@@ -447,9 +449,10 @@ paragraph |The text of the note.|
 |note.|
 == width 25 justify false
 |        Jane Doe         |
-|The Golden Sample: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|The Golden Sample: a|
+|title that is rather|
+|longer than a narrow|
+|terminal is wide|
 |        A short epigraph.|
 |        Its Author|
 ||
@@ -505,9 +508,10 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 25 justify true
 |        Jane Doe         |
-|The Golden Sample: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|The Golden Sample: a|
+|title that is rather|
+|longer than a narrow|
+|terminal is wide|
 |        A short epigraph.|
 |        Its Author|
 ||

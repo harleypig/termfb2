@@ -777,8 +777,7 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 			if cellsOf(s, terminalCells) <= maxWidth {
 				formatted = append(formatted, center(s, maxWidth))
 			} else {
-				lines := formatSection(s, maxWidth, false, false)
-				formatted = append(formatted, lines...)
+				formatted = append(formatted, rows(s, maxWidth, maxWidth, false)...)
 			}
 
 		case Epigraph, EpigraphAuthor:
@@ -788,16 +787,15 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 			}
 
 			s := line.Text
-			if epiWidth < maxWidth {
+			if epiWidth <= maxWidth {
 				spNo := maxWidth - epiWidth
 				formatted = append(formatted, strings.Repeat(" ", spNo)+s)
 			} else {
 				// A long epigraph takes the right two thirds of the width.
-				mx := int(maxWidth * 2 / 3)
-				lines := formatSection(s, mx, justify, false)
-				for _, ss := range lines {
-					spNo := maxWidth - mx
-					formatted = append(formatted, strings.Repeat(" ", spNo)+ss)
+				mx := maxWidth * 2 / 3
+				shift := strings.Repeat(" ", maxWidth-mx)
+				for _, row := range rows(s, mx, mx, justify) {
+					formatted = append(formatted, shift+row)
 				}
 			}
 

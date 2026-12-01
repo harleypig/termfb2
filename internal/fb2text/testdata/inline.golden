@@ -198,9 +198,8 @@ paragraph |The second note.|
 |  The second note.|
 == width 33 justify false
 |      Tags Inside a Line[1]      |
-|           An epigraph with a|
-|           note[2] in it.|
-|           Its Author3|
+|An epigraph with a note[2] in it.|
+|Its Author3|
 ||
 |            [1] Links            |
 |  A link starts this paragraph.|
@@ -266,9 +265,8 @@ paragraph |The second note.|
 |  The second note.|
 == width 33 justify true
 |      Tags Inside a Line[1]      |
-|           An  epigraph  with   a|
-|           note[2] in it.|
-|           Its Author3|
+|An epigraph with a note[2] in it.|
+|Its Author3|
 ||
 |            [1] Links            |
 |  A link starts this paragraph.|
@@ -427,10 +425,12 @@ paragraph |The second note.|
 |                                       2                                        |
 |  The second note.|
 == width 20 justify false
-|Tags Inside a Line[1]|
+|Tags Inside a|
+|Line[1]|
 |       An epigraph|
-|       with a note[2]|
-|       in it.|
+|       with a|
+|       note[2] in|
+|       it.|
 |       Its Author3|
 ||
 |     [1] Links      |
@@ -531,10 +531,12 @@ paragraph |The second note.|
 |         2          |
 |  The second note.|
 == width 20 justify true
-|Tags Inside a Line[1]|
+|Tags Inside a|
+|Line[1]|
 |       An   epigraph|
-|       with a note[2]|
-|       in it.|
+|       with        a|
+|       note[2]    in|
+|       it.|
 |       Its Author3|
 ||
 |     [1] Links      |

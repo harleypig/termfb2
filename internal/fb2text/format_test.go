@@ -104,3 +104,79 @@ func TestWideTitleIsCentredByCells(t *testing.T) {
 	checkRows(t, formatted(t, []Line{{Kind: Title, Text: "中文标题"}}, 20, false), "      中文标题      ")
 	checkRows(t, formatted(t, []Line{{Kind: Title, Text: "中文标题"}}, 21, false), "      中文标题       ")
 }
+
+// checkWidth fails the test for a row that takes more cells than width.
+func checkWidth(t *testing.T, rows []string, width int) {
+	t.Helper()
+	for i, row := range rows {
+		if w := cellsOf(row, terminalCells); w > width {
+			t.Errorf("row %d %q takes %d cells, more than %d", i+1, row, w, width)
+		}
+	}
+}
+
+// A title too long for one row is broken at its spaces into rows no wider
+// than the width, counting the space that joins each word, and is not
+// stretched. It used to be one cell too wide at width 30, and with
+// justification off its row before the last was stretched.
+func TestLongTitleRows(t *testing.T) {
+	title := []Line{{Kind: Title, Text: "The Golden Sample: a title that is rather longer than a narrow terminal is wide"}}
+	for _, justify := range []bool{false, true} {
+		got := formatted(t, title, 30, justify)
+		checkRows(t, got, "The Golden Sample: a title", "that is rather longer than a", "narrow terminal is wide")
+	}
+
+	// in cells: a title of wide characters that does not fit
+	got := formatted(t, []Line{{Kind: Title, Text: "中文标题中文标题 中文标题"}}, 20, false)
+	checkRows(t, got, "中文标题中文标题", "中文标题")
+}
+
+// With justification off no row of an epigraph is stretched: the name of a
+// long author used to be when the epigraph took two thirds of the width.
+// With it on, every row of a line of the epigraph but its last fills the
+// two thirds.
+func TestEpigraphAuthorIsNotStretched(t *testing.T) {
+	lines := []Line{
+		{Kind: Epigraph, Text: "An epigraph that is so long that it cannot fit into a single line of a narrow terminal and therefore has to be wrapped onto several lines."},
+		{Kind: EpigraphAuthor, Text: "A Very Talkative Author"},
+	}
+	shift := strings.Repeat(" ", 10)
+
+	got := formatted(t, lines, 30, false)
+	checkRows(t, got,
+		shift+"An epigraph that is",
+		shift+"so long that it",
+		shift+"cannot fit into a",
+		shift+"single line of a",
+		shift+"narrow terminal and",
+		shift+"therefore has to be",
+		shift+"wrapped onto several",
+		shift+"lines.",
+		shift+"A Very Talkative",
+		shift+"Author",
+	)
+
+	got = formatted(t, lines, 30, true)
+	checkWidth(t, got, 30)
+	for i, row := range got {
+		last := i == 7 || i == 9
+		if w := cellsOf(row, terminalCells); !last && w != 30 {
+			t.Errorf("justified row %d %q takes %d cells, want 30", i+1, row, w)
+		}
+		if last && strings.Contains(strings.TrimLeft(row, " "), "  ") {
+			t.Errorf("the last row of a line is stretched: %q", row)
+		}
+	}
+}
+
+// An epigraph whose longest line is exactly as wide as the window ends at
+// its right edge like any epigraph that fits; it used to be broken into the
+// right two thirds.
+func TestEpigraphAsWideAsTheWindow(t *testing.T) {
+	lines := []Line{
+		{Kind: Epigraph, Text: "Twenty-five cells, really"},
+		{Kind: EpigraphAuthor, Text: "Somebody"},
+	}
+	checkRows(t, formatted(t, lines, 25, false), "Twenty-five cells, really", "Somebody")
+	checkRows(t, formatted(t, lines, 26, false), " Twenty-five cells, really", " Somebody")
+}

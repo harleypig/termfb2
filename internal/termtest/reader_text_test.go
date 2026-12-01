@@ -271,16 +271,15 @@ func TestReaderNotesFollowTheBook(t *testing.T) {
 	}
 }
 
-// #49: a wrapped line can be one character wider than the reader, and the
-// reader cuts it at the right edge. In the 80 column terminal the title of
-// english.fb2 ends "...than a narrow terminal is wid", and two lines of the
-// long epigraph lose their last letter in the same way ("into a", "has to").
+// #49: a wrapped line was one character wider than the reader when the
+// formatter forgot the space that joins a word, and the reader cut it at the
+// right edge. In the 80 column terminal the title of english.fb2 ended
+// "...than a narrow terminal is wid", and two lines of the long epigraph
+// lost their last letter in the same way ("into a", "has to").
 func TestReaderWideLineIsNotCut(t *testing.T) {
-	t.Skip("known bug: #49 - a wrapped line can be one character wider than the reader and is cut at the right edge")
-
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
-	s.WaitTitle("[1/33] J.Doe - The Golden Sample")
+	s.WaitTitle(goldenPosition(0) + " J.Doe - The Golden Sample")
 	s.WaitFor("The Golden Sample: a title")
 
 	// Wherever the lines are broken, every word is whole on some row.

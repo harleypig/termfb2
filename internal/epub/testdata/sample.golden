@@ -83,7 +83,7 @@ paragraph |The last paragraph of the book.|
 |          therefore has to be|
 |          wrapped onto several|
 |          lines.|
-|          A   Very   Talkative|
+|          A Very Talkative|
 |          Author|
 |  The quick brown fox jumps|
 |over the lazy dog, and then|
@@ -270,13 +270,14 @@ paragraph |The last paragraph of the book.|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow terminal and|
-|           therefore has to be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long that it cannot|
+|           fit into a single line|
+|           of a narrow terminal|
+|           and therefore has to|
+|           be wrapped onto|
+|           several lines.|
+|           A Very Talkative|
+|           Author|
 |  The quick brown fox jumps over|
 |the lazy dog, and then keeps|
 |running through the forest until|
@@ -359,13 +360,14 @@ paragraph |The last paragraph of the book.|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow  terminal   and|
-|           therefore  has  to  be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long  that  it  cannot|
+|           fit into a single line|
+|           of a  narrow  terminal|
+|           and therefore  has  to|
+|           be    wrapped     onto|
+|           several lines.|
+|           A    Very    Talkative|
+|           Author|
 |  The quick brown fox jumps  over|
 |the  lazy  dog,  and  then  keeps|
 |running through the forest  until|
@@ -595,7 +597,7 @@ paragraph |The last paragraph of the book.|
 |       terminal and|
 |       therefore has|
 |       to be wrapped|
-|       onto  several|
+|       onto several|
 |       lines.|
 |       A Very|
 |       Talkative|
@@ -826,8 +828,9 @@ paragraph |The last paragraph of the book.|
 == width 25 justify false
 |       Jane Q. Doe       |
 |The Golden EPUB: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|that is rather longer|
+|than a narrow terminal is|
+|wide|
 |        A short epigraph.|
 |        Its Author|
 ||
@@ -932,8 +935,9 @@ paragraph |The last paragraph of the book.|
 == width 25 justify true
 |       Jane Q. Doe       |
 |The Golden EPUB: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|that is rather longer|
+|than a narrow terminal is|
+|wide|
 |        A short epigraph.|
 |        Its Author|
 ||

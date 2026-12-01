@@ -18,7 +18,7 @@ func TestOpenBookPageAndQuit(t *testing.T) {
 	s := Start(t, Options{Dir: dir}, book)
 
 	// The title line: percent read, line of total, author and title.
-	s.WaitTitle("[3%] [1/33] J.Doe - The Golden Sample")
+	s.WaitTitle(goldenTitle(0))
 	text := s.Text()
 	if got := strings.TrimSpace(text[0]); got != "Jane Doe" {
 		t.Errorf("first line of text = %q, want the centred title %q", got, "Jane Doe")
@@ -31,7 +31,7 @@ func TestOpenBookPageAndQuit(t *testing.T) {
 	// One page down: the last visible line becomes the first.
 	lastVisible := text[len(text)-1]
 	s.Press("PageDown")
-	s.WaitTitle("[66%] [22/33]")
+	s.WaitTitle(position(21, goldenLines))
 	if got := s.Text()[0]; got != lastVisible {
 		t.Errorf("after a page down the first line is %q, want the line that was last: %q", got, lastVisible)
 	}
@@ -50,8 +50,8 @@ func TestOpenBookPageAndQuit(t *testing.T) {
 
 	// What was read is saved.
 	gotBook, line, total := s.LastFile()
-	if gotBook != book || line != 21 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 21/33", gotBook, line, total, book)
+	if gotBook != book || line != 21 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 21/%d", gotBook, line, total, book, goldenLines)
 	}
 	if records := s.LibraryRecords(); len(records) != 1 {
 		t.Errorf("library records = %v, want one", records)
@@ -66,7 +66,7 @@ func TestQuitNeedsCtrlQTwice(t *testing.T) {
 	// Once is not enough, and another key in between starts over: after
 	// Ctrl+Q, j, Ctrl+Q the program must still run.
 	s.Press("C-q", "j")
-	s.WaitGone("[1/33]")
+	s.WaitGone(goldenPosition(0))
 	s.Press("C-q")
 	time.Sleep(500 * time.Millisecond)
 	if !s.Running() {
@@ -90,7 +90,7 @@ func TestLibraryOpensAndCloses(t *testing.T) {
 	}
 
 	s.Press("Escape")
-	s.WaitTitle("[1/33] J.Doe - The Golden Sample")
+	s.WaitTitle(goldenPosition(0) + " J.Doe - The Golden Sample")
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
