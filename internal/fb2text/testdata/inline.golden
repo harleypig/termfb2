@@ -1,45 +1,47 @@
 == info
 {FirstName:Ann LastName:Inline Title:Tags Inside a Line Sequence:Inline Language:en Genre:reference}
 == parsed
-|{{title}}Tags Inside a Line[1]|
-|{{epi}}An epigraph with a note[2] in it.|
-|{{epiauth}}Its Author3|
-|{{section}}|
-|{{title}}[1] Links|
-|A link starts this paragraph.|
-|In the middle of this paragraph there is a note[1] and the text goes on after it.|
-|This paragraph ends with a note[2]|
-|Two notes in one paragraph: the first[1] and the second[2], and some text after them.|
-|[1]|
-|A link {{emon}}inside[1] emphasis{{emoff}}, and a link with {{emon}}strong{{emoff}} words in it.|
-|A paragraph after a picture that stands between paragraphs.|
-|{{section}}|
-|{{title}}Other tags|
-|Sub at the start, H2O in the middle, and at the end xi|
-|Sup at the start, E = mc2 in the middle, and at the end xn|
-|Struck at the start, a struck out word in the middle, and at the end struck|
-|Code at the start, a call of ParseBook(name, true) in the middle, and at the end nil|
-|Style at the start, a lorem ipsum in the middle, and at the end finis|
-|All of them {{emon}}inside emphasis: x1, y2, struck, code, style{{emoff}} and after it.|
-|Tags in tags: ai2, and that is all.|
-||
-|A picture starts this paragraph.|
-|A picture in the middle of a paragraph, and a picture, right before a comma.|
-|A picture ends this paragraph.|
-|A subtitle with a note[2]|
-|A line of a poem with a note,[1]|
-|and a {{emon}}second{{emoff}} line with x2 in it.|
-|The Poet[2]|
-|A quotation[1] inside the text.|
-|Quoted Person Author|
-|The last paragraph of the book.|
-|{{title}}Notes|
-|{{section}}|
-|{{title}}1|
-|The first note, with a link in it.|
-|{{section}}|
-|{{title}}2|
-|The second note.|
+title |Tags Inside a Line[1]|
+epigraph |An epigraph with a note[2] in it.|
+epigraph author |Its Author3|
+section
+title |[1] Links|
+paragraph |A link starts this paragraph.|
+paragraph |In the middle of this paragraph there is a note[1] and the text goes on after it.|
+paragraph |This paragraph ends with a note[2]|
+paragraph |Two notes in one paragraph: the first[1] and the second[2], and some text after them.|
+paragraph |[1]|
+paragraph |A link inside[1] emphasis, and a link with strong words in it.| [7:25 "inside[1] emphasis"] [43:49 "strong"]
+paragraph |A paragraph after a picture that stands between paragraphs.|
+section
+title |Other tags|
+paragraph |Sub at the start, H2O in the middle, and at the end xi|
+paragraph |Sup at the start, E = mc2 in the middle, and at the end xn|
+paragraph |Struck at the start, a struck out word in the middle, and at the end struck|
+paragraph |Code at the start, a call of ParseBook(name, true) in the middle, and at the end nil|
+paragraph |Style at the start, a lorem ipsum in the middle, and at the end finis|
+paragraph |All of them inside emphasis: x1, y2, struck, code, style and after it.| [12:56 "inside emphasis: x1, y2, struck, code, style"]
+paragraph |Tags in tags: ai2, and that is all.|
+paragraph |Emphasis strong [1] [2] sub sup code: tags with nothing but a space between them.| [0:8 "Emphasis"] [9:15 "strong"]
+paragraph |A line break between two tags, one two, and a space between the last tag and the end: three| [31:34 "one"] [35:38 "two"]
+empty line
+paragraph |A picture starts this paragraph.|
+paragraph |A picture in the middle of a paragraph, and a picture, right before a comma.|
+paragraph |A picture ends this paragraph.|
+paragraph |A subtitle with a note[2]|
+paragraph |A line of a poem with a note,[1]|
+paragraph |and a second line with x2 in it.| [6:12 "second"]
+paragraph |The Poet[2]|
+paragraph |A quotation[1] inside the text.|
+paragraph |Quoted Person Author|
+paragraph |The last paragraph of the book.|
+title |Notes|
+section
+title |1|
+paragraph |The first note, with a link in it.|
+section
+title |2|
+paragraph |The second note.|
 == width 30 justify false
 |    Tags Inside a Line[1]     |
 |          An epigraph with a|
@@ -84,6 +86,13 @@
 |code, style and after it.|
 |  Tags in tags: ai2, and that|
 |is all.|
+|  Emphasis strong [1] [2] sub|
+|sup code: tags with nothing|
+|but a space between them.|
+|  A line break between two|
+|tags, one two, and a space|
+|between the last tag and the|
+|end: three|
 |  |
 |A   picture   starts    this|
 |paragraph.|
@@ -154,6 +163,13 @@
 |code, style and after it.|
 |  Tags in tags: ai2, and  that|
 |is all.|
+|  Emphasis strong [1] [2]  sub|
+|sup code:  tags  with  nothing|
+|but a space between them.|
+|  A  line  break  between  two|
+|tags, one  two,  and  a  space|
+|between the last  tag and  the|
+|end: three|
 |  |
 |A   picture   starts    this|
 |paragraph.|
@@ -221,6 +237,12 @@
 |after it.|
 |Tags in tags: ai2, and that  is|
 |all.|
+|  Emphasis strong [1] [2] sub|
+|sup code: tags with nothing but|
+|a space between them.|
+|  A line break between two tags,|
+|one two, and a space between the|
+|last tag and the end: three|
 |  |
 |A picture starts this paragraph.|
 |  A picture in the middle of a|
@@ -283,6 +305,12 @@
 |after it.|
 |Tags in tags: ai2, and that  is|
 |all.|
+|  Emphasis  strong  [1]  [2]  sub|
+|sup code: tags  with nothing  but|
+|a space between them.|
+|  A line break between two  tags,|
+|one two, and a space between  the|
+|last tag and the end: three|
 |  |
 |A picture starts this paragraph.|
 |  A picture  in the  middle of  a|
@@ -329,6 +357,10 @@
 |  Style at the start, a lorem ipsum in the middle, and at the end finis|
 |  All of them inside emphasis: x1, y2, struck, code, style and after it.|
 |  Tags in tags: ai2, and that is all.|
+|Emphasis strong [1] [2] sub  sup code: tags with  nothing but a space  between|
+|them.|
+|  A line break between two tags, one two, and a space between the last tag and|
+|the end: three|
 |  |
 |  A picture starts this paragraph.|
 |  A picture in the middle of a paragraph, and a picture, right before a comma.|
@@ -372,6 +404,10 @@
 |  Style at the start, a lorem ipsum in the middle, and at the end finis|
 |  All of them inside emphasis: x1, y2, struck, code, style and after it.|
 |  Tags in tags: ai2, and that is all.|
+|Emphasis strong [1] [2] sub  sup code: tags with  nothing but a space  between|
+|them.|
+|  A line break between two tags, one two,  and a space between the last tag  and|
+|the end: three|
 |  |
 |  A picture starts this paragraph.|
 |  A picture in the middle of a paragraph, and a picture, right before a comma.|
@@ -452,6 +488,17 @@
 |after it.|
 |  Tags in tags:|
 |ai2, and that is all.|
+|  Emphasis strong|
+|[1] [2] sub sup|
+|code: tags with|
+|nothing but a space|
+|between them.|
+|  A line break|
+|between two tags,|
+|one two, and a|
+|space between the|
+|last tag and the|
+|end: three|
 |  |
 |  A picture starts|
 |this paragraph.|
@@ -545,6 +592,17 @@
 |after it.|
 |  Tags   in    tags:|
 |ai2, and that is all.|
+|  Emphasis    strong|
+|[1]  [2]   sub   sup|
+|code:   tags    with|
+|nothing but a  space|
+|between them.|
+|  A    line    break|
+|between  two   tags,|
+|one   two,   and   a|
+|space  between   the|
+|last  tag  and   the|
+|end: three|
 |  |
 |  A  picture  starts|
 |this paragraph.|
@@ -628,6 +686,14 @@
 |after it.|
 |  Tags in tags: ai2, and|
 |that is all.|
+|  Emphasis strong [1]|
+|[2] sub sup code: tags|
+|with nothing but a space|
+|between them.|
+|  A line break between|
+|two tags, one two, and a|
+|space between the last|
+|tag and the end: three|
 |  |
 |A picture  starts  this|
 |paragraph.|
@@ -708,6 +774,14 @@
 |after it.|
 |  Tags in tags: ai2,  and|
 |that is all.|
+|  Emphasis   strong   [1]|
+|[2] sub  sup  code:  tags|
+|with nothing but a  space|
+|between them.|
+|  A  line  break  between|
+|two tags, one two, and  a|
+|space  between  the  last|
+|tag and the end: three|
 |  |
 |A picture  starts  this|
 |paragraph.|

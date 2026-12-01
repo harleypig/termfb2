@@ -52,9 +52,7 @@ func goldenOutput(t *testing.T, bookPath string) string {
 	fmt.Fprintf(&out, "== info\n%+v\n", info)
 
 	out.WriteString("== parsed\n")
-	for _, line := range parsed {
-		fmt.Fprintf(&out, "|%s|\n", line)
-	}
+	out.WriteString(show(parsed))
 
 	for _, width := range []int{30, 33, 80, 20, 25} {
 		for _, justify := range []bool{false, true} {

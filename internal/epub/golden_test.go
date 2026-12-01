@@ -204,7 +204,7 @@ func TestGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out.WriteString(show(lines))
+			out.WriteString(showText(lines))
 		}
 	}
 	got := out.String()
