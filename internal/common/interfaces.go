@@ -41,9 +41,11 @@ type BookDb interface {
 	SetFilter(filter string)
 	Filter() string
 	FilteredBooks() []BookRecord
+	Books() []BookRecord
 	DeleteBookByIndex(index int) error
 	UpdateBookInDb(bookPath string, position, length int, bookInfo *BookRecord) error
 	SetSortMode(field string, asc bool)
 	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)
+	RekeyBook(oldPath, newPath string) error
 }

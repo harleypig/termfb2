@@ -1684,3 +1684,135 @@ func TestUpdateGivesARecordItsNumber(t *testing.T) {
 		t.Errorf("the record was written again for the same number: %v", err)
 	}
 }
+
+// Books lists every record, also those the filter hides, and hands out
+// copies.
+func TestBooksIgnoresTheFilter(t *testing.T) {
+	d := openDb(t, newLibrary(t))
+	d.SetFilter("bradbury")
+	checkTitles(t, "filtered", d.FilteredBooks(), "Dandelion Wine")
+
+	// the order of the records read from disk is that of their file names
+	books := d.Books()
+	got := strings.Split(titles(books), " | ")
+	slices.Sort(got)
+	if want := []string{"Childhood's End", "Dandelion Wine", "Foundation"}; !slices.Equal(got, want) {
+		t.Errorf("all books = %q, want %q", got, want)
+	}
+
+	for i := range books {
+		books[i].Title = "changed"
+	}
+	if got, _ := d.BookByFilePath(pathFoundation); got.Title != "Foundation" {
+		t.Errorf("a change to the result of Books changed the library: %q", got.Title)
+	}
+	if got := openDb(t, t.TempDir()).Books(); len(got) != 0 {
+		t.Errorf("an empty library has books: %+v", got)
+	}
+}
+
+// RekeyBook moves a record to another path, on disk and in memory, and
+// keeps the rest of it.
+func TestRekeyBook(t *testing.T) {
+	const newPath = "/library/a/foundation.fb2"
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+	d.SetSortMode(common.FIELD_FILEPATH, true)
+	checkTitles(t, "before", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
+	before, _ := d.BookByFilePath(pathFoundation)
+
+	if err := d.RekeyBook(pathFoundation, newPath); err != nil {
+		t.Fatalf("RekeyBook: %v", err)
+	}
+
+	want := before
+	want.FilePath = newPath
+	for _, lib := range []struct {
+		name string
+		d    *FileDb
+	}{{"in memory", d}, {"on disk", openDb(t, dir)}} {
+		if _, found := lib.d.BookByFilePath(pathFoundation); found {
+			t.Errorf("%s: the old path still has a record", lib.name)
+		}
+		if got, found := lib.d.BookByFilePath(newPath); !found || got != want {
+			t.Errorf("%s: record = %+v, want %+v", lib.name, got, want)
+		}
+		if n := len(lib.d.Books()); n != 3 {
+			t.Errorf("%s: %d books, want 3", lib.name, n)
+		}
+	}
+	// "/library" sorts after "/books"
+	checkTitles(t, "after", d.FilteredBooks(), "Dandelion Wine", "Childhood's End", "Foundation")
+
+	// a later update goes to the record under its new path
+	if err := d.UpdateBookInDb(newPath, 60, 100, nil); err != nil {
+		t.Fatalf("UpdateBookInDb: %v", err)
+	}
+	if got, _ := openDb(t, dir).BookByFilePath(newPath); got.LineLast != 60 || got.Id != before.Id {
+		t.Errorf("record after the update = %+v, want line 60 and ID %s", got, before.Id)
+	}
+}
+
+// RekeyBook refuses what would leave the library with two records under
+// one path, or would rename nothing, and changes nothing then.
+func TestRekeyBookRefused(t *testing.T) {
+	tests := []struct {
+		name             string
+		oldPath, newPath string
+		wantErr          string
+	}{
+		{"no record under the old path", "/books/none.fb2", "/library/none.fb2", "it is not in the library"},
+		{"a record under the new path", pathFoundation, pathDandelion, "has a record already"},
+		{"the same path", pathFoundation, pathFoundation, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := newLibrary(t)
+			d := openDb(t, dir)
+			before := d.Books()
+
+			err := d.RekeyBook(tt.oldPath, tt.newPath)
+			if tt.wantErr == "" && err != nil {
+				t.Errorf("error = %v, want none", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Errorf("error = %v, want one that says %q", err, tt.wantErr)
+			}
+			if got := d.Books(); !reflect.DeepEqual(got, before) {
+				t.Errorf("library in memory changed:\n got  %+v\n want %+v", got, before)
+			}
+			if got := openDb(t, dir).Books(); !reflect.DeepEqual(got, before) {
+				t.Errorf("library on disk changed:\n got  %+v\n want %+v", got, before)
+			}
+		})
+	}
+}
+
+// A record that cannot be written keeps its old path, in memory and on
+// disk.
+func TestRekeyFailureKeepsMemoryUnchanged(t *testing.T) {
+	const newPath = "/library/foundation.fb2"
+	dir := newLibrary(t)
+	d := openDb(t, dir)
+	book, _ := d.BookByFilePath(pathFoundation)
+	recordPath := filepath.Join(booksDir(dir), book.Id+".json")
+	if err := os.Mkdir(recordPath+".tmp", 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	err := d.RekeyBook(pathFoundation, newPath)
+	if err == nil || !strings.Contains(err.Error(), pathFoundation) {
+		t.Fatalf("error = %v, want one that names %s", err, pathFoundation)
+	}
+	for _, lib := range []struct {
+		name string
+		d    *FileDb
+	}{{"in memory", d}, {"on disk", openDb(t, dir)}} {
+		if got, found := lib.d.BookByFilePath(pathFoundation); !found || got != book {
+			t.Errorf("%s: record under the old path = %+v, want %+v", lib.name, got, book)
+		}
+		if _, found := lib.d.BookByFilePath(newPath); found {
+			t.Errorf("%s: the new path has a record", lib.name)
+		}
+	}
+}

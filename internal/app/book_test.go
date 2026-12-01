@@ -388,7 +388,7 @@ func TestRecordBookGivesAnOldRecordItsNumber(t *testing.T) {
 	// the record as an earlier version saved it: the series without a number
 	old := BookRecordFromInfo(s.book.Info)
 	old.SequenceNumber = ""
-	if err := s.library.UpdateBookInDb(s.libraryRecordKey(s.file), 3, len(s.lines), &old); err != nil {
+	if err := s.library.UpdateBookInDb(s.file, 3, len(s.lines), &old); err != nil {
 		t.Fatal(err)
 	}
 	if saved := savedLibrary(t); len(saved) != 1 || saved[0].SequenceNumber != "" {
@@ -405,5 +405,34 @@ func TestRecordBookGivesAnOldRecordItsNumber(t *testing.T) {
 	}
 	if got := saved[0]; got.Sequence != "Samples" || got.SequenceNumber != "1" || got.LineLast != 3 {
 		t.Errorf("record = %+v, want the series Samples, number 1, at line 3", got)
+	}
+}
+
+// If the old record of a book cannot be moved to the stored name, the
+// progress is saved in it under its old name all the same, and the reason is
+// told.
+func TestRecordBookWhenTheOldRecordCannotBeMoved(t *testing.T) {
+	s, _ := newTestSession(t)
+	openSampleBook(t, s)
+	oldName := rawPath(filepath.Dir(s.file), ".", filepath.Base(s.file))
+	moveErr := errors.New("library is read-only")
+	fake := &fakeDb{books: []common.BookRecord{{FilePath: oldName}}, rekeyErr: moveErr}
+	s.library = fake
+	s.position = 4
+
+	err := s.recordBook()
+	if !errors.Is(err, moveErr) {
+		t.Errorf("recordBook error = %v, want %v", err, moveErr)
+	}
+	if fake.updates != 1 || fake.lastPath != oldName || fake.lastPosition != 4 {
+		t.Errorf("saved %d time(s), last under %q at %d; want once, under %q at 4",
+			fake.updates, fake.lastPath, fake.lastPosition, oldName)
+	}
+
+	// a save that fails as well is told after the move
+	saveErr := errors.New("cannot save the progress")
+	fake.updateErr = saveErr
+	if err := s.recordBook(); !errors.Is(err, moveErr) || !errors.Is(err, saveErr) {
+		t.Errorf("recordBook error = %v, want both %v and %v", err, moveErr, saveErr)
 	}
 }

@@ -424,6 +424,50 @@ func (db *FileDb) FilteredBooks() []common.BookRecord {
 	return db.filtered
 }
 
+// Books returns every book of the library, whatever the filter, in the order
+// the records were loaded or added. Like FilteredBooks it is a snapshot.
+func (db *FileDb) Books() []common.BookRecord {
+	books := make([]common.BookRecord, 0, len(db.books))
+	for _, b := range db.books {
+		books = append(books, *b)
+	}
+	return books
+}
+
+// RekeyBook changes the file path a record is kept under from oldPath to
+// newPath; the rest of the record stays as it is. It is for a record saved
+// under another spelling of the name of its book.
+//
+// It is an error if there is no record under oldPath, or if there is one
+// under newPath already: the library keeps one record per path. If the
+// record cannot be written, the error is returned and the library is left as
+// it was.
+func (db *FileDb) RekeyBook(oldPath, newPath string) error {
+	if oldPath == newPath {
+		return nil
+	}
+
+	book, found := db.byPath[oldPath]
+	if !found {
+		return fmt.Errorf("cannot rename the library record of %s: it is not in the library", oldPath)
+	}
+	if _, taken := db.byPath[newPath]; taken {
+		return fmt.Errorf("cannot rename the library record of %s: %s has a record already", oldPath, newPath)
+	}
+
+	updated := *book
+	updated.FilePath = newPath
+	if err := db.store.write(updated.Id, &updated); err != nil {
+		return fmt.Errorf("cannot rename the library record of %s: %w", oldPath, err)
+	}
+	*book = updated
+
+	// The path is a column of the list: the book can move in the sort order,
+	// or in or out of the filtered view.
+	db.rebuild()
+	return nil
+}
+
 // DeleteBookByIndex deletes a book by its index in FilteredBooks. An index
 // outside the list deletes nothing and is not an error.
 //

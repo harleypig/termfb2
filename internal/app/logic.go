@@ -341,6 +341,7 @@ func BookRecordFromInfo(info fbutils.BookInfo) common.BookRecord {
 	brec.Title = info.Title
 	brec.Language = info.Language
 	brec.Sequence = info.Sequence
+	brec.SequenceNumber = info.SequenceNumber
 	brec.Genre = info.Genre
 
 	return brec

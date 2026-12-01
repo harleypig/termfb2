@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,10 @@ type fakeDb struct {
 	onUpdate func()
 	// deleteErr is returned by DeleteBookByIndex
 	deleteErr error
+	// rekeyed are the RekeyBook calls, each as the old and the new path;
+	// rekeyErr is returned by RekeyBook, which changes nothing then
+	rekeyed  [][2]string
+	rekeyErr error
 }
 
 type sortCall struct {
@@ -50,6 +55,27 @@ func (f *fakeDb) SetFilter(filter string) {
 func (f *fakeDb) Filter() string { return f.filter }
 
 func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
+
+// Books returns every book; the fake does not filter.
+func (f *fakeDb) Books() []common.BookRecord { return f.books }
+
+// RekeyBook gives the first record under oldPath the path newPath. The books
+// are copied first, as a test may share them between fakes.
+func (f *fakeDb) RekeyBook(oldPath, newPath string) error {
+	f.rekeyed = append(f.rekeyed, [2]string{oldPath, newPath})
+	if f.rekeyErr != nil {
+		return f.rekeyErr
+	}
+
+	f.books = slices.Clone(f.books)
+	for i := range f.books {
+		if f.books[i].FilePath == oldPath {
+			f.books[i].FilePath = newPath
+			break
+		}
+	}
+	return nil
+}
 
 func (f *fakeDb) DeleteBookByIndex(index int) error {
 	f.deleted = append(f.deleted, index)
@@ -1260,11 +1286,11 @@ func TestHandleConfirmKey(t *testing.T) {
 func TestBookRecordFromInfo(t *testing.T) {
 	info := fbutils.BookInfo{
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-		Sequence: "Samples", Language: "en", Genre: "sf",
+		Sequence: "Samples", SequenceNumber: "2", Language: "en", Genre: "sf",
 	}
 	want := common.BookRecord{
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-		Sequence: "Samples", Language: "en", Genre: "sf",
+		Sequence: "Samples", SequenceNumber: "2", Language: "en", Genre: "sf",
 	}
 	if got := BookRecordFromInfo(info); got != want {
 		t.Errorf("BookRecordFromInfo() = %+v, want %+v", got, want)

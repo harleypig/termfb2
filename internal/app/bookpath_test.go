@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -250,12 +251,18 @@ func TestLibraryRecord(t *testing.T) {
 					tt.name, portable, found, b.LineLast, tt.wantLine)
 			}
 
-			wantKey := BookStoredPath(&s.conf, tt.bookName)
-			if found {
-				wantKey = library[tt.wantLine-1].FilePath
+			// The key is always the stored name. A record found under
+			// another key is moved to it first.
+			stored := BookStoredPath(&s.conf, tt.bookName)
+			if key, err := s.libraryRecordKey(tt.bookName); key != stored || err != nil {
+				t.Errorf("%s (portable %v): libraryRecordKey = %q, %v; want %q", tt.name, portable, key, err, stored)
 			}
-			if key := s.libraryRecordKey(tt.bookName); key != wantKey {
-				t.Errorf("%s (portable %v): libraryRecordKey = %q, want %q", tt.name, portable, key, wantKey)
+			var wantRekeyed [][2]string
+			if found && b.FilePath != stored {
+				wantRekeyed = [][2]string{{b.FilePath, stored}}
+			}
+			if !reflect.DeepEqual(db.rekeyed, wantRekeyed) {
+				t.Errorf("%s (portable %v): records moved %q, want %q", tt.name, portable, db.rekeyed, wantRekeyed)
 			}
 		}
 	}
@@ -273,19 +280,49 @@ func TestLibraryRecord(t *testing.T) {
 		if _, found := s.libraryRecord(canonical); found {
 			t.Error("a record was found without a library")
 		}
-		if key := s.libraryRecordKey(canonical); key != canonical {
-			t.Errorf("libraryRecordKey = %q, want %q", key, canonical)
+		if key, err := s.libraryRecordKey(canonical); key != canonical || err != nil {
+			t.Errorf("libraryRecordKey = %q, %v; want %q", key, err, canonical)
 		}
 	})
 
-	t.Run("filter is put back", func(t *testing.T) {
+	// The search looks at all the books and leaves the filter of the
+	// library dialog alone: changing it rebuilds the list twice (#42).
+	t.Run("filter is not touched", func(t *testing.T) {
 		db := &fakeDb{books: library, filter: "tolstoy"}
 		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
 		if _, found := s.libraryRecord(filepath.Join(binPath, "relative.fb2")); !found {
 			t.Error("the record was not found")
 		}
-		if db.filter != "tolstoy" {
-			t.Errorf("filter = %q after the search, want it put back", db.filter)
+		if db.filter != "tolstoy" || db.setFilterCalls != 0 {
+			t.Errorf("filter = %q, set %d time(s); want it left as it was", db.filter, db.setFilterCalls)
+		}
+	})
+
+	// A record under the stored name wins over one under an old name, and
+	// the old one is left as it is (merging them is not done here).
+	t.Run("records under the stored name and an old name", func(t *testing.T) {
+		stored := filepath.Join(binPath, "both.fb2")
+		db := &fakeDb{books: []common.BookRecord{
+			{FilePath: "both.fb2", LineLast: 1},
+			{FilePath: stored, LineLast: 2},
+		}}
+		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
+		if b, found := s.libraryRecord("both.fb2"); !found || b.LineLast != 2 {
+			t.Errorf("found %v, line %d; want the record under the stored name, line 2", found, b.LineLast)
+		}
+		if key, err := s.libraryRecordKey("both.fb2"); key != stored || err != nil || len(db.rekeyed) != 0 {
+			t.Errorf("libraryRecordKey = %q, %v, records moved %q; want %q and nothing moved", key, err, db.rekeyed, stored)
+		}
+	})
+
+	// A record that cannot be moved keeps its old key, which is returned
+	// with the error, so the progress is saved in it.
+	t.Run("record cannot be moved", func(t *testing.T) {
+		moveErr := errors.New("library is read-only")
+		db := &fakeDb{books: library, rekeyErr: moveErr}
+		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
+		if key, err := s.libraryRecordKey("relative.fb2"); key != "relative.fb2" || !errors.Is(err, moveErr) {
+			t.Errorf("libraryRecordKey = %q, %v; want the old key and %v", key, err, moveErr)
 		}
 	})
 }
@@ -486,7 +523,8 @@ func binDirForTest(t *testing.T) string {
 // The data of an earlier version keeps working without a migration: a last
 // file and library records with a relative name (saved while running from
 // the directory of the executable) or with an absolute name that is not
-// cleaned. The records are found and updated, not duplicated.
+// cleaned. The records are found, not duplicated, and moved to the stored
+// name when their book is saved, with everything else they hold (#42).
 func TestStartupWithOldStyleNames(t *testing.T) {
 	binDir := binDirForTest(t)
 	booksDir := filepath.Join(binDir, "old-style-books")
@@ -523,8 +561,25 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 		}
 	}
 
+	oldRecords := map[string]common.BookRecord{}
+	for _, b := range libraryBooks(t) {
+		oldRecords[b.FilePath] = b
+	}
+
 	// The current directory is neither the executable's nor a book's.
 	t.Chdir(t.TempDir())
+
+	// A filter that hides the book does not hide its record from the
+	// search, and is left as it was.
+	s := mustNewSession(t)
+	s.OpenLibrary()
+	s.library.SetFilter("no such book")
+	if b, found := s.libraryRecord(relBook); !found || b.FilePath != oldRelName {
+		t.Errorf("with a filter: found %v, record %q; want %q", found, b.FilePath, oldRelName)
+	}
+	if got := s.library.Filter(); got != "no such book" {
+		t.Errorf("filter = %q after the search, want it as it was", got)
+	}
 
 	// No argument: the relative last book is opened from the directory of
 	// the executable and continues from the position of the last file.
@@ -552,28 +607,27 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	}
 	readTo(t, third, 7)
 
-	// The records were updated under the keys they had.
+	// The records are under the stored names now, each the record it was
+	// with its progress updated.
 	books := libraryBooks(t)
 	if len(books) != 2 {
 		t.Fatalf("library has %d books, want the 2 it had: %+v", len(books), books)
 	}
-	want := map[string]int{oldRelName: 7, oldAbsName: 6}
+	want := map[string]struct {
+		oldName string
+		line    int
+	}{relBook: {oldRelName, 7}, absBook: {oldAbsName, 6}}
 	for _, b := range books {
-		line, ok := want[b.FilePath]
-		if !ok || b.LineLast != line {
-			t.Errorf("library record %q at line %d; want records %v", b.FilePath, b.LineLast, want)
+		w, ok := want[b.FilePath]
+		if !ok {
+			t.Errorf("library record %q; want records under %q and %q", b.FilePath, relBook, absBook)
+			continue
 		}
-	}
-
-	// A filter that hides the book does not hide its record from the search.
-	s := mustNewSession(t)
-	s.OpenLibrary()
-	s.library.SetFilter("no such book")
-	if b, found := s.libraryRecord(relBook); !found || b.FilePath != oldRelName {
-		t.Errorf("with a filter: found %v, record %q; want %q", found, b.FilePath, oldRelName)
-	}
-	if got := s.library.Filter(); got != "no such book" {
-		t.Errorf("filter = %q after the search, want it put back", got)
+		wantRecord := oldRecords[w.oldName]
+		wantRecord.FilePath, wantRecord.LineLast = b.FilePath, w.line
+		if b != wantRecord {
+			t.Errorf("library record\n got  %+v\n want %+v", b, wantRecord)
+		}
 	}
 }
 

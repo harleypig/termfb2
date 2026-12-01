@@ -754,3 +754,97 @@ func TestSessionLibraryList(t *testing.T) {
 		t.Errorf("LibraryList after sorting = %+v, want %+v", got, sorted)
 	}
 }
+
+// A record that an earlier version saved under another spelling of the name
+// of its book is moved to the stored name as soon as the book is opened, at
+// the start and from the library, and keeps everything else it holds (#42).
+func TestOpeningABookMovesItsOldRecord(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+	dir := filepath.Dir(first)
+	oldFirst := rawPath(dir, ".", "x", "..", "first.fb2")
+	oldSecond := rawPath(dir, ".", "second.fb2")
+
+	// what an earlier version left behind
+	old := sessionIn(t, confDir, true)
+	if err := old.OpenLibrary(); err != nil {
+		t.Fatal(err)
+	}
+	book, err := ReadBook(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brec := BookRecordFromInfo(book.Info)
+	for _, name := range []string{oldFirst, oldSecond} {
+		if err := old.library.UpdateBookInDb(name, 2, 10, &brec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := map[string]common.BookRecord{}
+	for _, b := range old.library.Books() {
+		before[b.FilePath] = b
+	}
+
+	// moved checks that the library on disk has the record of oldName under
+	// newName, the same record but for its name and its place, and that the
+	// record under stays is still there.
+	moved := func(t *testing.T, oldName, newName, stays string) {
+		t.Helper()
+		reread := sessionIn(t, confDir, true)
+		if err := reread.OpenLibrary(); err != nil {
+			t.Fatal(err)
+		}
+		books := reread.library.Books()
+		if len(books) != 2 {
+			t.Fatalf("the library has %d records, want 2: %+v", len(books), books)
+		}
+		got, found := reread.library.BookByFilePath(newName)
+		want := before[oldName]
+		if !found || got.Id != want.Id || got.Added != want.Added || got.Title != want.Title {
+			t.Errorf("record under %q = %+v (found %v), want the record of %q: %+v", newName, got, found, oldName, want)
+		}
+		if _, found := reread.library.BookByFilePath(stays); !found {
+			t.Errorf("the record under %q is gone; it is not opened and stays", stays)
+		}
+	}
+
+	s, _ := startSession(t, confDir, first, true)
+	t.Run("at the start", func(t *testing.T) {
+		moved(t, oldFirst, first, oldSecond)
+	})
+
+	t.Run("from the library", func(t *testing.T) {
+		if got := s.LibraryKey(KeyEnter, 0, rowOf(t, s, oldSecond), 60); got.Book == nil || got.Err != nil {
+			t.Fatalf("Enter on the row of the second book: %+v", got)
+		}
+		reread := sessionIn(t, confDir, true)
+		if err := reread.OpenLibrary(); err != nil {
+			t.Fatal(err)
+		}
+		if _, found := reread.library.BookByFilePath(oldSecond); found {
+			t.Errorf("the record under %q is still there", oldSecond)
+		}
+		moved(t, oldSecond, second, first)
+	})
+}
+
+// Enter opens the book of the row that was selected, also when saving the
+// book that was open moves the rows (#42). F2 saves the place before the
+// list is shown, so that save moves nothing as a rule; here it failed, and
+// the save at Enter adds the open book to the top of the list.
+func TestLibraryEnterTakesTheRowBeforeTheSave(t *testing.T) {
+	first, second := twoBooks(t)
+	s, _ := startSession(t, t.TempDir(), first, false)
+	fake := &fakeDb{books: []common.BookRecord{{FilePath: second, Title: "second"}}}
+	fake.onUpdate = func() {
+		if len(fake.books) == 1 {
+			fake.books = append([]common.BookRecord{{FilePath: first, Title: "first"}}, fake.books...)
+		}
+	}
+	s.library = fake
+
+	got := s.LibraryKey(KeyEnter, 0, 0, 60)
+	if got.Book == nil || s.LastFileInfo().File != second {
+		t.Errorf("Enter on row 0: %+v, the open book is %q; want %q", got, s.LastFileInfo().File, second)
+	}
+}
