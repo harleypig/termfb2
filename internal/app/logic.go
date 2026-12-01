@@ -135,11 +135,6 @@ func LibraryTitle(filter string) string {
 	return fmt.Sprintf("Book list [%s]", filter)
 }
 
-// RemoveBookPrompt generates the question for the delete confirmation dialog.
-func RemoveBookPrompt(title string) string {
-	return fmt.Sprintf("Information about book <c:bright green>'%s'<c:> will be removed from the library. Continue?", title)
-}
-
 // CheckBookRemovable tells whether a book may be removed from the library.
 // The book that is open in the reader may not: it is in the library from the
 // moment it is opened, and its progress is saved there when it is closed,
