@@ -250,7 +250,7 @@ func TestInitConfigRestoresLastFile(t *testing.T) {
 }
 
 // Reading the options must not discard the last book: both files are read
-// through the configuration of InitConfig and the order must not matter.
+// through the configuration of InitConfigIn and the order must not matter.
 func TestInitConfigRestoresLastFileWithOptions(t *testing.T) {
 	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
 	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")

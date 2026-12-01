@@ -24,7 +24,8 @@ type jsonStore struct {
 
 // write saves a record under the given ID, replacing any previous version.
 // The data goes to a temporary file first so a failed write cannot leave a
-// truncated record behind.
+// truncated record behind. If that file cannot replace the record, it is
+// removed.
 //
 // The temporary file is a detail of how the record is written, so an error
 // names the directory of the records instead of it. The name of the record
@@ -49,6 +50,7 @@ func (s *jsonStore) write(id string, v interface{}) error {
 		return s.writeError(err)
 	}
 	if err := os.Rename(tmpPath, finalPath); err != nil {
+		os.Remove(tmpPath)
 		return s.writeError(err)
 	}
 	return nil

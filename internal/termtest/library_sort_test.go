@@ -244,8 +244,6 @@ func TestLibraryReopenedShowsItsSortMark(t *testing.T) {
 
 // Sorting does not depend on the case of the letters.
 func TestLibrarySortIgnoresCase(t *testing.T) {
-	t.Skip("known bug, issue #37: sorting compares bytes, so every capital letter comes before every small one")
-
 	lib := newLibrary(t,
 		libBook{File: "a.fb2", First: "Ann", Last: "Author", Title: "apple"},
 		libBook{File: "b.fb2", First: "Ann", Last: "Author", Title: "Banana"},
