@@ -548,8 +548,13 @@ func TestSortTieBreaks(t *testing.T) {
 		janeBeta   = "/books/jane-beta.fb2"
 		johnAlpha  = "/books/john-alpha.fb2"
 	)
+	// One fixed time for every book: taken from the clock, it could tick
+	// between two books and make the Added modes order them by time
+	// (issue #52).
+	added := func() time.Time { return time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC) }
 	dir := t.TempDir()
 	d := openDb(t, dir)
+	d.now = added
 	addBook(d, johnAlpha, "John", "Doe", "Alpha", "sf", "", 0, 100)
 	addBook(d, janeBeta, "Jane", "Doe", "Beta", "sf", "", 0, 100)
 	addBook(d, janeAlpha2, "Jane", "Doe", "Alpha", "sf", "2", 0, 100)
@@ -609,6 +614,7 @@ func TestSortTieBreaks(t *testing.T) {
 	// A file path is unique in the library, so this mode never ties: the
 	// order follows the path alone, whatever the author is.
 	const aaronLast = "/books/zz-last.fb2"
+	d.now = added
 	addBook(d, aaronLast, "Aaron", "Aaronson", "Aardvark", "sf", "", 0, 100)
 	d = openDb(t, dir)
 	d.SetSortMode(common.FIELD_FILEPATH, true)
