@@ -232,7 +232,7 @@ paragraph |The last paragraph of the book.|
 |  Spine|
 |  The reading order of a book.|
 |  func main() {|
-|  fmt.Println("kept  as   it|
+|  fmt.Println("kept   as    it|
 |is")|
 ||
 |  }|
@@ -1001,7 +1001,7 @@ paragraph |The last paragraph of the book.|
 |  The reading order of  a|
 |book.|
 |  func main() {|
-|  fmt.Println("kept   as|
+|  fmt.Println("kept    as|
 |it  is")|
 ||
 |  }|
