@@ -25,7 +25,23 @@ func bookError(fileName string, err error) error {
 		err = pathErr.Err
 	}
 
-	return fmt.Errorf("cannot open book %s: %w", fileName, err)
+	return &bookOpenError{fileName: fileName, reason: err}
+}
+
+// bookOpenError is the error of bookError. It keeps the file and the reason
+// apart, so that a status line can show them in another order than the
+// message does (StatusText).
+type bookOpenError struct {
+	fileName string
+	reason   error
+}
+
+func (e *bookOpenError) Error() string {
+	return "cannot open book " + e.fileName + ": " + e.reason.Error()
+}
+
+func (e *bookOpenError) Unwrap() error {
+	return e.reason
 }
 
 // CheckBookFile tells whether fileName can be opened as a book file: it must

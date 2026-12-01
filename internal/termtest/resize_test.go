@@ -92,6 +92,45 @@ func TestResizeWindowFollowsTheTerminal(t *testing.T) {
 	}
 }
 
+// A program that ends in a terminal of another size than it started in
+// leaves nothing of its window behind. On the Windows console the terminal
+// library puts the size of the start back when it is closed; after the
+// console was enlarged, the console host then cleared only the lines of the
+// old size, and the end of the last window stayed on the screen (issue #86).
+func TestQuitAfterAResizeLeavesNothingOnTheScreen(t *testing.T) {
+	for _, tt := range []struct {
+		name             string
+		cols, rows       int // at the start
+		newCols, newRows int
+	}{
+		{"enlarged", 40, 18, 80, 24},
+		{"made smaller", 80, 24, 40, 18},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			book := Book(t, dir, "english.fb2")
+			s := Start(t, Options{Dir: dir, Cols: tt.cols, Rows: tt.rows}, book)
+			s.waitFrame("[1/", tt.cols, tt.rows)
+
+			s.Resize(tt.newCols, tt.newRows)
+			s.waitFrame("[1/", tt.newCols, tt.newRows)
+			s.Press("Down")
+			s.waitFrame("[2/", tt.newCols, tt.newRows)
+
+			if code := s.Quit(); code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+			if stderr := s.Stderr(); stderr != "" {
+				t.Errorf("standard error is not empty:\n%s", stderr)
+			}
+			s.checkNoUI()
+			if gotBook, line, _ := s.LastFile(); gotBook != book || line != 1 {
+				t.Errorf("last file = %q at line %d, want %q at line 1", gotBook, line, book)
+			}
+		})
+	}
+}
+
 // The known limitation of issue #13, as it is today: after a resize the
 // lines of the text are the ones made for the old width. This test pins the
 // details; when the text is formatted again after a resize it has to go, and
@@ -182,9 +221,6 @@ func TestResizeTooSmallAndBack(t *testing.T) {
 	s, book, before := startAtLine4(t, Options{})
 
 	for _, size := range []struct{ cols, rows int }{{80, 12}, {26, 16}, {20, 24}, {20, 10}, {2, 2}, {1, 1}} {
-		if onWindows && size.rows < 3 {
-			continue // the notice is not whole on the screen: see windowsTinyConsole
-		}
 		s.Resize(size.cols, size.rows)
 		s.waitTooSmall(size.cols, size.rows)
 		s.Press("PageDown", "F2")
