@@ -209,18 +209,55 @@ func TestParseBookEmphasis(t *testing.T) {
 		"{{title}}A {{emon}}title{{emoff}}", "{{epi}}An {{emon}}epigraph{{emoff}}", "{{epiauth}}{{emon}}Its{{emoff}} author")
 }
 
-// Which tags without text are lines all the same. This is as it was before
-// the lines became structured (#89), and FormatBook gives each of them a
-// line of its own.
+// A tag without text is no line, whatever it is (#96). A line of a title or
+// of an epigraph without text was one, and so was a paragraph with nothing
+// but emphasis in it: FormatBook made a line of spaces as wide as the screen
+// of the first, and a line of two spaces of the last.
 func TestParseBookLinesWithoutText(t *testing.T) {
-	// a paragraph without text is no line
-	checkLines(t, "<section><p></p><p>   </p><p>\n</p><subtitle/><p>Text.</p></section>", "{{section}}", "Text.")
-	// a line of a title or of an epigraph is
-	sameLines(t, parseBody(t, "<title><p></p></title><epigraph><p></p><text-author></text-author></epigraph><section><p>Text.</p></section>"), []Line{
-		{Kind: Title}, {Kind: Epigraph}, {Kind: EpigraphAuthor}, {Kind: SectionStart}, {Text: "Text."},
-	})
-	// and so is a paragraph with nothing but emphasis without text
-	sameLines(t, parseBody(t, "<section><p><emphasis></emphasis></p><p><strong> </strong></p></section>"), []Line{
-		{Kind: SectionStart}, {Kind: Paragraph}, {Kind: Paragraph},
-	})
+	const image = `<image l:href="#picture.png"/>`
+
+	// a paragraph without text
+	checkLines(t, "<section><p></p><p>   </p><p>\n</p><p/><subtitle/><p>Text.</p></section>", "{{section}}", "Text.")
+	// a line of a title or of an epigraph
+	checkLines(t, "<title><p></p></title><epigraph><p></p><text-author></text-author></epigraph><section><p>Text.</p></section>",
+		"{{section}}", "Text.")
+	checkLines(t, "<title><p/><p> </p><p>"+image+"</p></title><epigraph><p>\n</p><text-author> <sub> </sub> </text-author></epigraph>"+
+		"<section><title><p></p></title><p>Text.</p></section>",
+		"{{section}}", "Text.")
+	// a paragraph with nothing but emphasis without text
+	checkLines(t, "<section><p><emphasis></emphasis></p><p><strong> </strong></p><p> <emphasis>"+image+"</emphasis> </p>"+
+		"<p><strong><emphasis>\n</emphasis></strong></p><p>Text.</p></section>",
+		"{{section}}", "Text.")
+	checkLines(t, "<title><p><emphasis></emphasis></p></title><epigraph><p><strong> </strong></p>"+
+		"<text-author><emphasis></emphasis></text-author></epigraph>")
+	// the other tags that make a line
+	checkLines(t, "<section><subtitle> </subtitle><poem><stanza><v></v><v><emphasis/></v></stanza><text-author/></poem>"+
+		"<cite><p/><text-author> </text-author></cite><table><tr><th/><td> </td></tr></table></section>", "{{section}}")
+
+	// The lines with text around them are as they were.
+	checkLines(t, "<title><p>Part One</p><p></p><p>Chapter One</p><p><emphasis/></p></title>"+
+		"<epigraph><p></p><p>Words.</p><p> </p><text-author></text-author><text-author>Somebody</text-author></epigraph>",
+		"{{title}}Part One", "{{title}}Chapter One", "{{epi}}Words.", "{{epiauth}}Somebody")
+
+	// What a book asks for stays: an empty line where <empty-line/> is, in a
+	// title and in an epigraph as well, and the start of a section, also of
+	// one that has nothing in it.
+	checkLines(t, "<title><p>A</p><empty-line/><p>B</p></title><epigraph><p>C</p><empty-line/><text-author>D</text-author></epigraph>"+
+		"<section><p>a</p><empty-line/><p></p><empty-line/><p>b</p></section><section></section><section><title><p/></title><empty-line/></section>",
+		"{{title}}A", "", "{{title}}B", "{{epi}}C", "", "{{epiauth}}D",
+		"{{section}}", "a", "", "", "b", "{{section}}", "{{section}}", "")
+
+	// What is shown: nothing where there is no text.
+	const width = 20
+	for _, justify := range []bool{false, true} {
+		got, err := FormatBook(parseBody(t, "<title><p>Title</p><p></p></title><epigraph><p></p><p>Words.</p></epigraph>"+
+			"<section><p><emphasis></emphasis></p><p>Text.</p></section>"), width, justify)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{center("Title", width), strings.Repeat(" ", width-len("Words.")) + "Words.", "", "  Text."}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("justify %v: formatted text:\n%q\nwant:\n%q", justify, got, want)
+		}
+	}
 }
