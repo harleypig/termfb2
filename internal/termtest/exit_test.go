@@ -81,14 +81,14 @@ func TestExitKeyAfterASingleCtrlQActsOnce(t *testing.T) {
 	s.WaitTitle(sampleTitle)
 
 	s.Press("C-q", "Down")
-	s.WaitGone("[1/33]")
-	if got := s.Title(); got != "[6%] [2/33] J.Doe - The Golden Sample" {
-		t.Errorf("title after Ctrl+Q, Down = %q, want the second line: %q", got, "[6%] [2/33] J.Doe - The Golden Sample")
+	s.WaitGone(goldenPosition(0))
+	if got := s.Title(); got != goldenTitle(1) {
+		t.Errorf("title after Ctrl+Q, Down = %q, want the second line: %q", got, goldenTitle(1))
 	}
 
 	// Later keys are not affected.
 	s.Press("Down")
-	s.WaitTitle("[3/33]")
+	s.WaitTitle(goldenPosition(2))
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
@@ -128,7 +128,7 @@ func TestExitOtherKeysDoNotQuit(t *testing.T) {
 	// The keys are handled in order, so when the line has moved they have
 	// all been handled.
 	s.Press("Down")
-	s.WaitTitle("[2/33]")
+	s.WaitTitle(goldenPosition(1))
 	if !s.Running() {
 		t.Fatal("the program ended without Ctrl+Q")
 	}
@@ -149,14 +149,14 @@ func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
 	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down")
-	s.WaitTitle("[3/33]")
+	s.WaitTitle(goldenPosition(2))
 
 	s.Press("C-w", "C-c")
 	time.Sleep(500 * time.Millisecond)
 	if !s.Running() {
 		t.Fatal("the program ended after Ctrl+W, Ctrl+C")
 	}
-	if got := s.Title(); got != "[9%] [3/33] J.Doe - The Golden Sample" {
+	if got := s.Title(); got != goldenTitle(2) {
 		t.Fatalf("the book is not on the screen any more:\n%s", strings.Join(s.Screen(), "\n"))
 	}
 	// Nothing was saved yet.
@@ -171,8 +171,8 @@ func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
 	if stderr := s.Stderr(); stderr != "" {
 		t.Errorf("standard error is not empty:\n%s", stderr)
 	}
-	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 2/33", gotBook, line, total, book)
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 2/%d", gotBook, line, total, book, goldenLines)
 	}
 	s.ExpectTerminalGivenBack()
 }

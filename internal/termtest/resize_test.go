@@ -29,9 +29,9 @@ func startAtLine4(t *testing.T, opts Options) (s *Session, book string, text []s
 	}
 	book = Book(t, opts.Dir, "english.fb2")
 	s = Start(t, opts, book)
-	s.WaitTitle("[1/33]")
+	s.WaitTitle(goldenPosition(0))
 	s.Press("Down", "Down", "Down")
-	return s, book, textOf(s.waitFrame("[12%] [4/33] J.Doe - The Golden Sample", 80, 24))
+	return s, book, textOf(s.waitFrame(goldenTitle(3), 80, 24))
 }
 
 func TestResizeWindowFollowsTheTerminal(t *testing.T) {
@@ -50,7 +50,7 @@ func TestResizeWindowFollowsTheTerminal(t *testing.T) {
 		s.Resize(size.cols, size.rows)
 		// The frame is complete at the new size and the reader is at the
 		// same line of the same number of lines.
-		screen := s.waitFrame("[4/33]", size.cols, size.rows)
+		screen := s.waitFrame(goldenPosition(3), size.cols, size.rows)
 		if got, want := textOf(screen)[0], cut(before[0], size.cols-2); got != want {
 			t.Errorf("%s: the first line of text is %q, want %q", size.name, got, want)
 		}
@@ -61,14 +61,14 @@ func TestResizeWindowFollowsTheTerminal(t *testing.T) {
 
 	// Back at the first size everything is as it was.
 	s.Resize(80, 24)
-	after := textOf(s.waitFrame("[12%] [4/33] J.Doe - The Golden Sample", 80, 24))
+	after := textOf(s.waitFrame(goldenTitle(3), 80, 24))
 	if strings.Join(after, "\n") != strings.Join(before, "\n") {
 		t.Errorf("after resizing back the text is\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
 	}
 
 	// The keys still work.
 	s.Press("Down")
-	s.WaitTitle("[5/33]")
+	s.WaitTitle(goldenPosition(4))
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
@@ -77,13 +77,13 @@ func TestResizeWindowFollowsTheTerminal(t *testing.T) {
 		t.Errorf("standard error is not empty:\n%s", stderr)
 	}
 	s.checkNoUI()
-	if gotBook, line, total := s.LastFile(); gotBook != book || line != 4 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 4/33", gotBook, line, total, book)
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 4 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 4/%d", gotBook, line, total, book, goldenLines)
 	}
 
 	// The next start continues at that line.
 	again := Start(t, Options{Dir: s.Dir, ConfDir: s.ConfDir}, book)
-	text := textOf(again.waitFrame("[5/33]", 80, 24))
+	text := textOf(again.waitFrame(goldenPosition(4), 80, 24))
 	if text[0] != before[1] {
 		t.Errorf("after the restart the first line is %q, want %q", text[0], before[1])
 	}
@@ -162,16 +162,16 @@ func TestResizeManyTimesAtOnce(t *testing.T) {
 			s.Resize(size[0], size[1])
 		}
 		last := series[len(series)-1]
-		screen := s.waitFrame("[4/33]", last[0], last[1])
+		screen := s.waitFrame(goldenPosition(3), last[0], last[1])
 		if got, want := textOf(screen)[0], cut(before[0], last[0]-2); got != want {
 			t.Errorf("series %d: the first line of text is %q, want %q", i, got, want)
 		}
 
 		// a key, and back: the program reads and draws as before
 		s.Press("Down")
-		s.waitFrame("[5/33]", last[0], last[1])
+		s.waitFrame(goldenPosition(4), last[0], last[1])
 		s.Press("Up")
-		s.waitFrame("[4/33]", last[0], last[1])
+		s.waitFrame(goldenPosition(3), last[0], last[1])
 	}
 
 	if code := s.Quit(); code != 0 {
@@ -190,22 +190,21 @@ func TestResizeManyTimesAtOnce(t *testing.T) {
 func TestResizeKeepsTheOldLinesOfText(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
-	before := textOf(s.waitFrame("[3%] [1/33]", 80, 24))
+	before := textOf(s.waitFrame(position(0, goldenLines), 80, 24))
 
 	// Wider: the same lines at the left, the new space at the right is
-	// empty, the number of lines is the same. (A line may gain its last
-	// character: some lines are one character too wide, issue #49.)
+	// empty, the number of lines is the same.
 	s.Resize(120, 24)
-	wider := textOf(s.waitFrame("[3%] [1/33]", 120, 24))
+	wider := textOf(s.waitFrame(position(0, goldenLines), 120, 24))
 	for i, line := range wider {
-		if !strings.HasPrefix(line, before[i]) || len(line) > 79 {
+		if !strings.HasPrefix(line, before[i]) || len(line) > 78 {
 			t.Errorf("wider, line %d = %q, want the old line %q", i, line, before[i])
 		}
 	}
 
 	// Narrower: the old lines, cut at the right edge.
 	s.Resize(50, 24)
-	narrower := textOf(s.waitFrame("[3%] [1/33]", 50, 24))
+	narrower := textOf(s.waitFrame(position(0, goldenLines), 50, 24))
 	for i, line := range narrower {
 		if want := cut(before[i], 48); line != want {
 			t.Errorf("narrower, line %d = %q, want the old line cut: %q", i, line, want)
@@ -214,12 +213,12 @@ func TestResizeKeepsTheOldLinesOfText(t *testing.T) {
 
 	// Shorter and taller: fewer or more of the same lines.
 	s.Resize(80, 17)
-	shorter := textOf(s.waitFrame("[3%] [1/33]", 80, 17))
+	shorter := textOf(s.waitFrame(position(0, goldenLines), 80, 17))
 	if strings.Join(shorter, "\n") != strings.Join(before[:15], "\n") {
 		t.Errorf("shorter: the text is\n%s\nwant the first 15 lines of\n%s", strings.Join(shorter, "\n"), strings.Join(before, "\n"))
 	}
 	s.Resize(80, 40)
-	taller := textOf(s.waitFrame("[3%] [1/33]", 80, 40))
+	taller := textOf(s.waitFrame(position(0, goldenLines), 80, 40))
 	if strings.Join(taller[:22], "\n") != strings.Join(before, "\n") {
 		t.Errorf("taller: the first lines are\n%s\nwant\n%s", strings.Join(taller[:22], "\n"), strings.Join(before, "\n"))
 	}
@@ -252,7 +251,7 @@ func TestResizeFormatsTheTextAgain(t *testing.T) {
 			want := fresh.waitFrame("[1/", size.cols, size.rows)
 
 			s := Start(t, Options{Dir: dir}, book)
-			s.waitFrame("[1/33]", 80, 24)
+			s.waitFrame(goldenPosition(0), 80, 24)
 			s.Resize(size.cols, size.rows)
 			s.waitFor("the screen of a book opened at the new size:\n"+strings.Join(want, "\n")+"\n",
 				func(screen []string) bool {
@@ -284,12 +283,12 @@ func TestResizeTooSmallAndBack(t *testing.T) {
 		// Large enough in between as well: the reader comes back each time.
 		if size.cols == 20 && size.rows == 24 {
 			s.Resize(app.MinTerminalWidth, app.MinTerminalHeight)
-			s.waitFrame("[4/33]", app.MinTerminalWidth, app.MinTerminalHeight)
+			s.waitFrame(goldenPosition(3), app.MinTerminalWidth, app.MinTerminalHeight)
 		}
 	}
 
 	s.Resize(80, 24)
-	after := textOf(s.waitFrame("[12%] [4/33] J.Doe - The Golden Sample", 80, 24))
+	after := textOf(s.waitFrame(goldenTitle(3), 80, 24))
 	if strings.Join(after, "\n") != strings.Join(before, "\n") {
 		t.Errorf("after resizing back the text is\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
 	}
@@ -298,8 +297,8 @@ func TestResizeTooSmallAndBack(t *testing.T) {
 		t.Errorf("exit code = %d, want 0", code)
 	}
 	s.checkNoCrash()
-	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 3/33", gotBook, line, total, book)
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 3/%d", gotBook, line, total, book, goldenLines)
 	}
 }
 
@@ -321,7 +320,7 @@ func TestResizeTooSmallAndBackWithDialogs(t *testing.T) {
 	}
 
 	s := Start(t, Options{Dir: first.Dir, ConfDir: first.ConfDir}, book)
-	s.waitFrame("[4/33]", 80, 24)
+	s.waitFrame(goldenPosition(3), 80, 24)
 	s.Press("F2")
 	withLibrary := s.waitFrame("Book list []", 80, 24)
 
@@ -353,7 +352,7 @@ func TestResizeTooSmallAndBackWithDialogs(t *testing.T) {
 	s.Press("Space")
 	s.WaitGone("Remove book")
 	s.Press("Escape")
-	s.waitFrame("[4/33]", 80, 24)
+	s.waitFrame(goldenPosition(3), 80, 24)
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
@@ -361,8 +360,8 @@ func TestResizeTooSmallAndBackWithDialogs(t *testing.T) {
 	if stderr := s.Stderr(); stderr != "" {
 		t.Errorf("standard error is not empty:\n%s", stderr)
 	}
-	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 3/33", gotBook, line, total, book)
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 3/%d", gotBook, line, total, book, goldenLines)
 	}
 	if records := s.LibraryRecords(); len(records) != 2 {
 		t.Errorf("library records = %v, want two: nothing was removed", records)
@@ -377,7 +376,7 @@ func TestResizeWithTheLibraryOpen(t *testing.T) {
 	}
 
 	s := Start(t, Options{Dir: first.Dir, ConfDir: first.ConfDir}, book)
-	s.waitFrame("[4/33]", 80, 24)
+	s.waitFrame(goldenPosition(3), 80, 24)
 	s.Press("F2")
 	screen := s.waitFrame("Book list []", 80, 24)
 	if strings.Contains(screen[1], "Completed") {
@@ -407,7 +406,7 @@ func TestResizeWithTheLibraryOpen(t *testing.T) {
 	// Closing the dialog shows the reader at the size the terminal has now,
 	// at the same line.
 	s.Press("Escape")
-	screen = s.waitFrame("[4/33]", 50, 18)
+	screen = s.waitFrame(goldenPosition(3), 50, 18)
 	if got, want := textOf(screen)[0], cut(before[0], 48); got != want {
 		t.Errorf("after the dialog the first line of text is %q, want %q", got, want)
 	}
@@ -415,14 +414,14 @@ func TestResizeWithTheLibraryOpen(t *testing.T) {
 	// And the other way round: a resize with the reader on top, then the
 	// dialog.
 	s.Resize(80, 24)
-	after := textOf(s.waitFrame("[4/33]", 80, 24))
+	after := textOf(s.waitFrame(goldenPosition(3), 80, 24))
 	if strings.Join(after, "\n") != strings.Join(before, "\n") {
 		t.Errorf("after resizing back the text is\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
 	}
 	s.Press("F2")
 	s.waitFrame("Book list []", 80, 24)
 	s.Press("Escape")
-	s.waitFrame("[4/33]", 80, 24)
+	s.waitFrame(goldenPosition(3), 80, 24)
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
@@ -430,8 +429,8 @@ func TestResizeWithTheLibraryOpen(t *testing.T) {
 	if stderr := s.Stderr(); stderr != "" {
 		t.Errorf("standard error is not empty:\n%s", stderr)
 	}
-	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 3/33", gotBook, line, total, book)
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 3 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 3/%d", gotBook, line, total, book, goldenLines)
 	}
 	if records := s.LibraryRecords(); len(records) != 1 {
 		t.Errorf("library records = %v, want one", records)

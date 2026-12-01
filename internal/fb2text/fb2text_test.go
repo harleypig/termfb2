@@ -172,8 +172,10 @@ func TestJustify(t *testing.T) {
 		{"a b c", 5, "a b c"},
 		{"a b c", 3, "a b c"},
 		{"", 5, ""},
-		// width is counted in characters, not bytes
+		// width is counted in cells, not bytes or characters
 		{"я ты он", 9, "я  ты  он"},
+		{"中 文", 7, "中   文"},
+		{"中文 字", 6, "中文 字"},
 	}
 	for _, tt := range tests {
 		if got := Justify(tt.s, tt.width); got != tt.want {
@@ -1033,8 +1035,9 @@ func TestFormatBook(t *testing.T) {
 		t.Errorf("epigraph = %q, want it right-aligned in 20 characters", got)
 	}
 
-	// A section starts with an empty line; a paragraph is indented.
-	if got := format(40, false, "{{section}}", "A paragraph."); len(got) != 2 || got[0] != "" || got[1] != "  A paragraph." {
+	// A section starts with an empty line, but not at the start of the
+	// book; a paragraph is indented.
+	if got := format(40, false, "A paragraph.", "{{section}}", "A paragraph."); len(got) != 3 || got[1] != "" || got[2] != "  A paragraph." {
 		t.Errorf("section and paragraph = %q", got)
 	}
 

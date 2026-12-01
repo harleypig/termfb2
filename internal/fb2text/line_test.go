@@ -147,11 +147,11 @@ func TestFormatBookBrackets(t *testing.T) {
 
 	// The start of a section is one, and a paragraph that reads like one is
 	// a paragraph.
-	got, err := FormatBook([]Line{{Kind: SectionStart}, {Text: "{{section}}"}, {Text: "{{epi}}"}}, 40, false)
+	got, err := FormatBook([]Line{{Text: "Before."}, {Kind: SectionStart}, {Text: "{{section}}"}, {Text: "{{epi}}"}}, 40, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"", "  {{section}}", "  {{epi}}"}; strings.Join(got, "\n") != strings.Join(want, "\n") {
+	if want := []string{"  Before.", "", "  {{section}}", "  {{epi}}"}; strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("formatted text: %q, want %q", got, want)
 	}
 }

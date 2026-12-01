@@ -29,9 +29,9 @@ title |1|
 paragraph |The text of the note.|
 == width 30 justify false
 |           Jane Doe           |
-|The Golden Sample: a title that|
-|is rather longer than a narrow|
-|terminal is wide|
+|The Golden Sample: a title|
+|that is rather longer than a|
+|narrow terminal is wide|
 |             A short epigraph.|
 |             Its Author|
 ||
@@ -44,25 +44,25 @@ paragraph |The text of the note.|
 |          therefore has to be|
 |          wrapped onto several|
 |          lines.|
-|          A   Very   Talkative|
+|          A Very Talkative|
 |          Author|
 |  The quick brown fox jumps|
 |over the lazy dog, and then|
 |keeps running through the|
 |forest until the paragraph is|
 |long enough to need wrapping|
-|at any sensible terminal width.|
+|at any sensible terminal|
+|width.|
 |  A second paragraph with|
-|emphasised and strong words,|
-|a link[1] to a note, and a|
-|line break in the source.|
-|  |
+|emphasised and strong words, a|
+|link[1] to a note, and a line|
+|break in the source.|
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwitho|
-|utanyspacesatallthatiswidertha|
-|nanynarrowterminalcouldeverbe|
-|and then some more words|
+|  Averyveryveryverylongwordwit|
+|houtanyspacesatallthatiswidert|
+|hananynarrowterminalcouldeverb|
+|e and then some more words|
 |after it.|
 |  * * *|
 |  First line of a poem,|
@@ -71,10 +71,9 @@ paragraph |The text of the note.|
 |  Quoted Person|
 ||
 |         Chapter Two          |
-|  Leading and trailing|
-|spaces,  and  several   spaces|
-|inside.|
-|The last  paragraph  of  the|
+|  Leading and trailing spaces,|
+|and several spaces inside.|
+|  The last paragraph of the|
 |book.|
 |            Notes             |
 ||
@@ -82,9 +81,9 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 30 justify true
 |           Jane Doe           |
-|The Golden Sample: a title that|
-|is rather longer than a narrow|
-|terminal is wide|
+|The Golden Sample: a title|
+|that is rather longer than a|
+|narrow terminal is wide|
 |             A short epigraph.|
 |             Its Author|
 ||
@@ -104,18 +103,18 @@ paragraph |The text of the note.|
 |keeps  running   through   the|
 |forest until the paragraph  is|
 |long enough  to need  wrapping|
-|at any sensible terminal width.|
+|at   any   sensible   terminal|
+|width.|
 |  A  second   paragraph   with|
-|emphasised and  strong  words,|
-|a link[1]  to  a note,  and  a|
-|line break in the source.|
-|  |
+|emphasised and strong words, a|
+|link[1] to a note, and a  line|
+|break in the source.|
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwitho|
-|utanyspacesatallthatiswidertha|
-|nanynarrowterminalcouldeverbe|
-|and  then   some  more   words|
+|  Averyveryveryverylongwordwit|
+|houtanyspacesatallthatiswidert|
+|hananynarrowterminalcouldeverb|
+|e and  then  some  more  words|
 |after it.|
 |  * * *|
 |  First line of a poem,|
@@ -124,10 +123,9 @@ paragraph |The text of the note.|
 |  Quoted Person|
 ||
 |         Chapter Two          |
-|  Leading     and     trailing|
-|spaces,  and  several   spaces|
-|inside.|
-|The last  paragraph  of  the|
+|  Leading and trailing spaces,|
+|and several spaces inside.|
+|  The last  paragraph  of  the|
 |book.|
 |            Notes             |
 ||
@@ -135,21 +133,22 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 33 justify false
 |            Jane Doe             |
-|The Golden Sample: a title that is|
-|rather longer than a narrow|
+|The Golden Sample: a title that|
+|is rather longer than a narrow|
 |terminal is wide|
 |                A short epigraph.|
 |                Its Author|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow terminal and|
-|           therefore has to be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long that it cannot|
+|           fit into a single line|
+|           of a narrow terminal|
+|           and therefore has to|
+|           be wrapped onto|
+|           several lines.|
+|           A Very Talkative|
+|           Author|
 |  The quick brown fox jumps over|
 |the lazy dog, and then keeps|
 |running through the forest until|
@@ -160,13 +159,12 @@ paragraph |The text of the note.|
 |emphasised and strong words, a|
 |link[1] to a note, and a line|
 |break in the source.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithouta|
-|nyspacesatallthatiswiderthananyna|
-|rrowterminalcouldeverbe and then|
-|some more words after it.|
+|  Averyveryveryverylongwordwithou|
+|tanyspacesatallthatiswiderthanany|
+|narrowterminalcouldeverbe and|
+|then some more words after it.|
 |  * * *|
 |  First line of a poem,|
 |  second line of a poem.|
@@ -183,21 +181,22 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 33 justify true
 |            Jane Doe             |
-|The Golden Sample: a title that is|
-|rather longer than a narrow|
+|The Golden Sample: a title that|
+|is rather longer than a narrow|
 |terminal is wide|
 |                A short epigraph.|
 |                Its Author|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow  terminal   and|
-|           therefore  has  to  be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long  that  it  cannot|
+|           fit into a single line|
+|           of a  narrow  terminal|
+|           and therefore  has  to|
+|           be    wrapped     onto|
+|           several lines.|
+|           A    Very    Talkative|
+|           Author|
 |  The quick brown fox jumps  over|
 |the  lazy  dog,  and  then  keeps|
 |running through the forest  until|
@@ -208,13 +207,12 @@ paragraph |The text of the note.|
 |emphasised and  strong  words,  a|
 |link[1] to  a  note, and  a  line|
 |break in the source.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithouta|
-|nyspacesatallthatiswiderthananyna|
-|rrowterminalcouldeverbe and  then|
-|some more words after it.|
+|  Averyveryveryverylongwordwithou|
+|tanyspacesatallthatiswiderthanany|
+|narrowterminalcouldeverbe     and|
+|then some more words after it.|
 |  * * *|
 |  First line of a poem,|
 |  second line of a poem.|
@@ -245,11 +243,10 @@ paragraph |The text of the note.|
 |terminal width.|
 |  A second paragraph with emphasised and strong words, a link[1] to a note, and|
 |a line break in the source.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
-|uldeverbe and then some more words after it.|
+|  Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminal|
+|couldeverbe and then some more words after it.|
 |  * * *|
 |  First line of a poem,|
 |  second line of a poem.|
@@ -279,11 +276,10 @@ paragraph |The text of the note.|
 |terminal width.|
 |  A second paragraph with emphasised and strong words, a link[1] to a note,  and|
 |a line break in the source.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
-|uldeverbe and then some more words after it.|
+|  Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminal|
+|couldeverbe and then some more words after it.|
 |  * * *|
 |  First line of a poem,|
 |  second line of a poem.|
@@ -317,7 +313,7 @@ paragraph |The text of the note.|
 |       terminal and|
 |       therefore has|
 |       to be wrapped|
-|       onto  several|
+|       onto several|
 |       lines.|
 |       A Very|
 |       Talkative|
@@ -329,47 +325,44 @@ paragraph |The text of the note.|
 |through the forest|
 |until the paragraph|
 |is long enough to|
-|need wrapping at|
-|any sensible|
-|terminal width.|
-|  A second|
-|paragraph with|
-|emphasised and|
+|need wrapping at any|
+|sensible terminal|
+|width.|
+|  A second paragraph|
+|with emphasised and|
 |strong words, a|
 |link[1] to a note,|
 |and a line break in|
 |the source.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylon|
-|gwordwithoutanyspace|
-|satallthatiswidertha|
-|nanynarrowterminalco|
-|uldeverbe and then|
+|  Averyveryveryveryl|
+|ongwordwithoutanyspa|
+|cesatallthatiswidert|
+|hananynarrowterminal|
+|couldeverbe and then|
 |some more words|
 |after it.|
 |  * * *|
-|First  line  of  a|
+|  First line of a|
 |poem,|
-|second line  of  a|
+|  second line of a|
 |poem.|
-|  A quotation|
-|inside the text.|
+|  A quotation inside|
+|the text.|
 |  Quoted Person|
 ||
 |    Chapter Two     |
 |  Leading and|
-|trailing spaces,|
-|and  several  spaces|
+|trailing spaces, and|
+|several spaces|
 |inside.|
-|  The last|
-|paragraph   of   the|
-|book.|
+|  The last paragraph|
+|of the book.|
 |       Notes        |
 ||
 |         1          |
-|The  text  of  the|
+|  The text of the|
 |note.|
 == width 20 justify true
 |      Jane Doe      |
@@ -403,53 +396,51 @@ paragraph |The text of the note.|
 |through  the  forest|
 |until the  paragraph|
 |is  long  enough  to|
-|need   wrapping   at|
-|any         sensible|
-|terminal width.|
-|  A           second|
-|paragraph       with|
-|emphasised       and|
+|need wrapping at any|
+|sensible    terminal|
+|width.|
+|  A second paragraph|
+|with emphasised  and|
 |strong   words,    a|
 |link[1] to  a  note,|
 |and a line break  in|
 |the source.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylon|
-|gwordwithoutanyspace|
-|satallthatiswidertha|
-|nanynarrowterminalco|
-|uldeverbe  and  then|
+|  Averyveryveryveryl|
+|ongwordwithoutanyspa|
+|cesatallthatiswidert|
+|hananynarrowterminal|
+|couldeverbe and then|
 |some   more    words|
 |after it.|
 |  * * *|
-|First  line  of  a|
+|  First  line  of  a|
 |poem,|
-|second line  of  a|
+|  second line  of  a|
 |poem.|
-|  A        quotation|
-|inside the text.|
+|  A quotation inside|
+|the text.|
 |  Quoted Person|
 ||
 |    Chapter Two     |
 |  Leading        and|
-|trailing     spaces,|
-|and  several  spaces|
+|trailing spaces, and|
+|several       spaces|
 |inside.|
-|  The           last|
-|paragraph   of   the|
-|book.|
+|  The last paragraph|
+|of the book.|
 |       Notes        |
 ||
 |         1          |
-|The  text  of  the|
+|  The  text  of  the|
 |note.|
 == width 25 justify false
 |        Jane Doe         |
-|The Golden Sample: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|The Golden Sample: a|
+|title that is rather|
+|longer than a narrow|
+|terminal is wide|
 |        A short epigraph.|
 |        Its Author|
 ||
@@ -471,25 +462,24 @@ paragraph |The text of the note.|
 |through the forest until|
 |the paragraph is long|
 |enough to need wrapping|
-|at any sensible  terminal|
+|at any sensible terminal|
 |width.|
-|  A second paragraph|
-|with emphasised and|
-|strong words, a link[1]|
-|to a note, and a line|
-|break in the source.|
-|  |
+|  A second paragraph with|
+|emphasised and strong|
+|words, a link[1] to a|
+|note, and a line break in|
+|the source.|
+||
 |  Short.|
-|  |
-|Averyveryveryverylongword|
-|withoutanyspacesatallthat|
-|iswiderthananynarrowtermi|
-|nalcouldeverbe and then|
+|  Averyveryveryverylongwo|
+|rdwithoutanyspacesatallth|
+|atiswiderthananynarrowter|
+|minalcouldeverbe and then|
 |some more words after it.|
 |  * * *|
 |  First line of a poem,|
 |  second line of a poem.|
-|A quotation inside  the|
+|  A quotation inside the|
 |text.|
 |  Quoted Person|
 ||
@@ -505,9 +495,10 @@ paragraph |The text of the note.|
 |  The text of the note.|
 == width 25 justify true
 |        Jane Doe         |
-|The Golden Sample: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|The Golden Sample: a|
+|title that is rather|
+|longer than a narrow|
+|terminal is wide|
 |        A short epigraph.|
 |        Its Author|
 ||
@@ -531,23 +522,22 @@ paragraph |The text of the note.|
 |enough to  need  wrapping|
 |at any sensible  terminal|
 |width.|
-|  A   second    paragraph|
-|with    emphasised    and|
-|strong words,  a  link[1]|
-|to a  note,  and  a  line|
-|break in the source.|
-|  |
+|  A second paragraph with|
+|emphasised   and   strong|
+|words,  a  link[1]  to  a|
+|note, and a line break in|
+|the source.|
+||
 |  Short.|
-|  |
-|Averyveryveryverylongword|
-|withoutanyspacesatallthat|
-|iswiderthananynarrowtermi|
-|nalcouldeverbe  and  then|
+|  Averyveryveryverylongwo|
+|rdwithoutanyspacesatallth|
+|atiswiderthananynarrowter|
+|minalcouldeverbe and then|
 |some more words after it.|
 |  * * *|
 |  First line of a poem,|
 |  second line of a poem.|
-|A quotation inside  the|
+|  A quotation inside  the|
 |text.|
 |  Quoted Person|
 ||

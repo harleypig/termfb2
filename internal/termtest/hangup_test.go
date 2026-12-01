@@ -3,6 +3,7 @@
 package termtest
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +24,7 @@ func TestHangupSavesThePlace(t *testing.T) {
 	s := Start(t, Options{Dir: dir}, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down", "Down")
-	s.WaitTitle("[12%] [4/33]")
+	s.WaitTitle(position(3, goldenLines))
 	program := programOf(t, s)
 
 	// the private tmux server of this terminal, and nothing else
@@ -47,7 +48,7 @@ func TestHangupSavesThePlace(t *testing.T) {
 	}
 
 	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
-	if want := book + "\n3\n33\n"; err != nil || string(data) != want {
+	if want := fmt.Sprintf("%s\n3\n%d\n", book, goldenLines); err != nil || string(data) != want {
 		t.Errorf("after the hangup the last file is %q (%v), want %q", data, err, want)
 	}
 	if record := OnlySavedRecord(t, s.ConfDir); record.LineLast != 3 {
@@ -75,7 +76,7 @@ func TestHangupCloseWaitsForTheProgram(t *testing.T) {
 	s := Start(t, Options{Dir: dir, Wrap: slow}, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down")
-	s.WaitTitle("[6%] [2/33]")
+	s.WaitTitle(position(1, goldenLines))
 	program := programOf(t, s)
 
 	s.term.Close()
@@ -84,7 +85,7 @@ func TestHangupCloseWaitsForTheProgram(t *testing.T) {
 		t.Error("the program still ran when Close returned")
 	}
 	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
-	if want := book + "\n1\n33\n"; err != nil || string(data) != want {
+	if want := fmt.Sprintf("%s\n1\n%d\n", book, goldenLines); err != nil || string(data) != want {
 		t.Errorf("when Close returned the last file was %q (%v), want %q", data, err, want)
 	}
 }

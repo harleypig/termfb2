@@ -163,8 +163,9 @@ func TestSessionStartAndFinish(t *testing.T) {
 			bookPath := sampleBookPath(t)
 
 			s, view := startSession(t, confDir, bookPath, useDb)
-			if view.Lines < 8 {
-				t.Fatalf("the sample book has %d lines at width 60, the test needs 8", view.Lines)
+			// the reader is moved to line 5 below
+			if view.Lines < 6 {
+				t.Fatalf("the sample book has %d lines at width 60, the test needs 6", view.Lines)
 			}
 			info := fbutils.BookInfo{
 				FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
