@@ -296,7 +296,7 @@ func TestLibraryPagesThroughALongList(t *testing.T) {
 	for i := range books {
 		n := i + 1
 		books[i] = libBook{File: fmt.Sprintf("b%02d.fb2", n), First: "Ann", Last: fmt.Sprintf("Writer%02d", n),
-			Title: fmt.Sprintf("Book %02d", n), NoFile: n > 1}
+			Title: fmt.Sprintf("Book %02d", n)}
 	}
 	lib := newLibrary(t, books...)
 	s := lib.Start("b01.fb2", Options{})
@@ -481,8 +481,12 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	if v.Titles() != libraryStandardOrder+", Vanished" {
 		t.Fatalf("the library shows %q", v.Titles())
 	}
+	// the row of the book is marked, and the bottom line says why (#37)
 	s.Press("PageDown", "Right")
-	s.WaitLibraryStatus("Vanished")
+	v = s.WaitLibraryStatus(libStatusGone + "Vanished")
+	if got := strings.Join(v.Column(libColNumber), " "); got != "1 2 3 4 5 "+libMarkGone+"6" {
+		t.Errorf("the rows are numbered %q, want the last one marked", got)
+	}
 
 	s.Press("Enter")
 	// The bottom line has 78 characters. The reason comes first and is whole,
@@ -505,7 +509,7 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	if v.Titles() != libraryStandardOrder+", Vanished" {
 		t.Errorf("the list changed: %q", v.Titles())
 	}
-	s.WaitLibrarySelected("6", "Vanished")
+	s.WaitLibrarySelected(libMarkGone+"6", "Vanished")
 
 	// in a window that is wide enough the whole name is there
 	s.Resize(250, 24)
@@ -513,7 +517,7 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	s.Press("Enter")
 	s.WaitLibraryStatus(start + lib.Path("gone.fb2") + ")")
 	s.Resize(80, 24)
-	s.WaitLibrarySelected("6", "Vanished")
+	s.WaitLibrarySelected(libMarkGone+"6", "Vanished")
 
 	// the dialog still works: another book can be chosen, or none
 	s.Press("Escape")

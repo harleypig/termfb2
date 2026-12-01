@@ -413,8 +413,9 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 	}
 	for i, want := range [][]string{
 		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "25%", tagOpenSequenceShown, tagOpenGenre},
-		{"2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
-		{"3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
+		// the books of rows 2 and 3 have no file
+		{libMarkGone + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
+		{libMarkGone + "3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
 		{"4", "Plain, Carl", "Plain", "1%", "", "prose"},
 	} {
 		row := v.Rows[i]
@@ -453,9 +454,10 @@ func TestColourTagsInACutLibraryColumn(t *testing.T) {
 		if cols < 46 {
 			s.Resize(cols, 24)
 		}
-		// The frame, the number of the row, a line, the author and a line
-		// are in front of the title; the scroll bar and the frame after it.
-		width := cols - 22
+		// The frame, the number of the row with the cell for the mark of a
+		// book that is gone, a line, the author and a line are in front of
+		// the title; the scroll bar and the frame after it.
+		width := cols - 23
 		var want []string
 		for _, title := range []string{tagOpenTitle, tagGoneTitle, tagLongTitle, "Plain"} {
 			want = append(want, strings.TrimSpace(cut(title, min(width, 25))))
@@ -645,7 +647,10 @@ func TestColourTagsInTheLibraryFilter(t *testing.T) {
 	}
 
 	s.Press("C-u")
-	s.WaitLibraryFilter("", strings.Join([]string{cut(tagOpenTitle, cols-22), cut(tagGoneTitle, cols-22), cut(tagLongTitle, cols-22), "Plain"}, ", "))
+	// the title has what is left of the line after the frame, the number
+	// of the row with the mark of a book that is gone, the author, the lines
+	// and the scroll bar
+	s.WaitLibraryFilter("", strings.Join([]string{cut(tagOpenTitle, cols-23), cut(tagGoneTitle, cols-23), cut(tagLongTitle, cols-23), "Plain"}, ", "))
 	s.LibraryQuit()
 }
 
@@ -664,25 +669,26 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	status(tagOpenAuthor)
 	s.Press("Right")
 	status(tagOpenTitle)
+	// the books of the next two rows have no file
 	s.Press("Down")
-	status(tagGoneTitle)
+	status(libStatusGone + tagGoneTitle)
 
 	// a text that is wider than the line
 	s.Press("Down")
-	status(cut(tagLongTitle, 78))
+	status(cut(libStatusGone+tagLongTitle, 78))
 	for _, cols := range []int{60, 59, 58, 57, 56, 55, 54, 53, 52, 80} {
 		s.Resize(cols, 24)
-		status(cut(tagLongTitle, cols-2))
+		status(cut(libStatusGone+tagLongTitle, cols-2))
 	}
 
 	s.Press("Up", "Left")
-	status(tagGoneAuthor)
+	status(libStatusGone + tagGoneAuthor)
 	s.Press("Right", "Right", "Right")
-	status(tagGoneSequence)
+	status(libStatusGone + tagGoneSequence)
 	s.Press("Right")
-	status(tagGoneGenre)
+	status(libStatusGone + tagGoneGenre)
 	s.Press("Right", "Right", "Right")
-	status(lib.Gone)
+	status(libStatusGone + lib.Gone)
 	s.Press("Up")
 	status(lib.Open)
 

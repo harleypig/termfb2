@@ -437,7 +437,9 @@ func TestLibraryEnterOpensTheBook(t *testing.T) {
 // table says why, with the reason first and as much of the name of the file
 // as the line holds. The reader keeps its book.
 func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
-	s := openLibrary(t, standardLibrary())
+	o := standardLibrary()
+	o.gone = []string{"zzz.fb2"}
+	s := openLibrary(t, o)
 	before := s.display.book
 
 	s.press("Down", "Enter")
@@ -448,7 +450,7 @@ func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
 	if !strings.HasPrefix(status, "cannot open book: ") || !strings.HasSuffix(status, "zzz.fb2)") || len([]rune(status)) > 78 {
 		t.Errorf("the line under the table is %q, want the reason and the end of the name of the file in 78 characters", status)
 	}
-	s.wantSelected("2", "Bronte, Charlott", status)
+	s.wantSelected("!2", "Bronte, Charlott", status)
 
 	// The message stays while nothing is selected anew, also in a terminal
 	// of another size, and gives way to the next selected cell.
@@ -458,7 +460,7 @@ func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
 		t.Errorf("the line under the table is %q, want the message still", got)
 	}
 	s.press("Right")
-	s.wantSelected("2", "Villette", "Villette")
+	s.wantSelected("!2", "Villette", "[file not found] Villette")
 
 	// in a line that is wide enough the whole name is there
 	gone := s.file("zzz.fb2")
@@ -467,6 +469,68 @@ func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
 	if got := s.status(); !strings.HasSuffix(got, " ("+gone+")") {
 		t.Errorf("in %d columns the line under the table is %q, want the whole name of the file", s.display.width, got)
 	}
+}
+
+// A book whose file is gone is marked in the list and stays in it: "!" in
+// front of the number of its row, and the line under the table says so for
+// every cell of the row. The mark is a character of the screen, not a
+// colour. The other rows have no mark, and the numbers have a cell for it
+// only while a book of the library is gone (#37).
+func TestLibraryMarksBooksThatAreGone(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	if got := s.numbers(); got != "1, 2, 3, 4, 5" {
+		t.Errorf("with every file there the numbers are %q", got)
+	}
+	if got := s.text()[2]; !strings.HasPrefix(got, "1│Asimov") {
+		t.Errorf("with every file there the first row is %q", got)
+	}
+
+	o := standardLibrary()
+	o.gone = []string{"zzz.fb2", "peace.fb2"}
+	s = openLibrary(t, o)
+	if got := s.numbers(); got != "1, !2, 3, 4, !5" {
+		t.Errorf("the numbers are %q, want the books that are gone marked", got)
+	}
+	for row, want := range map[int]string{2: " 1│Asimov", 3: "!2│Bronte", 4: " 3│Dickens"} {
+		if got := s.text()[row]; !strings.HasPrefix(got, want) {
+			t.Errorf("row %d of the screen is %q, want it to begin with %q", row, got, want)
+		}
+	}
+	if got := s.titles(); got != standardOrder {
+		t.Errorf("the books are %q, want all of them", got)
+	}
+
+	for _, step := range []struct{ key, row, cell, status string }{
+		{"Down", "!2", "Bronte, Charlott", "[file not found] Bronte, Charlotte"},
+		{"Right", "!2", "Villette", "[file not found] Villette"},
+		{"Down", "3", "Bleak House", "Bleak House"},
+	} {
+		s.press(step.key)
+		s.wantSelected(step.row, step.cell, step.status)
+	}
+}
+
+// A file that is removed while the program runs is marked when its book
+// fails to open from the list: the numbers get the cell for the mark then.
+func TestLibraryMarksABookWhenItFailsToOpen(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	if err := os.Remove(s.file("zzz.fb2")); err != nil {
+		t.Fatal(err)
+	}
+	s.press("Down")
+	if got := s.numbers(); got != "1, 2, 3, 4, 5" {
+		t.Errorf("before the book is opened the numbers are %q", got)
+	}
+
+	s.press("Enter")
+	if got := s.status(); !strings.HasPrefix(got, "cannot open book: ") {
+		t.Errorf("the line under the table is %q, want the reason", got)
+	}
+	if got := s.numbers(); got != "1, !2, 3, 4, 5" {
+		t.Errorf("after the book failed to open the numbers are %q", got)
+	}
+	s.press("Right")
+	s.wantSelected("!2", "Villette", "[file not found] Villette")
 }
 
 // Delete on the book that is open: no question, and the line under the

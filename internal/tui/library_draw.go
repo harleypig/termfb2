@@ -35,6 +35,11 @@ const (
 	// what takes the place of the part of a text that is left out where
 	// the end of the text is kept
 	cutMark = "…"
+
+	// the mark in front of the number of the row of a book whose file is
+	// gone: a character and not a colour, so that it is seen in a terminal
+	// without colours too
+	markGone = "!"
 )
 
 // aligned returns as much of a text as room cells hold, and the number of
@@ -112,7 +117,11 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 	number := l.numberWidth()
 	screen.placed(x, y, number, "#", app.AlignRight, lookTerminal)
 	for i := range shown {
-		screen.placed(x, books+i, number, strconv.Itoa(l.top+i+1), app.AlignRight, lookTerminal)
+		label := strconv.Itoa(l.top + i + 1)
+		if l.marks && d.session.LibraryGone(l.top+i) {
+			label = markGone + label
+		}
+		screen.placed(x, books+i, number, label, app.AlignRight, lookTerminal)
 	}
 	d.drawColumnLine(screen, x+number, shown)
 

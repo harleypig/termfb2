@@ -25,8 +25,9 @@ import (
 //	4 Tolstoy, Leo      Anna Karenina  Russia    drama    16    2024   anna.fb2
 //	5 Tolstoy, Leo      War and Peace  Epics     history  6     2021   peace.fb2
 //
-// Bleak House has a book file, and so has the open book; the others are
-// records of books that are gone. Foundation was added by an earlier version,
+// Bleak House has a book file, and so has the open book; the files of the
+// others are there but empty, so they cannot be opened. A test that wants a
+// book that is gone says so (bookOptions.gone). Foundation was added by an earlier version,
 // which saved the time with the local offset; the others have it in UTC.
 func standardLibrary() bookOptions {
 	paragraphs := func(title string) []string {

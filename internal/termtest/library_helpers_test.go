@@ -281,6 +281,14 @@ func libSequenceCell(text string, width int) string {
 	return strings.TrimRight(string([]rune(text[:at])[:head]), " ") + "…" + string(end)
 }
 
+// What the table shows of a book whose file is gone (#37): the mark in front
+// of the number of its row, and what the bottom line puts in front of the
+// text of a cell of that row.
+const (
+	libMarkGone   = "!"
+	libStatusGone = "[file not found] "
+)
+
 // The marks the table draws at the right end of the header of a sorted column.
 const (
 	libMarkAscending  = "▼"
