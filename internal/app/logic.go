@@ -200,7 +200,8 @@ const (
 //
 // A typed character, a space as well, is added to the filter. Backspace
 // takes the last character of the filter back and Ctrl+U all of them;
-// Escape closes the dialog and Enter opens the selected book.
+// Escape closes the dialog, and so does F2, which opened it (issue #37), and
+// Enter opens the selected book.
 func HandleLibraryKey(db common.BookDb, key Key, ch rune) LibraryKeyAction {
 	switch key {
 	case KeyChar:
@@ -220,7 +221,7 @@ func HandleLibraryKey(db common.BookDb, key Key, ch rune) LibraryKeyAction {
 			return LibraryKeyFilterChanged
 		}
 		return LibraryKeyHandled
-	case KeyEscape:
+	case KeyEscape, KeyF2:
 		return LibraryKeyClose
 	case KeyEnter:
 		return LibraryKeyOpen

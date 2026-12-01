@@ -728,3 +728,20 @@ func TestRunWithTheLibrary(t *testing.T) {
 		t.Errorf("the book file is gone: %v", err)
 	}
 }
+
+// F2, the key that opens the library, closes it as well, and the reader is
+// where it was (#37). The filter stays, as it does for Escape.
+func TestLibraryF2ClosesIt(t *testing.T) {
+	s := openBook(t, bookOptions{})
+	s.press("Down", "Down", "F2", "a", "b")
+	s.press("F2")
+	if s.display.libraryOpen {
+		t.Fatalf("F2 did not close the library; the title is %q", s.title())
+	}
+	s.wantAt(2)
+
+	s.press("F2")
+	if got := s.title(); got != "Book list [ab]" {
+		t.Errorf("the library opened again with the title %q, want the filter it was left with", got)
+	}
+}

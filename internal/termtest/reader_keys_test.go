@@ -221,6 +221,12 @@ func TestReaderF2OpensTheLibrary(t *testing.T) {
 	// Closing it shows the reader where it was.
 	r.Press("Escape")
 	r.WaitAt(2)
+
+	// F2 closes it as well (#37).
+	r.Press("F2")
+	r.WaitTitle("Book list []")
+	r.Press("F2")
+	r.WaitAt(2)
 }
 
 func TestReaderF2DoesNothingWithoutTheLibrary(t *testing.T) {

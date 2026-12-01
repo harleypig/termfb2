@@ -409,7 +409,7 @@ func TestSessionLibraryKeyFilter(t *testing.T) {
 		{"another one", KeyChar, 'a', LibraryKeyResult{Action: LibraryKeyFilterChanged, List: list("Book list [wa]")}},
 		{"backspace", KeyBackspace, 0, LibraryKeyResult{Action: LibraryKeyFilterChanged, List: list("Book list [w]")}},
 		{"a key of the table", KeyOther, 0, LibraryKeyResult{Action: LibraryKeyIgnored}},
-		{"F2", KeyF2, 0, LibraryKeyResult{Action: LibraryKeyIgnored}},
+		{"F2, which opened it, closes it (#37)", KeyF2, 0, LibraryKeyResult{Action: LibraryKeyClose}},
 		{"clear", KeyCtrlU, 0, LibraryKeyResult{Action: LibraryKeyFilterChanged, List: list("Book list []")}},
 		{"clear again", KeyCtrlU, 0, LibraryKeyResult{Action: LibraryKeyHandled}},
 		{"escape", KeyEscape, 0, LibraryKeyResult{Action: LibraryKeyClose}},
