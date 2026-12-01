@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 
-	cf "github.com/harleypig/termfb2/internal/config"
 	"github.com/harleypig/termfb2/internal/epub"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
@@ -182,11 +181,11 @@ func ReadBook(fileName string) (*Book, error) {
 	return &Book{FileName: fileName, Info: info, parsed: parsed}, nil
 }
 
-// SetBook formats a book for the given text width and makes it the book that
+// setBook formats a book for the given text width and makes it the book that
 // is shown. If the book cannot be formatted, an error is returned and the
 // current book is left as it is.
-func SetBook(conf *cf.Config, book *Book, width int) error {
-	lines, err := fbutils.FormatBook(book.parsed, width, conf.Justify)
+func (s *Session) setBook(book *Book, width int) error {
+	lines, err := fbutils.FormatBook(book.parsed, width, s.conf.Justify)
 	if err != nil {
 		return bookError(book.FileName, err)
 	}
@@ -194,29 +193,29 @@ func SetBook(conf *cf.Config, book *Book, width int) error {
 		return bookError(book.FileName, errors.New("no FB2 text found"))
 	}
 
-	conf.Info = book.Info
-	conf.Lines = lines
+	s.book = *book
+	s.lines = lines
 
 	return nil
 }
 
-// OpenBook reads a book and formats it for the given text width. If the book
+// openBook reads a book and formats it for the given text width. If the book
 // cannot be read an error is returned and the current book is left as it is.
-func OpenBook(conf *cf.Config, fileName string, width int) error {
+func (s *Session) openBook(fileName string, width int) error {
 	book, err := ReadBook(fileName)
 	if err != nil {
 		return err
 	}
 
-	return SetBook(conf, book, width)
+	return s.setBook(book, width)
 }
 
 // BookLine returns the formatted line of the current book to draw. A line
 // outside the book is empty.
-func BookLine(conf *cf.Config, ind int) string {
-	if ind < 0 || ind >= len(conf.Lines) {
+func (s *Session) BookLine(ind int) string {
+	if ind < 0 || ind >= len(s.lines) {
 		return ""
 	}
 
-	return conf.Lines[ind]
+	return s.lines[ind]
 }

@@ -22,4 +22,6 @@ const (
 	KeyEscape
 	// KeyEnter is the Enter key.
 	KeyEnter
+	// KeyF2 is the F2 key.
+	KeyF2
 )

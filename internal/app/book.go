@@ -1,39 +1,38 @@
 package app
 
 import (
-	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 	"strings"
 	"unicode/utf8"
 )
 
-// RecordBook saves the current book and its reading position (conf.LastFile,
-// conf.LastPosition of conf.LastLength lines) to the library, adding the book
-// if the library does not have it yet. It does nothing if the library is off
-// or no book is open.
+// recordBook saves the current book and its reading position (the stored
+// name, and the line it is read at of its number of lines) to the library,
+// adding the book if the library does not have it yet. It does nothing if
+// the library is off or no book is open.
 //
 // It is called when a book has been opened and is shown, so that the book is
 // in the library from then on and not only after it was closed, and again by
-// CloseBook to save where the book was left. For a book that is already in
+// closeBook to save where the book was left. For a book that is already in
 // the library at this position nothing is written.
 //
-// The record is saved under LibraryKey, so a book that is in the library
-// under another spelling of its name keeps its one record.
-func RecordBook(conf *cf.Config) error {
-	if !conf.UseDb || conf.LastFile == "" || conf.LastLength == 0 {
+// The record is saved under libraryRecordKey, so a book that is in the
+// library under another spelling of its name keeps its one record.
+func (s *Session) recordBook() error {
+	if s.library == nil || s.file == "" || s.length == 0 {
 		return nil
 	}
 
-	brec := BookRecordFromInfo(conf.Info)
+	brec := BookRecordFromInfo(s.book.Info)
 
-	return conf.DbDriver.UpdateBookInDb(LibraryKey(conf, conf.LastFile), conf.LastPosition, conf.LastLength, &brec)
+	return s.library.UpdateBookInDb(s.libraryRecordKey(s.file), s.position, s.length, &brec)
 }
 
-// CloseBook saves the current reading progress to a database and file. Both
+// closeBook saves the current reading progress to a database and file. Both
 // are tried even if the first one fails; the error tells what was not saved.
-func CloseBook(conf *cf.Config) error {
-	fileErr := conf.SaveLastFileInfo()
-	dbErr := RecordBook(conf)
+func (s *Session) closeBook() error {
+	fileErr := s.conf.SaveLastFileInfo(s.LastFileInfo())
+	dbErr := s.recordBook()
 
 	return JoinErrors(fileErr, dbErr)
 }

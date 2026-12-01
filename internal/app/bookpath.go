@@ -14,7 +14,7 @@ import (
 // The open path is absolute and cleaned; it is what the file is opened with.
 //
 // The stored name is what is saved as the last opened book and as the key of
-// the library record, and what conf.LastFile holds:
+// the library record, and what the session keeps as the name of its book:
 //
 //   - normally it is the open path;
 //   - in portable mode a book inside the directory tree of the executable is
@@ -31,7 +31,7 @@ import (
 // Names written by earlier versions are not canonical: relative in normal
 // mode (saved while running from the directory of the executable), or
 // absolute but not cleaned. They are never compared as strings: SameBook
-// compares open paths, and LibraryRecord finds a library record whatever
+// compares open paths, and libraryRecord finds a library record whatever
 // spelling it was saved under.
 //
 // Symbolic links are not resolved: a book reached through a link and the
@@ -112,17 +112,17 @@ func SameBook(conf *cf.Config, name1, name2 string) bool {
 	return path1 == path2
 }
 
-// LibraryRecord finds the library record of a book. name is an open path or
+// libraryRecord finds the library record of a book. name is an open path or
 // a stored name in any spelling. The record is found as well if an earlier
 // version saved it under a name that is not canonical; its FilePath is then
 // that old name. Without a library nothing is found.
-func LibraryRecord(conf *cf.Config, name string) (common.BookRecord, bool) {
-	if name == "" || !conf.UseDb || conf.DbDriver == nil {
+func (s *Session) libraryRecord(name string) (common.BookRecord, bool) {
+	if name == "" || s.library == nil {
 		return common.BookRecord{}, false
 	}
 
-	db := conf.DbDriver
-	if b, found := db.BookByFilePath(BookStoredPath(conf, name)); found {
+	db := s.library
+	if b, found := db.BookByFilePath(BookStoredPath(&s.conf, name)); found {
 		return b, true
 	}
 
@@ -134,7 +134,7 @@ func LibraryRecord(conf *cf.Config, name string) (common.BookRecord, bool) {
 		defer db.SetFilter(filter)
 	}
 	for _, b := range db.FilteredBooks() {
-		if SameBook(conf, b.FilePath, name) {
+		if SameBook(&s.conf, b.FilePath, name) {
 			return b, true
 		}
 	}
@@ -142,14 +142,14 @@ func LibraryRecord(conf *cf.Config, name string) (common.BookRecord, bool) {
 	return common.BookRecord{}, false
 }
 
-// LibraryKey returns the key to save a book to the library with: the key of
-// its record if it has one - so that a record saved under an old spelling is
-// updated and no second record for the same book appears - and the stored
-// name for a book that is new to the library.
-func LibraryKey(conf *cf.Config, name string) string {
-	if b, found := LibraryRecord(conf, name); found {
+// libraryRecordKey returns the key to save a book to the library with: the
+// key of its record if it has one - so that a record saved under an old
+// spelling is updated and no second record for the same book appears - and
+// the stored name for a book that is new to the library.
+func (s *Session) libraryRecordKey(name string) string {
+	if b, found := s.libraryRecord(name); found {
 		return b.FilePath
 	}
 
-	return BookStoredPath(conf, name)
+	return BookStoredPath(&s.conf, name)
 }

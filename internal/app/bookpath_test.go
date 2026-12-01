@@ -241,46 +241,46 @@ func TestLibraryRecord(t *testing.T) {
 	for _, portable := range []bool{false, true} {
 		for _, tt := range tests {
 			db := &fakeDb{books: library}
-			conf := &cf.Config{BinPath: binPath, Portable: portable, UseDb: true, DbDriver: db}
+			s := &Session{conf: cf.Config{BinPath: binPath, Portable: portable}, library: db}
 
-			b, found := LibraryRecord(conf, tt.bookName)
+			b, found := s.libraryRecord(tt.bookName)
 			if found != (tt.wantLine != 0) || b.LineLast != tt.wantLine {
 				t.Errorf("%s (portable %v): found %v, line %d; want line %d",
 					tt.name, portable, found, b.LineLast, tt.wantLine)
 			}
 
-			wantKey := BookStoredPath(conf, tt.bookName)
+			wantKey := BookStoredPath(&s.conf, tt.bookName)
 			if found {
 				wantKey = library[tt.wantLine-1].FilePath
 			}
-			if key := LibraryKey(conf, tt.bookName); key != wantKey {
-				t.Errorf("%s (portable %v): LibraryKey = %q, want %q", tt.name, portable, key, wantKey)
+			if key := s.libraryRecordKey(tt.bookName); key != wantKey {
+				t.Errorf("%s (portable %v): libraryRecordKey = %q, want %q", tt.name, portable, key, wantKey)
 			}
 		}
 	}
 
 	t.Run("letter case", func(t *testing.T) {
-		conf := &cf.Config{BinPath: binPath, UseDb: true, DbDriver: &fakeDb{books: library}}
-		_, found := LibraryRecord(conf, filepath.Join(outside, "CANONICAL.FB2"))
+		s := &Session{conf: cf.Config{BinPath: binPath}, library: &fakeDb{books: library}}
+		_, found := s.libraryRecord(filepath.Join(outside, "CANONICAL.FB2"))
 		if want := runtime.GOOS == "windows"; found != want {
 			t.Errorf("found = %v, want %v on %s", found, want, runtime.GOOS)
 		}
 	})
 
 	t.Run("library is off", func(t *testing.T) {
-		conf := &cf.Config{BinPath: binPath}
-		if _, found := LibraryRecord(conf, canonical); found {
+		s := &Session{conf: cf.Config{BinPath: binPath}}
+		if _, found := s.libraryRecord(canonical); found {
 			t.Error("a record was found without a library")
 		}
-		if key := LibraryKey(conf, canonical); key != canonical {
-			t.Errorf("LibraryKey = %q, want %q", key, canonical)
+		if key := s.libraryRecordKey(canonical); key != canonical {
+			t.Errorf("libraryRecordKey = %q, want %q", key, canonical)
 		}
 	})
 
 	t.Run("filter is put back", func(t *testing.T) {
 		db := &fakeDb{books: library, filter: "tolstoy"}
-		conf := &cf.Config{BinPath: binPath, UseDb: true, DbDriver: db}
-		if _, found := LibraryRecord(conf, filepath.Join(binPath, "relative.fb2")); !found {
+		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
+		if _, found := s.libraryRecord(filepath.Join(binPath, "relative.fb2")); !found {
 			t.Error("the record was not found")
 		}
 		if db.filter != "tolstoy" {
@@ -297,9 +297,9 @@ func TestPrepareLibraryBookRelativePath(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	for _, portable := range []bool{false, true} {
-		conf := &cf.Config{BinPath: binPath, Portable: portable}
+		s := &Session{conf: cf.Config{BinPath: binPath, Portable: portable}}
 		b := common.BookRecord{FilePath: rawPath("books", "old.fb2"), LineLast: 3}
-		pos, err := PrepareLibraryBook(conf, b, 40)
+		pos, err := s.prepareLibraryBook(b, 40)
 		if err != nil || pos != 3 {
 			t.Fatalf("portable %v: start = %d, error = %v; want 3 and no error", portable, pos, err)
 		}
@@ -308,53 +308,53 @@ func TestPrepareLibraryBookRelativePath(t *testing.T) {
 		if portable {
 			want = "books/old.fb2"
 		}
-		if conf.LastFile != want {
-			t.Errorf("portable %v: LastFile = %q, want %q", portable, conf.LastFile, want)
+		if s.file != want {
+			t.Errorf("portable %v: file = %q, want %q", portable, s.file, want)
 		}
-		if !SameBook(conf, conf.LastFile, b.FilePath) {
+		if !SameBook(&s.conf, s.file, b.FilePath) {
 			t.Errorf("portable %v: the opened book %q is not the book of the record %q",
-				portable, conf.LastFile, b.FilePath)
+				portable, s.file, b.FilePath)
 		}
 	}
 }
 
 // startBook does what main and tui.Run do to show a book, without the
 // terminal: argFile is the command line argument as it was typed, or empty.
-// It returns the configuration with the book open and the position restored.
-func startBook(t *testing.T, argFile string, useDb bool) *cf.Config {
+// It returns the session with the book open and the position restored.
+func startBook(t *testing.T, argFile string, useDb bool) *Session {
 	t.Helper()
-	conf := mustInitConfig(t)
-	conf.UseDb = useDb
-	fileName, lastFileConf := ChooseBook(conf, ResolveBookPath(argFile))
+	s := mustNewSession(t)
+	s.conf.UseDb = useDb
+	fileName := s.ChooseBook(ResolveBookPath(argFile))
 	if err := CheckBookFile(fileName); err != nil {
 		t.Fatalf("start with argument %q: %v", argFile, err)
 	}
-	if err := conf.InitDatabase(); err != nil {
-		t.Fatalf("InitDatabase: %v", err)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
 	}
-	if err := OpenBook(conf, fileName, 40); err != nil {
+	if err := s.openBook(fileName, 40); err != nil {
 		t.Fatalf("start with argument %q: %v", argFile, err)
 	}
-	RestorePosition(conf, fileName, lastFileConf)
+	s.restorePosition(fileName)
 
-	return conf
+	return s
 }
 
 // readTo moves to a line of the open book and closes the application.
-func readTo(t *testing.T, conf *cf.Config, position int) {
+func readTo(t *testing.T, s *Session, position int) {
 	t.Helper()
-	conf.LastPosition = position
-	if err := CloseBook(conf); err != nil {
-		t.Fatalf("CloseBook: %v", err)
+	s.position = position
+	if err := s.closeBook(); err != nil {
+		t.Fatalf("closeBook: %v", err)
 	}
 }
 
 // libraryBooks reads the library from the disk.
 func libraryBooks(t *testing.T) []common.BookRecord {
 	t.Helper()
-	conf := mustInitConfig(t)
-	conf.InitDatabase()
-	return conf.DbDriver.FilteredBooks()
+	s := mustNewSession(t)
+	s.OpenLibrary()
+	return s.library.FilteredBooks()
 }
 
 // lastFileName reads the name of the last opened book as it is on the disk.
@@ -380,7 +380,7 @@ func TestStartupSameBookUnderTwoSpellings(t *testing.T) {
 			name = "library off"
 		}
 		t.Run(name, func(t *testing.T) {
-			_, confDir := newTestConfig(t)
+			_, confDir := newTestSession(t)
 			dir := t.TempDir()
 			book := filepath.Join(dir, "books", "book.fb2")
 			copySampleBook(t, book)
@@ -388,10 +388,10 @@ func TestStartupSameBookUnderTwoSpellings(t *testing.T) {
 			// First run: a relative name from the directory above.
 			t.Chdir(dir)
 			first := startBook(t, rawPath("books", "book.fb2"), useDb)
-			if first.LastFile != book || first.LastPosition != 0 {
-				t.Fatalf("first run: book %q at %d, want %q at 0", first.LastFile, first.LastPosition, book)
+			if first.file != book || first.position != 0 {
+				t.Fatalf("first run: book %q at %d, want %q at 0", first.file, first.position, book)
 			}
-			total := len(first.Lines)
+			total := len(first.lines)
 			if total < 8 {
 				t.Fatalf("sample book has only %d lines at width 40", total)
 			}
@@ -400,22 +400,22 @@ func TestStartupSameBookUnderTwoSpellings(t *testing.T) {
 			// Second run: another relative name from another directory.
 			t.Chdir(filepath.Join(dir, "books"))
 			second := startBook(t, rawPath("..", "books", ".", "book.fb2"), useDb)
-			if second.LastFile != book || second.LastPosition != 3 {
-				t.Errorf("second run: book %q at %d, want %q at 3", second.LastFile, second.LastPosition, book)
+			if second.file != book || second.position != 3 {
+				t.Errorf("second run: book %q at %d, want %q at 3", second.file, second.position, book)
 			}
 			readTo(t, second, 5)
 
 			// Third run: an absolute name that is not cleaned.
 			third := startBook(t, rawPath(dir, "books", "x", "..", "book.fb2"), useDb)
-			if third.LastFile != book || third.LastPosition != 5 {
-				t.Errorf("third run: book %q at %d, want %q at 5", third.LastFile, third.LastPosition, book)
+			if third.file != book || third.position != 5 {
+				t.Errorf("third run: book %q at %d, want %q at 5", third.file, third.position, book)
 			}
 			readTo(t, third, 6)
 
 			// Fourth run: no argument.
 			fourth := startBook(t, "", useDb)
-			if fourth.LastFile != book || fourth.LastPosition != 6 {
-				t.Errorf("fourth run: book %q at %d, want %q at 6", fourth.LastFile, fourth.LastPosition, book)
+			if fourth.file != book || fourth.position != 6 {
+				t.Errorf("fourth run: book %q at %d, want %q at 6", fourth.file, fourth.position, book)
 			}
 			readTo(t, fourth, 7)
 
@@ -440,7 +440,7 @@ func TestStartupSameBookUnderTwoSpellings(t *testing.T) {
 // Another book is opened in between, so the position of the first one comes
 // from its library record, which is looked up under another spelling.
 func TestStartupFindsLibraryRecordUnderAnotherSpelling(t *testing.T) {
-	newTestConfig(t)
+	newTestSession(t)
 	dir := t.TempDir()
 	book := filepath.Join(dir, "book.fb2")
 	other := filepath.Join(dir, "other.fb2")
@@ -452,8 +452,8 @@ func TestStartupFindsLibraryRecordUnderAnotherSpelling(t *testing.T) {
 	readTo(t, startBook(t, other, true), 2)
 
 	again := startBook(t, rawPath(".", "book.fb2"), true)
-	if again.LastPosition != 4 {
-		t.Errorf("position = %d, want 4 from the library", again.LastPosition)
+	if again.position != 4 {
+		t.Errorf("position = %d, want 4 from the library", again.position)
 	}
 	readTo(t, again, 6)
 
@@ -501,21 +501,21 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	oldAbsName := rawPath(outside, ".", "x", "..", "absolute.fb2")
 
 	// What the earlier version left behind.
-	old, confDir := newTestConfig(t)
-	old.InitDatabase()
-	if err := OpenBook(old, relBook, 40); err != nil {
+	old, confDir := newTestSession(t)
+	old.OpenLibrary()
+	if err := old.openBook(relBook, 40); err != nil {
 		t.Fatal(err)
 	}
-	total := len(old.Lines)
+	total := len(old.lines)
 	if total < 8 {
 		t.Fatalf("sample book has only %d lines at width 40", total)
 	}
-	brec := BookRecordFromInfo(old.Info)
-	old.LastFile, old.LastPosition, old.LastLength = oldRelName, 3, total
+	brec := BookRecordFromInfo(old.book.Info)
+	old.file, old.position, old.length = oldRelName, 3, total
 	for _, err := range []error{
-		old.DbDriver.UpdateBookInDb(oldRelName, 2, total, &brec),
-		old.DbDriver.UpdateBookInDb(oldAbsName, 4, total, &brec),
-		old.SaveLastFileInfo(),
+		old.library.UpdateBookInDb(oldRelName, 2, total, &brec),
+		old.library.UpdateBookInDb(oldAbsName, 4, total, &brec),
+		old.conf.SaveLastFileInfo(old.LastFileInfo()),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -528,8 +528,8 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	// No argument: the relative last book is opened from the directory of
 	// the executable and continues from the position of the last file.
 	first := startBook(t, "", true)
-	if first.LastFile != relBook || first.LastPosition != 3 {
-		t.Errorf("last book: %q at %d, want %q at 3", first.LastFile, first.LastPosition, relBook)
+	if first.file != relBook || first.position != 3 {
+		t.Errorf("last book: %q at %d, want %q at 3", first.file, first.position, relBook)
 	}
 	readTo(t, first, 5)
 	if got := lastFileName(t, confDir); got != relBook {
@@ -538,16 +538,16 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 
 	// The book with the absolute old name: found in the library.
 	second := startBook(t, absBook, true)
-	if second.LastPosition != 4 {
-		t.Errorf("book with an old absolute name: position = %d, want 4 from the library", second.LastPosition)
+	if second.position != 4 {
+		t.Errorf("book with an old absolute name: position = %d, want 4 from the library", second.position)
 	}
 	readTo(t, second, 6)
 
 	// Back to the first one by its absolute name: found in the library
 	// under the relative name.
 	third := startBook(t, relBook, true)
-	if third.LastPosition != 5 {
-		t.Errorf("book with an old relative name: position = %d, want 5 from the library", third.LastPosition)
+	if third.position != 5 {
+		t.Errorf("book with an old relative name: position = %d, want 5 from the library", third.position)
 	}
 	readTo(t, third, 7)
 
@@ -565,13 +565,13 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	}
 
 	// A filter that hides the book does not hide its record from the search.
-	conf := mustInitConfig(t)
-	conf.InitDatabase()
-	conf.DbDriver.SetFilter("no such book")
-	if b, found := LibraryRecord(conf, relBook); !found || b.FilePath != oldRelName {
+	s := mustNewSession(t)
+	s.OpenLibrary()
+	s.library.SetFilter("no such book")
+	if b, found := s.libraryRecord(relBook); !found || b.FilePath != oldRelName {
 		t.Errorf("with a filter: found %v, record %q; want %q", found, b.FilePath, oldRelName)
 	}
-	if got := conf.DbDriver.Filter(); got != "no such book" {
+	if got := s.library.Filter(); got != "no such book" {
 		t.Errorf("filter = %q after the search, want it put back", got)
 	}
 }
@@ -607,13 +607,13 @@ func TestStartupPortable(t *testing.T) {
 	// First run: from the directory of the executable, by a relative name.
 	t.Chdir(binDir)
 	first := startBook(t, rawPath("portable-books", "inside.fb2"), true)
-	if !first.Portable {
+	if !first.conf.Portable {
 		t.Fatal("the configuration is not portable")
 	}
-	if first.LastFile != insideStored || first.LastPosition != 0 {
-		t.Fatalf("first run: book %q at %d, want %q at 0", first.LastFile, first.LastPosition, insideStored)
+	if first.file != insideStored || first.position != 0 {
+		t.Fatalf("first run: book %q at %d, want %q at 0", first.file, first.position, insideStored)
 	}
-	total := len(first.Lines)
+	total := len(first.lines)
 	if total < 8 {
 		t.Fatalf("sample book has only %d lines at width 40", total)
 	}
@@ -625,23 +625,23 @@ func TestStartupPortable(t *testing.T) {
 	// Second run: from somewhere else, without an argument.
 	t.Chdir(outsideDir)
 	second := startBook(t, "", true)
-	if second.LastFile != insideStored || second.LastPosition != 3 {
-		t.Errorf("second run: book %q at %d, want %q at 3", second.LastFile, second.LastPosition, insideStored)
+	if second.file != insideStored || second.position != 3 {
+		t.Errorf("second run: book %q at %d, want %q at 3", second.file, second.position, insideStored)
 	}
 	readTo(t, second, 4)
 
 	// Third run: a book outside the tree is stored by its absolute path.
 	third := startBook(t, "outside.fb2", true)
-	if third.LastFile != outside || third.LastPosition != 0 {
-		t.Errorf("third run: book %q at %d, want %q at 0", third.LastFile, third.LastPosition, outside)
+	if third.file != outside || third.position != 0 {
+		t.Errorf("third run: book %q at %d, want %q at 0", third.file, third.position, outside)
 	}
 	readTo(t, third, 2)
 
 	// Fourth run: the first book by an absolute name that is not cleaned;
 	// the position comes from the library.
 	fourth := startBook(t, rawPath(binDir, ".", "portable-books", "inside.fb2"), true)
-	if fourth.LastFile != insideStored || fourth.LastPosition != 4 {
-		t.Errorf("fourth run: book %q at %d, want %q at 4", fourth.LastFile, fourth.LastPosition, insideStored)
+	if fourth.file != insideStored || fourth.position != 4 {
+		t.Errorf("fourth run: book %q at %d, want %q at 4", fourth.file, fourth.position, insideStored)
 	}
 	readTo(t, fourth, 5)
 

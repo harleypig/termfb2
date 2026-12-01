@@ -76,9 +76,10 @@ func main() {
 		os.Exit(reportError(os.Stderr, err))
 	}
 
-	// read the last book file name from the configuration file
-	// in case of argument list is empty
-	fileName, lastFileConf := app.ChooseBook(conf, getFilenameFromArgs())
+	// the session reads the last book file name, for the case that the
+	// argument list is empty
+	session := app.NewSession(conf)
+	fileName := session.ChooseBook(getFilenameFromArgs())
 
 	// read the book before the terminal UI starts: a file that is missing or
 	// is not a book is reported without touching the terminal
@@ -88,13 +89,13 @@ func main() {
 	}
 
 	// read book database if it is ON
-	warning, err := libraryWarning(conf.InitDatabase())
+	warning, err := libraryWarning(session.OpenLibrary())
 	if err != nil {
 		os.Exit(reportError(os.Stderr, err))
 	}
 
 	// the terminal is restored when Run returns
-	err = tui.Run(conf, book, lastFileConf)
+	err = tui.Run(conf, session, book)
 
 	// shown after the UI has closed, so that the UI does not draw over it
 	if warning != nil {

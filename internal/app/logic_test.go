@@ -28,6 +28,10 @@ type fakeDb struct {
 	lastPosition, lastLength int
 	// updateErr is returned by UpdateBookInDb
 	updateErr error
+	// onUpdate, if it is set, is called by UpdateBookInDb
+	onUpdate func()
+	// deleteErr is returned by DeleteBookByIndex
+	deleteErr error
 }
 
 type sortCall struct {
@@ -48,12 +52,15 @@ func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
 
 func (f *fakeDb) DeleteBookByIndex(index int) error {
 	f.deleted = append(f.deleted, index)
-	return nil
+	return f.deleteErr
 }
 
 func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) error {
 	f.updates++
 	f.lastPath, f.lastPosition, f.lastLength = bookPath, position, length
+	if f.onUpdate != nil {
+		f.onUpdate()
+	}
 	return f.updateErr
 }
 
@@ -80,30 +87,31 @@ func (f *fakeDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
 	return common.BookRecord{}, false
 }
 
-// mustInitConfig reads the configuration from the home directory set up by
-// newTestConfig.
-func mustInitConfig(t *testing.T) *cf.Config {
+// mustNewSession begins a session as a start of the program does: with the
+// configuration and the last opened book read from the home directory set up
+// by newTestSession. The library is not opened.
+func mustNewSession(t *testing.T) *Session {
 	t.Helper()
 	conf, err := cf.InitConfig()
 	if err != nil {
 		t.Fatalf("InitConfig: %v", err)
 	}
-	return conf
+	return NewSession(conf)
 }
 
-// newTestConfig returns a configuration whose files live under a temporary
-// home directory, which is also returned.
-func newTestConfig(t *testing.T) (*cf.Config, string) {
+// newTestSession returns a session whose files live under a temporary home
+// directory, and the directory of its configuration.
+func newTestSession(t *testing.T) (*Session, string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	conf := mustInitConfig(t)
-	if conf.Portable {
+	s := mustNewSession(t)
+	if s.conf.Portable {
 		t.Fatal("test configuration is portable: a termfb2.conf sits next to the test binary")
 	}
-	return conf, filepath.Join(home, common.VENDOR, common.APPNAME)
+	return s, filepath.Join(home, common.VENDOR, common.APPNAME)
 }
 
 func sampleBookPath(t *testing.T) string {
@@ -144,18 +152,18 @@ func TestResolveBookPath(t *testing.T) {
 }
 
 func TestChooseBook(t *testing.T) {
-	check := func(t *testing.T, conf *cf.Config, argFile, wantFile, wantLastConf, wantStored string) {
+	check := func(t *testing.T, s *Session, argFile, wantFile, wantLastConf, wantStored string) {
 		t.Helper()
-		fileName, lastFileConf := ChooseBook(conf, argFile)
-		if fileName != wantFile || lastFileConf != wantLastConf || conf.LastFile != wantStored {
-			t.Errorf("got file %q, last %q, conf.LastFile %q; want %q, %q, %q",
-				fileName, lastFileConf, conf.LastFile, wantFile, wantLastConf, wantStored)
+		fileName := s.ChooseBook(argFile)
+		if fileName != wantFile || s.saved.File != wantLastConf || s.file != wantStored {
+			t.Errorf("got file %q, last %q, s.file %q; want %q, %q, %q",
+				fileName, s.saved.File, s.file, wantFile, wantLastConf, wantStored)
 		}
 	}
 
 	t.Run("no argument and no last book", func(t *testing.T) {
-		check(t, &cf.Config{}, "", "", "", "")
-		check(t, &cf.Config{Portable: true, BinPath: t.TempDir()}, "", "", "", "")
+		check(t, &Session{}, "", "", "", "")
+		check(t, &Session{conf: cf.Config{Portable: true, BinPath: t.TempDir()}}, "", "", "", "")
 	})
 
 	// A relative last book was written by an earlier version while running
@@ -165,26 +173,26 @@ func TestChooseBook(t *testing.T) {
 		binPath := t.TempDir()
 		t.Chdir(t.TempDir())
 		last := filepath.Join(binPath, "last.fb2")
-		check(t, &cf.Config{LastFile: "last.fb2", BinPath: binPath}, "", last, "last.fb2", last)
+		check(t, &Session{saved: cf.LastFileInfo{File: "last.fb2"}, conf: cf.Config{BinPath: binPath}}, "", last, "last.fb2", last)
 	})
 
 	t.Run("relative last book stays relative in portable mode", func(t *testing.T) {
 		binPath := t.TempDir()
 		t.Chdir(t.TempDir())
-		conf := &cf.Config{LastFile: "books/last.fb2", BinPath: binPath, Portable: true}
-		check(t, conf, "", filepath.Join(binPath, "books", "last.fb2"), "books/last.fb2", "books/last.fb2")
+		s := &Session{saved: cf.LastFileInfo{File: "books/last.fb2"}, conf: cf.Config{BinPath: binPath, Portable: true}}
+		check(t, s, "", filepath.Join(binPath, "books", "last.fb2"), "books/last.fb2", "books/last.fb2")
 	})
 
 	t.Run("absolute last book is opened as it is", func(t *testing.T) {
 		last := filepath.Join(t.TempDir(), "last.fb2")
-		check(t, &cf.Config{LastFile: last, BinPath: t.TempDir()}, "", last, last, last)
-		check(t, &cf.Config{LastFile: last, BinPath: t.TempDir(), Portable: true}, "", last, last, last)
+		check(t, &Session{saved: cf.LastFileInfo{File: last}, conf: cf.Config{BinPath: t.TempDir()}}, "", last, last, last)
+		check(t, &Session{saved: cf.LastFileInfo{File: last}, conf: cf.Config{BinPath: t.TempDir(), Portable: true}}, "", last, last, last)
 	})
 
 	t.Run("argument replaces the last book", func(t *testing.T) {
 		binPath := t.TempDir()
 		newBook := filepath.Join(t.TempDir(), "new.fb2")
-		check(t, &cf.Config{LastFile: "last.fb2", BinPath: binPath}, newBook, newBook, "last.fb2", newBook)
+		check(t, &Session{saved: cf.LastFileInfo{File: "last.fb2"}, conf: cf.Config{BinPath: binPath}}, newBook, newBook, "last.fb2", newBook)
 	})
 
 	// Before issue #7 a relative argument was kept relative when the
@@ -194,60 +202,60 @@ func TestChooseBook(t *testing.T) {
 		t.Chdir(binPath)
 		book := filepath.Join(binPath, "books", "new.fb2")
 		arg := ResolveBookPath(filepath.Join("books", "new.fb2"))
-		check(t, &cf.Config{BinPath: binPath}, arg, book, "", book)
-		check(t, &cf.Config{BinPath: binPath, Portable: true}, arg, book, "", "books/new.fb2")
+		check(t, &Session{conf: cf.Config{BinPath: binPath}}, arg, book, "", book)
+		check(t, &Session{conf: cf.Config{BinPath: binPath, Portable: true}}, arg, book, "", "books/new.fb2")
 	})
 
 	t.Run("argument outside the executable directory in portable mode", func(t *testing.T) {
 		newBook := filepath.Join(t.TempDir(), "new.fb2")
-		check(t, &cf.Config{BinPath: t.TempDir(), Portable: true}, newBook, newBook, "", newBook)
+		check(t, &Session{conf: cf.Config{BinPath: t.TempDir(), Portable: true}}, newBook, newBook, "", newBook)
 	})
 }
 
 func TestOpenBook(t *testing.T) {
-	conf := &cf.Config{}
-	if err := OpenBook(conf, sampleBook, 40); err != nil {
-		t.Fatalf("OpenBook: %v", err)
+	s := &Session{}
+	if err := s.openBook(sampleBook, 40); err != nil {
+		t.Fatalf("openBook: %v", err)
 	}
-	checkSampleInfo(t, conf.Info)
-	if len(conf.Lines) == 0 {
-		t.Fatal("OpenBook produced no lines")
+	checkSampleInfo(t, s.book.Info)
+	if len(s.lines) == 0 {
+		t.Fatal("openBook produced no lines")
 	}
-	for i, line := range conf.Lines {
+	for i, line := range s.lines {
 		if n := utf8.RuneCountInString(line); n > 40 {
 			t.Errorf("line %d is %d runes wide, want at most 40", i, n)
 		}
 	}
-	plain := conf.Lines
+	plain := s.lines
 
 	// The justify option is passed on to the formatter.
-	conf = &cf.Config{Justify: true}
-	if err := OpenBook(conf, sampleBook, 40); err != nil {
-		t.Fatalf("OpenBook: %v", err)
+	s = &Session{conf: cf.Config{Justify: true}}
+	if err := s.openBook(sampleBook, 40); err != nil {
+		t.Fatalf("openBook: %v", err)
 	}
-	if reflect.DeepEqual(conf.Lines, plain) {
+	if reflect.DeepEqual(s.lines, plain) {
 		t.Error("justified text is identical to plain text")
 	}
 
 	// A narrower reader needs more lines.
-	conf = &cf.Config{}
-	if err := OpenBook(conf, sampleBook, 25); err != nil {
-		t.Fatalf("OpenBook: %v", err)
+	s = &Session{}
+	if err := s.openBook(sampleBook, 25); err != nil {
+		t.Fatalf("openBook: %v", err)
 	}
-	if len(conf.Lines) <= len(plain) {
+	if len(s.lines) <= len(plain) {
 		t.Errorf("width 25 gives %d lines, width 40 gives %d; want more for the narrower width",
-			len(conf.Lines), len(plain))
+			len(s.lines), len(plain))
 	}
 
 	// A book that cannot be read is an error and the previous book stays.
-	narrow := conf.Lines
-	if err := OpenBook(conf, filepath.Join(t.TempDir(), "missing.fb2"), 40); err == nil {
-		t.Error("OpenBook of a missing book returned no error")
+	narrow := s.lines
+	if err := s.openBook(filepath.Join(t.TempDir(), "missing.fb2"), 40); err == nil {
+		t.Error("openBook of a missing book returned no error")
 	}
-	if !reflect.DeepEqual(conf.Lines, narrow) {
+	if !reflect.DeepEqual(s.lines, narrow) {
 		t.Errorf("missing book changed the lines of the current book")
 	}
-	checkSampleInfo(t, conf.Info)
+	checkSampleInfo(t, s.book.Info)
 }
 
 func TestRestorePosition(t *testing.T) {
@@ -393,29 +401,27 @@ func TestRestorePosition(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			conf := &cf.Config{
-				LastFile:     tt.lastFile,
-				LastPosition: tt.lastPos,
-				LastLength:   tt.lastLen,
-				UseDb:        tt.useDb,
-				Lines:        lines,
+			s := &Session{
+				file:  tt.lastFile,
+				saved: cf.LastFileInfo{File: tt.lastFileConf, Position: tt.lastPos, Length: tt.lastLen},
+				lines: lines,
 			}
 			if tt.useDb {
-				conf.DbDriver = &fakeDb{books: library}
+				s.library = &fakeDb{books: library}
 			}
 
-			RestorePosition(conf, tt.fileName, tt.lastFileConf)
+			s.restorePosition(tt.fileName)
 
-			if conf.LastPosition != tt.wantPos || conf.LastLength != tt.wantLen {
+			if s.position != tt.wantPos || s.length != tt.wantLen {
 				t.Errorf("position = %d/%d, want %d/%d",
-					conf.LastPosition, conf.LastLength, tt.wantPos, tt.wantLen)
+					s.position, s.length, tt.wantPos, tt.wantLen)
 			}
 		})
 	}
 }
 
 // A book that cannot be loaded must not cost the progress saved for it: with
-// the length cleared, CloseBook saves nothing.
+// the length cleared, closeBook saves nothing.
 func TestRestorePositionBookNotLoaded(t *testing.T) {
 	inLibrary := common.BookRecord{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}
 
@@ -428,18 +434,18 @@ func TestRestorePositionBookNotLoaded(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			conf := &cf.Config{
-				LastFile:     tt.lastFile,
-				LastPosition: 50,
-				LastLength:   200,
-				UseDb:        true,
-				DbDriver:     &fakeDb{books: []common.BookRecord{inLibrary}},
+			s := &Session{
+				file:     tt.lastFile,
+				saved:    cf.LastFileInfo{File: tt.lastFileConf, Position: 50, Length: 200},
+				position: 50,
+				length:   200,
+				library:  &fakeDb{books: []common.BookRecord{inLibrary}},
 			}
 
-			RestorePosition(conf, tt.lastFile, tt.lastFileConf)
+			s.restorePosition(tt.lastFile)
 
-			if conf.LastLength != 0 {
-				t.Errorf("length = %d, want 0 so that nothing is saved on close", conf.LastLength)
+			if s.length != 0 {
+				t.Errorf("length = %d, want 0 so that nothing is saved on close", s.length)
 			}
 		})
 	}
@@ -540,51 +546,51 @@ func TestStartupReopensLastBook(t *testing.T) {
 			name = "library off"
 		}
 		t.Run(name, func(t *testing.T) {
-			first, _ := newTestConfig(t)
-			first.UseDb = useDb
-			first.InitDatabase()
+			first, _ := newTestSession(t)
+			first.conf.UseDb = useDb
+			first.OpenLibrary()
 
 			bookPath := sampleBookPath(t)
-			OpenBook(first, bookPath, 40)
-			total := len(first.Lines)
+			first.openBook(bookPath, 40)
+			total := len(first.lines)
 			if total < 4 {
 				t.Fatalf("sample book has only %d lines at width 40", total)
 			}
-			first.LastFile = bookPath
-			first.LastPosition = total / 2
-			first.LastLength = total
-			CloseBook(first)
+			first.file = bookPath
+			first.position = total / 2
+			first.length = total
+			first.closeBook()
 
 			// Second run, same width.
-			second := mustInitConfig(t)
-			second.UseDb = useDb
-			fileName, lastFileConf := ChooseBook(second, "")
+			second := mustNewSession(t)
+			second.conf.UseDb = useDb
+			fileName := second.ChooseBook("")
 			if fileName != bookPath {
 				t.Fatalf("book to open = %q, want %q", fileName, bookPath)
 			}
-			second.InitDatabase()
-			OpenBook(second, fileName, 40)
-			RestorePosition(second, fileName, lastFileConf)
-			if second.LastPosition != total/2 {
-				t.Errorf("position at the same width = %d, want %d", second.LastPosition, total/2)
+			second.OpenLibrary()
+			second.openBook(fileName, 40)
+			second.restorePosition(fileName)
+			if second.position != total/2 {
+				t.Errorf("position at the same width = %d, want %d", second.position, total/2)
 			}
 
 			// Third run in a narrower terminal: same place in the book.
-			third := mustInitConfig(t)
-			third.UseDb = useDb
-			fileName, lastFileConf = ChooseBook(third, "")
-			third.InitDatabase()
-			OpenBook(third, fileName, 25)
-			RestorePosition(third, fileName, lastFileConf)
-			narrow := len(third.Lines)
+			third := mustNewSession(t)
+			third.conf.UseDb = useDb
+			fileName = third.ChooseBook("")
+			third.OpenLibrary()
+			third.openBook(fileName, 25)
+			third.restorePosition(fileName)
+			narrow := len(third.lines)
 			if narrow <= total {
 				t.Fatalf("sample book has %d lines at width 25 and %d at width 40, want more", narrow, total)
 			}
-			if want := (total / 2) * (narrow - 1) / (total - 1); third.LastPosition != want {
-				t.Errorf("position at width 25 = %d, want %d", third.LastPosition, want)
+			if want := (total / 2) * (narrow - 1) / (total - 1); third.position != want {
+				t.Errorf("position at width 25 = %d, want %d", third.position, want)
 			}
-			if third.LastLength != narrow {
-				t.Errorf("length at width 25 = %d, want %d", third.LastLength, narrow)
+			if third.length != narrow {
+				t.Errorf("length at width 25 = %d, want %d", third.length, narrow)
 			}
 		})
 	}
@@ -593,84 +599,84 @@ func TestStartupReopensLastBook(t *testing.T) {
 // The last book is gone (deleted, or its drive is not mounted): starting and
 // closing the application must keep the progress saved for it.
 func TestStartupKeepsProgressOfMissingLastBook(t *testing.T) {
-	first, _ := newTestConfig(t)
-	first.InitDatabase()
+	first, _ := newTestSession(t)
+	first.OpenLibrary()
 
 	bookPath := filepath.Join(t.TempDir(), "missing.fb2")
-	first.LastFile = bookPath
-	first.LastPosition = 12
-	first.LastLength = 340
-	CloseBook(first)
+	first.file = bookPath
+	first.position = 12
+	first.length = 340
+	first.closeBook()
 
-	second := mustInitConfig(t)
-	fileName, lastFileConf := ChooseBook(second, "")
-	second.InitDatabase()
-	OpenBook(second, fileName, 40)
-	RestorePosition(second, fileName, lastFileConf)
-	CloseBook(second)
+	second := mustNewSession(t)
+	fileName := second.ChooseBook("")
+	second.OpenLibrary()
+	second.openBook(fileName, 40)
+	second.restorePosition(fileName)
+	second.closeBook()
 
-	third := mustInitConfig(t)
-	if third.LastFile != bookPath || third.LastPosition != 12 || third.LastLength != 340 {
+	third := mustNewSession(t)
+	if third.saved.File != bookPath || third.saved.Position != 12 || third.saved.Length != 340 {
 		t.Errorf("last file info = %q %d/%d, want %q 12/340",
-			third.LastFile, third.LastPosition, third.LastLength, bookPath)
+			third.saved.File, third.saved.Position, third.saved.Length, bookPath)
 	}
-	third.InitDatabase()
-	if b, _ := third.DbDriver.BookByFilePath(bookPath); b.LineLast != 12 || b.LineTotal != 340 {
+	third.OpenLibrary()
+	if b, _ := third.library.BookByFilePath(bookPath); b.LineLast != 12 || b.LineTotal != 340 {
 		t.Errorf("library position = %d/%d, want 12/340", b.LineLast, b.LineTotal)
 	}
 }
 
 func TestRestorePositionScalesLibraryPosition(t *testing.T) {
-	conf := &cf.Config{
-		LastFile: "library.fb2",
-		UseDb:    true,
-		Lines:    make([]string, 600),
-		DbDriver: &fakeDb{books: []common.BookRecord{{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}}},
+	s := &Session{
+		file:    "library.fb2",
+		saved:   cf.LastFileInfo{File: "last.fb2"},
+		lines:   make([]string, 600),
+		library: &fakeDb{books: []common.BookRecord{{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}}},
 	}
-	RestorePosition(conf, "library.fb2", "last.fb2")
-	if conf.LastPosition != 60 {
-		t.Errorf("position = %d, want 60 (30 of 300 lines scaled to 600 lines)", conf.LastPosition)
+	s.restorePosition("library.fb2")
+	if s.position != 60 {
+		t.Errorf("position = %d, want 60 (30 of 300 lines scaled to 600 lines)", s.position)
 	}
 }
 
 func TestPrepareLibraryBook(t *testing.T) {
 	bookPath := sampleBookPath(t)
 
-	conf := &cf.Config{LastFile: "previous.fb2", LastPosition: 77, LastLength: 999}
-	pos, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: 3}, 40)
+	s := &Session{file: "previous.fb2", position: 77, length: 999}
+	pos, err := s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: 3}, 40)
 	if err != nil {
-		t.Fatalf("PrepareLibraryBook: %v", err)
+		t.Fatalf("prepareLibraryBook: %v", err)
 	}
 
 	if pos != 3 {
 		t.Errorf("start position = %d, want the saved position 3", pos)
 	}
-	checkSampleInfo(t, conf.Info)
-	if conf.LastFile != bookPath {
-		t.Errorf("LastFile = %q, want %q", conf.LastFile, bookPath)
+	checkSampleInfo(t, s.book.Info)
+	if s.file != bookPath {
+		t.Errorf("file = %q, want %q", s.file, bookPath)
 	}
-	if len(conf.Lines) == 0 || conf.LastLength != len(conf.Lines) {
-		t.Errorf("LastLength = %d with %d lines, want them equal and non-zero", conf.LastLength, len(conf.Lines))
+	if len(s.lines) == 0 || s.length != len(s.lines) {
+		t.Errorf("length = %d with %d lines, want them equal and non-zero", s.length, len(s.lines))
 	}
 	// The caller sets the position after resizing the reader widget.
-	if conf.LastPosition != 77 {
-		t.Errorf("LastPosition = %d, want it untouched (77)", conf.LastPosition)
+	if s.position != 77 {
+		t.Errorf("position = %d, want it untouched (77)", s.position)
 	}
 
 	// A saved position past the end is limited to the last line.
-	total := len(conf.Lines)
+	total := len(s.lines)
 	for _, saved := range []int{total, total + 100} {
-		pos, err = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: saved}, 40)
+		pos, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: saved}, 40)
 		if err != nil || pos != total-1 {
 			t.Errorf("saved position %d of %d lines: start = %d (error %v), want %d", saved, total, pos, err, total-1)
 		}
 	}
-	if pos, err = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: total - 1}, 40); err != nil || pos != total-1 {
+	if pos, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: total - 1}, 40); err != nil || pos != total-1 {
 		t.Errorf("saved position on the last line: start = %d (error %v), want %d", pos, err, total-1)
 	}
 
 	// A negative saved position starts from the first line.
-	if pos, err = PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath, LineLast: -5}, 40); err != nil || pos != 0 {
+	if pos, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: -5}, 40); err != nil || pos != 0 {
 		t.Errorf("negative saved position: start = %d (error %v), want 0", pos, err)
 	}
 }
@@ -680,11 +686,11 @@ func TestPrepareLibraryBook(t *testing.T) {
 func TestPrepareLibraryBookScalesPosition(t *testing.T) {
 	bookPath := sampleBookPath(t)
 
-	conf := &cf.Config{}
-	if err := OpenBook(conf, bookPath, 40); err != nil {
-		t.Fatalf("OpenBook: %v", err)
+	s := &Session{}
+	if err := s.openBook(bookPath, 40); err != nil {
+		t.Fatalf("openBook: %v", err)
 	}
-	total := len(conf.Lines)
+	total := len(s.lines)
 	if total < 4 {
 		t.Fatalf("sample book has only %d lines at width 40", total)
 	}
@@ -708,24 +714,24 @@ func TestPrepareLibraryBookScalesPosition(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			conf := &cf.Config{LastFile: "previous.fb2", LastPosition: 77, LastLength: 999}
+			s := &Session{file: "previous.fb2", position: 77, length: 999}
 			b := common.BookRecord{FilePath: bookPath, LineLast: tt.lineLast, LineTotal: tt.saved}
-			pos, err := PrepareLibraryBook(conf, b, 40)
+			pos, err := s.prepareLibraryBook(b, 40)
 			if err != nil {
-				t.Fatalf("PrepareLibraryBook: %v", err)
+				t.Fatalf("prepareLibraryBook: %v", err)
 			}
-			if pos != tt.wantPos || conf.LastLength != tt.wantLen {
+			if pos != tt.wantPos || s.length != tt.wantLen {
 				t.Errorf("saved %d/%d: start = %d of %d, want %d of %d",
-					tt.lineLast, tt.saved, pos, conf.LastLength, tt.wantPos, tt.wantLen)
+					tt.lineLast, tt.saved, pos, s.length, tt.wantPos, tt.wantLen)
 			}
 		})
 	}
 }
 
 func TestPrepareLibraryBookMissingFile(t *testing.T) {
-	conf := &cf.Config{}
+	s := &Session{}
 	missing := filepath.Join(t.TempDir(), "missing.fb2")
-	pos, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: missing, LineLast: 10}, 40)
+	pos, err := s.prepareLibraryBook(common.BookRecord{FilePath: missing, LineLast: 10}, 40)
 	if pos < 0 {
 		t.Errorf("start position = %d, want 0 or more", pos)
 	}
@@ -736,28 +742,28 @@ func TestPrepareLibraryBookMissingFile(t *testing.T) {
 
 func TestPrepareLibraryBookKeepsCurrentBookOnError(t *testing.T) {
 	bookPath := sampleBookPath(t)
-	conf := &cf.Config{}
-	if _, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: bookPath}, 40); err != nil {
-		t.Fatalf("PrepareLibraryBook: %v", err)
+	s := &Session{}
+	if _, err := s.prepareLibraryBook(common.BookRecord{FilePath: bookPath}, 40); err != nil {
+		t.Fatalf("prepareLibraryBook: %v", err)
 	}
-	conf.LastPosition = 4
-	lines, length := conf.Lines, conf.LastLength
+	s.position = 4
+	lines, length := s.lines, s.length
 
 	notBook := filepath.Join(t.TempDir(), "notes.txt")
 	if err := os.WriteFile(notBook, []byte("just some text\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{filepath.Join(t.TempDir(), "missing.fb2"), t.TempDir(), notBook} {
-		pos, err := PrepareLibraryBook(conf, common.BookRecord{FilePath: path, LineLast: 10}, 40)
+		pos, err := s.prepareLibraryBook(common.BookRecord{FilePath: path, LineLast: 10}, 40)
 		if err == nil || pos != 0 {
 			t.Errorf("%s: start = %d, error = %v; want 0 and an error", path, pos, err)
 		}
-		if conf.LastFile != bookPath || conf.LastPosition != 4 || conf.LastLength != length ||
-			!reflect.DeepEqual(conf.Lines, lines) {
+		if s.file != bookPath || s.position != 4 || s.length != length ||
+			!reflect.DeepEqual(s.lines, lines) {
 			t.Errorf("%s: the current book was changed: file %q, position %d/%d, %d lines",
-				path, conf.LastFile, conf.LastPosition, conf.LastLength, len(conf.Lines))
+				path, s.file, s.position, s.length, len(s.lines))
 		}
-		checkSampleInfo(t, conf.Info)
+		checkSampleInfo(t, s.book.Info)
 	}
 }
 
@@ -805,9 +811,9 @@ func TestCheckBookRemovable(t *testing.T) {
 	dir := t.TempDir()
 	open := filepath.Join(dir, "books", "open.fb2")
 	other := filepath.Join(dir, "books", "other.fb2")
-	conf := &cf.Config{LastFile: open, BinPath: dir}
+	s := &Session{file: open, conf: cf.Config{BinPath: dir}}
 
-	if err := CheckBookRemovable(conf, common.BookRecord{FilePath: other, Title: "Other"}); err != nil {
+	if err := s.checkBookRemovable(common.BookRecord{FilePath: other, Title: "Other"}); err != nil {
 		t.Errorf("a book that is not open cannot be removed: %v", err)
 	}
 
@@ -819,7 +825,7 @@ func TestCheckBookRemovable(t *testing.T) {
 		filepath.Join("books", "open.fb2"),
 		"books/open.fb2",
 	} {
-		err := CheckBookRemovable(conf, common.BookRecord{FilePath: spelling, Title: "Sample Book"})
+		err := s.checkBookRemovable(common.BookRecord{FilePath: spelling, Title: "Sample Book"})
 		if err == nil {
 			t.Errorf("the open book stored as %q can be removed", spelling)
 			continue
@@ -831,16 +837,16 @@ func TestCheckBookRemovable(t *testing.T) {
 	}
 
 	// Portable mode stores the open book by a relative name.
-	portable := &cf.Config{LastFile: "books/open.fb2", BinPath: dir, Portable: true}
-	if err := CheckBookRemovable(portable, common.BookRecord{FilePath: open}); err == nil {
+	portable := &Session{file: "books/open.fb2", conf: cf.Config{BinPath: dir, Portable: true}}
+	if err := portable.checkBookRemovable(common.BookRecord{FilePath: open}); err == nil {
 		t.Error("portable mode: the open book can be removed")
 	}
-	if err := CheckBookRemovable(portable, common.BookRecord{FilePath: other}); err != nil {
+	if err := portable.checkBookRemovable(common.BookRecord{FilePath: other}); err != nil {
 		t.Errorf("portable mode: a book that is not open cannot be removed: %v", err)
 	}
 
 	// With no book open nothing is refused.
-	if err := CheckBookRemovable(&cf.Config{BinPath: dir}, common.BookRecord{FilePath: open}); err != nil {
+	if err := (&Session{conf: cf.Config{BinPath: dir}}).checkBookRemovable(common.BookRecord{FilePath: open}); err != nil {
 		t.Errorf("no book open: %v", err)
 	}
 }
@@ -1222,7 +1228,7 @@ func TestHandleConfirmKey(t *testing.T) {
 		want ConfirmKeyAction
 	}{
 		{"Escape cancels", KeyEscape, ConfirmKeyCancel},
-		{"Enter presses the focused button", KeyEnter, ConfirmKeyPress},
+		{"Enter presses the focused button", KeyEnter, ConfirmKeyChosen},
 		// Space is the button's own key and does not get here; if it did,
 		// it must not answer the question a second time
 		{"Space or a letter", KeyChar, ConfirmKeyIgnored},
@@ -1253,34 +1259,34 @@ func TestBookRecordFromInfo(t *testing.T) {
 	}
 }
 
-// CloseBook is tested against the real configuration and library code, with
+// closeBook is tested against the real configuration and library code, with
 // the home directory pointing to a temporary directory.
 
 func TestCloseBookSavesProgress(t *testing.T) {
-	conf, _ := newTestConfig(t)
-	conf.InitDatabase()
+	s, _ := newTestSession(t)
+	s.OpenLibrary()
 
 	bookPath := sampleBookPath(t)
-	conf.LastFile = bookPath
-	conf.LastPosition = 12
-	conf.LastLength = 340
-	conf.Info = fbutils.BookInfo{
+	s.file = bookPath
+	s.position = 12
+	s.length = 340
+	s.book.Info = fbutils.BookInfo{
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
 		Sequence: "Samples", Language: "en", Genre: "sf",
 	}
 
-	CloseBook(conf)
+	s.closeBook()
 
 	// The "last" file is written ...
-	reread := mustInitConfig(t)
-	if reread.LastFile != bookPath || reread.LastPosition != 12 || reread.LastLength != 340 {
+	reread := mustNewSession(t)
+	if reread.saved.File != bookPath || reread.saved.Position != 12 || reread.saved.Length != 340 {
 		t.Errorf("last file info = %q %d/%d, want %q 12/340",
-			reread.LastFile, reread.LastPosition, reread.LastLength, bookPath)
+			reread.saved.File, reread.saved.Position, reread.saved.Length, bookPath)
 	}
 
 	// ... and the book is added to the library.
-	reread.InitDatabase()
-	b, found := reread.DbDriver.BookByFilePath(bookPath)
+	reread.OpenLibrary()
+	b, found := reread.library.BookByFilePath(bookPath)
 	if !found {
 		t.Fatal("book was not added to the library")
 	}
@@ -1293,29 +1299,29 @@ func TestCloseBookSavesProgress(t *testing.T) {
 	}
 
 	// Closing again further on updates the same record.
-	reread.LastFile = bookPath
-	reread.LastPosition = 200
-	reread.LastLength = 340
-	CloseBook(reread)
+	reread.file = bookPath
+	reread.position = 200
+	reread.length = 340
+	reread.closeBook()
 
-	again := mustInitConfig(t)
-	again.InitDatabase()
-	if n := len(again.DbDriver.FilteredBooks()); n != 1 {
+	again := mustNewSession(t)
+	again.OpenLibrary()
+	if n := len(again.library.FilteredBooks()); n != 1 {
 		t.Errorf("library has %d books after closing the same book twice, want 1", n)
 	}
-	if b, _ := again.DbDriver.BookByFilePath(bookPath); b.LineLast != 200 {
+	if b, _ := again.library.BookByFilePath(bookPath); b.LineLast != 200 {
 		t.Errorf("library position after the second close = %d, want 200", b.LineLast)
 	}
 }
 
 func TestCloseBookWithoutLibrary(t *testing.T) {
-	conf, confDir := newTestConfig(t)
-	conf.UseDb = false
-	conf.LastFile = "book.fb2"
-	conf.LastPosition = 5
-	conf.LastLength = 50
+	s, confDir := newTestSession(t)
+	s.conf.UseDb = false
+	s.file = "book.fb2"
+	s.position = 5
+	s.length = 50
 
-	CloseBook(conf) // DbDriver is nil and must not be used
+	s.closeBook() // the library is nil and must not be used
 
 	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); err != nil {
 		t.Errorf("last file was not written: %v", err)
@@ -1336,19 +1342,19 @@ func TestCloseBookWithNothingOpen(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			conf, confDir := newTestConfig(t)
-			conf.InitDatabase()
-			conf.LastFile = tt.lastFile
-			conf.LastLength = tt.lastLen
+			s, confDir := newTestSession(t)
+			s.OpenLibrary()
+			s.file = tt.lastFile
+			s.length = tt.lastLen
 
-			CloseBook(conf)
+			s.closeBook()
 
 			if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
 				t.Errorf("last file was written (stat error: %v), want nothing saved", err)
 			}
-			reread := mustInitConfig(t)
-			reread.InitDatabase()
-			if n := len(reread.DbDriver.FilteredBooks()); n != 0 {
+			reread := mustNewSession(t)
+			reread.OpenLibrary()
+			if n := len(reread.library.FilteredBooks()); n != 0 {
 				t.Errorf("library has %d books, want 0", n)
 			}
 		})
@@ -1357,39 +1363,39 @@ func TestCloseBookWithNothingOpen(t *testing.T) {
 
 // The tests below check that a failed save is reported (issue #6).
 
-func openBookForClose(conf *cf.Config) {
-	conf.LastFile = "book.fb2"
-	conf.LastPosition = 5
-	conf.LastLength = 50
+func openBookForClose(s *Session) {
+	s.file = "book.fb2"
+	s.position = 5
+	s.length = 50
 }
 
 func TestCloseBookSucceeds(t *testing.T) {
-	conf, _ := newTestConfig(t)
-	if err := conf.InitDatabase(); err != nil {
-		t.Fatalf("InitDatabase: %v", err)
+	s, _ := newTestSession(t)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
 	}
-	openBookForClose(conf)
-	if err := CloseBook(conf); err != nil {
-		t.Errorf("CloseBook: %v", err)
+	openBookForClose(s)
+	if err := s.closeBook(); err != nil {
+		t.Errorf("closeBook: %v", err)
 	}
 
 	// Nothing open: nothing to save and nothing to report.
-	conf, _ = newTestConfig(t)
+	s, _ = newTestSession(t)
 	fake := &fakeDb{updateErr: errors.New("must not be called")}
-	conf.DbDriver = fake
-	if err := CloseBook(conf); err != nil || fake.updates != 0 {
-		t.Errorf("CloseBook with nothing open: error %v, %d library updates; want neither", err, fake.updates)
+	s.library = fake
+	if err := s.closeBook(); err != nil || fake.updates != 0 {
+		t.Errorf("closeBook with nothing open: error %v, %d library updates; want neither", err, fake.updates)
 	}
 }
 
 func TestCloseBookReportsLibraryFailure(t *testing.T) {
-	conf, confDir := newTestConfig(t)
+	s, confDir := newTestSession(t)
 	libraryErr := errors.New("library is read-only")
-	conf.DbDriver = &fakeDb{updateErr: libraryErr}
-	openBookForClose(conf)
+	s.library = &fakeDb{updateErr: libraryErr}
+	openBookForClose(s)
 
-	if err := CloseBook(conf); !errors.Is(err, libraryErr) {
-		t.Errorf("CloseBook error = %v, want the error of the library", err)
+	if err := s.closeBook(); !errors.Is(err, libraryErr) {
+		t.Errorf("closeBook error = %v, want the error of the library", err)
 	}
 	// The other half of the progress is still saved.
 	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); err != nil {
@@ -1400,7 +1406,7 @@ func TestCloseBookReportsLibraryFailure(t *testing.T) {
 func TestCloseBookReportsEveryFailure(t *testing.T) {
 	// A file where the configuration directory must be: neither the last
 	// file nor the library can be written.
-	conf, confDir := newTestConfig(t)
+	s, confDir := newTestSession(t)
 	if err := os.MkdirAll(filepath.Dir(confDir), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1411,11 +1417,11 @@ func TestCloseBookReportsEveryFailure(t *testing.T) {
 	// The last file fails first; the library is still tried.
 	libraryErr := errors.New("library is read-only")
 	fake := &fakeDb{updateErr: libraryErr}
-	conf.DbDriver = fake
-	openBookForClose(conf)
-	err := CloseBook(conf)
+	s.library = fake
+	openBookForClose(s)
+	err := s.closeBook()
 	if err == nil || fake.updates != 1 {
-		t.Fatalf("CloseBook error = %v with %d library updates, want an error and 1 update", err, fake.updates)
+		t.Fatalf("closeBook error = %v with %d library updates, want an error and 1 update", err, fake.updates)
 	}
 	if !errors.Is(err, libraryErr) {
 		t.Errorf("error %v does not include the error of the library", err)
@@ -1428,25 +1434,25 @@ func TestCloseBookReportsEveryFailure(t *testing.T) {
 
 	// The same with the real library. Whether opening it already fails
 	// depends on the platform; saving must fail on all of them.
-	conf.InitDatabase()
-	err = CloseBook(conf)
+	s.OpenLibrary()
+	err = s.closeBook()
 	if err == nil {
-		t.Fatal("CloseBook with nothing writable returned no error")
+		t.Fatal("closeBook with nothing writable returned no error")
 	}
 	msg = err.Error()
 	if !strings.Contains(msg, "cannot save the last opened book") || !strings.Contains(msg, "to the library") ||
 		strings.Contains(msg, "\n") {
 		t.Errorf("error = %q, want both failures on one line", msg)
 	}
-	if _, found := conf.DbDriver.BookByFilePath("book.fb2"); found {
+	if _, found := s.library.BookByFilePath("book.fb2"); found {
 		t.Error("a book that was not saved is in the library")
 	}
 
 	// With the library off only the last file is reported.
-	conf.UseDb = false
-	conf.DbDriver = nil
-	if err := CloseBook(conf); err == nil || strings.Contains(err.Error(), "library") {
-		t.Errorf("CloseBook with the library off: error = %v, want only the last file", err)
+	s.conf.UseDb = false
+	s.library = nil
+	if err := s.closeBook(); err == nil || strings.Contains(err.Error(), "library") {
+		t.Errorf("closeBook with the library off: error = %v, want only the last file", err)
 	}
 }
 

@@ -24,8 +24,8 @@ func TestGetFilenameFromArgsWithoutArguments(t *testing.T) {
 
 func TestReportErrorNoBook(t *testing.T) {
 	// Neither an argument nor a last book: the same check main() does.
-	conf := &cf.Config{}
-	fileName, _ := app.ChooseBook(conf, "")
+	session := app.NewSession(mustInitConfigIn(t, t.TempDir()))
+	fileName := session.ChooseBook("")
 
 	var out bytes.Buffer
 	code := reportError(&out, app.CheckBookFile(fileName))
@@ -49,8 +49,11 @@ func TestReportErrorNoBook(t *testing.T) {
 func TestReportErrorLastBookIsUsed(t *testing.T) {
 	// Without an argument the last book is checked, not the current directory.
 	missing := filepath.Join(t.TempDir(), "last.fb2")
-	conf := &cf.Config{LastFile: missing}
-	fileName, _ := app.ChooseBook(conf, "")
+	conf := mustInitConfigIn(t, t.TempDir())
+	if err := conf.SaveLastFileInfo(cf.LastFileInfo{File: missing, Length: 1}); err != nil {
+		t.Fatal(err)
+	}
+	fileName := app.NewSession(conf).ChooseBook("")
 
 	var out bytes.Buffer
 	code := reportError(&out, app.CheckBookFile(fileName))
