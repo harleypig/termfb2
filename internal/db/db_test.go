@@ -275,19 +275,28 @@ func TestSort(t *testing.T) {
 }
 
 func TestSortByAdded(t *testing.T) {
-	// Added has one-second resolution, so books added in the same test share
-	// a timestamp and fall back to the author order.
-	d := openDb(t, newLibrary(t))
+	// Each book is added at a time of its own, given by the clock of the
+	// store, and not in the order of the author or of the title.
+	times := []time.Time{
+		time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC),
+		time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2024, 1, 2, 3, 4, 6, 0, time.UTC),
+	}
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	addAt := func(at time.Time, path, last, title string) {
+		d.now = func() time.Time { return at }
+		addBook(d, path, "", last, title, "sf", "", 0, 100)
+	}
+	addAt(times[0], pathFoundation, "Asimov", "Foundation")
+	addAt(times[1], pathDandelion, "Bradbury", "Dandelion Wine")
+	addAt(times[2], pathChildhood, "Clarke", "Childhood's End")
+
+	d = openDb(t, dir)
 	d.SetSortMode(common.FIELD_ADDED, true)
-	if n := len(d.FilteredBooks()); n != 3 {
-		t.Fatalf("got %d books, want 3", n)
-	}
-	books := d.FilteredBooks()
-	for i := 1; i < len(books); i++ {
-		if books[i-1].Added > books[i].Added {
-			t.Errorf("books are not ordered by Added: %q before %q", books[i-1].Added, books[i].Added)
-		}
-	}
+	checkTitles(t, "added ascending", d.FilteredBooks(), "Dandelion Wine", "Foundation", "Childhood's End")
+	d.SetSortMode(common.FIELD_ADDED, false)
+	checkTitles(t, "added descending", d.FilteredBooks(), "Childhood's End", "Foundation", "Dandelion Wine")
 }
 
 func TestDeleteBook(t *testing.T) {
