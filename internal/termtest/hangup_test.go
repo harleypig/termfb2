@@ -60,6 +60,35 @@ func TestHangupSavesThePlace(t *testing.T) {
 	}
 }
 
+// The terminal of a test that ends while the program still runs is closed
+// under it, and the program saves before it ends. Close waits for that, so
+// that the program does not write into the directories of the test while
+// they are removed: when Close returns, the place is saved.
+//
+// The program runs under a shell that, after a hangup, takes a second more
+// to end once the program has ended: a slow end that Close has to wait for,
+// whatever the speed of the machine.
+func TestHangupCloseWaitsForTheProgram(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	slow := []string{"sh", "-c", `trap "sleep 1" HUP; "$0" "$@"`}
+	s := Start(t, Options{Dir: dir, Wrap: slow}, book)
+	s.WaitTitle(sampleTitle)
+	s.Press("Down")
+	s.WaitTitle("[6%] [2/33]")
+	program := programOf(t, s)
+
+	s.term.Close()
+
+	if syscall.Kill(program, 0) == nil {
+		t.Error("the program still ran when Close returned")
+	}
+	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
+	if want := book + "\n1\n33\n"; err != nil || string(data) != want {
+		t.Errorf("when Close returned the last file was %q (%v), want %q", data, err, want)
+	}
+}
+
 // programOf returns the process ID of the program of a session: the child
 // of the shell that tmux started in the terminal.
 func programOf(t *testing.T, s *Session) int {
