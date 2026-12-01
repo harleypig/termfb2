@@ -238,11 +238,9 @@ func confirmLineLength(line []confirmWord) int {
 // confirmLineText returns a line as the UI library draws it: with a colour
 // tag before the words of the title and one after them.
 //
-// A "<" could begin a tag: the UI library reads "<c:" and what follows up to
-// the next ">" as one, and shows none of it. It has no way to write a "<"
-// that is only a "<", but a "<" right before a tag is never the beginning of
-// one. So every "<" of a word is followed by the tag of the colour that is
-// in use anyway.
+// A "<" of a word could begin a tag, and the UI library would show nothing
+// of it. So every "<" is followed by the tag of the colour that is in use
+// anyway (see escapeTags).
 func confirmLineText(line []confirmWord) string {
 	var text strings.Builder
 	inTitle := false
@@ -263,7 +261,7 @@ func confirmLineText(line []confirmWord) string {
 				inTitle = true
 			}
 		}
-		text.WriteString(strings.ReplaceAll(word.text, "<", "<"+colour))
+		text.WriteString(escapeTags(word.text, colour))
 	}
 	if inTitle {
 		text.WriteString(confirmTextColour)

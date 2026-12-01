@@ -78,6 +78,8 @@ func setTerminalColours(control ui.Control) {
 // painter is a control that changes the colours of what another control,
 // which is drawn before it, has put on the screen. clui has no setting for
 // some of its colours; this is the way to change them without changing clui.
+// A painter is also what does something every time a window is drawn, for
+// what is drawn after it: see plain.go.
 //
 // A painter is not visible for clui, so it takes no part in the layout of
 // its window and never has the focus; clui v1.2.1 draws the children of a
