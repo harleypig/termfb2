@@ -430,8 +430,8 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	s.WaitTitle("[53/63] I.Asimov - Foundation")
 
 	v := s.OpenLibrary()
-	if got := v.Row("Foundation")[libColDone]; got != libraryDone(31, 63) {
-		t.Errorf("Done of the open book before it is closed = %q, want the saved %q", got, libraryDone(31, 63))
+	if got := v.Row("Foundation")[libColDone]; got != libraryDone(52, 63) {
+		t.Errorf("Done of the open book before it is closed = %q, want the place of the reader %q", got, libraryDone(52, 63))
 	}
 	s.Press("Down", "Down", "Right")
 	s.WaitLibraryStatus("Bleak House")
