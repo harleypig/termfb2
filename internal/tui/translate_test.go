@@ -162,7 +162,7 @@ func TestConfirmKeyEvents(t *testing.T) {
 		want app.ConfirmKeyAction
 	}{
 		{"Escape cancels", term.KeyEsc, 0, app.ConfirmKeyCancel},
-		{"Enter presses the focused button", term.KeyEnter, 0, app.ConfirmKeyPress},
+		{"Enter presses the focused button", term.KeyEnter, 0, app.ConfirmKeyChosen},
 		// Space is the button's own key and does not get here; if it did,
 		// it must not answer the question a second time
 		{"Space", term.KeySpace, 0, app.ConfirmKeyIgnored},
@@ -177,6 +177,58 @@ func TestConfirmKeyEvents(t *testing.T) {
 			key, _ := appKey(tt.key, tt.ch)
 			if got := app.HandleConfirmKey(key); got != tt.want {
 				t.Errorf("the key results in %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A key event of termbox in the reader window, through the translation, as
+// the window handles it: of the keys the reader leaves to its window, F2
+// shows the library, if there is one.
+func TestReaderKeyEvents(t *testing.T) {
+	conf, err := cf.InitConfigIn(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf.UseDb = true
+	withLibrary := app.NewSession(conf)
+	if err := withLibrary.OpenLibrary(); err != nil {
+		t.Fatal(err)
+	}
+	conf.UseDb = false
+	withoutLibrary := app.NewSession(conf)
+	if err := withoutLibrary.OpenLibrary(); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		key  term.Key
+		want app.Key
+		// what the key does if the library is on
+		wantAction app.ReaderKeyAction
+	}{
+		{"F2", term.KeyF2, app.KeyF2, app.ReaderKeyLibrary},
+		{"F4", term.KeyF4, app.KeyOther, app.ReaderKeyIgnored},
+		{"F5", term.KeyF5, app.KeyOther, app.ReaderKeyIgnored},
+		{"Escape, which cancelKeyPrefix sends", term.KeyEsc, app.KeyOther, app.ReaderKeyIgnored},
+		{"Enter", term.KeyEnter, app.KeyOther, app.ReaderKeyIgnored},
+		{"Tab", term.KeyTab, app.KeyOther, app.ReaderKeyIgnored},
+		{"Delete", term.KeyDelete, app.KeyOther, app.ReaderKeyIgnored},
+		{"Backspace", term.KeyBackspace2, app.KeyOther, app.ReaderKeyIgnored},
+		{"a letter, which comes without a key", 0, app.KeyOther, app.ReaderKeyIgnored},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := readerKey(tt.key)
+			if key != tt.want {
+				t.Errorf("readerKey(%#x) = %v, want %v", tt.key, key, tt.want)
+			}
+			if got := withLibrary.ReaderKey(key); got != tt.wantAction {
+				t.Errorf("library on: the key results in %v, want %v", got, tt.wantAction)
+			}
+			if got := withoutLibrary.ReaderKey(key); got != app.ReaderKeyIgnored {
+				t.Errorf("library off: the key results in %v, want it ignored", got)
 			}
 		})
 	}

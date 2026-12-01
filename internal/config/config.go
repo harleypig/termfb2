@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"github.com/harleypig/termfb2/internal/common"
-	"github.com/harleypig/termfb2/internal/db"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,30 +19,41 @@ const ConfigDirEnv = "TERMFB2_CONFIG_DIR"
 // about data in another home directory has been shown.
 const oldHomeNoticeFile = "old-home-notice"
 
+// Config is the settings of the program and the places of its files. What
+// the program does while it runs - the book that is open, where it is read,
+// the library - is not here: that is the session of package app.
 type Config struct {
+	// directory of the settings, the last opened book and the library; see
+	// Dir
 	confPath string
 	// directory an earlier version used on Windows, if it differs from
 	// confPath and exists; see OldHomeNotice
 	oldHomePath string
 
-	BinPath   string
-	Portable  bool
+	// BinPath is the directory of the executable, empty if it is not known.
+	BinPath string
+	// Portable tells that the settings are next to the executable; a book
+	// inside its directory tree is then stored by a relative name.
+	Portable bool
+
+	// BackColor and TextColor are the colours of the text of a book.
 	BackColor Colour
 	TextColor Colour
-	Justify   bool
+	// Justify tells that the text of a book is aligned at both sides.
+	Justify bool
+	// UseDb tells that the library is on.
+	UseDb bool
+}
 
-	// info about last opened book
-	// lastPosition and lastLength are used in case of DB is off
-	LastFile     string
-	LastPosition int
-	LastLength   int
-
-	Lines []string
-
-	UseDb    bool
-	DbDriver common.BookDb
-
-	Info fbutils.BookInfo
+// LastFileInfo is what the "last file" holds: the book that was open when
+// the program was closed, and where it was left.
+type LastFileInfo struct {
+	// File is the name the book is stored under; empty if there is none.
+	File string
+	// Position is the line that was at the top of the reader, from 0, and
+	// Length the number of lines the book had at the width it was read at.
+	Position int
+	Length   int
 }
 
 // InitConfig reads the configuration from its default place; see
@@ -71,7 +80,6 @@ func InitConfigIn(configDir string) (*Config, error) {
 		return nil, err
 	}
 	conf.readOptions()
-	conf.ReadLastFileInfo()
 
 	return conf, nil
 }
@@ -180,45 +188,50 @@ func (conf *Config) OldHomeNoticeShown() error {
 	return os.WriteFile(filepath.Join(conf.confPath, oldHomeNoticeFile), []byte(text), 0644)
 }
 
-func (conf *Config) ReadLastFileInfo() {
-	conf.LastFile = ""
-	conf.LastPosition = 0
-	conf.LastLength = 0
+// Dir returns the directory of the settings, the last opened book and the
+// library.
+func (conf *Config) Dir() string {
+	return conf.confPath
+}
+
+// ReadLastFileInfo reads the "last file": the book that was open when the
+// program was closed, and where it was left. What is not there, or is not
+// the number it should be, is empty or 0; without the file all of it is.
+func (conf *Config) ReadLastFileInfo() LastFileInfo {
+	var last LastFileInfo
 
 	file, err := os.Open(filepath.Join(conf.confPath, common.LASTFILE))
 	if err != nil {
-		return
+		return last
 	}
 	defer file.Close()
 
 	scanner := bufio.NewScanner(file)
 	ok := scanner.Scan()
 	if ok {
-		conf.LastFile = strings.TrimSpace(scanner.Text())
+		last.File = strings.TrimSpace(scanner.Text())
 	}
 	ok = scanner.Scan()
 	if ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(scanner.Text())); err == nil {
-			conf.LastPosition = n
-		} else {
-			conf.LastPosition = 0
+			last.Position = n
 		}
 	}
 	ok = scanner.Scan()
 	if ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(scanner.Text())); err == nil {
-			conf.LastLength = n
-		} else {
-			conf.LastLength = 0
+			last.Length = n
 		}
 	}
+
+	return last
 }
 
 // SaveLastFileInfo writes the name and the position of the open book to the
 // "last file", from which the next start restores them. It writes nothing,
-// and returns nil, if no book is open.
-func (conf *Config) SaveLastFileInfo() error {
-	if conf.LastFile == "" || conf.LastLength == 0 {
+// and returns nil, if no book is open: last has no name or no lines.
+func (conf *Config) SaveLastFileInfo(last LastFileInfo) error {
+	if last.File == "" || last.Length == 0 {
 		return nil
 	}
 
@@ -226,7 +239,7 @@ func (conf *Config) SaveLastFileInfo() error {
 		return fmt.Errorf("cannot save the last opened book: %w", err)
 	}
 
-	content := fmt.Sprintf("%v\n%v\n%v\n", conf.LastFile, conf.LastPosition, conf.LastLength)
+	content := fmt.Sprintf("%v\n%v\n%v\n", last.File, last.Position, last.Length)
 	// Written to a temporary file that then replaces the old one, so that an
 	// interrupted write cannot leave a truncated file behind. 0666 is the
 	// mode os.Create gives a new file.
@@ -284,17 +297,4 @@ func (conf *Config) readOptions() {
 			conf.Justify = parseBool(value)
 		}
 	}
-}
-
-// InitDatabase opens the library and reads it, if the library is on. The
-// error is the one of db.InitDb: a *db.SkippedRecordsError is a warning and
-// leaves a usable library in DbDriver.
-func (conf *Config) InitDatabase() error {
-	if !conf.UseDb {
-		return nil
-	}
-
-	library, err := db.InitDb(conf.confPath)
-	conf.DbDriver = library
-	return err
 }

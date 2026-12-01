@@ -1,0 +1,580 @@
+package app
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/harleypig/termfb2/internal/common"
+	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termfb2/internal/db"
+	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+)
+
+// Tests for the session: what the display calls, one call for each thing the
+// user does. The steps the calls are made of are tested where they are
+// (logic_test.go, book_test.go, bookpath_test.go).
+
+// sessionIn begins a session whose files are in dir, with the library on or
+// off. The library is not opened.
+func sessionIn(t *testing.T, dir string, useDb bool) *Session {
+	t.Helper()
+	conf, err := cf.InitConfigIn(dir)
+	if err != nil {
+		t.Fatalf("InitConfigIn: %v", err)
+	}
+	conf.UseDb = useDb
+	return NewSession(conf)
+}
+
+func TestOpenLibrary(t *testing.T) {
+	s := sessionIn(t, t.TempDir(), false)
+	if err := s.OpenLibrary(); err != nil {
+		t.Errorf("OpenLibrary with the library off: %v", err)
+	}
+	if s.library != nil {
+		t.Error("the library was created although UseDb is false")
+	}
+
+	s.conf.UseDb = true
+	if err := s.OpenLibrary(); err != nil {
+		t.Errorf("OpenLibrary of a new library: %v", err)
+	}
+	if s.library == nil {
+		t.Fatal("the library is nil although UseDb is true")
+	}
+	if n := len(s.library.FilteredBooks()); n != 0 {
+		t.Errorf("new database has %d books, want 0", n)
+	}
+}
+
+func TestOpenLibraryReportsDamagedLibrary(t *testing.T) {
+	booksDir := filepath.Join(t.TempDir(), "conf", common.DBFILE, common.DBCOLLECTION)
+	if err := os.MkdirAll(booksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(booksDir, "corrupt.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	confDir := filepath.Dir(filepath.Dir(booksDir))
+
+	// A damaged record is a warning: the library is there to be used.
+	s := sessionIn(t, confDir, true)
+	var skipped *db.SkippedRecordsError
+	if err := s.OpenLibrary(); !errors.As(err, &skipped) {
+		t.Errorf("OpenLibrary error = %v, want a *db.SkippedRecordsError", err)
+	}
+	if s.library == nil {
+		t.Fatal("the library is nil next to a damaged record")
+	}
+	if n := len(s.library.FilteredBooks()); n != 0 {
+		t.Errorf("library has %d books, want 0", n)
+	}
+
+	// A library that cannot be read at all is a failure: a file is where the
+	// directory of the records must be.
+	if err := os.RemoveAll(booksDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(booksDir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s = sessionIn(t, confDir, true)
+	if err := s.OpenLibrary(); err == nil || errors.As(err, &skipped) {
+		t.Errorf("OpenLibrary error = %v, want a failure to read the library", err)
+	}
+
+	// With the library off its state does not matter.
+	s = sessionIn(t, confDir, false)
+	if err := s.OpenLibrary(); err != nil || s.library != nil {
+		t.Errorf("library off: error %v, library %v; want neither", err, s.library)
+	}
+}
+
+// startSession does what main and the display do to show a book: it begins
+// a session in confDir, chooses the book (argFile, or the last opened one),
+// reads it, opens the library if it is on, and starts in a reader that is 60
+// characters wide.
+func startSession(t *testing.T, confDir, argFile string, useDb bool) (*Session, BookView) {
+	t.Helper()
+	s := sessionIn(t, confDir, useDb)
+	book, err := ReadBook(s.ChooseBook(argFile))
+	if err != nil {
+		t.Fatalf("ReadBook: %v", err)
+	}
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
+	}
+	view, err := s.Start(book, 60)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	return s, view
+}
+
+// twoBooks puts two copies of the sample book into a new directory and
+// returns their names.
+func twoBooks(t *testing.T) (first, second string) {
+	t.Helper()
+	dir := t.TempDir()
+	first, second = filepath.Join(dir, "first.fb2"), filepath.Join(dir, "second.fb2")
+	copySampleBook(t, first)
+	copySampleBook(t, second)
+	return first, second
+}
+
+// rowOf returns the row of the list of the library that shows a book.
+func rowOf(t *testing.T, s *Session, filePath string) int {
+	t.Helper()
+	for row, b := range s.library.FilteredBooks() {
+		if b.FilePath == filePath {
+			return row
+		}
+	}
+	t.Fatalf("%s is not in the list of the library", filePath)
+	return -1
+}
+
+// A start shows the book from its first line, puts it into the library at
+// once, and the next start continues where the reader was when the session
+// finished.
+func TestSessionStartAndFinish(t *testing.T) {
+	for _, useDb := range []bool{true, false} {
+		name := "library on"
+		if !useDb {
+			name = "library off"
+		}
+		t.Run(name, func(t *testing.T) {
+			confDir := t.TempDir()
+			bookPath := sampleBookPath(t)
+
+			s, view := startSession(t, confDir, bookPath, useDb)
+			if view.Lines < 8 {
+				t.Fatalf("the sample book has %d lines at width 60, the test needs 8", view.Lines)
+			}
+			info := fbutils.BookInfo{
+				FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
+				Sequence: "Samples", Language: "en", Genre: "sf",
+			}
+			if want := (BookView{Lines: view.Lines, Position: 0, Title: ReaderTitle(0, view.Lines, info)}); view != want {
+				t.Errorf("the reader shows %+v, want %+v", view, want)
+			}
+			if s.BookLine(0) == "" && s.BookLine(1) == "" || s.BookLine(view.Lines) != "" {
+				t.Errorf("the lines of the book are not the %d the reader was told of", view.Lines)
+			}
+			if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: bookPath, Position: 0, Length: view.Lines}); got != want {
+				t.Errorf("the session would save %+v, want %+v", got, want)
+			}
+			// in the library before anything is read, and nowhere else yet
+			if useDb {
+				if b, found := s.library.BookByFilePath(bookPath); !found || b.LineLast != 0 || b.LineTotal != view.Lines {
+					t.Errorf("library record after the start = %+v (found %v), want the book at 0/%d", b, found, view.Lines)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
+				t.Errorf("the last file was written at the start (stat error: %v)", err)
+			}
+
+			// the reader moves: the title follows, nothing is saved
+			if got, want := s.ReaderMoved(5, view.Lines), ReaderTitle(5, view.Lines, info); got != want {
+				t.Errorf("title after a move = %q, want %q", got, want)
+			}
+			if err := s.Finish(); err != nil {
+				t.Fatalf("Finish: %v", err)
+			}
+			if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: bookPath, Position: 5, Length: view.Lines}); got != want {
+				t.Errorf("the last file holds %+v, want %+v", got, want)
+			}
+
+			// the next start, without an argument
+			again, view2 := startSession(t, confDir, "", useDb)
+			if want := (BookView{Lines: view.Lines, Position: 5, Title: ReaderTitle(5, view.Lines, info)}); view2 != want {
+				t.Errorf("the reader shows %+v after a restart, want %+v", view2, want)
+			}
+			if useDb {
+				if books := again.library.FilteredBooks(); len(books) != 1 || books[0].LineLast != 5 {
+					t.Errorf("library after a restart = %+v, want the one book at line 5", books)
+				}
+			} else if again.library != nil {
+				t.Error("the session has a library although it is off")
+			}
+		})
+	}
+}
+
+// A book that cannot be formatted is not shown, and nothing of it is saved.
+func TestSessionStartBookCannotBeFormatted(t *testing.T) {
+	confDir := t.TempDir()
+	s := sessionIn(t, confDir, true)
+	book, err := ReadBook(s.ChooseBook(sampleBookPath(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeDb{}
+	s.library = fake
+
+	view, err := s.Start(book, fbutils.MinWidth-1)
+	if err == nil {
+		t.Fatal("Start in a reader that is too narrow returned no error")
+	}
+	if view != (BookView{}) || s.BookLine(0) != "" {
+		t.Errorf("a book is shown although it could not be formatted: %+v, first line %q", view, s.BookLine(0))
+	}
+	if fake.updates != 0 {
+		t.Errorf("the library was written %d time(s)", fake.updates)
+	}
+	if s.LastFileInfo().Length != 0 {
+		t.Errorf("the session would save %+v, want no lines so that nothing is saved", s.LastFileInfo())
+	}
+}
+
+// A book that cannot be put into the library when it is opened is read all
+// the same. The failure waits until the session is finished, and is told
+// once although the library cannot be written then either.
+func TestSessionStartReportsLibraryFailureAtFinish(t *testing.T) {
+	confDir := t.TempDir()
+	s := sessionIn(t, confDir, true)
+	book, err := ReadBook(s.ChooseBook(sampleBookPath(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryErr := errors.New("library is read-only")
+	fake := &fakeDb{updateErr: libraryErr}
+	s.library = fake
+
+	view, err := s.Start(book, 60)
+	if err != nil || view.Lines == 0 {
+		t.Fatalf("Start: %+v, error %v; want the book and no error", view, err)
+	}
+	if fake.updates != 1 {
+		t.Errorf("the library was asked %d time(s) at the start, want once", fake.updates)
+	}
+
+	err = s.Finish()
+	if err != libraryErr {
+		t.Errorf("Finish error = %v, want the error of the library itself, once", err)
+	}
+	if fake.updates != 2 {
+		t.Errorf("the library was asked %d time(s) in all, want twice", fake.updates)
+	}
+	// the other half of the progress is saved
+	if got := s.conf.ReadLastFileInfo(); got.File != sampleBookPath(t) || got.Length != view.Lines {
+		t.Errorf("the last file holds %+v", got)
+	}
+}
+
+func TestReaderKey(t *testing.T) {
+	keys := []Key{KeyOther, KeyChar, KeyBackspace, KeyCtrlU, KeyEscape, KeyEnter, KeyF2}
+
+	// F2 shows the library, and no other key does anything.
+	withLibrary := &Session{library: &fakeDb{}}
+	for _, key := range keys {
+		want := ReaderKeyIgnored
+		if key == KeyF2 {
+			want = ReaderKeyLibrary
+		}
+		if got := withLibrary.ReaderKey(key); got != want {
+			t.Errorf("library on: ReaderKey(%v) = %v, want %v", key, got, want)
+		}
+	}
+
+	// With the library off there is nothing to show.
+	for _, key := range keys {
+		if got := (&Session{}).ReaderKey(key); got != ReaderKeyIgnored {
+			t.Errorf("library off: ReaderKey(%v) = %v, want it ignored", key, got)
+		}
+	}
+}
+
+// The keys of the library that do not open a book: the session does what
+// HandleLibraryKey decides, and gives the list along when it has changed.
+func TestSessionLibraryKeyFilter(t *testing.T) {
+	fake := &fakeDb{books: []common.BookRecord{{Title: "War and Peace"}, {Title: "Villette"}}}
+	s := &Session{library: fake}
+	// the list of the two books, never sorted, under a title
+	list := func(title string) LibraryList {
+		return LibraryList{Books: 2, Title: title, SortColumn: -1, SortOrder: SortNone}
+	}
+
+	tests := []struct {
+		name string
+		key  Key
+		ch   rune
+		want LibraryKeyResult
+	}{
+		{"a character", KeyChar, 'w', LibraryKeyResult{Action: LibraryKeyFilterChanged, List: list("Book list [w]")}},
+		{"another one", KeyChar, 'a', LibraryKeyResult{Action: LibraryKeyFilterChanged, List: list("Book list [wa]")}},
+		{"backspace", KeyBackspace, 0, LibraryKeyResult{Action: LibraryKeyFilterChanged, List: list("Book list [w]")}},
+		{"a key of the table", KeyOther, 0, LibraryKeyResult{Action: LibraryKeyIgnored}},
+		{"F2", KeyF2, 0, LibraryKeyResult{Action: LibraryKeyIgnored}},
+		{"clear", KeyCtrlU, 0, LibraryKeyResult{Action: LibraryKeyFilterChanged, List: list("Book list []")}},
+		{"clear again", KeyCtrlU, 0, LibraryKeyResult{Action: LibraryKeyHandled}},
+		{"escape", KeyEscape, 0, LibraryKeyResult{Action: LibraryKeyClose}},
+	}
+	for _, tt := range tests {
+		// the row and the width are for Enter only
+		if got := s.LibraryKey(tt.key, tt.ch, 1, 60); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: %+v, want %+v", tt.name, got, tt.want)
+		}
+	}
+	if fake.updates != 0 || len(fake.deleted) != 0 {
+		t.Errorf("the library was written: %d updates, deleted %v", fake.updates, fake.deleted)
+	}
+}
+
+// Enter opens the book of the selected row: the progress of the book that
+// was open is saved, the new one is shown from the line saved for it, and
+// the library closes.
+func TestSessionLibraryKeyOpensBook(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+
+	// the second book was read before, to line 4
+	s, view := startSession(t, confDir, second, true)
+	s.ReaderMoved(4, view.Lines)
+	if err := s.Finish(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, view = startSession(t, confDir, first, true)
+	lines := view.Lines
+	s.ReaderMoved(2, lines)
+
+	got := s.LibraryKey(KeyEnter, 0, rowOf(t, s, second), 60)
+	if got.Action != LibraryKeyClose || got.Err != nil || got.Book == nil {
+		t.Fatalf("Enter on another book: %+v, want the library closed, a book to show and no error", got)
+	}
+	if want := (BookView{Lines: lines, Position: 4, Title: ReaderTitle(4, lines, s.book.Info)}); *got.Book != want {
+		t.Errorf("the reader shows %+v, want %+v", *got.Book, want)
+	}
+	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 4, Length: lines}); got != want {
+		t.Errorf("the session would save %+v, want %+v", got, want)
+	}
+	// the book that was open is saved where it was left, in both places
+	if b, _ := s.library.BookByFilePath(first); b.LineLast != 2 || b.LineTotal != lines {
+		t.Errorf("library record of the book that was open = %d/%d, want 2/%d", b.LineLast, b.LineTotal, lines)
+	}
+	if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: first, Position: 2, Length: lines}); got != want {
+		t.Errorf("the last file holds %+v, want %+v", got, want)
+	}
+	if err := s.Finish(); err != nil {
+		t.Errorf("Finish: %v", err)
+	}
+	if got := s.conf.ReadLastFileInfo(); got.File != second || got.Position != 4 {
+		t.Errorf("the last file holds %+v after the session, want the second book at line 4", got)
+	}
+}
+
+// Enter on the book that is open, or without a row, only closes the
+// library: nothing is read and nothing is saved.
+func TestSessionLibraryKeyOnTheOpenBook(t *testing.T) {
+	bookPath := sampleBookPath(t)
+	fake := &fakeDb{books: []common.BookRecord{{FilePath: bookPath, LineLast: 9, LineTotal: 10}}}
+	s := &Session{library: fake, file: bookPath, position: 3, length: 50, lines: []string{"a line"}}
+	before := s.LastFileInfo()
+
+	for _, row := range []int{0, 1, -1} {
+		got := s.LibraryKey(KeyEnter, 0, row, 60)
+		if !reflect.DeepEqual(got, LibraryKeyResult{Action: LibraryKeyClose}) {
+			t.Errorf("row %d: %+v, want the library closed and nothing else", row, got)
+		}
+		if s.LastFileInfo() != before || s.BookLine(0) != "a line" || fake.updates != 0 {
+			t.Errorf("row %d: the session was changed (%+v, %q) or the library written (%d)",
+				row, s.LastFileInfo(), s.BookLine(0), fake.updates)
+		}
+	}
+}
+
+// A book that cannot be read: the one that was open stays, and so does the
+// library, to tell why. The failure is not one of saving, so Finish has
+// nothing to tell.
+func TestSessionLibraryKeyBookCannotBeRead(t *testing.T) {
+	confDir := t.TempDir()
+	bookPath := sampleBookPath(t)
+	missing := filepath.Join(t.TempDir(), "missing.fb2")
+
+	s, view := startSession(t, confDir, bookPath, false)
+	fake := &fakeDb{books: []common.BookRecord{{FilePath: missing, LineLast: 7, LineTotal: 70}}}
+	s.library = fake
+	s.ReaderMoved(3, view.Lines)
+	before, firstLine := s.LastFileInfo(), s.BookLine(0)
+
+	got := s.LibraryKey(KeyEnter, 0, 0, 60)
+	if got.Action != LibraryKeyHandled || got.Book != nil || !errors.Is(got.Err, fs.ErrNotExist) {
+		t.Errorf("Enter on a missing book: %+v, want the library kept open with the error and no book to show", got)
+	}
+	if s.LastFileInfo() != before || s.BookLine(0) != firstLine {
+		t.Errorf("the open book was changed: %+v, want %+v", s.LastFileInfo(), before)
+	}
+	// the progress of the open book was saved before the other one was tried
+	if fake.updates != 1 || fake.lastPath != bookPath || fake.lastPosition != 3 {
+		t.Errorf("the library was asked %d time(s), last for %q at %d; want once for the open book at 3",
+			fake.updates, fake.lastPath, fake.lastPosition)
+	}
+	if err := s.Finish(); err != nil {
+		t.Errorf("Finish: %v", err)
+	}
+}
+
+// The progress of the book that was open cannot be saved, or the new book
+// cannot be recorded: the new book is open, the library stays to tell what
+// went wrong, and Finish tells it again.
+func TestSessionLibraryKeyReportsSaveFailure(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+
+	s, view := startSession(t, confDir, first, false)
+	libraryErr := errors.New("library is read-only")
+	fake := &fakeDb{
+		books:     []common.BookRecord{{FilePath: second, LineLast: 6, LineTotal: view.Lines}},
+		updateErr: libraryErr,
+	}
+	s.library = fake
+
+	got := s.LibraryKey(KeyEnter, 0, 0, 60)
+	if got.Action != LibraryKeyHandled || got.Err != libraryErr {
+		t.Errorf("Enter with a library that cannot be written: %+v, want the library kept open with its error", got)
+	}
+	if got.Book == nil || got.Book.Position != 6 || got.Book.Lines != view.Lines {
+		t.Fatalf("the reader shows %+v, want the new book at line 6", got.Book)
+	}
+	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 6, Length: view.Lines}); got != want {
+		t.Errorf("the session would save %+v, want %+v", got, want)
+	}
+	// once for the book that was open and once for the new one
+	if fake.updates != 2 || fake.lastPath != second {
+		t.Errorf("the library was asked %d time(s), last for %q; want twice, last for the new book", fake.updates, fake.lastPath)
+	}
+
+	fake.updateErr = nil
+	if err := s.Finish(); err != libraryErr {
+		t.Errorf("Finish error = %v, want the failure that was shown in the library", err)
+	}
+}
+
+// The book is taken from the row before the one that was open is saved:
+// saving can move the rows of a list that is sorted by progress.
+func TestSessionLibraryKeyTakesTheRowBeforeSaving(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+
+	s, view := startSession(t, confDir, first, false)
+	fake := &fakeDb{books: []common.BookRecord{
+		{FilePath: first, LineTotal: view.Lines},
+		{FilePath: second, LineTotal: view.Lines},
+	}}
+	// saving turns the list round
+	fake.onUpdate = func() {
+		fake.books = []common.BookRecord{fake.books[1], fake.books[0]}
+	}
+	s.library = fake
+
+	got := s.LibraryKey(KeyEnter, 0, 1, 60)
+	if got.Action != LibraryKeyClose || got.Book == nil || s.LastFileInfo().File != second {
+		t.Errorf("Enter on the second row: %+v, the open book is %q; want the book that was in that row, %q",
+			got, s.LastFileInfo().File, second)
+	}
+}
+
+func TestSessionRemoveBook(t *testing.T) {
+	dir := t.TempDir()
+	open := filepath.Join(dir, "open.fb2")
+	fake := &fakeDb{books: []common.BookRecord{
+		{FilePath: filepath.Join(dir, "other.fb2"), Title: "Villette"},
+		{FilePath: open, Title: "Sample Book"},
+		{FilePath: filepath.Join(dir, "third.fb2"), Title: ""},
+	}}
+	s := &Session{library: fake, file: open}
+
+	// no such row: nothing to ask and nothing to tell
+	for _, row := range []int{-1, 3} {
+		if title, ask, err := s.AskRemoveBook(row); title != "" || ask || err != nil {
+			t.Errorf("row %d: title %q, ask %v, error %v; want nothing", row, title, ask, err)
+		}
+	}
+
+	// the book that is open is not removed, and the user is not asked
+	title, ask, err := s.AskRemoveBook(1)
+	if ask || title != "" || err == nil ||
+		err.Error() != "'Sample Book' is open in the reader and cannot be removed from the library" {
+		t.Errorf("the open book: title %q, ask %v, error %v; want the reason only", title, ask, err)
+	}
+
+	// another book: the user is asked about it, and it is removed on a yes
+	title, ask, err = s.AskRemoveBook(0)
+	if title != "Villette" || !ask || err != nil {
+		t.Errorf("another book: title %q, ask %v, error %v; want the question about Villette", title, ask, err)
+	}
+	if got := s.AskedTitle(); got != "Villette" {
+		t.Errorf("AskedTitle = %q, want Villette", got)
+	}
+	if len(fake.deleted) != 0 {
+		t.Errorf("rows %v were removed before the question was answered", fake.deleted)
+	}
+	list, err := s.RemoveAskedBook()
+	if err != nil || !reflect.DeepEqual(fake.deleted, []int{0}) {
+		t.Errorf("RemoveAskedBook: error %v, removed rows %v; want row 0", err, fake.deleted)
+	}
+	if want := (LibraryList{Books: 3, Title: "Book list []", SortColumn: -1}); list != want {
+		t.Errorf("the list after removing = %+v, want what the library says: %+v", list, want)
+	}
+
+	// a book without a title is asked about like any other
+	if title, ask, err := s.AskRemoveBook(2); title != "" || !ask || err != nil {
+		t.Errorf("a book without a title: title %q, ask %v, error %v; want the question", title, ask, err)
+	}
+
+	// a book that cannot be removed stays in the list, and the error is told
+	fake.deleteErr = errors.New("library is read-only")
+	list, err = s.RemoveAskedBook()
+	if err != fake.deleteErr || !reflect.DeepEqual(fake.deleted, []int{0, 2}) {
+		t.Errorf("RemoveAskedBook: error %v, removed rows %v; want the error of the library for row 2", err, fake.deleted)
+	}
+	if list.Books != 3 {
+		t.Errorf("the list after a failure has %d books, want the 3 the library has", list.Books)
+	}
+}
+
+func TestSessionLibraryList(t *testing.T) {
+	fake := &fakeDb{
+		books: []common.BookRecord{
+			{FirstName: "Leo", LastName: "Tolstoy", Title: "War and Peace"},
+			{FirstName: "Charlotte", LastName: "Bronte", Title: "Villette"},
+		},
+		filter: "e",
+	}
+	s := &Session{library: fake}
+
+	if got, want := s.LibraryList(), (LibraryList{Books: 2, Title: "Book list [e]", SortColumn: -1}); got != want {
+		t.Errorf("LibraryList = %+v, want %+v", got, want)
+	}
+	if text, ok := s.LibraryCell(1, 1); text != "Villette" || !ok {
+		t.Errorf("LibraryCell(1, 1) = %q, %v; want Villette", text, ok)
+	}
+	if _, ok := s.LibraryCell(2, 1); ok {
+		t.Error("LibraryCell found a row after the list")
+	}
+	if got := s.LibraryStatus(0, 0); got != "Tolstoy, Leo" {
+		t.Errorf("LibraryStatus(0, 0) = %q, want the author", got)
+	}
+	if got := s.LibraryStatus(-1, -1); got != "" {
+		t.Errorf("LibraryStatus without a selected cell = %q, want nothing", got)
+	}
+
+	// sorting: the library is told, and the list comes back with the mark
+	// for the header of the column; a list that is asked for later has it
+	// too
+	sorted := LibraryList{Books: 2, Title: "Book list [e]", SortColumn: 1, SortOrder: SortDesc}
+	if got := s.SortLibrary(1, SortDesc); got != sorted {
+		t.Errorf("SortLibrary = %+v, want %+v", got, sorted)
+	}
+	if want := []sortCall{{common.FIELD_TITLE, false}}; !reflect.DeepEqual(fake.sortCalls, want) {
+		t.Errorf("the library was sorted %+v, want %+v", fake.sortCalls, want)
+	}
+	if got := s.LibraryList(); got != sorted {
+		t.Errorf("LibraryList after sorting = %+v, want %+v", got, sorted)
+	}
+}

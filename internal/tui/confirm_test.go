@@ -94,17 +94,15 @@ func TestPlaceBookConfirm(t *testing.T) {
 
 	controls := newTestConfirm()
 	for _, step := range steps {
-		controls.askTitle = step.title
-		placeBookConfirm(controls, step.width, step.height)
+		placeBookConfirm(controls, step.title, step.width, step.height)
 		checkConfirmPlaced(t, controls, step.title, step.width, step.height)
 	}
 
 	// and every size of a terminal from the smallest one on, growing and
 	// shrinking
-	controls.askTitle = long
 	for width := MinTerminalWidth; width <= 90; width++ {
 		for _, height := range []int{MinTerminalHeight, 24, 18, 40} {
-			placeBookConfirm(controls, width, height)
+			placeBookConfirm(controls, long, width, height)
 			checkConfirmPlaced(t, controls, long, width, height)
 			if t.Failed() {
 				t.Fatalf("stopped at %dx%d", width, height)
@@ -118,8 +116,7 @@ func TestPlaceBookConfirmFirstTime(t *testing.T) {
 	for _, size := range []struct{ width, height int }{{MinTerminalWidth, MinTerminalHeight}, {40, 20}, {80, 24}, {300, 80}} {
 		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
 			controls := newTestConfirm()
-			controls.askTitle = "Villette"
-			placeBookConfirm(controls, size.width, size.height)
+			placeBookConfirm(controls, "Villette", size.width, size.height)
 			checkConfirmPlaced(t, controls, "Villette", size.width, size.height)
 
 			// on the screen, with a free cell at every edge
@@ -172,11 +169,10 @@ func TestBuildBookConfirm(t *testing.T) {
 // the focus where it was; in a terminal that is too small it is left alone.
 func TestResizeBookConfirm(t *testing.T) {
 	controls := newTestConfirm()
-	controls.askTitle = "Villette"
-	placeBookConfirm(controls, 80, 24)
+	placeBookConfirm(controls, "Villette", 80, 24)
 	ui.ActivateControl(controls.askWindow, controls.askRemove)
 
-	resizeBookConfirm(controls, 40, 20)
+	resizeBookConfirm(controls, "Villette", 40, 20)
 	checkConfirmPlaced(t, controls, "Villette", 40, 20)
 	if got := ui.ActiveControl(controls.askWindow); got != ui.Control(controls.askRemove) {
 		t.Errorf("after the resize the focus is on %T, want it still on Remove", got)
@@ -185,12 +181,12 @@ func TestResizeBookConfirm(t *testing.T) {
 	for _, size := range []struct{ width, height int }{
 		{MinTerminalWidth - 1, MinTerminalHeight}, {MinTerminalWidth, MinTerminalHeight - 1}, {80, 10}, {1, 1},
 	} {
-		resizeBookConfirm(controls, size.width, size.height)
+		resizeBookConfirm(controls, "Villette", size.width, size.height)
 		// still as it was for 40x20
 		checkConfirmPlaced(t, controls, "Villette", 40, 20)
 	}
 
-	resizeBookConfirm(controls, MinTerminalWidth, MinTerminalHeight)
+	resizeBookConfirm(controls, "Villette", MinTerminalWidth, MinTerminalHeight)
 	checkConfirmPlaced(t, controls, "Villette", MinTerminalWidth, MinTerminalHeight)
 }
 

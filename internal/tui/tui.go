@@ -7,13 +7,16 @@ import (
 
 	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/app"
-	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	term "github.com/nsf/termbox-go"
 )
 
 // ControlList is a list of all UI widgets that are managed by
-// the application
+// the application, and what the display keeps next to them to draw them.
+// What the program is doing - the open book, the library, the book a
+// confirmation asks about, the errors that wait for the UI to close - is the
+// session's (app.Session); the callbacks of the widgets tell it what the
+// user did and show what it answers.
 type ControlList struct {
 	// The very main Window widget
 	mainWindow *ui.Window
@@ -33,20 +36,15 @@ type ControlList struct {
 	askLabel  *ui.Label
 	askRemove *ui.Button
 	askCancel *ui.Button
-	// The row and the title of the book the confirmation dialog asks about
-	askRow   int
-	askTitle string
 
 	// The titles of the reader window and of the library dialog and the text
 	// of the bottom line of the library, as they are meant. What the widgets
 	// hold is made of them for the size the widgets have (see plain.go).
 	readerTitle, libraryTitle, libraryStatus string
 
-	// Failures to add a book to the library when it was opened, and to save
-	// the progress of a book that was replaced by another one from the
-	// library. Nothing can be printed while the UI is active, so they are
-	// kept until Run returns.
-	saveErrors []error
+	// showingBook is true while the reader widget is given another book or
+	// another place in it (see showBook).
+	showingBook bool
 }
 
 // fixWindow takes away what clui v1.2.1 lets a user do to every window but
@@ -170,7 +168,7 @@ func cancelKeyPrefix() {
 }
 
 // createView creates the main Window - a book reader view
-func createView(controls *ControlList, conf *cf.Config) {
+func createView(controls *ControlList, conf *cf.Config, session *app.Session) {
 	controls.readerTitle = "TermFB2"
 	controls.mainWindow = ui.AddWindow(0, 0, 12, 7, controls.readerTitle)
 	controls.mainWindow.SetPack(ui.Vertical)
@@ -179,9 +177,11 @@ func createView(controls *ControlList, conf *cf.Config) {
 	fixWindow(controls.mainWindow, ui.ButtonDefault)
 	controls.mainWindow.OnClose(refuseClose)
 
+	// the window gets the keys the reader did not use to move the text;
+	// what they do is the session's to say
 	controls.mainWindow.OnKeyDown(func(ev ui.Event, data any) bool {
-		if ev.Key == term.KeyF2 && conf.UseDb {
-			createBookListDialog(controls, conf)
+		if session.ReaderKey(readerKey(ev.Key)) == app.ReaderKeyLibrary {
+			createBookListDialog(controls, session)
 			return true
 		}
 		return false
@@ -207,20 +207,6 @@ func createView(controls *ControlList, conf *cf.Config) {
 	controls.mainWindow.SetModal(true)
 }
 
-// Opens a book of the book library.
-// If the book cannot be read, the current book stays open and the error is
-// returned.
-func loadBook(controls *ControlList, conf *cf.Config, b common.BookRecord) error {
-	width, _ := controls.reader.Size()
-	lastPosition, err := app.PrepareLibraryBook(conf, b, width)
-	if err != nil {
-		return err
-	}
-	showBook(controls, conf, lastPosition)
-
-	return nil
-}
-
 // setReaderPosition tells the reader widget that the book has lines lines
 // (more than 0) and shows it from the line position (0 to lines-1).
 //
@@ -236,17 +222,21 @@ func setReaderPosition(reader *ui.TextReader, lines, position int) {
 	reader.SetTopLine(position)
 }
 
-// showBook shows the current book of conf in the reader from the line
-// position, and makes the saved position and the window title match it. The
-// title is set here and not left to the reader's OnPositionChanged callback:
-// the widget does not call it for every change (see setReaderPosition).
-func showBook(controls *ControlList, conf *cf.Config, position int) {
-	lines := len(conf.Lines)
-	setReaderPosition(controls.reader, lines, position)
+// showBook shows the book of the session in the reader as the session says:
+// its number of lines, the line at the top and the window title.
+//
+// The session has decided where the book is read, so the widget is not asked.
+// While it is set, the widget reports where it is as it does when the user
+// moves the text (OnPositionChanged) - on the way the first line of the new
+// book, or a line of the book that was open - and it does not report every
+// change (see setReaderPosition). Those reports are not passed on to the
+// session (showingBook), and the title is set here.
+func showBook(controls *ControlList, view app.BookView) {
+	controls.showingBook = true
+	setReaderPosition(controls.reader, view.Lines, view.Position)
+	controls.showingBook = false
 
-	conf.LastPosition = position
-	conf.LastLength = lines
-	setReaderTitle(controls, app.ReaderTitle(position, lines, conf.Info))
+	setReaderTitle(controls, view.Title)
 }
 
 // tableFixedRows is the number of rows of a clui TableView that never show a
@@ -329,10 +319,9 @@ func setLibraryRowCount(table *ui.TableView, count int) {
 // changes: not when the dialog opens, and not when a filter, a sort or a
 // delete puts another book into the selected row. So this is called from
 // every place that changes the list, see libraryListChanged.
-func showLibraryCell(controls *ControlList, conf *cf.Config) {
+func showLibraryCell(controls *ControlList, session *app.Session) {
 	table := controls.bookTable
-	setLibraryStatus(controls,
-		app.LibraryStatusText(conf.DbDriver, table.SelectedRow(), table.SelectedCol()))
+	setLibraryStatus(controls, session.LibraryStatus(table.SelectedRow(), table.SelectedCol()))
 }
 
 // showLibraryError shows why something could not be done in the bottom line
@@ -346,11 +335,13 @@ func showLibraryError(controls *ControlList, err error) {
 
 // libraryListChanged makes the library dialog match the book list after it
 // has changed (and when the dialog opens): the number of rows, the selected
-// row, the filter in the title and the bottom line.
-func libraryListChanged(controls *ControlList, conf *cf.Config) {
-	setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
-	setLibraryTitle(controls, app.LibraryTitle(conf.DbDriver.Filter()))
-	showLibraryCell(controls, conf)
+// row, the filter in the title and the bottom line. list is the list as the
+// session returned it. Which row is selected then is the table's to say, so
+// the text of the bottom line is asked for afterwards.
+func libraryListChanged(controls *ControlList, session *app.Session, list app.LibraryList) {
+	setLibraryRowCount(controls.bookTable, list.Books)
+	setLibraryTitle(controls, list.Title)
+	showLibraryCell(controls, session)
 }
 
 // closeBookConfirm hides the delete confirmation and gives the keyboard back
@@ -363,10 +354,10 @@ func closeBookConfirm(controls *ControlList) {
 
 // removeAskedBook removes the book the confirmation asks about and closes
 // the confirmation.
-func removeAskedBook(controls *ControlList, conf *cf.Config) {
-	err := conf.DbDriver.DeleteBookByIndex(controls.askRow)
+func removeAskedBook(controls *ControlList, session *app.Session) {
 	// the real list: the book is still there if deleting failed
-	libraryListChanged(controls, conf)
+	list, err := session.RemoveAskedBook()
+	libraryListChanged(controls, session, list)
 	closeBookConfirm(controls)
 
 	if err != nil {
@@ -383,12 +374,12 @@ func setSize(control ui.Control, width, height int) {
 
 // placeBookConfirm gives the delete confirmation the size and the place it
 // needs in a terminal of width x height cells, with the question about the
-// book it asks about (RemoveBookConfirm). It is called when the
+// book with this title (RemoveBookConfirm). It is called when the
 // confirmation is shown and when the size of the terminal changes while it
 // is open: the window used to get its size once, when the program started
 // (issue #83).
-func placeBookConfirm(controls *ControlList, width, height int) {
-	layout := RemoveBookConfirm(controls.askTitle, width, height)
+func placeBookConfirm(controls *ControlList, title string, width, height int) {
+	layout := RemoveBookConfirm(title, width, height)
 	window := controls.askWindow
 
 	// The label gets the question with its line breaks and must not break a
@@ -405,13 +396,12 @@ func placeBookConfirm(controls *ControlList, width, height int) {
 	window.PlaceChildren()
 }
 
-// showBookConfirm asks whether to remove the book in a row of the library,
-// in a window that is made for the size the terminal has now.
-func showBookConfirm(controls *ControlList, row int, title string) {
-	controls.askRow = row
-	controls.askTitle = title
+// showBookConfirm asks whether to remove the book with this title from the
+// library, in a window that is made for the size the terminal has now. Which
+// book that is, the session knows (app.Session.AskRemoveBook).
+func showBookConfirm(controls *ControlList, title string) {
 	width, height := term.Size()
-	placeBookConfirm(controls, width, height)
+	placeBookConfirm(controls, title, width, height)
 	// The library stays modal under the confirmation. It used to be made not
 	// modal here and stayed so after Remove or Cancel, and then Ctrl+W Ctrl+H
 	// sent it behind the reader, still open.
@@ -421,17 +411,18 @@ func showBookConfirm(controls *ControlList, row int, title string) {
 }
 
 // resizeBookConfirm makes a delete confirmation that is open follow the
-// terminal to a new size: it is laid out again for the same book, and the
-// button that had the focus keeps it. Closing it instead would answer the
-// question for the user, who only resized the terminal.
+// terminal to a new size: it is laid out again for the same book, the one
+// with this title, and the button that had the focus keeps it. Closing it
+// instead would answer the question for the user, who only resized the
+// terminal.
 //
 // Nothing is done in a terminal that is too small: the windows are off the
 // screen then (see sizeGuard), and this is called again when it is large
 // enough. It has to be called after the sizeGuard has seen the new size,
 // which puts the windows back where they were.
-func resizeBookConfirm(controls *ControlList, width, height int) {
+func resizeBookConfirm(controls *ControlList, title string, width, height int) {
 	if controls.askWindow.Visible() && !TerminalTooSmall(width, height) {
-		placeBookConfirm(controls, width, height)
+		placeBookConfirm(controls, title, width, height)
 	}
 }
 
@@ -467,16 +458,16 @@ func buildBookConfirm(controls *ControlList, window *ui.Window) {
 
 // Creates a confirmation dialog to use it when asking about
 // deleting a book from the library
-func createBookConfirm(controls *ControlList, conf *cf.Config) {
+func createBookConfirm(controls *ControlList, session *app.Session) {
 	// The window is kept, hidden, as long as the program runs. It has no
 	// place of its own: it is off the screen until it is shown for the first
 	// time (see showBookConfirm).
 	buildBookConfirm(controls, ui.AddWindow(offScreen, offScreen, 1, 1, "Remove book"))
 	controls.askWindow.SetModal(false)
 	// The dialog is shown only from the library, so the library is ON here.
-	// The row to delete is set when the dialog is shown.
+	// The session knows the book to remove from when the dialog is shown.
 	controls.askRemove.OnClick(func(ev ui.Event) {
-		removeAskedBook(controls, conf)
+		removeAskedBook(controls, session)
 	})
 	controls.askCancel.OnClick(func(ev ui.Event) {
 		closeBookConfirm(controls)
@@ -484,16 +475,17 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 	// The buttons of clui react to Space only, and nothing in a window
 	// reacts to Escape. The window gets the keys its buttons did not use,
 	// and the application says what they do (app.HandleConfirmKey): Escape
-	// cancels and Enter presses the button that has the focus.
+	// cancels and Enter gives the chosen answer, which here is the button
+	// that has the focus.
 	controls.askWindow.OnKeyDown(func(ev ui.Event, data any) bool {
 		key, _ := appKey(ev.Key, ev.Ch)
 		switch app.HandleConfirmKey(key) {
 		case app.ConfirmKeyCancel:
 			closeBookConfirm(controls)
 			return true
-		case app.ConfirmKeyPress:
+		case app.ConfirmKeyChosen:
 			if ui.ActiveControl(controls.askWindow) == ui.Control(controls.askRemove) {
-				removeAskedBook(controls, conf)
+				removeAskedBook(controls, session)
 			} else {
 				closeBookConfirm(controls)
 			}
@@ -512,9 +504,11 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 }
 
 // libraryColumns returns the columns of the library table, with the sort
-// mark of the order the library is in. What the columns are is described by
-// the application (app.LibraryColumns); the table is made from that.
-func libraryColumns(db common.BookDb) []ui.Column {
+// mark of the order the library is in: sortCol is the column it is sorted
+// by, -1 for none, and sort the order (app.LibraryList). What the columns
+// are is described by the application (app.LibraryColumns); the table is
+// made from that.
+func libraryColumns(sortCol int, sort app.SortOrder) []ui.Column {
 	// Every column has to be at least one character wider than its name:
 	// the table draws the sort mark in the last character of the header.
 	// The widths the application gives leave that room; a test sees to it
@@ -527,8 +521,8 @@ func libraryColumns(db common.BookDb) []ui.Column {
 	// runs, so a dialog that is opened again must show the mark of that
 	// order: a new table has none, and the first F4 would then only change
 	// the mark.
-	if col, sort := app.LibrarySortMark(db); col >= 0 && col < len(cols) {
-		cols[col].Sort = cluiSort(sort)
+	if sortCol >= 0 && sortCol < len(cols) {
+		cols[sortCol].Sort = cluiSort(sort)
 	}
 
 	return cols
@@ -536,7 +530,7 @@ func libraryColumns(db common.BookDb) []ui.Column {
 
 // Creates and shows a book library dialog - available only if
 // library is ON
-func createBookListDialog(controls *ControlList, conf *cf.Config) {
+func createBookListDialog(controls *ControlList, session *app.Session) {
 	controls.libraryTitle = "Book list"
 	controls.bookListWindow = ui.AddWindow(0, 0, 12, 7, controls.libraryTitle)
 	controls.bookListWindow.SetPack(ui.Vertical)
@@ -565,54 +559,39 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	useTerminalColours(controls.bookListWindow)
 	controls.bookListWindow.SetMaximized(true)
 
-	controls.bookTable.SetColumns(libraryColumns(conf.DbDriver))
+	// the list as the session has it now: nothing changes it before the
+	// dialog is there
+	list := session.LibraryList()
+	controls.bookTable.SetColumns(libraryColumns(list.SortColumn, list.SortOrder))
 
 	// override OnKeyDown to support incremental search and
 	// opening selected book by pressing Enter
 	// Escape closes the dialog without doing anything
-	// what a key does is decided by app.HandleLibraryKey, only the widget
-	// calls are here
+	// what a key does is decided by the session, and done by it: the filter
+	// is changed and a book is opened there (app.Session.LibraryKey). Only
+	// the widget calls are here.
 	controls.bookListWindow.OnKeyDown(func(ev ui.Event, data any) bool {
 		key, ch := appKey(ev.Key, ev.Ch)
-		switch app.HandleLibraryKey(conf.DbDriver, key, ch) {
-		case app.LibraryKeyHandled:
-			return true
+		// a book that is opened is formatted for the width of the reader
+		width, _ := controls.reader.Size()
+		result := session.LibraryKey(key, ch, controls.bookTable.SelectedRow(), width)
+
+		if result.Book != nil {
+			showBook(controls, *result.Book)
+		}
+		if result.Err != nil {
+			// the dialog stays open to show it
+			showLibraryError(controls, result.Err)
+		}
+		switch result.Action {
+		case app.LibraryKeyIgnored:
+			return false
 		case app.LibraryKeyFilterChanged:
-			libraryListChanged(controls, conf)
-			return true
+			libraryListChanged(controls, session, result.List)
 		case app.LibraryKeyClose:
 			go ui.PutEvent(ui.Event{Type: ui.EventCloseWindow})
-			return true
-		case app.LibraryKeyOpen:
-			// The book is taken before the current one is saved: saving
-			// can move rows if the list is sorted by progress.
-			book, ok := app.LibraryBookAt(conf.DbDriver, controls.bookTable.SelectedRow())
-			if ok {
-				if !app.SameBook(conf, book.FilePath, conf.LastFile) {
-					saveErr := app.CloseBook(conf)
-					if err := loadBook(controls, conf, book); err != nil {
-						// keep the current book and the dialog open
-						showLibraryError(controls, err)
-						return true
-					}
-					// the book that is open now is in the library from now
-					// on; a failure is reported like a failed save
-					saveErr = app.JoinErrors(saveErr, app.RecordBook(conf))
-					if saveErr != nil {
-						// the new book is open, but the progress of the
-						// previous one is lost, or the new one could not
-						// be recorded: keep the dialog open to show that,
-						// and report it again on exit
-						controls.saveErrors = append(controls.saveErrors, saveErr)
-						showLibraryError(controls, saveErr)
-						return true
-					}
-				}
-			}
-			go ui.PutEvent(ui.Event{Type: ui.EventCloseWindow})
-			return true
 		}
-		return false
+		return true
 	}, nil)
 
 	// without overriding this function TableView shows empty values
@@ -621,7 +600,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			// the table has one text colour for all its cells
 			info.Fg = selected
 		}
-		if text, ok := app.LibraryCellText(conf.DbDriver, info.Row, info.Col); ok {
+		if text, ok := session.LibraryCell(info.Row, info.Col); ok {
 			info.Text = libraryCell(controls.bookTable, info.Col, info.Alignment, text)
 		}
 	})
@@ -629,23 +608,20 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// override onSelect to display full cell text in a 'statusbar' - the
 	// widget at the bottom of the dialog
 	controls.bookTable.OnSelectCell(func(col, row int) {
-		showLibraryCell(controls, conf)
+		showLibraryCell(controls, session)
 	})
 
 	// override it to do custom sorting and delete a book from library
 	controls.bookTable.OnAction(func(ev ui.TableEvent) {
 		if ev.Action == ui.TableActionDelete {
-			book, ok := app.LibraryBookAt(conf.DbDriver, ev.Row)
-			if !ok {
-				return
-			}
-
-			if err := app.CheckBookRemovable(conf, book); err != nil {
+			title, ask, err := session.AskRemoveBook(ev.Row)
+			if err != nil {
 				// no confirmation dialog: say why in the status line
 				showLibraryError(controls, err)
-				return
 			}
-			showBookConfirm(controls, ev.Row, book.Title)
+			if ask {
+				showBookConfirm(controls, title)
+			}
 
 			return
 		}
@@ -654,8 +630,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			return
 		}
 
-		app.ApplySort(conf.DbDriver, ev.Col, appSort(ev.Sort))
-		libraryListChanged(controls, conf)
+		libraryListChanged(controls, session, session.SortLibrary(ev.Col, appSort(ev.Sort)))
 	})
 
 	// A terminal of another size gives the table another height: more rows
@@ -670,7 +645,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	})
 
 	// the dialog opens with its list, title and bottom line up to date
-	libraryListChanged(controls, conf)
+	libraryListChanged(controls, session, list)
 
 	// The dialog covers the reader; the reader comes back when the dialog is
 	// closed, whichever way: Escape, Enter or Ctrl+W Ctrl+C.
@@ -736,22 +711,24 @@ var (
 
 // Run starts the terminal UI, shows the book and returns after the user
 // closes the application. The reading progress is saved before returning.
-// book is the book to show; it is read before the UI starts (app.ReadBook),
-// its FileName is the open path of the book (see app.ChooseBook).
+// session is the session the UI is the display of; of the settings, conf,
+// the display itself needs the colours only. book is the book to show; it is
+// read before the UI starts (app.ReadBook), its FileName is the open path of
+// the book (see app.Session.ChooseBook).
 //
 // If there is no usable terminal, an error that wraps ErrNoTerminal is
-// returned. If the book cannot be shown, an error is returned and nothing is
-// saved. A book that is shown is added to the library at once
-// (app.RecordBook). If that failed, or the progress of a book could not be
-// saved, now or when another book was opened from the library, an error tells
-// what was lost. The terminal is restored before Run returns in every case,
-// so the caller can print the error.
+// returned, and the session is as it was. If the book cannot be shown, an
+// error is returned and nothing is saved. A book that is shown is added to
+// the library at once (app.Session.Start). If that failed, or the progress
+// of a book could not be saved, now or when another book was opened from the
+// library, an error tells what was lost (app.Session.Finish). The terminal
+// is restored before Run returns in every case, so the caller can print the
+// error.
 //
 // In a terminal smaller than MinTerminalWidth x MinTerminalHeight a notice
 // is shown instead of the windows until the terminal is large enough.
-func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
+func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 	var controls ControlList
-	var width int
 	// clui reports a terminal that cannot be set up only by this result;
 	// creating a window after that would crash, and so would closing the
 	// terminal that was never opened
@@ -767,37 +744,30 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	ui.SetBackColor(termDefault)
 
 	// create reader and format a book to fit the reader width
-	createView(&controls, conf)
-	createBookConfirm(&controls, conf)
-	width, _ = controls.reader.Size()
+	createView(&controls, conf, session)
+	createBookConfirm(&controls, session)
+	width, _ := controls.reader.Size()
 
-	fileName := book.FileName
-	if err := app.SetBook(conf, book, width); err != nil {
+	// the book is formatted to fit the reader width, and continues from the
+	// position that was saved for it
+	view, err := session.Start(book, width)
+	if err != nil {
 		return err
 	}
-
-	// restore the book position to the latest saved one
-	// it is read from the last file info and database
-	app.RestorePosition(conf, fileName, lastFileConf)
 
 	// override OnPositionChanged to update the current positon and
 	// percent read for an opened book
 	controls.reader.OnPositionChanged(func(topLine int, totalLines int) {
-		conf.LastPosition = topLine
-		conf.LastLength = totalLines
-
-		setReaderTitle(&controls, app.ReaderTitle(topLine, totalLines, conf.Info))
+		if controls.showingBook {
+			return
+		}
+		setReaderTitle(&controls, session.ReaderMoved(topLine, totalLines))
 	})
 
 	controls.reader.OnDrawLine(func(ind int) string {
-		return plainReaderLine(app.BookLine(conf, ind))
+		return plainReaderLine(session.BookLine(ind))
 	})
-	showBook(&controls, conf, conf.LastPosition)
-
-	// the book is in the library from the moment it is shown, not only after
-	// it is closed; reading goes on if that fails, and the failure is
-	// reported after the UI has closed
-	controls.saveErrors = append(controls.saveErrors, app.RecordBook(conf))
+	showBook(&controls, view)
 
 	// In a terminal that is too small a notice takes the place of the
 	// windows, now and whenever the size changes. The main window is told
@@ -805,7 +775,7 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	guard := sizeGuard{controls: &controls}
 	controls.mainWindow.OnScreenResize(func(ev ui.Event) {
 		guard.check(ev.Width, ev.Height)
-		resizeBookConfirm(&controls, ev.Width, ev.Height)
+		resizeBookConfirm(&controls, session.AskedTitle(), ev.Width, ev.Height)
 	})
 	guard.check(term.Size())
 
@@ -813,7 +783,5 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	ui.MainLoop()
 
 	// save the current position and the last book file name on app close
-	controls.saveErrors = append(controls.saveErrors, app.CloseBook(conf))
-
-	return app.JoinErrors(controls.saveErrors...)
+	return session.Finish()
 }

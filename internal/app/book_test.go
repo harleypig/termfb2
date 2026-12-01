@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
 
@@ -119,54 +118,54 @@ func TestDoneColumnAgreesWithReaderTitle(t *testing.T) {
 // openSampleBook does what the start-up does with a book given on the command
 // line, up to the point where the book is shown: choose it, read it, format
 // it and restore its position.
-func openSampleBook(t *testing.T, conf *cf.Config) {
+func openSampleBook(t *testing.T, s *Session) {
 	t.Helper()
-	fileName, lastFileConf := ChooseBook(conf, sampleBookPath(t))
+	fileName := s.ChooseBook(sampleBookPath(t))
 	book, err := ReadBook(fileName)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := SetBook(conf, book, 60); err != nil {
+	if err := s.setBook(book, 60); err != nil {
 		t.Fatal(err)
 	}
-	RestorePosition(conf, fileName, lastFileConf)
+	s.restorePosition(fileName)
 }
 
 // savedLibrary reads the library from disk, as the next run would.
 func savedLibrary(t *testing.T) []common.BookRecord {
 	t.Helper()
-	conf := mustInitConfig(t)
-	if err := conf.InitDatabase(); err != nil {
-		t.Fatalf("InitDatabase: %v", err)
+	s := mustNewSession(t)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
 	}
-	return conf.DbDriver.FilteredBooks()
+	return s.library.FilteredBooks()
 }
 
 // A book is in the library as soon as it is opened, not only after it is
 // closed (issue #73).
 func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 	started := time.Now()
-	conf, _ := newTestConfig(t)
-	if err := conf.InitDatabase(); err != nil {
-		t.Fatalf("InitDatabase: %v", err)
+	s, _ := newTestSession(t)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
 	}
-	openSampleBook(t, conf)
-	lines := len(conf.Lines)
+	openSampleBook(t, s)
+	lines := len(s.lines)
 	if lines < 5 {
 		t.Fatalf("the sample book has %d lines, the test needs 5", lines)
 	}
 
-	if err := RecordBook(conf); err != nil {
-		t.Fatalf("RecordBook: %v", err)
+	if err := s.recordBook(); err != nil {
+		t.Fatalf("recordBook: %v", err)
 	}
 
 	// the library dialog lists it at once ...
-	listed := conf.DbDriver.FilteredBooks()
+	listed := s.library.FilteredBooks()
 	if len(listed) != 1 || listed[0].Title != "Sample Book" {
 		t.Fatalf("the library lists %+v, want the opened book", listed)
 	}
-	if got := GetBookColumnText(listed[0], 2); !strings.HasPrefix(ReaderTitle(0, lines, conf.Info), "["+got+"] ") {
-		t.Errorf("Done = %q, want the percent of %q", got, ReaderTitle(0, lines, conf.Info))
+	if got := GetBookColumnText(listed[0], 2); !strings.HasPrefix(ReaderTitle(0, lines, s.book.Info), "["+got+"] ") {
+		t.Errorf("Done = %q, want the percent of %q", got, ReaderTitle(0, lines, s.book.Info))
 	}
 
 	// ... and it is on disk, so it is there if the program is killed
@@ -192,17 +191,17 @@ func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 	}
 
 	// Recording the same book again changes nothing.
-	if err := RecordBook(conf); err != nil {
-		t.Fatalf("second RecordBook: %v", err)
+	if err := s.recordBook(); err != nil {
+		t.Fatalf("second recordBook: %v", err)
 	}
 	if again := savedLibrary(t); len(again) != 1 || again[0] != first {
 		t.Errorf("recording twice gave %+v, want the one record %+v", again, first)
 	}
 
 	// The position is still saved on close, to the same record.
-	conf.LastPosition = 3
-	if err := CloseBook(conf); err != nil {
-		t.Fatalf("CloseBook: %v", err)
+	s.position = 3
+	if err := s.closeBook(); err != nil {
+		t.Fatalf("closeBook: %v", err)
 	}
 	closed := savedLibrary(t)
 	if len(closed) != 1 {
@@ -218,14 +217,14 @@ func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 // Opening a book from the library dialog records it too. The book has its
 // record already, so nothing is added and nothing changes.
 func TestRecordBookOfABookFromTheLibrary(t *testing.T) {
-	conf, _ := newTestConfig(t)
-	if err := conf.InitDatabase(); err != nil {
-		t.Fatalf("InitDatabase: %v", err)
+	s, _ := newTestSession(t)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
 	}
-	openSampleBook(t, conf)
-	conf.LastPosition = 3
-	if err := CloseBook(conf); err != nil {
-		t.Fatalf("CloseBook: %v", err)
+	openSampleBook(t, s)
+	s.position = 3
+	if err := s.closeBook(); err != nil {
+		t.Fatalf("closeBook: %v", err)
 	}
 	before := savedLibrary(t)
 	if len(before) != 1 {
@@ -233,13 +232,13 @@ func TestRecordBookOfABookFromTheLibrary(t *testing.T) {
 	}
 
 	// the same width, so the book has the same lines
-	position, err := PrepareLibraryBook(conf, before[0], 60)
+	position, err := s.prepareLibraryBook(before[0], 60)
 	if err != nil {
-		t.Fatalf("PrepareLibraryBook: %v", err)
+		t.Fatalf("prepareLibraryBook: %v", err)
 	}
-	conf.LastPosition = position // what showing the book does
-	if err := RecordBook(conf); err != nil {
-		t.Fatalf("RecordBook: %v", err)
+	s.position = position // what showing the book does
+	if err := s.recordBook(); err != nil {
+		t.Fatalf("recordBook: %v", err)
 	}
 
 	if after := savedLibrary(t); len(after) != 1 || after[0] != before[0] {
@@ -250,16 +249,16 @@ func TestRecordBookOfABookFromTheLibrary(t *testing.T) {
 // A book that is opened at its last line - a book of one line, or one whose
 // record was left there by a version that did not mark it - is completed.
 func TestRecordBookAtTheLastLineIsCompleted(t *testing.T) {
-	conf, _ := newTestConfig(t)
-	if err := conf.InitDatabase(); err != nil {
-		t.Fatalf("InitDatabase: %v", err)
+	s, _ := newTestSession(t)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
 	}
-	conf.LastFile = sampleBookPath(t)
-	conf.LastPosition = 49
-	conf.LastLength = 50
+	s.file = sampleBookPath(t)
+	s.position = 49
+	s.length = 50
 
-	if err := RecordBook(conf); err != nil {
-		t.Fatalf("RecordBook: %v", err)
+	if err := s.recordBook(); err != nil {
+		t.Fatalf("recordBook: %v", err)
 	}
 
 	saved := savedLibrary(t)
@@ -275,15 +274,15 @@ func TestRecordBookAtTheLastLineIsCompleted(t *testing.T) {
 }
 
 func TestRecordBookWithTheLibraryOff(t *testing.T) {
-	conf, confDir := newTestConfig(t)
-	conf.UseDb = false
-	conf.LastFile = "book.fb2"
-	conf.LastPosition = 5
-	conf.LastLength = 50
+	s, confDir := newTestSession(t)
+	s.conf.UseDb = false
+	s.file = "book.fb2"
+	s.position = 5
+	s.length = 50
 
-	// DbDriver is nil and must not be used
-	if err := RecordBook(conf); err != nil {
-		t.Errorf("RecordBook with the library off: %v", err)
+	// the library is nil and must not be used
+	if err := s.recordBook(); err != nil {
+		t.Errorf("recordBook with the library off: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(confDir, common.DBFILE)); !os.IsNotExist(err) {
 		t.Errorf("library directory exists although the library is off (stat error: %v)", err)
@@ -302,33 +301,33 @@ func TestRecordBookWithNothingOpen(t *testing.T) {
 		{"empty book", "book.fb2", 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			conf, _ := newTestConfig(t)
+			s, _ := newTestSession(t)
 			fake := &fakeDb{updateErr: errors.New("must not be called")}
-			conf.DbDriver = fake
-			conf.LastFile = tt.lastFile
-			conf.LastLength = tt.lastLen
+			s.library = fake
+			s.file = tt.lastFile
+			s.length = tt.lastLen
 
-			if err := RecordBook(conf); err != nil || fake.updates != 0 {
-				t.Errorf("RecordBook: error %v, %d library updates; want neither", err, fake.updates)
+			if err := s.recordBook(); err != nil || fake.updates != 0 {
+				t.Errorf("recordBook: error %v, %d library updates; want neither", err, fake.updates)
 			}
 		})
 	}
 }
 
-// A book that cannot be recorded is still read: RecordBook only returns the
+// A book that cannot be recorded is still read: recordBook only returns the
 // error, and saves nothing else.
 func TestRecordBookReportsFailure(t *testing.T) {
-	conf, confDir := newTestConfig(t)
+	s, confDir := newTestSession(t)
 	libraryErr := errors.New("library is read-only")
 	fake := &fakeDb{updateErr: libraryErr}
-	conf.DbDriver = fake
-	conf.LastFile = "book.fb2"
-	conf.LastPosition = 5
-	conf.LastLength = 50
-	conf.Lines = []string{"a line"}
+	s.library = fake
+	s.file = "book.fb2"
+	s.position = 5
+	s.length = 50
+	s.lines = []string{"a line"}
 
-	if err := RecordBook(conf); !errors.Is(err, libraryErr) {
-		t.Errorf("RecordBook error = %v, want the error of the library", err)
+	if err := s.recordBook(); !errors.Is(err, libraryErr) {
+		t.Errorf("recordBook error = %v, want the error of the library", err)
 	}
 	if fake.updates != 1 || fake.lastPath != "book.fb2" && !strings.HasSuffix(fake.lastPath, "book.fb2") ||
 		fake.lastPosition != 5 || fake.lastLength != 50 {
@@ -336,8 +335,8 @@ func TestRecordBookReportsFailure(t *testing.T) {
 			fake.updates, fake.lastPath, fake.lastPosition, fake.lastLength)
 	}
 	// the book stays open and the last file is not its business
-	if len(conf.Lines) != 1 || conf.LastFile != "book.fb2" || conf.LastPosition != 5 || conf.LastLength != 50 {
-		t.Errorf("the open book was changed: %q %d/%d, %d lines", conf.LastFile, conf.LastPosition, conf.LastLength, len(conf.Lines))
+	if len(s.lines) != 1 || s.file != "book.fb2" || s.position != 5 || s.length != 50 {
+		t.Errorf("the open book was changed: %q %d/%d, %d lines", s.file, s.position, s.length, len(s.lines))
 	}
 	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
 		t.Errorf("the last file was written (stat error: %v)", err)

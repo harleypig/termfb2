@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
 
@@ -141,14 +140,14 @@ func TestOpenBookErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// A book is open already: a failure must leave it alone.
-			conf := &cf.Config{
-				Info:  fbutils.BookInfo{Title: "Current"},
-				Lines: []string{"first", "second"},
+			s := &Session{
+				book:  Book{Info: fbutils.BookInfo{Title: "Current"}},
+				lines: []string{"first", "second"},
 			}
 
-			err := OpenBook(conf, tt.path, tt.width)
+			err := s.openBook(tt.path, tt.width)
 			if err == nil {
-				t.Fatal("OpenBook returned no error")
+				t.Fatal("openBook returned no error")
 			}
 			if tt.want != "" && !strings.HasSuffix(err.Error(), tt.want) {
 				t.Errorf("error = %q, want it to end with %q", err, tt.want)
@@ -156,8 +155,8 @@ func TestOpenBookErrors(t *testing.T) {
 			if tt.path != "" && !strings.Contains(err.Error(), tt.path) {
 				t.Errorf("error = %q, want it to name the file %q", err, tt.path)
 			}
-			if conf.Info.Title != "Current" || !reflect.DeepEqual(conf.Lines, []string{"first", "second"}) {
-				t.Errorf("the current book was changed: info %+v, lines %q", conf.Info, conf.Lines)
+			if s.book.Info.Title != "Current" || !reflect.DeepEqual(s.lines, []string{"first", "second"}) {
+				t.Errorf("the current book was changed: info %+v, lines %q", s.book.Info, s.lines)
 			}
 		})
 	}
@@ -188,15 +187,15 @@ func TestOpenBookMalformed(t *testing.T) {
 	for _, tt := range tests {
 		for _, width := range []int{20, 40} {
 			t.Run(tt.name, func(t *testing.T) {
-				conf := &cf.Config{}
-				err := OpenBook(conf, writeFile(t, "broken.fb2", []byte(tt.content)), width)
+				s := &Session{}
+				err := s.openBook(writeFile(t, "broken.fb2", []byte(tt.content)), width)
 				if err != nil {
-					if len(conf.Lines) != 0 {
-						t.Errorf("error %q, but %d lines were loaded", err, len(conf.Lines))
+					if len(s.lines) != 0 {
+						t.Errorf("error %q, but %d lines were loaded", err, len(s.lines))
 					}
 					return
 				}
-				if len(conf.Lines) == 0 {
+				if len(s.lines) == 0 {
 					t.Error("no error and no lines: an empty book was loaded")
 				}
 			})
@@ -223,8 +222,8 @@ func TestOpenBookPacked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain := &cf.Config{}
-	if err := OpenBook(plain, sampleBook, 40); err != nil {
+	plain := &Session{}
+	if err := plain.openBook(sampleBook, 40); err != nil {
 		t.Fatal(err)
 	}
 
@@ -233,13 +232,13 @@ func TestOpenBookPacked(t *testing.T) {
 		"gzip": writeGzip(t, "sample.fb2.gz", sample),
 	} {
 		t.Run(name, func(t *testing.T) {
-			conf := &cf.Config{}
-			if err := OpenBook(conf, path, 40); err != nil {
+			s := &Session{}
+			if err := s.openBook(path, 40); err != nil {
 				t.Fatal(err)
 			}
-			checkSampleInfo(t, conf.Info)
-			if !reflect.DeepEqual(conf.Lines, plain.Lines) {
-				t.Errorf("the packed book has %d lines, the plain one %d, or they differ", len(conf.Lines), len(plain.Lines))
+			checkSampleInfo(t, s.book.Info)
+			if !reflect.DeepEqual(s.lines, plain.lines) {
+				t.Errorf("the packed book has %d lines, the plain one %d, or they differ", len(s.lines), len(plain.lines))
 			}
 		})
 	}
@@ -250,17 +249,17 @@ func TestOpenBookPacked(t *testing.T) {
 func TestOpenBookDamaged(t *testing.T) {
 	const head = `<FictionBook><description><title-info><book-title>Broken</book-title></title-info></description><body><section>`
 
-	conf := &cf.Config{}
-	err := OpenBook(conf, writeFile(t, "cut.fb2", []byte(head+`<p>First paragraph.</p><p>The text stops in the mid`)), 40)
+	s := &Session{}
+	err := s.openBook(writeFile(t, "cut.fb2", []byte(head+`<p>First paragraph.</p><p>The text stops in the mid`)), 40)
 	if err != nil {
 		t.Fatalf("a book with readable text was refused: %v", err)
 	}
-	if conf.Info.Title != "Broken" || !strings.Contains(strings.Join(conf.Lines, " "), "First paragraph.") {
-		t.Errorf("title %q, lines %q; want what was read before the damage", conf.Info.Title, conf.Lines)
+	if s.book.Info.Title != "Broken" || !strings.Contains(strings.Join(s.lines, " "), "First paragraph.") {
+		t.Errorf("title %q, lines %q; want what was read before the damage", s.book.Info.Title, s.lines)
 	}
 
 	path := writeFile(t, "cut-early.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`))
-	err = OpenBook(conf, path, 40)
+	err = s.openBook(path, 40)
 	if err == nil {
 		t.Fatal("a damaged book without text was opened")
 	}
@@ -270,7 +269,7 @@ func TestOpenBookDamaged(t *testing.T) {
 }
 
 func TestBookLine(t *testing.T) {
-	conf := &cf.Config{Lines: []string{"first", "second"}}
+	s := &Session{lines: []string{"first", "second"}}
 	tests := []struct {
 		ind  int
 		want string
@@ -282,13 +281,13 @@ func TestBookLine(t *testing.T) {
 		{-1, ""},
 	}
 	for _, tt := range tests {
-		if got := BookLine(conf, tt.ind); got != tt.want {
+		if got := s.BookLine(tt.ind); got != tt.want {
 			t.Errorf("BookLine(%d) = %q, want %q", tt.ind, got, tt.want)
 		}
 	}
 
 	// No book at all.
-	if got := BookLine(&cf.Config{}, 0); got != "" {
+	if got := (&Session{}).BookLine(0); got != "" {
 		t.Errorf("BookLine without a book = %q, want empty", got)
 	}
 }

@@ -43,6 +43,23 @@ func appKey(key term.Key, ch rune) (app.Key, rune) {
 	return app.KeyOther, 0
 }
 
+// readerKey returns the key of a key event of termbox in the reader window
+// (its Key) as the application knows it.
+//
+// The reader has keys of its own kind. Nothing is typed there - a letter is
+// a key of the widget that moves the text, or no key at all - and nothing is
+// answered, so appKey, which translates for the library and for the
+// confirmation, is not for it. Of the keys that are left to the window the
+// application has a use for one, F2; the dialogs have none for it, and for
+// them it stays a key the application does not know.
+func readerKey(key term.Key) app.Key {
+	if key == term.KeyF2 {
+		return app.KeyF2
+	}
+
+	return app.KeyOther
+}
+
 // wheelLines tells whether a mouse event of termbox is a turn of the wheel,
 // from its Key, and by how many lines the turn scrolls a text: down for a
 // number above 0, up for one below.

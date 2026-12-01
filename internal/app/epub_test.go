@@ -100,8 +100,8 @@ func TestReadEPUB(t *testing.T) {
 				t.Errorf("file %q, info %+v; want %q, %+v", book.FileName, book.Info, path, epubInfo)
 			}
 
-			conf := &cf.Config{}
-			if err := SetBook(conf, book, 40); err != nil {
+			s := &Session{}
+			if err := s.setBook(book, 40); err != nil {
 				t.Fatal(err)
 			}
 			want := []string{
@@ -114,20 +114,20 @@ func TestReadEPUB(t *testing.T) {
 				"              Chapter Two               ",
 				"  The last paragraph.",
 			}
-			if !reflect.DeepEqual(conf.Lines, want) {
-				t.Errorf("lines:\n%q\nwant:\n%q", conf.Lines, want)
+			if !reflect.DeepEqual(s.lines, want) {
+				t.Errorf("lines:\n%q\nwant:\n%q", s.lines, want)
 			}
-			if conf.Info != epubInfo {
-				t.Errorf("info = %+v, want %+v", conf.Info, epubInfo)
+			if s.book.Info != epubInfo {
+				t.Errorf("info = %+v, want %+v", s.book.Info, epubInfo)
 			}
 
 			// In one step it is the same.
-			opened := &cf.Config{Justify: true}
-			if err := OpenBook(opened, path, 40); err != nil {
+			opened := &Session{conf: cf.Config{Justify: true}}
+			if err := opened.openBook(path, 40); err != nil {
 				t.Fatal(err)
 			}
-			if len(opened.Lines) != len(want) || opened.Info != epubInfo {
-				t.Errorf("OpenBook: %d lines, info %+v", len(opened.Lines), opened.Info)
+			if len(opened.lines) != len(want) || opened.book.Info != epubInfo {
+				t.Errorf("openBook: %d lines, info %+v", len(opened.lines), opened.book.Info)
 			}
 		})
 	}
@@ -228,12 +228,12 @@ func TestReadEPUBErrors(t *testing.T) {
 			}
 
 			// The book that is open stays.
-			conf := &cf.Config{Info: fbutils.BookInfo{Title: "Current"}, Lines: []string{"first"}}
-			if err := OpenBook(conf, tt.path, 40); err == nil {
-				t.Error("OpenBook: no error")
+			s := &Session{book: Book{Info: fbutils.BookInfo{Title: "Current"}}, lines: []string{"first"}}
+			if err := s.openBook(tt.path, 40); err == nil {
+				t.Error("openBook: no error")
 			}
-			if conf.Info.Title != "Current" || len(conf.Lines) != 1 {
-				t.Errorf("the current book was changed: %+v, %q", conf.Info, conf.Lines)
+			if s.book.Info.Title != "Current" || len(s.lines) != 1 {
+				t.Errorf("the current book was changed: %+v, %q", s.book.Info, s.lines)
 			}
 		})
 	}
@@ -250,11 +250,11 @@ func TestReadEPUBErrors(t *testing.T) {
 		if book.Info != epubInfo {
 			t.Errorf("info = %+v, want %+v", book.Info, epubInfo)
 		}
-		conf := &cf.Config{}
-		if err := SetBook(conf, book, 40); err != nil {
+		s := &Session{}
+		if err := s.setBook(book, 40); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Join(conf.Lines, "\n"); !strings.Contains(got, "Chapter Two") || strings.Contains(got, "Chapter One") {
+		if got := strings.Join(s.lines, "\n"); !strings.Contains(got, "Chapter Two") || strings.Contains(got, "Chapter One") {
 			t.Errorf("lines:\n%s", got)
 		}
 	})

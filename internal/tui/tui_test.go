@@ -507,7 +507,7 @@ func TestLibraryColumnsHaveRoomForTheSortMark(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cols := libraryColumns(library)
+	cols := libraryColumns(app.LibrarySortMark(library))
 	if len(cols) != 8 {
 		t.Fatalf("%d columns, want 8", len(cols))
 	}
@@ -547,7 +547,7 @@ func TestLibraryColumnsShowTheSortOrder(t *testing.T) {
 			}
 			library.SetSortMode(tt.field, tt.asc)
 
-			for _, c := range libraryColumns(library) {
+			for _, c := range libraryColumns(app.LibrarySortMark(library)) {
 				want := ui.SortNone
 				if c.Title == tt.wantColumn {
 					want = tt.wantSort

@@ -5,29 +5,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 )
 
-// This file holds the application logic that does not need a terminal, so it
-// can be unit tested. The display (package tui) calls it.
-
-// ChooseBook decides which book to open at startup: the one given on the
-// command line (argFile, see ResolveBookPath) or, without an argument, the
-// last opened one. It returns the open path of the book and the last opened
-// file as it was read from the configuration. conf.LastFile becomes the
-// stored name of the chosen book (see BookStoredPath).
-func ChooseBook(conf *cf.Config, argFile string) (fileName string, lastFileConf string) {
-	lastFileConf = conf.LastFile
-	if argFile == "" {
-		argFile = conf.LastFile
-	}
-
-	fileName = BookOpenPath(conf, argFile)
-	conf.LastFile = BookStoredPath(conf, fileName)
-
-	return fileName, lastFileConf
-}
+// This file holds the steps of what the program does with a book and with
+// the library, each on its own: where reading continues, what a key means,
+// what a row of the list shows. None of it needs a terminal, so it can be
+// unit tested. The session (session.go) puts the steps together for the
+// display (package tui).
 
 // ScalePosition converts a saved reading position to the book as it is
 // formatted now. position is the line that was at the top of the reader when
@@ -64,54 +49,56 @@ func ScalePosition(position, total, lines int) int {
 	return int(int64(position) * int64(lines-1) / int64(total-1))
 }
 
-// RestorePosition sets the position to start reading from, scaled to the
+// restorePosition sets the position to start reading from, scaled to the
 // current number of lines (see ScalePosition). The last opened book
 // continues from the position saved with it. Any other book continues from
 // the position saved in the library; if the library is off or does not have
 // the book, it starts from the beginning.
 //
-// fileName and lastFileConf may be open paths or stored names in any
-// spelling: the books are compared with SameBook and the library record is
-// looked up with LibraryRecord.
+// fileName, the name the book was read from, and the name of the last
+// opened book may be open paths or stored names in any spelling: the books
+// are compared with SameBook and the library record is looked up with
+// libraryRecord.
 //
 // If the book could not be loaded there is nothing to restore. The length is
 // cleared so that closing the application saves nothing and the progress
 // saved earlier for that book survives.
-func RestorePosition(conf *cf.Config, fileName, lastFileConf string) {
-	lines := len(conf.Lines)
+func (s *Session) restorePosition(fileName string) {
+	lines := len(s.lines)
 	if lines == 0 {
-		conf.LastLength = 0
+		s.length = 0
 		return
 	}
 
-	position, total := conf.LastPosition, conf.LastLength
-	if fileName != "" && !SameBook(conf, lastFileConf, conf.LastFile) {
+	position, total := s.saved.Position, s.saved.Length
+	if fileName != "" && !SameBook(&s.conf, s.saved.File, s.file) {
 		// not the book the saved position belongs to
 		position, total = 0, 0
-		if b, found := LibraryRecord(conf, fileName); found {
+		if b, found := s.libraryRecord(fileName); found {
 			position, total = b.LineLast, b.LineTotal
 		}
 	}
 
-	conf.LastPosition = ScalePosition(position, total, lines)
-	conf.LastLength = lines
+	s.position = ScalePosition(position, total, lines)
+	s.length = lines
 }
 
-// PrepareLibraryBook opens a book from the library and makes it the current
+// prepareLibraryBook opens a book from the library and makes it the current
 // one. It returns the line to show first: the position saved in the library
-// record, scaled to the length of the formatted book (see ScalePosition). If
-// the book cannot be read an error is returned and the current book is left
-// as it is.
-func PrepareLibraryBook(conf *cf.Config, b common.BookRecord, width int) (int, error) {
-	fileName := BookOpenPath(conf, b.FilePath)
+// record, scaled to the length of the formatted book (see ScalePosition).
+// The position of the session is not changed; the caller sets it when the
+// book is shown. If the book cannot be read an error is returned and the
+// current book is left as it is.
+func (s *Session) prepareLibraryBook(b common.BookRecord, width int) (int, error) {
+	fileName := BookOpenPath(&s.conf, b.FilePath)
 
-	if err := OpenBook(conf, fileName, width); err != nil {
+	if err := s.openBook(fileName, width); err != nil {
 		return 0, err
 	}
-	conf.LastLength = len(conf.Lines)
-	conf.LastFile = BookStoredPath(conf, fileName)
+	s.length = len(s.lines)
+	s.file = BookStoredPath(&s.conf, fileName)
 
-	return ScalePosition(b.LineLast, b.LineTotal, conf.LastLength), nil
+	return ScalePosition(b.LineLast, b.LineTotal, s.length), nil
 }
 
 // ReaderTitle generates the reader window title: percent read, the current
@@ -133,13 +120,13 @@ func LibraryTitle(filter string) string {
 	return fmt.Sprintf("Book list [%s]", filter)
 }
 
-// CheckBookRemovable tells whether a book may be removed from the library.
+// checkBookRemovable tells whether a book may be removed from the library.
 // The book that is open in the reader may not: it is in the library from the
 // moment it is opened, and its progress is saved there when it is closed,
 // which would put it straight back. The error is the message to show to the
 // user.
-func CheckBookRemovable(conf *cf.Config, book common.BookRecord) error {
-	if conf.LastFile != "" && SameBook(conf, book.FilePath, conf.LastFile) {
+func (s *Session) checkBookRemovable(book common.BookRecord) error {
+	if s.file != "" && SameBook(&s.conf, book.FilePath, s.file) {
 		return fmt.Errorf("'%s' is open in the reader and cannot be removed from the library", book.Title)
 	}
 
@@ -202,7 +189,8 @@ const (
 
 // HandleLibraryKey decides what a key press in the library dialog does and
 // applies filter changes to the library. ch is the character of a KeyChar
-// and is not looked at for any other key.
+// and is not looked at for any other key. Opening a book is left to the
+// caller (Session.LibraryKey).
 //
 // A typed character, a space as well, is added to the filter. Backspace
 // takes the last character of the filter back and Ctrl+U all of them;
@@ -321,20 +309,23 @@ const (
 	ConfirmKeyIgnored ConfirmKeyAction = iota
 	// ConfirmKeyCancel - close the confirmation and remove nothing.
 	ConfirmKeyCancel
-	// ConfirmKeyPress - press the button that has the focus.
-	ConfirmKeyPress
+	// ConfirmKeyChosen - give the answer that is chosen at the moment.
+	ConfirmKeyChosen
 )
 
 // HandleConfirmKey decides what a key does in the "Remove book"
-// confirmation, apart from the keys with which the display lets its buttons
-// be chosen and pressed: people expect Escape to cancel and Enter to press
-// the button that has the focus.
+// confirmation. The question has two answers, to remove the book and to
+// cancel, and one of them is always the chosen one. How the user moves the
+// choice to the other answer, and how the chosen answer is told from the
+// other, is the display's; what the two answers do is the session's
+// (RemoveAskedBook, or nothing). The keys here are the same whichever answer
+// is chosen: Escape cancels, and Enter gives the chosen answer.
 func HandleConfirmKey(key Key) ConfirmKeyAction {
 	switch key {
 	case KeyEscape:
 		return ConfirmKeyCancel
 	case KeyEnter:
-		return ConfirmKeyPress
+		return ConfirmKeyChosen
 	}
 
 	return ConfirmKeyIgnored

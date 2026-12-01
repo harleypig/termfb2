@@ -1,0 +1,341 @@
+package app
+
+import (
+	"github.com/harleypig/termfb2/internal/common"
+	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termfb2/internal/db"
+)
+
+// Session is the program while it runs, apart from its display: the book
+// that is open and where it is read, the library, and what went wrong on the
+// way and has to wait until the display has closed.
+//
+// The display tells the session what the user did - a key, a row of the
+// library that was chosen, a move of the text - with one call for each, and
+// shows what the call returns. The session never calls the display.
+//
+// The order of the calls is that of a run of the program: NewSession,
+// ChooseBook, OpenLibrary, Start, then whatever the user does, and Finish.
+type Session struct {
+	// conf is the settings and the places of the files. It is a copy: the
+	// session does not change the settings.
+	conf cf.Config
+	// library is the library of books; nil if it is off.
+	library common.BookDb
+	// saved is the last opened book, as it was read when the session
+	// began: the book that is opened if none is asked for, and the position
+	// it continues from.
+	saved cf.LastFileInfo
+
+	// book is the open book as it was read, and file the name it is stored
+	// under (see bookpath.go); file is set before the book is read, by
+	// ChooseBook.
+	book Book
+	file string
+	// lines are the lines of the book, formatted for the width of the
+	// reader.
+	lines []string
+	// position is the line at the top of the reader, from 0, and length
+	// the number of lines the book has; 0 as long as no book is shown.
+	position int
+	length   int
+
+	// askedRow and askedTitle are the row of the library and the title of
+	// the book that the user is asked about: whether to remove it.
+	askedRow   int
+	askedTitle string
+
+	// failures are what could not be saved while the display was there:
+	// a book that could not be added to the library when it was opened, the
+	// progress of a book that was replaced by another one from the library.
+	// Nothing can be printed then, so Finish returns them.
+	failures []error
+}
+
+// NewSession begins a session with these settings. It reads the last opened
+// book and where it was left.
+func NewSession(conf *cf.Config) *Session {
+	return &Session{conf: *conf, saved: conf.ReadLastFileInfo()}
+}
+
+// OpenLibrary opens the library and reads it, if the settings have it on;
+// without it the session has no library. The error is the one of db.InitDb:
+// a *db.SkippedRecordsError is a warning and leaves a library that can be
+// used.
+func (s *Session) OpenLibrary() error {
+	if !s.conf.UseDb {
+		return nil
+	}
+
+	library, err := db.InitDb(s.conf.Dir())
+	s.library = library
+	return err
+}
+
+// ChooseBook decides which book to open at startup: the one given on the
+// command line (argFile, see ResolveBookPath) or, without an argument, the
+// last opened one. It returns the open path of the book, and keeps its
+// stored name as that of the book of the session (see BookStoredPath).
+func (s *Session) ChooseBook(argFile string) string {
+	if argFile == "" {
+		argFile = s.saved.File
+	}
+
+	fileName := BookOpenPath(&s.conf, argFile)
+	s.file = BookStoredPath(&s.conf, fileName)
+
+	return fileName
+}
+
+// BookView is what the reader shows of the book that is open.
+type BookView struct {
+	// Lines is the number of lines of the book, more than 0. The text of a
+	// line is BookLine's.
+	Lines int
+	// Position is the line at the top of the reader, from 0 to Lines-1.
+	Position int
+	// Title is the title of the reader for this line.
+	Title string
+}
+
+// showAt makes position the line the book is read at, and returns what the
+// reader shows then.
+func (s *Session) showAt(position int) BookView {
+	s.position = position
+	s.length = len(s.lines)
+
+	return BookView{
+		Lines:    s.length,
+		Position: position,
+		Title:    ReaderTitle(position, s.length, s.book.Info),
+	}
+}
+
+// Start opens the book of ChooseBook, which was read with ReadBook, in a
+// reader whose text is width characters wide, and returns what the reader
+// shows: the book at the line it was left at.
+//
+// If the book cannot be formatted an error is returned, and the session has
+// no book to save anything of. A book that is shown is in the library from
+// then on, not only after it is closed; reading goes on if it cannot be put
+// there, and Finish returns why.
+func (s *Session) Start(book *Book, width int) (BookView, error) {
+	if err := s.setBook(book, width); err != nil {
+		return BookView{}, err
+	}
+	// the position is read from the last file and from the library
+	s.restorePosition(book.FileName)
+	view := s.showAt(s.position)
+
+	s.failures = append(s.failures, s.recordBook())
+
+	return view, nil
+}
+
+// ReaderMoved tells the session that the reader shows another part of the
+// book: topLine is the line at its top, from 0, of totalLines lines. It
+// returns the title of the reader for that line.
+func (s *Session) ReaderMoved(topLine, totalLines int) string {
+	s.position = topLine
+	s.length = totalLines
+
+	return ReaderTitle(topLine, totalLines, s.book.Info)
+}
+
+// ReaderKeyAction tells the reader what a key press resulted in.
+type ReaderKeyAction int
+
+const (
+	// ReaderKeyIgnored - the key is not one the application has a use for
+	// in the reader: it is left to the display, which moves the text.
+	ReaderKeyIgnored ReaderKeyAction = iota
+	// ReaderKeyLibrary - show the library.
+	ReaderKeyLibrary
+)
+
+// ReaderKey decides what a key does in the reader, apart from the keys that
+// move the text. F2 shows the library, unless the library is off.
+func (s *Session) ReaderKey(key Key) ReaderKeyAction {
+	if key == KeyF2 && s.library != nil {
+		return ReaderKeyLibrary
+	}
+
+	return ReaderKeyIgnored
+}
+
+// The methods below are for the library while it is shown. It is shown only
+// when ReaderKey says so, so the session has a library then.
+
+// LibraryList is the list of the library as a whole. What is in a row is
+// LibraryCell's.
+type LibraryList struct {
+	// Books is the number of books in the list: those the filter lets
+	// through.
+	Books int
+	// Title is the title of the library; the filter is in it.
+	Title string
+	// SortColumn is the column whose header shows that the list is sorted
+	// by it, and SortOrder the order; -1 and SortNone if no header shows
+	// anything (see LibrarySortMark). The library keeps its order while the
+	// program runs, so a list that is shown again has to show it.
+	SortColumn int
+	SortOrder  SortOrder
+}
+
+// LibraryList returns the list of the library as it is now.
+func (s *Session) LibraryList() LibraryList {
+	col, order := LibrarySortMark(s.library)
+
+	return LibraryList{
+		Books:      len(s.library.FilteredBooks()),
+		Title:      LibraryTitle(s.library.Filter()),
+		SortColumn: col,
+		SortOrder:  order,
+	}
+}
+
+// LibraryCell returns the text of a cell of the list of the library; see
+// LibraryCellText.
+func (s *Session) LibraryCell(row, col int) (string, bool) {
+	return LibraryCellText(s.library, row, col)
+}
+
+// LibraryStatus returns the text for the bottom line of the library while
+// the cell in this row and this column is the selected one; see
+// LibraryStatusText.
+func (s *Session) LibraryStatus(row, col int) string {
+	return LibraryStatusText(s.library, row, col)
+}
+
+// SortLibrary sorts the list of the library by a column (see ApplySort) and
+// returns the list as it is then.
+func (s *Session) SortLibrary(col int, order SortOrder) LibraryList {
+	ApplySort(s.library, col, order)
+
+	return s.LibraryList()
+}
+
+// LibraryKeyResult tells the library what a key press resulted in.
+type LibraryKeyResult struct {
+	// Action is what the library does. It is never LibraryKeyOpen: the
+	// book of the selected row is opened, or is not, before the result is
+	// returned, and the library closes or stays as it is.
+	Action LibraryKeyAction
+	// List is the list as it is now, if Action is LibraryKeyFilterChanged.
+	List LibraryList
+	// Book is what the reader shows from now on, if the key opened another
+	// book than the one that was open; nil if the reader stays as it is.
+	Book *BookView
+	// Err is what went wrong, to be told in the library, which stays open
+	// for that.
+	Err error
+}
+
+// LibraryKey decides what a key press in the library does, and does it; see
+// HandleLibraryKey for the keys. ch is the character of a KeyChar. row is
+// the selected row of the list and width the width of the text of the
+// reader in characters; they are looked at for the key that opens a book.
+//
+// Enter opens the book of the selected row and closes the library:
+//
+//   - If that is the book that is open already, or there is no such row, the
+//     library only closes.
+//   - The progress of the book that was open is saved, and the book that is
+//     open now is in the library from now on, as after Start.
+//   - If the book cannot be read, the one that was open stays open, and the
+//     library stays as well, to tell why (Err).
+//   - If the progress of the book that was open could not be saved, or the
+//     new one could not be recorded, the new book is open all the same. The
+//     library stays to tell that, and Finish tells it again.
+func (s *Session) LibraryKey(key Key, ch rune, row, width int) LibraryKeyResult {
+	action := HandleLibraryKey(s.library, key, ch)
+	switch action {
+	case LibraryKeyFilterChanged:
+		return LibraryKeyResult{Action: action, List: s.LibraryList()}
+	case LibraryKeyOpen:
+		return s.openLibraryBook(row, width)
+	}
+
+	return LibraryKeyResult{Action: action}
+}
+
+// openLibraryBook opens the book in a row of the library; see LibraryKey.
+func (s *Session) openLibraryBook(row, width int) LibraryKeyResult {
+	// The book is taken before the current one is saved: saving can move
+	// rows if the list is sorted by progress.
+	book, ok := LibraryBookAt(s.library, row)
+	if !ok || SameBook(&s.conf, book.FilePath, s.file) {
+		return LibraryKeyResult{Action: LibraryKeyClose}
+	}
+
+	saveErr := s.closeBook()
+	position, err := s.prepareLibraryBook(book, width)
+	if err != nil {
+		// the current book stays open, and its progress is saved again
+		// when it is closed
+		return LibraryKeyResult{Action: LibraryKeyHandled, Err: err}
+	}
+	view := s.showAt(position)
+
+	// a book that cannot be recorded is reported like a failed save
+	saveErr = JoinErrors(saveErr, s.recordBook())
+	if saveErr != nil {
+		s.failures = append(s.failures, saveErr)
+		return LibraryKeyResult{Action: LibraryKeyHandled, Book: &view, Err: saveErr}
+	}
+
+	return LibraryKeyResult{Action: LibraryKeyClose, Book: &view}
+}
+
+// AskRemoveBook is called when the user wants the book in a row of the
+// library removed from it. If the book may be removed, ask is true and title
+// is the title of the book: the user is to be asked whether to go on (see
+// RemoveBookQuestion), and RemoveAskedBook removes the book then. If it may
+// not, the error says why (see checkBookRemovable). Without such a row there
+// is nothing to do, and nothing is returned.
+func (s *Session) AskRemoveBook(row int) (title string, ask bool, err error) {
+	book, ok := LibraryBookAt(s.library, row)
+	if !ok {
+		return "", false, nil
+	}
+	if err := s.checkBookRemovable(book); err != nil {
+		return "", false, err
+	}
+
+	s.askedRow, s.askedTitle = row, book.Title
+
+	return book.Title, true, nil
+}
+
+// AskedTitle returns the title of the book the user was last asked about
+// (AskRemoveBook), for a display that has to put the question again while
+// it is open.
+func (s *Session) AskedTitle() string {
+	return s.askedTitle
+}
+
+// RemoveAskedBook removes the book the user was asked about from the
+// library. It returns the list as it is then, and an error if the book could
+// not be removed: it is still in the list in that case.
+func (s *Session) RemoveAskedBook() (LibraryList, error) {
+	err := s.library.DeleteBookByIndex(s.askedRow)
+
+	return s.LibraryList(), err
+}
+
+// LastFileInfo returns what the session saves as the last opened book: the
+// stored name of its book, the line it is read at and its number of lines.
+func (s *Session) LastFileInfo() cf.LastFileInfo {
+	return cf.LastFileInfo{File: s.file, Position: s.position, Length: s.length}
+}
+
+// Finish ends the session, after the display has closed: the book that is
+// open and where it was left are saved for the next start, and to the
+// library. The error tells everything that could not be saved, now or
+// earlier in the session, on one line (see JoinErrors); nil if nothing went
+// wrong.
+func (s *Session) Finish() error {
+	s.failures = append(s.failures, s.closeBook())
+
+	return JoinErrors(s.failures...)
+}

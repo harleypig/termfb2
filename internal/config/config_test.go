@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/harleypig/termfb2/internal/common"
-	"github.com/harleypig/termfb2/internal/db"
 )
 
 // testHome is a fake home directory shared by the whole package. It is set
@@ -137,8 +135,8 @@ func TestLastFileInfoRoundTrip(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nested", "conf")
 	bookPath := filepath.Join("some dir", "книга.fb2")
 
-	saved := &Config{confPath: dir, LastFile: bookPath, LastPosition: 123, LastLength: 4567}
-	if err := saved.SaveLastFileInfo(); err != nil {
+	saved := &Config{confPath: dir}
+	if err := saved.SaveLastFileInfo(LastFileInfo{File: bookPath, Position: 123, Length: 4567}); err != nil {
 		t.Fatalf("SaveLastFileInfo: %v", err)
 	}
 	// The format of the file is fixed: older versions must read it too.
@@ -147,28 +145,27 @@ func TestLastFileInfoRoundTrip(t *testing.T) {
 		t.Errorf("last file = %q (error %v), want %q", data, err, want)
 	}
 
-	loaded := &Config{confPath: dir}
-	loaded.ReadLastFileInfo()
+	loaded := (&Config{confPath: dir}).ReadLastFileInfo()
 
-	if loaded.LastFile != bookPath || loaded.LastPosition != 123 || loaded.LastLength != 4567 {
+	if loaded.File != bookPath || loaded.Position != 123 || loaded.Length != 4567 {
 		t.Errorf("loaded %q %d/%d, want %q 123/4567",
-			loaded.LastFile, loaded.LastPosition, loaded.LastLength, bookPath)
+			loaded.File, loaded.Position, loaded.Length, bookPath)
 	}
 }
 
 func TestSaveLastFileInfoSkipsWhenNoBook(t *testing.T) {
 	tests := []struct {
 		name string
-		conf Config
+		last LastFileInfo
 	}{
-		{"no file name", Config{LastPosition: 1, LastLength: 10}},
-		{"empty book", Config{LastFile: "book.fb2"}},
+		{"no file name", LastFileInfo{Position: 1, Length: 10}},
+		{"empty book", LastFileInfo{File: "book.fb2"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			tt.conf.confPath = dir
-			if err := tt.conf.SaveLastFileInfo(); err != nil {
+			conf := Config{confPath: dir}
+			if err := conf.SaveLastFileInfo(tt.last); err != nil {
 				t.Errorf("SaveLastFileInfo: %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(dir, common.LASTFILE)); !os.IsNotExist(err) {
@@ -201,13 +198,14 @@ func TestReadLastFileInfo(t *testing.T) {
 				}
 			}
 
-			// Stale values must be cleared even when nothing can be read.
-			conf := &Config{confPath: dir, LastFile: "stale", LastPosition: 9, LastLength: 9}
-			conf.ReadLastFileInfo()
+			// Nothing is left from before even when nothing can be read: the
+			// result is a value of its own.
+			conf := &Config{confPath: dir}
+			last := conf.ReadLastFileInfo()
 
-			if conf.LastFile != tt.wantFile || conf.LastPosition != tt.wantPos || conf.LastLength != tt.wantLen {
+			if last.File != tt.wantFile || last.Position != tt.wantPos || last.Length != tt.wantLen {
 				t.Errorf("got %q %d/%d, want %q %d/%d",
-					conf.LastFile, conf.LastPosition, conf.LastLength,
+					last.File, last.Position, last.Length,
 					tt.wantFile, tt.wantPos, tt.wantLen)
 			}
 		})
@@ -240,31 +238,33 @@ func TestInitConfigUsesHomeDirectory(t *testing.T) {
 
 func TestInitConfigRestoresLastFile(t *testing.T) {
 	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
-	saved := &Config{confPath: confDir, LastFile: "book.fb2", LastPosition: 5, LastLength: 50}
-	saved.SaveLastFileInfo()
+	saved := &Config{confPath: confDir}
+	saved.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 5, Length: 50})
 	t.Cleanup(func() { os.Remove(filepath.Join(confDir, common.LASTFILE)) })
 
 	conf := mustInitConfigIn(t, "")
-	if conf.LastFile != "book.fb2" || conf.LastPosition != 5 || conf.LastLength != 50 {
-		t.Errorf("got %q %d/%d, want %q 5/50", conf.LastFile, conf.LastPosition, conf.LastLength, "book.fb2")
+	last := conf.ReadLastFileInfo()
+	if last.File != "book.fb2" || last.Position != 5 || last.Length != 50 {
+		t.Errorf("got %q %d/%d, want %q 5/50", last.File, last.Position, last.Length, "book.fb2")
 	}
 }
 
-// Reading the options must not discard the last book: both files are read by
-// InitConfig and the order must not matter.
+// Reading the options must not discard the last book: both files are read
+// through the configuration of InitConfig and the order must not matter.
 func TestInitConfigRestoresLastFileWithOptions(t *testing.T) {
 	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
 	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")
-	saved := &Config{confPath: confDir, LastFile: "book.fb2", LastPosition: 5, LastLength: 50}
-	saved.SaveLastFileInfo()
+	saved := &Config{confPath: confDir}
+	saved.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 5, Length: 50})
 	t.Cleanup(func() {
 		os.Remove(filepath.Join(confDir, common.CONFIGFILE))
 		os.Remove(filepath.Join(confDir, common.LASTFILE))
 	})
 
 	conf := mustInitConfigIn(t, "")
-	if conf.LastFile != "book.fb2" || conf.LastPosition != 5 || conf.LastLength != 50 {
-		t.Errorf("got %q %d/%d, want %q 5/50", conf.LastFile, conf.LastPosition, conf.LastLength, "book.fb2")
+	last := conf.ReadLastFileInfo()
+	if last.File != "book.fb2" || last.Position != 5 || last.Length != 50 {
+		t.Errorf("got %q %d/%d, want %q 5/50", last.File, last.Position, last.Length, "book.fb2")
 	}
 	if !conf.Justify || conf.UseDb {
 		t.Errorf("Justify=%v UseDb=%v, want true/false from the config file", conf.Justify, conf.UseDb)
@@ -278,29 +278,9 @@ func TestInitConfigWithoutLastFile(t *testing.T) {
 	}
 
 	conf := mustInitConfigIn(t, "")
-	if conf.LastFile != "" || conf.LastPosition != 0 || conf.LastLength != 0 {
-		t.Errorf("got %q %d/%d, want no last book", conf.LastFile, conf.LastPosition, conf.LastLength)
-	}
-}
-
-func TestInitDatabase(t *testing.T) {
-	conf := &Config{confPath: t.TempDir(), UseDb: false}
-	if err := conf.InitDatabase(); err != nil {
-		t.Errorf("InitDatabase with the library off: %v", err)
-	}
-	if conf.DbDriver != nil {
-		t.Error("DbDriver was created although UseDb is false")
-	}
-
-	conf.UseDb = true
-	if err := conf.InitDatabase(); err != nil {
-		t.Errorf("InitDatabase of a new library: %v", err)
-	}
-	if conf.DbDriver == nil {
-		t.Fatal("DbDriver is nil although UseDb is true")
-	}
-	if n := len(conf.DbDriver.FilteredBooks()); n != 0 {
-		t.Errorf("new database has %d books, want 0", n)
+	last := conf.ReadLastFileInfo()
+	if last.File != "" || last.Position != 0 || last.Length != 0 {
+		t.Errorf("got %q %d/%d, want no last book", last.File, last.Position, last.Length)
 	}
 }
 
@@ -357,8 +337,9 @@ func TestSaveLastFileInfoWhenDirectoryCannotBeCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conf := &Config{confPath: filepath.Join(notADir, "conf"), LastFile: "book.fb2", LastPosition: 1, LastLength: 10}
-	err := conf.SaveLastFileInfo()
+	conf := &Config{confPath: filepath.Join(notADir, "conf")}
+	last := LastFileInfo{File: "book.fb2", Position: 1, Length: 10}
+	err := conf.SaveLastFileInfo(last)
 	if err == nil {
 		t.Fatal("saving into a directory that cannot be created returned no error")
 	}
@@ -366,19 +347,18 @@ func TestSaveLastFileInfoWhenDirectoryCannotBeCreated(t *testing.T) {
 		t.Errorf("error = %q, want one line that says what was not saved", msg)
 	}
 	// The failed save leaves the state in memory as it was.
-	if conf.LastFile != "book.fb2" || conf.LastPosition != 1 || conf.LastLength != 10 {
+	if last.File != "book.fb2" || last.Position != 1 || last.Length != 10 {
 		t.Errorf("state after a failed save = %q %d/%d, want book.fb2 1/10",
-			conf.LastFile, conf.LastPosition, conf.LastLength)
+			last.File, last.Position, last.Length)
 	}
 
-	loaded := &Config{confPath: conf.confPath}
-	loaded.ReadLastFileInfo()
-	if loaded.LastFile != "" {
-		t.Errorf("read back %q from a directory that cannot exist", loaded.LastFile)
+	loaded := (&Config{confPath: conf.confPath}).ReadLastFileInfo()
+	if loaded.File != "" {
+		t.Errorf("read back %q from a directory that cannot exist", loaded.File)
 	}
 
 	// With no book open nothing is written, so nothing can fail.
-	if err := (&Config{confPath: conf.confPath}).SaveLastFileInfo(); err != nil {
+	if err := (&Config{confPath: conf.confPath}).SaveLastFileInfo(LastFileInfo{}); err != nil {
 		t.Errorf("saving without a book: %v", err)
 	}
 }
@@ -390,8 +370,8 @@ func TestSaveLastFileInfoWhenFileCannotBeWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conf := &Config{confPath: dir, LastFile: "book.fb2", LastPosition: 1, LastLength: 10}
-	if err := conf.SaveLastFileInfo(); err == nil {
+	conf := &Config{confPath: dir}
+	if err := conf.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 1, Length: 10}); err == nil {
 		t.Error("saving over a directory returned no error")
 	}
 	if _, err := os.Stat(filepath.Join(dir, common.LASTFILE+".tmp")); !os.IsNotExist(err) {
@@ -401,19 +381,18 @@ func TestSaveLastFileInfoWhenFileCannotBeWritten(t *testing.T) {
 
 func TestSaveLastFileInfoReplacesTheOldFile(t *testing.T) {
 	dir := t.TempDir()
-	first := &Config{confPath: dir, LastFile: "first.fb2", LastPosition: 1, LastLength: 10}
-	if err := first.SaveLastFileInfo(); err != nil {
+	first := &Config{confPath: dir}
+	if err := first.SaveLastFileInfo(LastFileInfo{File: "first.fb2", Position: 1, Length: 10}); err != nil {
 		t.Fatal(err)
 	}
-	second := &Config{confPath: dir, LastFile: "second.fb2", LastPosition: 2, LastLength: 20}
-	if err := second.SaveLastFileInfo(); err != nil {
+	second := &Config{confPath: dir}
+	if err := second.SaveLastFileInfo(LastFileInfo{File: "second.fb2", Position: 2, Length: 20}); err != nil {
 		t.Fatal(err)
 	}
 
-	loaded := &Config{confPath: dir}
-	loaded.ReadLastFileInfo()
-	if loaded.LastFile != "second.fb2" || loaded.LastPosition != 2 || loaded.LastLength != 20 {
-		t.Errorf("read back %q %d/%d, want second.fb2 2/20", loaded.LastFile, loaded.LastPosition, loaded.LastLength)
+	loaded := (&Config{confPath: dir}).ReadLastFileInfo()
+	if loaded.File != "second.fb2" || loaded.Position != 2 || loaded.Length != 20 {
+		t.Errorf("read back %q %d/%d, want second.fb2 2/20", loaded.File, loaded.Position, loaded.Length)
 	}
 
 	// Only the file itself is left: the write goes through a temporary file.
@@ -426,54 +405,11 @@ func TestSaveLastFileInfoReplacesTheOldFile(t *testing.T) {
 	}
 }
 
-func TestInitDatabaseReportsDamagedLibrary(t *testing.T) {
-	booksDir := filepath.Join(t.TempDir(), "conf", common.DBFILE, common.DBCOLLECTION)
-	if err := os.MkdirAll(booksDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(booksDir, "corrupt.json"), []byte("{"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	confDir := filepath.Dir(filepath.Dir(booksDir))
-
-	// A damaged record is a warning: the library is there to be used.
-	conf := &Config{confPath: confDir, UseDb: true}
-	var skipped *db.SkippedRecordsError
-	if err := conf.InitDatabase(); !errors.As(err, &skipped) {
-		t.Errorf("InitDatabase error = %v, want a *db.SkippedRecordsError", err)
-	}
-	if conf.DbDriver == nil {
-		t.Fatal("DbDriver is nil next to a damaged record")
-	}
-	if n := len(conf.DbDriver.FilteredBooks()); n != 0 {
-		t.Errorf("library has %d books, want 0", n)
-	}
-
-	// A library that cannot be read at all is a failure: a file is where the
-	// directory of the records must be.
-	if err := os.RemoveAll(booksDir); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(booksDir, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	conf = &Config{confPath: confDir, UseDb: true}
-	if err := conf.InitDatabase(); err == nil || errors.As(err, &skipped) {
-		t.Errorf("InitDatabase error = %v, want a failure to read the library", err)
-	}
-
-	// With the library off its state does not matter.
-	conf = &Config{confPath: confDir, UseDb: false}
-	if err := conf.InitDatabase(); err != nil || conf.DbDriver != nil {
-		t.Errorf("library off: error %v, DbDriver %v; want neither", err, conf.DbDriver)
-	}
-}
-
 func TestInitConfigInGivenDirectory(t *testing.T) {
 	dir := t.TempDir()
 	writeConfig(t, dir, "justify = 1\n")
-	saved := &Config{confPath: dir, LastFile: "book.fb2", LastPosition: 3, LastLength: 30}
-	if err := saved.SaveLastFileInfo(); err != nil {
+	saved := &Config{confPath: dir}
+	if err := saved.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 3, Length: 30}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -482,8 +418,8 @@ func TestInitConfigInGivenDirectory(t *testing.T) {
 	if conf.confPath != dir || conf.Portable {
 		t.Errorf("confPath = %q, Portable = %v; want %q, false", conf.confPath, conf.Portable, dir)
 	}
-	if !conf.Justify || conf.LastFile != "book.fb2" || conf.LastPosition != 3 {
-		t.Errorf("settings and last book were not read from the given directory: %+v", conf)
+	if last := conf.ReadLastFileInfo(); !conf.Justify || last.File != "book.fb2" || last.Position != 3 {
+		t.Errorf("settings and last book were not read from the given directory: %+v, %+v", conf, last)
 	}
 	if conf.OldHomeNotice() != "" {
 		t.Error("a note about the old home directory is given for a directory that was asked for")

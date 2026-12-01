@@ -14,7 +14,7 @@ import (
 )
 
 // ReadBook is what runs before the terminal UI starts, so everything that is
-// wrong with a file has to come out of it, not out of SetBook.
+// wrong with a file has to come out of it, not out of setBook.
 func TestReadBook(t *testing.T) {
 	path := sampleBookPath(t)
 
@@ -28,26 +28,26 @@ func TestReadBook(t *testing.T) {
 	checkSampleInfo(t, book.Info)
 
 	// The same book formats to different widths without being read again.
-	narrow, wide := &cf.Config{}, &cf.Config{}
-	if err := SetBook(narrow, book, 25); err != nil {
+	narrow, wide := &Session{}, &Session{}
+	if err := narrow.setBook(book, 25); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetBook(wide, book, 80); err != nil {
+	if err := wide.setBook(book, 80); err != nil {
 		t.Fatal(err)
 	}
-	if len(narrow.Lines) <= len(wide.Lines) {
+	if len(narrow.lines) <= len(wide.lines) {
 		t.Errorf("width 25 gives %d lines, width 80 gives %d; want more for the narrower width",
-			len(narrow.Lines), len(wide.Lines))
+			len(narrow.lines), len(wide.lines))
 	}
-	checkSampleInfo(t, narrow.Info)
+	checkSampleInfo(t, narrow.book.Info)
 
 	// It is the same as opening the file in one step.
-	opened := &cf.Config{}
-	if err := OpenBook(opened, path, 80); err != nil {
+	opened := &Session{}
+	if err := opened.openBook(path, 80); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(opened.Lines, wide.Lines) || opened.Info != wide.Info {
-		t.Error("ReadBook and SetBook give another book than OpenBook")
+	if !reflect.DeepEqual(opened.lines, wide.lines) || opened.book.Info != wide.book.Info {
+		t.Error("ReadBook and setBook give another book than openBook")
 	}
 }
 
@@ -112,27 +112,27 @@ func TestSetBookErrors(t *testing.T) {
 	}
 
 	// A reader that is too narrow is the one thing only known with the UI.
-	conf := &cf.Config{Info: fbutils.BookInfo{Title: "Current"}, Lines: []string{"first", "second"}}
-	err = SetBook(conf, book, fbutils.MinWidth-1)
+	s := &Session{book: Book{Info: fbutils.BookInfo{Title: "Current"}}, lines: []string{"first", "second"}}
+	err = s.setBook(book, fbutils.MinWidth-1)
 	if !errors.Is(err, fbutils.ErrTooNarrow) {
 		t.Errorf("error = %v, want ErrTooNarrow", err)
 	}
 	if err != nil && !strings.Contains(err.Error(), book.FileName) {
 		t.Errorf("error %q does not name the file", err)
 	}
-	if conf.Info.Title != "Current" || !reflect.DeepEqual(conf.Lines, []string{"first", "second"}) {
-		t.Errorf("the current book was changed: info %+v, lines %q", conf.Info, conf.Lines)
+	if s.book.Info.Title != "Current" || !reflect.DeepEqual(s.lines, []string{"first", "second"}) {
+		t.Errorf("the current book was changed: info %+v, lines %q", s.book.Info, s.lines)
 	}
 
 	// The justify option of the configuration is used.
-	plain, justified := &cf.Config{}, &cf.Config{Justify: true}
-	if err := SetBook(plain, book, 40); err != nil {
+	plain, justified := &Session{}, &Session{conf: cf.Config{Justify: true}}
+	if err := plain.setBook(book, 40); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetBook(justified, book, 40); err != nil {
+	if err := justified.setBook(book, 40); err != nil {
 		t.Fatal(err)
 	}
-	if reflect.DeepEqual(plain.Lines, justified.Lines) {
+	if reflect.DeepEqual(plain.lines, justified.lines) {
 		t.Error("justified text is identical to plain text")
 	}
 }
@@ -153,11 +153,11 @@ func TestSetBookDoesNotReadTheFileAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	conf := &cf.Config{}
-	if err := SetBook(conf, book, 40); err != nil {
-		t.Fatalf("SetBook after the file was removed: %v", err)
+	s := &Session{}
+	if err := s.setBook(book, 40); err != nil {
+		t.Fatalf("setBook after the file was removed: %v", err)
 	}
-	if len(conf.Lines) == 0 {
+	if len(s.lines) == 0 {
 		t.Error("no lines")
 	}
 }
