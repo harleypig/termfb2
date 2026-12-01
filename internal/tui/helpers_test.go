@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -68,6 +69,10 @@ type shown struct {
 	// reader, and info its description.
 	lines []string
 	info  fb2text.BookInfo
+	// waits are the times the timers of the save while reading were
+	// started for. A timer gives its message at once when its command is
+	// run, and the tests send that message themselves.
+	waits []time.Duration
 }
 
 // writeBook writes a UTF-8 FB2 book and returns its path.
@@ -188,6 +193,12 @@ func openBook(t *testing.T, o bookOptions) *shown {
 		t.Fatal(err)
 	}
 	s.display = newDisplay(s.conf, s.session, view, o.cols, o.rows)
+	timer := saveTimer
+	t.Cleanup(func() { saveTimer = timer })
+	saveTimer = func(wait time.Duration) tea.Cmd {
+		s.waits = append(s.waits, wait)
+		return func() tea.Msg { return saveDue{} }
+	}
 
 	var parsed []fb2text.Line
 	s.info, parsed, err = fb2text.ParseBook(s.path, true)
