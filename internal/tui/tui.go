@@ -37,6 +37,11 @@ type ControlList struct {
 	askRow   int
 	askTitle string
 
+	// The titles of the reader window and of the library dialog and the text
+	// of the bottom line of the library, as they are meant. What the widgets
+	// hold is made of them for the size the widgets have (see plain.go).
+	readerTitle, libraryTitle, libraryStatus string
+
 	// Failures to add a book to the library when it was opened, and to save
 	// the progress of a book that was replaced by another one from the
 	// library. Nothing can be printed while the UI is active, so they are
@@ -166,7 +171,8 @@ func cancelKeyPrefix() {
 
 // createView creates the main Window - a book reader view
 func createView(controls *ControlList, conf *cf.Config) {
-	controls.mainWindow = ui.AddWindow(0, 0, 12, 7, "TermFB2")
+	controls.readerTitle = "TermFB2"
+	controls.mainWindow = ui.AddWindow(0, 0, 12, 7, controls.readerTitle)
 	controls.mainWindow.SetPack(ui.Vertical)
 	// the reader fills the terminal: no buttons, no resizing, no moving, and
 	// it cannot be closed
@@ -190,6 +196,10 @@ func createView(controls *ControlList, conf *cf.Config) {
 	// is not configured, and everything around the text, is in the
 	// terminal's own colours.
 	useTerminalColours(controls.mainWindow)
+	// the title is cut for the width the window has when it is drawn
+	controls.mainWindow.AddChild(newPainter(func() {
+		fitWindowTitle(controls.mainWindow, controls.readerTitle)
+	}))
 	controls.reader.SetTextColor(orTerminal(conf.TextColor))
 	controls.reader.SetBackColor(orTerminal(conf.BackColor))
 	ui.ActivateControl(controls.mainWindow, reader)
@@ -236,7 +246,7 @@ func showBook(controls *ControlList, conf *cf.Config, position int) {
 
 	conf.LastPosition = position
 	conf.LastLength = lines
-	controls.mainWindow.SetTitle(app.ReaderTitle(position, lines, conf.Info))
+	setReaderTitle(controls, app.ReaderTitle(position, lines, conf.Info))
 }
 
 // tableFixedRows is the number of rows of a clui TableView that never show a
@@ -321,7 +331,7 @@ func setLibraryRowCount(table *ui.TableView, count int) {
 // every place that changes the list, see libraryListChanged.
 func showLibraryCell(controls *ControlList, conf *cf.Config) {
 	table := controls.bookTable
-	controls.bookInfoDetail.SetTitle(
+	setLibraryStatus(controls,
 		app.LibraryStatusText(conf.DbDriver, table.SelectedRow(), table.SelectedCol()))
 }
 
@@ -331,7 +341,7 @@ func showLibraryCell(controls *ControlList, conf *cf.Config) {
 // the line (app.StatusText).
 func showLibraryError(controls *ControlList, err error) {
 	width, _ := controls.bookInfoDetail.Size()
-	controls.bookInfoDetail.SetTitle(app.StatusText(err, width))
+	setLibraryStatus(controls, app.StatusText(err, width))
 }
 
 // libraryListChanged makes the library dialog match the book list after it
@@ -339,7 +349,7 @@ func showLibraryError(controls *ControlList, err error) {
 // row, the filter in the title and the bottom line.
 func libraryListChanged(controls *ControlList, conf *cf.Config) {
 	setLibraryRowCount(controls.bookTable, len(conf.DbDriver.FilteredBooks()))
-	controls.bookListWindow.SetTitle(app.LibraryTitle(conf.DbDriver.Filter()))
+	setLibraryTitle(controls, app.LibraryTitle(conf.DbDriver.Filter()))
 	showLibraryCell(controls, conf)
 }
 
@@ -528,7 +538,8 @@ func libraryColumns(db common.BookDb) []ui.Column {
 // Creates and shows a book library dialog - available only if
 // library is ON
 func createBookListDialog(controls *ControlList, conf *cf.Config) {
-	controls.bookListWindow = ui.AddWindow(0, 0, 12, 7, "Book list")
+	controls.libraryTitle = "Book list"
+	controls.bookListWindow = ui.AddWindow(0, 0, 12, 7, controls.libraryTitle)
 	controls.bookListWindow.SetPack(ui.Vertical)
 	controls.bookListWindow.SetModal(true)
 	// like the reader it fills the terminal; it is closed with Escape
@@ -540,6 +551,14 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	controls.bookTable.SetParent(controls.bookListWindow)
 	table := &tableControl{TableView: controls.bookTable}
 	controls.bookListWindow.AddChild(table)
+	// The title of the dialog and its bottom line are cut for the width
+	// they have when the dialog is drawn. This comes before the bottom line:
+	// clui draws the controls of a window in their order, and the title bar
+	// after them.
+	controls.bookListWindow.AddChild(newPainter(func() {
+		fitWindowTitle(controls.bookListWindow, controls.libraryTitle)
+		fitLibraryStatus(controls)
+	}))
 	controls.bookInfoDetail = ui.CreateLabel(controls.bookListWindow, 1, 1, "", ui.Fixed)
 	ui.ActivateControl(controls.bookListWindow, table)
 	controls.bookTable.SetShowLines(true)
@@ -603,7 +622,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			info.Fg = selected
 		}
 		if text, ok := app.LibraryCellText(conf.DbDriver, info.Row, info.Col); ok {
-			info.Text = text
+			info.Text = libraryCell(controls.bookTable, info.Col, info.Alignment, text)
 		}
 	})
 
@@ -645,9 +664,9 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// selection has changed, so the bottom line stays as it is, also if it
 	// shows a message.
 	controls.bookListWindow.OnScreenResize(func(ui.Event) {
-		status := controls.bookInfoDetail.Title()
+		status := controls.libraryStatus
 		setLibraryRowCount(controls.bookTable, controls.bookTable.RowCount())
-		controls.bookInfoDetail.SetTitle(status)
+		setLibraryStatus(controls, status)
 	})
 
 	// the dialog opens with its list, title and bottom line up to date
@@ -767,11 +786,11 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 		conf.LastPosition = topLine
 		conf.LastLength = totalLines
 
-		controls.mainWindow.SetTitle(app.ReaderTitle(topLine, totalLines, conf.Info))
+		setReaderTitle(&controls, app.ReaderTitle(topLine, totalLines, conf.Info))
 	})
 
 	controls.reader.OnDrawLine(func(ind int) string {
-		return app.BookLine(conf, ind)
+		return app.PlainReaderLine(app.BookLine(conf, ind))
 	})
 	showBook(&controls, conf, conf.LastPosition)
 
