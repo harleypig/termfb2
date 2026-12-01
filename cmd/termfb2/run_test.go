@@ -491,3 +491,147 @@ func TestRunOldHomeNotice(t *testing.T) {
 		t.Errorf("second start: exit code %d, standard error %q; want 0 and nothing", code, stderr)
 	}
 }
+
+// A configuration file with problems is told about after the UI has
+// closed, once: the UI hides whatever is written before it starts, and
+// brings it back when it closes. The program runs and the exit code does
+// not change.
+func TestRunConfigProblems(t *testing.T) {
+	saveErr := errors.New("cannot save the last file: disk full")
+
+	tests := []struct {
+		name   string
+		config string
+		uiErr  error
+		code   int
+		// what is written after the UI; @file is the configuration file
+		after string
+	}{
+		{"clean configuration", "useDb = 0\njustify = 1\n", nil, 0, ""},
+		{
+			"problems", "textColour = red\njustify = yes\n", nil, 0,
+			"termfb2: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor and justify\n" +
+				"termfb2: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n",
+		},
+		{
+			"problems and an error of the UI", "backColor = purple\n", saveErr, exitError,
+			"termfb2: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse, so it is left out\n" +
+				"termfb2: cannot save the last file: disk full\n",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			book := sampleBook(t, dir)
+			if err := os.MkdirAll(confDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte(test.config))
+
+			var out bytes.Buffer
+			atStart := "@not started"
+			startUI := func(*cf.Config, *app.Session, *app.Book) error {
+				atStart = out.String()
+				return test.uiErr
+			}
+			code := run([]string{"-config-dir", confDir, book}, &out, startUI)
+
+			if code != test.code {
+				t.Errorf("exit code = %d, want %d", code, test.code)
+			}
+			if atStart != "" {
+				t.Errorf("before the UI: %q, want nothing", atStart)
+			}
+			if want := strings.ReplaceAll(test.after, "@file", file); out.String() != want {
+				t.Errorf("after the UI: %q, want %q", out.String(), want)
+			}
+		})
+	}
+}
+
+// A problem in the configuration is told about also when the program stops
+// before the UI, before the error.
+func TestRunConfigProblemsBeforeAnError(t *testing.T) {
+	confDir := t.TempDir()
+	file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("useDb = maybe\n"))
+
+	code, stderr, ui := runWith(t, nil, "-config-dir", confDir)
+	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n" +
+		"termfb2: no book to open\n\n" + usageText
+	if code != exitUsage || stderr != want || ui.started {
+		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and %q", code, ui.started, stderr, exitUsage, want)
+	}
+}
+
+// -o sets an option over the configuration file; it can be given more than
+// once. A bad one is an error of the command line.
+func TestRunOptionFlag(t *testing.T) {
+	tests := []struct {
+		name    string
+		opts    []string
+		justify bool
+		text    cf.Colour
+		code    int
+		stderr  string
+	}{
+		{"none", nil, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
+		{"wins over the file", []string{"-o", "justify=1", "-o", "textColor=green"},
+			true, cf.Colour{Name: cf.ColourGreen}, 0, ""},
+		{"the last one wins", []string{"-o", "justify=1", "-o", "justify=0"}, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
+		{"unknown option", []string{"-o", "justfy=1"}, false, cf.Colour{}, exitUsage,
+			"termfb2: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor and justify\n\n" + usageText},
+		{"bad value", []string{"-o", "justify=1", "-o", "useDb=no"}, false, cf.Colour{}, exitUsage,
+			"termfb2: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n\n" + usageText},
+		{"not an option", []string{"-o", "justify"}, false, cf.Colour{}, exitUsage,
+			"termfb2: -o justify: \"justify\" is not an option: an option is name=value\n\n" + usageText},
+		{"no value", []string{"-o"}, false, cf.Colour{}, exitUsage, "flag needs an argument: -o\n" + usageText},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			book := sampleBook(t, dir)
+			if err := os.MkdirAll(confDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("justify = 0\ntextColor = red\n"))
+
+			args := append([]string{"-config-dir", confDir}, test.opts...)
+			if test.name != "no value" {
+				args = append(args, book)
+			}
+			code, stderr, ui := runWith(t, nil, args...)
+			if code != test.code || stderr != test.stderr {
+				t.Errorf("exit code %d, standard error %q; want %d and %q", code, stderr, test.code, test.stderr)
+			}
+			if test.code != 0 {
+				if ui.started {
+					t.Errorf("the UI was started")
+				}
+				return
+			}
+			if !ui.started {
+				t.Fatal("the UI was not started")
+			}
+			if ui.conf.Justify != test.justify || ui.conf.TextColor != test.text {
+				t.Errorf("justify %v, text colour %+v; want %v and %+v", ui.conf.Justify, ui.conf.TextColor, test.justify, test.text)
+			}
+		})
+	}
+}
+
+// -o useDb=0 turns the library off for this start.
+func TestRunOptionFlagUseDb(t *testing.T) {
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	book := sampleBook(t, dir)
+
+	code, stderr, ui := runWith(t, nil, "-config-dir", confDir, "-o", "useDb=0", book)
+	if code != 0 || stderr != "" || !ui.started || ui.conf.UseDb {
+		t.Errorf("exit code %d, standard error %q, UI started %v, useDb %v; want 0, nothing, the UI and false",
+			code, stderr, ui.started, ui.conf.UseDb)
+	}
+}
