@@ -8,12 +8,12 @@ import (
 	"github.com/harleypig/termfb2/internal/app"
 )
 
-// What the reader puts on the screen. Bubble Tea is given the whole screen
-// as one text, a line for every row, each exactly as wide as the terminal;
-// it works out itself what has to be sent to the terminal to show it.
+// What every view draws with: the frame of a window with its title, text
+// that is safe to put on a screen, and the notice of a terminal that is too
+// small for any view.
 
-// The frame around the reader: a double line, with the title in its top
-// line right after the corner.
+// The frame of the window that has the keys: a double line, with the title
+// in its top line right after the corner.
 const (
 	frameTopLeft     = "╔"
 	frameTopRight    = "╗"
@@ -23,29 +23,48 @@ const (
 	frameVertical    = "║"
 )
 
-const (
-	// endMarker is shown below the last line of a book, in the middle of
-	// its row.
-	endMarker = "--- THE END ---"
-	// endMarkerGap is the number of empty rows between the last line of the
-	// book and the marker.
-	endMarkerGap = 5
+// frame is the characters a frame is drawn with.
+type frame struct {
+	horizontal, vertical                       string
+	topLeft, topRight, bottomLeft, bottomRight string
+}
 
+var (
+	// frameOnTop is the frame of the window that has the keys.
+	frameOnTop = frame{
+		horizontal: frameHorizontal, vertical: frameVertical,
+		topLeft: frameTopLeft, topRight: frameTopRight, bottomLeft: frameBottomLeft, bottomRight: frameBottomRight,
+	}
+	// frameBehind is the frame of a window that waits for the one on top of
+	// it to be closed: a single line.
+	frameBehind = frame{
+		horizontal: "─", vertical: "│",
+		topLeft: "┌", topRight: "┐", bottomLeft: "└", bottomRight: "┘",
+	}
+)
+
+const (
 	// titleEllipsis is the end of a title that is cut because it does not
 	// fit into the top line of the frame.
 	titleEllipsis = "..."
+
+	// closeButton is in the top line of a window that can be closed with the
+	// mouse, at its right end; a click on the middle of it closes the
+	// window.
+	closeButton = "[■]"
 )
 
 // plain returns text as it can be put on the screen: without the characters
 // a terminal takes for a command and not for something to show. Each is
 // replaced by a space, so that the text keeps its width.
 //
-// The text of a book, its title and the name of its author are whatever the
-// file holds. An escape character in them would begin a command to the
-// terminal - to move the cursor, to change a colour, to set the title of the
-// window - and Bubble Tea reads the text it is given for such commands as
-// well. Text that only looks like a command of another kind, such as
-// "<c:red>", is text here and is shown as it is.
+// The text of a book, its title and the name of its author, the name of a
+// file and what is typed into the filter of the library are whatever they
+// are. An escape character in them would begin a command to the terminal -
+// to move the cursor, to change a colour, to set the title of the window -
+// and Bubble Tea reads the text it is given for such commands as well. Text
+// that only looks like a command of another kind, such as "<c:red>", is text
+// here and is shown as it is.
 func plain(text string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
@@ -71,78 +90,85 @@ func cut(text string, width int, cells ansi.Method) (head string, used int) {
 	return text, used
 }
 
-// fit returns text as exactly width cells: cut if it is wider, filled with
-// spaces at its end if it is narrower.
-func fit(text string, width int, cells ansi.Method) string {
-	head, used := cut(text, width, cells)
-	return head + strings.Repeat(" ", max(width-used, 0))
+// cutEnd returns the end of text that fits into width cells of the
+// terminal, and the number of cells it takes; see cut.
+func cutEnd(text string, width int, cells ansi.Method) (tail string, used int) {
+	// the widths of the characters from the first one on, and where each
+	// begins
+	var starts, widths []int
+	total := 0
+	for at := 0; at < len(text); {
+		cluster, w := ansi.FirstGraphemeCluster(text[at:], cells)
+		starts, widths = append(starts, at), append(widths, w)
+		total += w
+		at += len(cluster)
+	}
+
+	first := 0
+	for total > width && first < len(starts) {
+		total -= widths[first]
+		first++
+	}
+	if first == len(starts) {
+		return "", 0
+	}
+	return text[starts[first]:], total
 }
 
-// titleLine returns the top line of the frame for a terminal that is width
-// cells wide: the corner, the title, and the frame up to the other corner.
-// A title that does not fit is cut and ends with three dots.
-func titleLine(title string, width int, cells ansi.Method) string {
-	room := width - 2
+// shownTitle returns a title as the top line of a frame shows it if it has
+// room for room cells: all of it, or its beginning and three dots.
+func shownTitle(title string, room int, cells ansi.Method) string {
 	title = plain(title)
 
-	shown, used := cut(title, room, cells)
-	if shown != title {
-		shown, used = cut(title, room-len(titleEllipsis), cells)
-		shown, used = shown+titleEllipsis, used+len(titleEllipsis)
-		if used > room {
-			// no room even for the dots
-			shown, used = "", 0
-		}
+	shown, _ := cut(title, room, cells)
+	if shown == title {
+		return title
 	}
-
-	return frameTopLeft + shown + strings.Repeat(frameHorizontal, max(room-used, 0)) + frameTopRight
+	if room < len(titleEllipsis) {
+		// no room even for the dots
+		return ""
+	}
+	shown, _ = cut(title, room-len(titleEllipsis), cells)
+	return shown + titleEllipsis
 }
 
-// screen returns the screen of the reader: the frame with the title, and in
-// it the text of the book from the line the reader is at. It is for a
-// terminal that is not too small (see notice).
-func (r reader) screen() string {
-	inner := r.width - 2
+// window draws the frame of a window of width x height cells whose top left
+// corner is in column x of row y, with its title in the top line right after
+// the corner. If closable is set the top line ends with the close button
+// instead of the corner. What is inside the frame is left as it is.
+func (c *canvas) window(x, y, width, height int, title string, lines frame, closable bool) {
+	right, bottom := x+width-1, y+height-1
 
-	rows := make([]string, 0, r.height)
-	rows = append(rows, titleLine(r.title, r.width, r.cells))
-	for row := 0; row < r.textRows(); row++ {
-		// The colours of the settings are for the text and for all of its
-		// rows, the empty ones as well; the frame keeps the terminal's.
-		text := r.style.Styled(fit(r.textRow(row), inner, r.cells))
-		rows = append(rows, frameVertical+text+frameVertical)
+	c.run(x+1, y, width-2, lines.horizontal, false)
+	c.run(x+1, bottom, width-2, lines.horizontal, false)
+	c.run(x, y+1, height-2, lines.vertical, true)
+	c.run(right, y+1, height-2, lines.vertical, true)
+	c.set(x, y, lines.topLeft, 1, lookTerminal)
+	c.set(right, y, lines.topRight, 1, lookTerminal)
+	c.set(x, bottom, lines.bottomLeft, 1, lookTerminal)
+	c.set(right, bottom, lines.bottomRight, 1, lookTerminal)
+
+	room := width - 2
+	if closable {
+		room -= len([]rune(closeButton))
+		c.text(right-2, y, 3, closeButton, lookTerminal)
 	}
-	rows = append(rows, frameBottomLeft+strings.Repeat(frameHorizontal, max(inner, 0))+frameBottomRight)
-
-	return strings.Join(rows, "\n")
+	c.text(x+1, y, room, shownTitle(title, room, c.count), lookTerminal)
 }
 
-// textRow returns what a row of the text shows, counted from 0: a line of
-// the book; below the last line of the book nothing, and after endMarkerGap
-// such rows the marker of the end, in the middle of its row.
-func (r reader) textRow(row int) string {
-	switch line := r.top + row; {
-	case line < r.lines:
-		return plain(r.session.BookLine(line))
-	case line == r.lines+endMarkerGap:
-		return strings.Repeat(" ", max(r.width-2-len(endMarker), 0)/2) + endMarker
-	}
-	return ""
-}
+// notice returns the screen of a terminal that is too small for the
+// program: what app.TooSmallMessage says, broken into lines that fit and put
+// in the middle of the terminal, and nothing else. In a terminal that is too
+// small even for that, the beginning of it is shown.
+func (d display) notice() string {
+	lines := wrapWords(app.TooSmallMessage(d.width, d.height), d.width, d.height)
 
-// notice returns the screen of a terminal that is too small for the reader:
-// what app.TooSmallMessage says, broken into lines that fit and put in the
-// middle of the terminal, and nothing else. In a terminal that is too small
-// even for that, the beginning of it is shown.
-func (r reader) notice() string {
-	lines := wrapWords(app.TooSmallMessage(r.width, r.height), r.width, r.height)
-
-	rows := make([]string, 0, max(r.height, 0))
-	for range (r.height - len(lines)) / 2 {
+	rows := make([]string, 0, max(d.height, 0))
+	for range (d.height - len(lines)) / 2 {
 		rows = append(rows, "")
 	}
 	for _, line := range lines {
-		rows = append(rows, strings.Repeat(" ", (r.width-len(line))/2)+line)
+		rows = append(rows, strings.Repeat(" ", (d.width-len(line))/2)+line)
 	}
 
 	return strings.Join(rows, "\n")

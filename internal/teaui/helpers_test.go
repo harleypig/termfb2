@@ -1,6 +1,7 @@
 package teaui
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"os"
@@ -12,11 +13,12 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	"github.com/harleypig/termfb2/internal/fb2text"
 )
 
-// The reader is tested without a terminal: its Update is given the messages
+// The display is tested without a terminal: its Update is given the messages
 // Bubble Tea would give it, and its View is read as the text it is.
 
 // bookOptions describe the book of a test and how it is opened.
@@ -31,6 +33,17 @@ type bookOptions struct {
 	// paragraphs is the text of the book. Without any the book has
 	// longBookParagraphs paragraphs of one line each.
 	paragraphs []string
+	// file is the name of the file of the book in the directory of the
+	// test; book.fb2 if empty.
+	file string
+
+	// records are the records the library has before the program starts.
+	// The FilePath of a record is the name of a file in the directory of
+	// the test; the book of the test is book.fb2.
+	records []common.BookRecord
+	// others are more book files in the directory of the test, for the
+	// records that are to be opened.
+	others []bookOptions
 }
 
 // The book most tests read: longBookParagraphs paragraphs that fit into one
@@ -41,12 +54,12 @@ const (
 	longBookLines      = longBookParagraphs + 1
 )
 
-// shown is a reader that shows a book, as Run starts it, together with what
+// shown is a display that shows a book, as Run starts it, together with what
 // a test expects of it.
 type shown struct {
 	t *testing.T
-	// reader is the reader after the last message.
-	reader  reader
+	// display is the display after the last message.
+	display display
 	session *app.Session
 	conf    *cf.Config
 	// path is the file of the book.
@@ -80,11 +93,47 @@ func writeBook(t *testing.T, dir string, o bookOptions) string {
 	}
 	b.WriteString("</section></body></FictionBook>\n")
 
-	path := filepath.Join(dir, "book.fb2")
+	if o.file == "" {
+		o.file = "book.fb2"
+	}
+	path := filepath.Join(dir, o.file)
 	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// writeRecords writes the records of a library into the directory of the
+// settings, as the library keeps them: a file for every book. A record gets
+// what the tests do not care to set: an ID, the day it was added, and the 63
+// lines of a book that is neither long nor short.
+func writeRecords(t *testing.T, dir, confDir string, records []common.BookRecord) {
+	t.Helper()
+	if len(records) == 0 {
+		return
+	}
+	books := filepath.Join(confDir, "book.db", "books")
+	if err := os.MkdirAll(books, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i, record := range records {
+		record.Id = fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
+		record.FilePath = filepath.Join(dir, record.FilePath)
+		record.Language = "en"
+		if record.Added == "" {
+			record.Added = "2020-01-01T00:00:00Z"
+		}
+		if record.LineTotal == 0 {
+			record.LineTotal = 63
+		}
+		data, err := json.MarshalIndent(record, "", "\t")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(books, record.Id+".json"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // newSession returns the session main hands to the display, for a book in a
@@ -102,6 +151,11 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 		}
 	}
 
+	writeRecords(t, dir, confDir, o.records)
+	for _, other := range o.others {
+		writeBook(t, dir, other)
+	}
+
 	conf, err := cf.InitConfigIn(confDir)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +171,7 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 	return conf, session, book
 }
 
-// openBook opens a book in a reader the way Run does.
+// openBook opens a book in a display the way Run does.
 func openBook(t *testing.T, o bookOptions) *shown {
 	t.Helper()
 	if o.cols == 0 {
@@ -133,7 +187,7 @@ func openBook(t *testing.T, o bookOptions) *shown {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.reader = newReader(s.conf, s.session, view, o.cols, o.rows)
+	s.display = newDisplay(s.conf, s.session, view, o.cols, o.rows)
 
 	var parsed []fb2text.Line
 	s.info, parsed, err = fb2text.ParseBook(s.path, true)
@@ -147,18 +201,18 @@ func openBook(t *testing.T, o bookOptions) *shown {
 	return s
 }
 
-// send gives the reader messages, one after the other, and returns the
+// send gives the display messages, one after the other, and returns the
 // command of the last one.
 func (s *shown) send(msgs ...tea.Msg) (cmd tea.Cmd) {
 	s.t.Helper()
 	for _, msg := range msgs {
 		var model tea.Model
-		model, cmd = s.reader.Update(msg)
-		next, ok := model.(reader)
+		model, cmd = s.display.Update(msg)
+		next, ok := model.(display)
 		if !ok {
 			s.t.Fatalf("Update returned a %T, want the reader", model)
 		}
-		s.reader = next
+		s.display = next
 	}
 	return cmd
 }
@@ -189,10 +243,10 @@ func (s *shown) resize(cols, rows int) {
 	s.send(tea.WindowSizeMsg{Width: cols, Height: rows})
 }
 
-// screen returns the lines of the screen as the reader draws it, without the
+// screen returns the lines of the screen as the display draws it, without the
 // escape sequences that select colours.
 func (s *shown) screen() []string {
-	return strings.Split(ansi.Strip(s.reader.View().Content), "\n")
+	return strings.Split(ansi.Strip(s.display.View().Content), "\n")
 }
 
 // text returns the rows of the text: the screen without the frame, and
@@ -205,7 +259,7 @@ func (s *shown) text() []string {
 	}
 	rows := make([]string, 0, len(screen)-2)
 	for _, line := range screen[1 : len(screen)-1] {
-		line = strings.TrimSuffix(strings.TrimPrefix(line, frameVertical), frameVertical)
+		line = strings.TrimSuffix(strings.TrimPrefix(line, s.frame().vertical), s.frame().vertical)
 		rows = append(rows, strings.TrimRight(line, " "))
 	}
 	return rows
@@ -213,7 +267,16 @@ func (s *shown) text() []string {
 
 // title returns the top line of the screen without the frame.
 func (s *shown) title() string {
-	return strings.TrimRight(strings.TrimPrefix(s.screen()[0], frameTopLeft), frameHorizontal+frameTopRight)
+	return strings.TrimRight(strings.TrimPrefix(s.screen()[0], s.frame().topLeft), s.frame().horizontal+s.frame().topRight)
+}
+
+// frame returns the frame the window that fills the terminal must have: the
+// one of a window behind another while the question is asked.
+func (s *shown) frame() frame {
+	if s.display.asking {
+		return frameBehind
+	}
+	return frameOnTop
 }
 
 // wantAt fails the test unless the reader shows the book from a line (from
@@ -222,7 +285,7 @@ func (s *shown) title() string {
 func (s *shown) wantAt(line int) {
 	s.t.Helper()
 
-	inner := s.reader.width - 2
+	inner := s.display.width - 2
 	if got, want := s.title(), shortTitle(app.ReaderTitle(line, len(s.lines), s.info), inner); got != want {
 		s.t.Errorf("title = %q, want %q", got, want)
 	}
@@ -267,20 +330,20 @@ func (s *shown) checkFrame(cols, rows int) {
 		s.t.Fatalf("the screen has %d lines, want %d:\n%s", len(screen), rows, strings.Join(screen, "\n"))
 	}
 	for i, line := range screen {
-		if width := s.reader.cells.StringWidth(line); width != cols {
+		if width := s.display.cells.StringWidth(line); width != cols {
 			s.t.Errorf("line %d is %d cells wide, want %d: %q", i, width, cols, line)
 		}
 		switch {
 		case i == 0:
-			if !strings.HasPrefix(line, frameTopLeft) || !strings.HasSuffix(line, frameTopRight) {
-				s.t.Errorf("the title line is not %s...%s: %q", frameTopLeft, frameTopRight, line)
+			if !strings.HasPrefix(line, s.frame().topLeft) || !strings.HasSuffix(line, s.frame().topRight) {
+				s.t.Errorf("the title line is not %s...%s: %q", s.frame().topLeft, s.frame().topRight, line)
 			}
 		case i == rows-1:
-			if want := frameBottomLeft + strings.Repeat(frameHorizontal, cols-2) + frameBottomRight; line != want {
+			if want := s.frame().bottomLeft + strings.Repeat(s.frame().horizontal, cols-2) + s.frame().bottomRight; line != want {
 				s.t.Errorf("the last line is %q, want %q", line, want)
 			}
 		default:
-			if !strings.HasPrefix(line, frameVertical) || !strings.HasSuffix(line, frameVertical) {
+			if !strings.HasPrefix(line, s.frame().vertical) || !strings.HasSuffix(line, s.frame().vertical) {
 				s.t.Errorf("line %d has no border at both ends: %q", i, line)
 			}
 		}
@@ -332,7 +395,7 @@ func terminalKey(t *testing.T, key string) string {
 	return ""
 }
 
-// typed returns the messages the reader is given for what a terminal sends:
+// typed returns the messages the display is given for what a terminal sends:
 // the bytes are read by the decoder of the UI library and handed on as
 // Bubble Tea does (its translateInputEvent). Bytes that are sent in one piece
 // are read as one piece: Escape and a key together are that key with Alt.

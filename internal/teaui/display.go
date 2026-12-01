@@ -1,0 +1,264 @@
+package teaui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/harleypig/termfb2/internal/app"
+	cf "github.com/harleypig/termfb2/internal/config"
+)
+
+// display is what the program shows and what it does with a key or with the
+// mouse: the model of the Bubble Tea program (tea.Model). Update is told
+// what the user did and View is what the screen shows then; neither needs a
+// terminal.
+//
+// There are three views, each on top of the one before it:
+//
+//   - the reader, with the open book (reader.go);
+//   - the library, which F2 opens and which covers the reader (library.go);
+//   - the question whether to remove a book from the library, a small window
+//     over the library (confirm.go).
+//
+// The view on top has the keys and the mouse. Two things are the same in
+// every view and are done here: Ctrl+Q twice ends the program, and in a
+// terminal that is too small a notice takes the place of the views until the
+// terminal is large enough again; nothing can be done to what cannot be seen
+// until then.
+//
+// What the views show comes from the session, and the session is told what
+// the user did (app.Session). A display is a value: Update returns the
+// display as it is after the event.
+type display struct {
+	session *app.Session
+
+	// style is how the text of the book is drawn: the colours of the
+	// settings. Everything else is in the terminal's own colours.
+	style ansi.Style
+
+	// width and height are the size of the terminal, in cells.
+	width, height int
+
+	// cells is how the terminal counts the cells of a character; see Update
+	// for the message that sets it.
+	cells ansi.Method
+
+	// quitting is true after Ctrl+Q, until the next key: a second Ctrl+Q
+	// then ends the program.
+	quitting bool
+
+	// book is the reader: the open book and the place in it.
+	book reader
+
+	// library is the library while libraryOpen is set. A library that is
+	// opened starts anew: what it was like the last time is not kept here,
+	// only what the session keeps, its filter and its order.
+	libraryOpen bool
+	library     library
+
+	// question is the question about a book of the library while asking is
+	// set.
+	asking   bool
+	question question
+}
+
+// newDisplay returns the display of a session that shows view, the book as
+// the session opened it, in a terminal of width x height cells. Of the
+// settings it takes the colours of the text.
+func newDisplay(conf *cf.Config, session *app.Session, view app.BookView, width, height int) display {
+	return display{
+		session: session,
+		style:   textStyle(conf.TextColor, conf.BackColor),
+		width:   width,
+		height:  height,
+		cells:   ansi.WcWidth,
+		book:    readerOf(view),
+	}
+}
+
+// tooSmall tells whether the terminal is too small for the program.
+func (d display) tooSmall() bool {
+	return app.TerminalTooSmall(d.width, d.height)
+}
+
+// Init is part of tea.Model. The display has nothing to start.
+func (d display) Init() tea.Cmd {
+	return nil
+}
+
+// Update is part of tea.Model: it returns the display after a key, a move of
+// the mouse or a change of the terminal.
+func (d display) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		d = d.resized(msg.Width, msg.Height)
+
+	case tea.KeyPressMsg:
+		return d.pressed(tea.Key(msg))
+
+	case tea.PasteMsg:
+		d = d.pasted(msg.Content)
+
+	case tea.MouseWheelMsg:
+		d = d.wheeled(msg.Button)
+
+	case tea.MouseClickMsg:
+		d = d.clicked(tea.Mouse(msg))
+
+	case tea.MouseReleaseMsg:
+		d = d.released(tea.Mouse(msg))
+
+	case tea.ModeReportMsg:
+		// Bubble Tea asks the terminal at the start whether it counts the
+		// cells of a group of characters that are drawn as one (an emoji made
+		// of several) as one character; this is the answer. If the terminal
+		// does, Bubble Tea lays the screen out that way from now on, and the
+		// display has to cut and fill its rows the same way, or a row with
+		// such characters would not end at the frame.
+		if msg.Mode == ansi.ModeUnicodeCore &&
+			(msg.Value == ansi.ModeSet || msg.Value == ansi.ModeReset || msg.Value == ansi.ModePermanentlySet) {
+			d.cells = ansi.GraphemeWidth
+		}
+	}
+
+	return d, nil
+}
+
+// resized returns the display in a terminal of another size. The frames
+// follow the terminal. The text of the book keeps the lines it was given
+// when the book was opened (issue #13); the library shows as many rows as it
+// has room for now.
+func (d display) resized(width, height int) display {
+	d.width, d.height = width, height
+	if d.libraryOpen {
+		d.library = d.library.fitted(d.libraryPage())
+	}
+	return d
+}
+
+// pressed returns the display after a key press.
+//
+// Ctrl+Q twice ends the program, whatever is on the screen. Any key between
+// the two takes the first one back, and then does what it always does - but
+// for Escape, which only takes the Ctrl+Q back. The mouse takes nothing
+// back.
+func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
+	// A terminal sends Alt with a key as Escape followed by the key, and
+	// Escape followed at once by a key cannot be told from that. This
+	// program has no use for Alt, so such a key is what it may have been as
+	// well: Escape, and then the key.
+	if key.Mod.Contains(tea.ModAlt) {
+		d = d.pressedOne(tea.Key{Code: tea.KeyEscape})
+		key = withoutAlt(key)
+	}
+
+	if isCtrlQ(key) {
+		if d.quitting {
+			return d, tea.Quit
+		}
+		d.quitting = true
+		return d, nil
+	}
+
+	return d.pressedOne(key), nil
+}
+
+// pressedOne returns the display after a key that is not Ctrl+Q.
+func (d display) pressedOne(key tea.Key) display {
+	if d.quitting {
+		d.quitting = false
+		if isEscape(key) {
+			return d
+		}
+	}
+	if d.tooSmall() {
+		return d
+	}
+
+	switch {
+	case d.asking:
+		return d.questionPressed(key)
+	case d.libraryOpen:
+		return d.libraryPressed(key)
+	}
+	return d.readerPressed(key)
+}
+
+// pasted returns the display after text was pasted into the terminal. It is
+// not typed: a letter of it is no key of the reader, and a line break in it
+// opens no book. In the library it is added to the filter, as far as it is
+// text.
+func (d display) pasted(text string) display {
+	if d.tooSmall() || d.asking || !d.libraryOpen {
+		return d
+	}
+	return d.libraryTyped(plain(text))
+}
+
+// wheeled returns the display after a turn of the mouse wheel.
+func (d display) wheeled(button tea.MouseButton) display {
+	if d.tooSmall() || d.libraryOpen {
+		return d
+	}
+	return d.readerWheeled(button)
+}
+
+// clicked returns the display after a mouse button was pressed. A click is
+// where the button goes down: moving the mouse with the button held is
+// another message, which no view acts on.
+func (d display) clicked(mouse tea.Mouse) display {
+	if d.tooSmall() || mouse.Button != tea.MouseLeft {
+		return d
+	}
+
+	switch {
+	case d.asking:
+		return d.questionClicked(mouse.X, mouse.Y)
+	case d.libraryOpen:
+		return d.libraryClicked(mouse.X, mouse.Y)
+	}
+	return d.readerClicked(mouse.X, mouse.Y)
+}
+
+// released returns the display after a mouse button was let go. Only the
+// buttons of a question wait for that.
+func (d display) released(mouse tea.Mouse) display {
+	if d.tooSmall() || !d.asking {
+		return d
+	}
+	return d.questionReleased(mouse.X, mouse.Y)
+}
+
+// View is part of tea.Model: what the terminal shows, and how the terminal is
+// used for it.
+func (d display) View() tea.View {
+	var view tea.View
+
+	// The program has the whole terminal, and gives back what was on it when
+	// it ends. There is no cursor: nothing has one here.
+	view.AltScreen = true
+	// Clicks and the wheel. This is the least Bubble Tea offers; it also
+	// reports the mouse while a button is held, which is not used.
+	view.MouseMode = tea.MouseModeCellMotion
+	// With a keyboard layout that has no Latin letters, a terminal that can
+	// names the key as it is on a US keyboard as well: see isCtrlQ.
+	view.KeyboardEnhancements.ReportAlternateKeys = true
+
+	if d.tooSmall() {
+		view.SetContent(d.notice())
+		return view
+	}
+
+	screen := newCanvas(d.width, d.height, d.cells, d.style)
+	switch {
+	case d.asking:
+		d.drawLibrary(screen, frameBehind)
+		d.drawQuestion(screen)
+	case d.libraryOpen:
+		d.drawLibrary(screen, frameOnTop)
+	default:
+		d.drawReader(screen)
+	}
+	view.SetContent(screen.String())
+
+	return view
+}

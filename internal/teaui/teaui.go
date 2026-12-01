@@ -9,8 +9,10 @@
 // what the user did and draws what it answers. It is the only package that
 // imports the Charm libraries.
 //
-// The reader is there (reader.go). The library and the question whether to
-// remove a book from it are not yet: F2 does nothing here.
+// The display is one model of a Bubble Tea program (display.go) with three
+// views: the reader (reader.go), the library (library.go) and the question
+// whether to remove a book from the library (confirm.go). Each is drawn on a
+// canvas of the cells of the terminal (canvas.go).
 package teaui
 
 import (
@@ -45,7 +47,7 @@ var openTerminal = openTTY
 // case, so the caller can print the error.
 //
 // In a terminal smaller than app.MinTerminalWidth x app.MinTerminalHeight a
-// notice is shown instead of the reader until the terminal is large enough.
+// notice is shown instead of the views until the terminal is large enough.
 func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 	term, err := openTerminal()
 	if err != nil {
@@ -61,24 +63,24 @@ func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 		return err
 	}
 
-	shown := show(newReader(conf, session, view, term.width, term.height), term.in, term.out)
+	shown := show(newDisplay(conf, session, view, term.width, term.height), term.in, term.out)
 
 	// Whatever happened to the display, the place in the book is saved: a
 	// terminal that went away must not cost it.
 	return app.JoinErrors(shown, session.Finish())
 }
 
-// show runs the reader on a terminal that is read from in and drawn on out,
-// and returns when the reader is closed. The error is nil if the user closed
-// it or the program was asked to end; the terminal is as it was before in
-// every case.
-func show(reader reader, in io.Reader, out io.Writer) error {
-	program := tea.NewProgram(reader,
+// show runs the display on a terminal that is read from in and drawn on
+// out, and returns when the program is closed. The error is nil if the user
+// closed it or the program was asked to end; the terminal is as it was
+// before in every case.
+func show(display display, in io.Reader, out io.Writer) error {
+	program := tea.NewProgram(display,
 		tea.WithInput(in),
 		tea.WithOutput(out),
 		// for a terminal that does not tell its size; one that does is asked
 		// again when the program starts
-		tea.WithWindowSize(reader.width, reader.height),
+		tea.WithWindowSize(display.width, display.height),
 		// The colours of the settings are the sixteen every terminal has, and
 		// they are drawn as they are configured: what the terminal says about
 		// itself, or NO_COLOR, would otherwise take them away.

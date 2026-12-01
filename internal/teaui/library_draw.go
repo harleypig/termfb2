@@ -1,0 +1,162 @@
+package teaui
+
+import (
+	"strconv"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/harleypig/termfb2/internal/app"
+)
+
+// How the library is drawn: the table, cell for cell, and the line under it.
+
+// The characters the table is drawn with.
+const (
+	// the line under the names of the columns, the line between two columns,
+	// and where the two cross
+	tableRule   = "─"
+	tableColumn = "│"
+	tableCross  = "┼"
+
+	// the mark of the order after the name of the column the list is sorted
+	// by
+	markAscending  = "▼"
+	markDescending = "▲"
+
+	// a scroll bar: its track, the mark of the selected item, and the arrows
+	// at the ends of the bar of the rows and of the bar of the columns
+	scrollTrack = "░"
+	scrollMark  = "■"
+	scrollUp    = "▲"
+	scrollDown  = "▼"
+	scrollLeft  = "◄"
+	scrollRight = "►"
+)
+
+// aligned returns as much of a text as room cells hold, and the number of
+// empty cells before it, for a place that keeps its text at one side: the
+// beginning of a text that is too wide if it is kept at the left, its end if
+// it is kept at the right, its middle if it is centred.
+func aligned(text string, room int, align app.Align, cells ansi.Method) (shown string, before int) {
+	width := cells.StringWidth(text)
+	if width <= room {
+		switch align {
+		case app.AlignRight:
+			return text, room - width
+		case app.AlignCenter:
+			return text, (room - width) / 2
+		}
+		return text, 0
+	}
+
+	switch align {
+	case app.AlignRight:
+		shown, used := cutEnd(text, room, cells)
+		return shown, room - used
+	case app.AlignCenter:
+		// the same number of cells is left out at both ends, as far as
+		// that can be
+		text, _ = cutEnd(text, width-(width-room)/2, cells)
+	}
+	shown, _ = cut(text, room, cells)
+	return shown, 0
+}
+
+// placed draws a text into the room cells from column x of row y on, at the
+// side of them it is kept at.
+func (c *canvas) placed(x, y, room int, text string, align app.Align, l look) {
+	shown, before := aligned(plain(text), room, align, c.count)
+	c.text(x+before, y, room-before, shown, l)
+}
+
+// drawLibrary draws the library: its frame, with these lines, the table and
+// the line under it.
+func (d display) drawLibrary(screen *canvas, lines frame) {
+	l := d.library
+	screen.window(0, 0, d.width, d.height, l.title, lines, false)
+
+	// the table is inside the frame, from its top left corner on
+	const x, y = 1, 1
+	width, height := d.tableWidth(), d.tableHeight()
+	// the first row with a book, and the number of such rows on the screen
+	books := y + tableFixedRows - 1
+	shown := min(d.libraryPage(), l.books-l.top)
+
+	screen.run(x, y+1, width, tableRule, false)
+
+	// the numbers of the rows, and the line after them
+	number := l.numberWidth()
+	screen.placed(x, y, number, "#", app.AlignRight, lookTerminal)
+	for i := range shown {
+		screen.placed(x, books+i, number, strconv.Itoa(l.top+i+1), app.AlignRight, lookTerminal)
+	}
+	d.drawColumnLine(screen, x+number, shown)
+
+	// The columns, from the first one that is on the screen, up to the
+	// scroll bar: the last of them is cut there.
+	bar := width - 1
+	for col, at := l.left, number+1; col < len(libraryColumns) && at < bar; col++ {
+		column := libraryColumns[col]
+		room := min(column.Width, bar-at)
+
+		// the name, and after it the mark of the order
+		name := room
+		if col == l.sortColumn && l.sortOrder != app.SortNone {
+			name--
+			mark := markAscending
+			if l.sortOrder == app.SortDesc {
+				mark = markDescending
+			}
+			screen.set(x+at+name, y, mark, 1, lookTerminal)
+		}
+		screen.placed(x+at, y, name, column.Title, column.Align, lookTerminal)
+
+		for i := range shown {
+			row := l.top + i
+			look := lookTerminal
+			if row == l.row && col == l.col {
+				look = lookSelected
+			}
+			text, _ := d.session.LibraryCell(row, col)
+			screen.fill(x+at, books+i, room, 1, look)
+			screen.placed(x+at, books+i, room, text, column.Align, look)
+		}
+
+		at += column.Width
+		if col < len(libraryColumns)-1 && at < bar {
+			d.drawColumnLine(screen, x+at, shown)
+			at++
+		}
+	}
+
+	// The scroll bars: the one of the rows at the right, from the names of
+	// the columns down, and the one of the columns under the table. The cell
+	// where they meet is empty.
+	screen.run(x+bar, y, height-1, scrollTrack, true)
+	screen.set(x+bar, y, scrollUp, 1, lookTerminal)
+	screen.set(x+bar, y+height-2, scrollDown, 1, lookTerminal)
+	if mark := thumbPosition(l.row, l.books, height-1); mark >= 0 && mark < height-3 {
+		screen.set(x+bar, y+1+mark, scrollMark, 1, lookTerminal)
+	}
+
+	bottom := y + height - 1
+	screen.run(x, bottom, width-1, scrollTrack, false)
+	screen.set(x, bottom, scrollLeft, 1, lookTerminal)
+	screen.set(x+width-2, bottom, scrollRight, 1, lookTerminal)
+	if mark := thumbPosition(l.col, len(libraryColumns), width-1); mark >= 0 && mark < width-3 {
+		screen.set(x+1+mark, bottom, scrollMark, 1, lookTerminal)
+	}
+	screen.set(x+bar, bottom, " ", 1, lookTerminal)
+
+	// the line under the table: as much of its text as it holds
+	screen.text(x, d.height-2, d.statusWidth(), plain(l.status), lookTerminal)
+}
+
+// drawColumnLine draws the line between two columns of the table in column x
+// of the screen: through the names of the columns and the line under them,
+// and through as many rows with books as there are.
+func (d display) drawColumnLine(screen *canvas, x, books int) {
+	const y = 1
+	screen.set(x, y, tableColumn, 1, lookTerminal)
+	screen.set(x, y+1, tableCross, 1, lookTerminal)
+	screen.run(x, y+tableFixedRows-1, books, tableColumn, true)
+}
