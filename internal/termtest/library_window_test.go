@@ -54,6 +54,11 @@ func TestLibraryWindowCannotBeResizedOrMoved(t *testing.T) {
 		{"drag the bottom right corner", func() { readerMouseDrag(s, [][2]int{{80, 24}, {79, 24}}) }, "Bronte, Charlotte"},
 	}
 	for _, command := range commands {
+		// The four commands with keys move the selection round and back to
+		// where it was, so the others expect the same without them.
+		if strings.HasPrefix(command.name, "Ctrl+") && leftOutOnNewDisplay(t, command.name, noWindowCommands) {
+			continue
+		}
 		t.Logf("%s", command.name)
 		command.do()
 		// The keys are handled in order: when the selection has moved
@@ -299,6 +304,8 @@ func TestLibraryClickOutsideTheTableKeepsTheKeyboard(t *testing.T) {
 // Ctrl+W Ctrl+C, the key of the UI library that closes the window on top,
 // closes the library as Escape does: the reader is back with the book it had.
 func TestLibraryCtrlWCtrlCClosesTheDialog(t *testing.T) {
+	oldDisplayOnly(t, "the test asserts that Ctrl+W Ctrl+C closes the library as Escape does; "+noWindowCommands+
+		". The library stays open after the two keys, and Escape closes it")
 	lib, s := startStandardLibrary(t, Options{})
 	s.Press("Down")
 	s.WaitLibraryStatus("Bronte, Charlotte")
@@ -325,6 +332,8 @@ func TestLibraryCtrlWCtrlCClosesTheDialog(t *testing.T) {
 // (In a terminal Ctrl+H is Backspace, which the library takes as well: it
 // removes the last character of the filter, and there is none here.)
 func TestLibraryCtrlWCtrlHKeepsTheDialogOnTop(t *testing.T) {
+	oldDisplayOnly(t, "the test asserts that Ctrl+W Ctrl+H does not send the library behind the reader, and takes the Ctrl+W back with Escape; "+
+		noWindowCommands+". There is nothing a view could be sent behind")
 	_, s := startStandardLibrary(t, Options{})
 	s.Press("Down")
 	s.WaitLibraryStatus("Bronte, Charlotte")

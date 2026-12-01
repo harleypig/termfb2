@@ -237,7 +237,6 @@ func TestReaderDefaultColours(t *testing.T) {
 	r.Press("End", "Up", "Up")
 	r.WaitAt(r.Last() - 2)
 	check("end of the book")
-	needsLibrary(t)
 	r.Press("F2")
 	r.WaitTitle("Book list")
 	check("library")

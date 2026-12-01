@@ -25,21 +25,6 @@ func onNewDisplay() bool {
 	return os.Getenv(displayEnv) == "tea"
 }
 
-// needsLibrary is called where a test goes on to something of the library:
-// the dialog that F2 opens, and the question whether to remove a book from
-// it. On the new display the test ends there, skipped: that display has only
-// the reader so far. What the test checked of the reader before that was
-// checked.
-//
-// It goes away, with all its calls, when the new display has the library:
-// stage 2 of issue #19.
-func needsLibrary(t *testing.T) {
-	t.Helper()
-	if onNewDisplay() {
-		t.Skip("new display: it has no library yet (stage 2 of #19)")
-	}
-}
-
 // oldDisplayOnly skips, on the new display, a test of something that only
 // the old libraries do and that the new display does not copy: why says what
 // the test asserts and what the new display does instead. Each of these is
@@ -51,6 +36,28 @@ func oldDisplayOnly(t *testing.T, why string) {
 		t.Skip("new display: " + why)
 	}
 }
+
+// leftOutOnNewDisplay is oldDisplayOnly for a part of a test that is no test
+// of its own: it tells whether the part is to be left out because the tests
+// run against the new display, and logs that it is, and why. The rest of the
+// test runs on both displays.
+func leftOutOnNewDisplay(t *testing.T, part, why string) bool {
+	t.Helper()
+	if !onNewDisplay() {
+		return false
+	}
+	t.Logf("new display: %q is left out: %s", part, why)
+	return true
+}
+
+// noWindowCommands is why a test of the window commands of clui is not for
+// the new display. clui gives every window keys of its own: Ctrl+S and
+// Ctrl+P, each followed by arrows, change its size and its place, and Ctrl+W
+// followed by Ctrl+C, Ctrl+H or Ctrl+M closes it, sends it behind the others
+// or enlarges it. The first key of such a command waits for the next one,
+// and Escape takes it back.
+const noWindowCommands = "the new display has no window commands: Ctrl+S, Ctrl+P and Ctrl+W are keys without a meaning there, " +
+	"nothing waits for a second key, and the Escape with which the test takes a command back closes what is on top"
 
 // needsTextColourInBlankCells is oldDisplayOnly for the tests that read the
 // text colour of the settings from every cell of the text, also from a cell

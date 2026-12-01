@@ -103,7 +103,6 @@ func TestLibraryAtUsableSizes(t *testing.T) {
 			opts.ConfDir = first.ConfDir
 			s := Start(t, opts, book)
 			s.WaitTitle("[1/")
-			needsLibrary(t)
 			s.Press("F2")
 			screen := s.waitFrame("Book list []", size.cols, size.rows)
 
@@ -285,7 +284,6 @@ func TestVeryLargeTerminal(t *testing.T) {
 	s.Press("PageDown")
 	s.waitFrame("[100%] [26/26]", cols, rows)
 
-	needsLibrary(t)
 	s.Press("F2")
 	screen = s.waitFrame("Book list []", cols, rows)
 	if !strings.Contains(screen[1], "│FilePath") {

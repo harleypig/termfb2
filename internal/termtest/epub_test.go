@@ -243,7 +243,6 @@ func TestEPUBInTheLibrary(t *testing.T) {
 	// terminal is wide enough for all the columns.
 	s := Start(t, Options{Cols: 200, Rows: 24, Dir: dir, ConfDir: first.ConfDir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle("The Golden Sample")
-	needsLibrary(t)
 	s.Press("F2")
 	s.WaitTitle("Book list")
 	screen := strings.Join(s.WaitFor("The Terminal EPUB"), "\n")

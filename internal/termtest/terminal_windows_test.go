@@ -427,12 +427,20 @@ const (
 //   - Reverse video: the UI library swaps the two colours. Black on white is
 //     the terminal's own colours in reverse video. (Other colours that were
 //     swapped cannot be told from colours that were chosen that way.)
+//
+// The display that draws with escape sequences on Windows as well selects
+// reverse video as such, and the console host hands that on. The emulator
+// keeps a cell in reverse video with its two colours swapped, next to the
+// mark that it is one; here it has the colours the program chose.
 func (t *consoleTerminal) Colours(first, last int) (string, error) {
 	var out strings.Builder
 	bold, reverse, fg, bg := false, false, vt10x.DefaultFG, vt10x.DefaultBG
 	for _, line := range t.glyphs(first, last) {
 		for i := range line {
 			g := &line[i]
+			if g.Mode&glyphReverse != 0 {
+				g.FG, g.BG = g.BG, g.FG
+			}
 			if g.FG >= vt10x.DarkGrey && g.FG <= vt10x.White {
 				g.FG -= 8
 				g.Mode |= glyphBold
