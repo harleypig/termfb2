@@ -416,7 +416,7 @@ func TestRecordBookWhenTheOldRecordCannotBeMoved(t *testing.T) {
 	openSampleBook(t, s)
 	oldName := rawPath(filepath.Dir(s.file), ".", filepath.Base(s.file))
 	moveErr := errors.New("library is read-only")
-	fake := &fakeDb{books: []common.BookRecord{{FilePath: oldName}}, rekeyErr: moveErr}
+	fake := &fakeDb{books: []common.BookRecord{{FilePath: oldName}}, mergeErr: moveErr}
 	s.library = fake
 	s.position = 4
 

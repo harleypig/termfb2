@@ -47,5 +47,5 @@ type BookDb interface {
 	SetSortMode(field string, asc bool)
 	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)
-	RekeyBook(oldPath, newPath string) error
+	MergeBooks(paths []string, newPath string) error
 }

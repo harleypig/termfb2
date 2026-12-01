@@ -34,10 +34,10 @@ type fakeDb struct {
 	onUpdate func()
 	// deleteErr is returned by DeleteBookByIndex
 	deleteErr error
-	// rekeyed are the RekeyBook calls, each as the old and the new path;
-	// rekeyErr is returned by RekeyBook, which changes nothing then
-	rekeyed  [][2]string
-	rekeyErr error
+	// merged are the MergeBooks calls; mergeErr is returned by MergeBooks,
+	// which changes nothing then
+	merged   []mergeCall
+	mergeErr error
 }
 
 type sortCall struct {
@@ -59,22 +59,33 @@ func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
 // Books returns every book; the fake does not filter.
 func (f *fakeDb) Books() []common.BookRecord { return f.books }
 
-// RekeyBook gives the first record under oldPath the path newPath. The books
-// are copied first, as a test may share them between fakes.
-func (f *fakeDb) RekeyBook(oldPath, newPath string) error {
-	f.rekeyed = append(f.rekeyed, [2]string{oldPath, newPath})
-	if f.rekeyErr != nil {
-		return f.rekeyErr
+// MergeBooks keeps the first record under paths, under newPath, and drops
+// the other ones; the fake does not merge their fields. The books are copied
+// first, as a test may share them between fakes.
+func (f *fakeDb) MergeBooks(paths []string, newPath string) error {
+	f.merged = append(f.merged, mergeCall{paths, newPath})
+	if f.mergeErr != nil {
+		return f.mergeErr
 	}
 
-	f.books = slices.Clone(f.books)
-	for i := range f.books {
-		if f.books[i].FilePath == oldPath {
-			f.books[i].FilePath = newPath
-			break
+	kept := false
+	books := make([]common.BookRecord, 0, len(f.books))
+	for _, b := range f.books {
+		if slices.Contains(paths, b.FilePath) {
+			if kept {
+				continue
+			}
+			b.FilePath, kept = newPath, true
 		}
+		books = append(books, b)
 	}
+	f.books = books
 	return nil
+}
+
+type mergeCall struct {
+	paths   []string
+	newPath string
 }
 
 func (f *fakeDb) DeleteBookByIndex(index int) error {
