@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,10 @@ type fakeDb struct {
 	onUpdate func()
 	// deleteErr is returned by DeleteBookByIndex
 	deleteErr error
+	// merged are the MergeBooks calls; mergeErr is returned by MergeBooks,
+	// which changes nothing then
+	merged   []mergeCall
+	mergeErr error
 }
 
 type sortCall struct {
@@ -50,6 +55,38 @@ func (f *fakeDb) SetFilter(filter string) {
 func (f *fakeDb) Filter() string { return f.filter }
 
 func (f *fakeDb) FilteredBooks() []common.BookRecord { return f.books }
+
+// Books returns every book; the fake does not filter.
+func (f *fakeDb) Books() []common.BookRecord { return f.books }
+
+// MergeBooks keeps the first record under paths, under newPath, and drops
+// the other ones; the fake does not merge their fields. The books are copied
+// first, as a test may share them between fakes.
+func (f *fakeDb) MergeBooks(paths []string, newPath string) error {
+	f.merged = append(f.merged, mergeCall{paths, newPath})
+	if f.mergeErr != nil {
+		return f.mergeErr
+	}
+
+	kept := false
+	books := make([]common.BookRecord, 0, len(f.books))
+	for _, b := range f.books {
+		if slices.Contains(paths, b.FilePath) {
+			if kept {
+				continue
+			}
+			b.FilePath, kept = newPath, true
+		}
+		books = append(books, b)
+	}
+	f.books = books
+	return nil
+}
+
+type mergeCall struct {
+	paths   []string
+	newPath string
+}
 
 func (f *fakeDb) DeleteBookByIndex(index int) error {
 	f.deleted = append(f.deleted, index)
@@ -1260,11 +1297,11 @@ func TestHandleConfirmKey(t *testing.T) {
 func TestBookRecordFromInfo(t *testing.T) {
 	info := fbutils.BookInfo{
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-		Sequence: "Samples", Language: "en", Genre: "sf",
+		Sequence: "Samples", SequenceNumber: "2", Language: "en", Genre: "sf",
 	}
 	want := common.BookRecord{
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-		Sequence: "Samples", Language: "en", Genre: "sf",
+		Sequence: "Samples", SequenceNumber: "2", Language: "en", Genre: "sf",
 	}
 	if got := BookRecordFromInfo(info); got != want {
 		t.Errorf("BookRecordFromInfo() = %+v, want %+v", got, want)

@@ -17,16 +17,17 @@ import (
 // the library at this position nothing is written.
 //
 // The record is saved under libraryRecordKey, so a book that is in the
-// library under another spelling of its name keeps its one record.
+// library under another spelling of its name keeps its one record, which is
+// moved to the stored name.
 func (s *Session) recordBook() error {
 	if s.library == nil || s.file == "" || s.length == 0 {
 		return nil
 	}
 
 	brec := BookRecordFromInfo(s.book.Info)
-	brec.SequenceNumber = s.book.Info.SequenceNumber
+	key, keyErr := s.libraryRecordKey(s.file)
 
-	return s.library.UpdateBookInDb(s.libraryRecordKey(s.file), s.position, s.length, &brec)
+	return JoinErrors(keyErr, s.library.UpdateBookInDb(key, s.position, s.length, &brec))
 }
 
 // closeBook saves the current reading progress to a database and file. Both
