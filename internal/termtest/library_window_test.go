@@ -225,7 +225,7 @@ func TestLibraryReaderIsBackAfterResizeAndConfirmation(t *testing.T) {
 	// at its last line
 	s.Press("Enter")
 	screen := s.waitFrame("[100%] [63/63] C.Bronte - Villette", 80, 24)
-	if got := strings.TrimSpace(textOf(screen)[0]); got != "Villette, paragraph 60." {
+	if got := strings.TrimSpace(textOf(screen)[0]); got != "Villette, part 60." {
 		t.Errorf("the first line of the reader is %q, want the last paragraph of Villette", got)
 	}
 	s.Press("Up")

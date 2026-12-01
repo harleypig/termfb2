@@ -100,8 +100,9 @@ func readerFormat(t *testing.T, path string, width int, justify bool) (fb2text.B
 // its first line is at the top of the reader.
 //
 // It refuses a book that has a line wider than the reader at this size: the
-// reader cuts such a line (#49), and the tests that use this helper are about
-// something else. TestReaderWideLineIsNotCut is the test for that.
+// reader would cut such a line, and the tests that use this helper are about
+// something else. The formatter makes none since #49;
+// TestReaderWideLineIsNotCut is the test for that.
 func openReader(t *testing.T, name string, opts readerOptions) *readerView {
 	t.Helper()
 

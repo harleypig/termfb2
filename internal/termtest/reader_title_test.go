@@ -16,12 +16,11 @@ import (
 // line that is at the top of the reader. The book is walked from its first
 // line to its last and back, one line at a time.
 func TestReaderTitleFollowsEveryLine(t *testing.T) {
-	// 82 columns: at this width english.fb2 has no line that is too wide
-	// (#49), and 33 lines as in the 80 column terminal.
+	// 82 columns: english.fb2 has 32 lines at this width.
 	r := openReader(t, "english.fb2", readerOptions{Cols: 82, Rows: 24})
 	total := len(r.Lines)
-	if total != 33 {
-		t.Fatalf("the book has %d lines, want 33", total)
+	if total != 32 {
+		t.Fatalf("the book has %d lines, want 32", total)
 	}
 
 	// The numbers are worked out here, not taken from the program: the
@@ -51,11 +50,11 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 
 	// A few of them in plain text, as a reader sees them.
 	for line, title := range map[int]string{
-		0:  "[3%] [1/33] J.Doe - The Golden Sample",
-		1:  "[6%] [2/33] J.Doe - The Golden Sample",
-		16: "[51%] [17/33] J.Doe - The Golden Sample",
-		31: "[96%] [32/33] J.Doe - The Golden Sample",
-		32: "[100%] [33/33] J.Doe - The Golden Sample",
+		0:  "[3%] [1/32] J.Doe - The Golden Sample",
+		1:  "[6%] [2/32] J.Doe - The Golden Sample",
+		16: "[53%] [17/32] J.Doe - The Golden Sample",
+		30: "[96%] [31/32] J.Doe - The Golden Sample",
+		31: "[100%] [32/32] J.Doe - The Golden Sample",
 	} {
 		if want(line) != title {
 			t.Errorf("the test expects %q for line %d, want %q", want(line), line+1, title)

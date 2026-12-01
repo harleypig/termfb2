@@ -18,9 +18,8 @@ import (
 // How it is: text whose characters take one cell each (Russian) is right.
 // Characters that take two cells, marks that are drawn over the character
 // before them and emoji are drawn whole and in their place, and the frame
-// stays whole. The formatter counts characters, not cells (issue #49), so a
-// line of wide characters is up to twice as wide as the window; it is cut
-// at the frame and its end is not shown.
+// stays whole. The formatter counts cells (issue #49), so a line of wide
+// characters is no wider than the window.
 //
 // (Issue #72 is what these tests found with the UI library the program was
 // first written with: after a kana, a fullwidth letter or an emoji the next
@@ -293,13 +292,13 @@ func TestWideCharactersAreComplete(t *testing.T) {
 	}
 }
 
-// A paragraph of Chinese is wrapped by the number of its characters, so its
-// lines are twice as wide as the window. The display cuts them at the frame,
-// which stays whole, and the end of each line is not on the screen. (Issue
-// #72: the border at the right used to be pushed off the screen as well.
-// What is left is the formatter's, issue #49.)
+// A paragraph of Chinese has no spaces; it is cut where a row is full,
+// counting two cells for each character, so every character is on the
+// screen and the frame stays whole. (It used to be wrapped by the number of
+// its characters, issue #49, so its rows were twice as wide as the window
+// and their ends were cut off at the frame. Issue #72: the border at the
+// right used to be pushed off the screen as well.)
 func TestWideCharactersLongParagraph(t *testing.T) {
-	knownBug(t, "#49: a line of wide characters is wrapped by characters, not by cells: it is up to twice as wide as the window, and its end is cut off at the frame")
 
 	const paragraph = "这是一个很长的中文段落，没有任何空格，所以它必须在某个地方换行，否则它会超出窗口的右边框并且破坏整个界面的布局。"
 	for _, cols := range []int{80, 40} {

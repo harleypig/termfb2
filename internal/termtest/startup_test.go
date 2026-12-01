@@ -17,7 +17,7 @@ import (
 // the reader of a terminal of 80x24. The titles and places of the tests that
 // read it at that size are worked out from it, so that a change of the
 // formatter that moves its lines is this one edit.
-const goldenLines = 34
+const goldenLines = 33
 
 // goldenTitle is the title line of the reader at line (from 0) of the
 // sample book in a terminal of 80x24.

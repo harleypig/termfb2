@@ -107,8 +107,8 @@ func TestReadEPUB(t *testing.T) {
 			want := []string{
 				"              Chapter One               ",
 				"  The first paragraph of an EPUB, which",
-				"is long enough to be wrapped in a",
-				"narrow window.",
+				"is long enough to be wrapped in a narrow",
+				"window.",
 				"",
 				"              Chapter Two               ",
 				"  The last paragraph.",

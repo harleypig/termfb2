@@ -11,18 +11,21 @@ type LineKind uint8
 // The kinds of lines. Only a few are told apart, as a terminal cannot show
 // more.
 const (
-	// Paragraph is an ordinary paragraph. FormatBook breaks it into lines no
-	// longer than the width, at spaces; a word longer than the width is cut.
-	// With justification on, every line of a paragraph but the last is
+	// Paragraph is an ordinary paragraph. FormatBook breaks it into rows no
+	// wider than the width, at spaces; the first row begins with an indent
+	// of two spaces, also when the paragraph would fit the width without
+	// it. A word wider than a row begins a row and is cut where it is full.
+	// With justification on, every row of a paragraph but the last is
 	// stretched to the full width with extra spaces.
 	Paragraph LineKind = iota
 	// Title is a line of a title; there can be several in a row. FormatBook
-	// centres a title that fits the width and formats a longer one as a
-	// paragraph.
+	// centres a title that fits the width and breaks a longer one into rows
+	// like a paragraph, without indent and never stretched.
 	Title
 	// Epigraph is a line of an epigraph. FormatBook takes all consecutive
 	// lines of an epigraph and shifts them to the right, so that the longest
-	// one ends at the right edge.
+	// one ends at the right edge. If the longest does not fit the width,
+	// they are broken into rows of the right two thirds of the width.
 	Epigraph
 	// EpigraphAuthor is the author of an epigraph. FormatBook treats it as
 	// Epigraph.

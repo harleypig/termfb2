@@ -127,23 +127,22 @@ func TestReaderJustifyOff(t *testing.T) {
 	}
 }
 
-// Without justification no line is stretched - but the formatter stretches
-// one: when the last word of a paragraph does not fit on the line before it,
-// that line is justified whatever the option says, and if it is the first
-// line of the paragraph it loses its indent as well (#49, "To check").
+// Without justification no line is stretched. The formatter used to
+// stretch one: when the last word of a paragraph did not fit on the line
+// before it, that line was justified whatever the option said, and if it
+// was the first line of the paragraph it lost its indent as well (#49, "To
+// check").
 //
-// reader-lastname.fb2 at 60 columns shows it. The paragraph must read
+// reader-lastname.fb2 at 60 columns showed it. The paragraph must read
 //
 //	  The only paragraph of a book whose author has no first
 //	name.
 //
-// and is shown as
+// and was shown as
 //
 //	The only paragraph of a  book whose author has no  first
 //	name.
 func TestReaderLastLineIsNotStretchedWithoutJustify(t *testing.T) {
-	t.Skip("known bug: #49 - the line before a last word that does not fit is justified although justification is off, and loses the paragraph indent")
-
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir, Cols: 60, Rows: 20}, Book(t, dir, "reader-lastname.fb2"))
 	s.WaitTitle("Voltaire - A Book By One Name")
@@ -151,7 +150,6 @@ func TestReaderLastLineIsNotStretchedWithoutJustify(t *testing.T) {
 
 	text := s.Text()
 	want := []string{
-		"",
 		"  The only paragraph of a book whose author has no first",
 		"name.",
 	}

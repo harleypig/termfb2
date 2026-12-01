@@ -308,7 +308,7 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 		}
 
 		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24})
-		narrow.WaitTitle("/46]")
+		narrow.WaitTitle("/44]")
 		line, total := expectScaled(t, narrow, savedPlace, goldenLines)
 		// In this book the place is exactly the same line.
 		if got := strings.TrimSpace(narrow.Text()[0]); got != savedText {
@@ -352,7 +352,7 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 		}
 
 		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24}, book)
-		narrow.WaitTitle("/46]")
+		narrow.WaitTitle("/44]")
 		expectScaled(t, narrow, savedPlace, goldenLines)
 		if got := strings.TrimSpace(narrow.Text()[0]); got != savedText {
 			t.Errorf("first line of text at 40 columns = %q, want the line the book was left at, %q", got, savedText)
@@ -375,7 +375,7 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 		}
 
 		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24})
-		narrow.WaitTitle("[100%] [46/46]")
+		narrow.WaitTitle("[100%] [44/44]")
 		if code := narrow.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}

@@ -193,12 +193,11 @@ func TestResizeKeepsTheOldLinesOfText(t *testing.T) {
 	before := textOf(s.waitFrame(position(0, goldenLines), 80, 24))
 
 	// Wider: the same lines at the left, the new space at the right is
-	// empty, the number of lines is the same. (A line may gain its last
-	// character: some lines are one character too wide, issue #49.)
+	// empty, the number of lines is the same.
 	s.Resize(120, 24)
 	wider := textOf(s.waitFrame(position(0, goldenLines), 120, 24))
 	for i, line := range wider {
-		if !strings.HasPrefix(line, before[i]) || len(line) > 79 {
+		if !strings.HasPrefix(line, before[i]) || len(line) > 78 {
 			t.Errorf("wider, line %d = %q, want the old line %q", i, line, before[i])
 		}
 	}

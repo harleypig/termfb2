@@ -645,91 +645,6 @@ func epiMaxWidth(parsed []Line, lineStart int) int {
 	return maxWidth
 }
 
-func formatSection(text string, maxWidth int, justify bool, newLine bool) []string {
-	lines := make([]string, 0)
-
-	const indent = 2
-	indentStr := ""
-	if newLine {
-		indentStr = strings.Repeat(" ", indent)
-	}
-
-	if w := cellsOf(text, terminalCells); w <= maxWidth {
-		if w+indent <= maxWidth {
-			text = indentStr + text
-		}
-		lines = append(lines, text)
-		return lines
-	}
-
-	curr := make([]rune, 0, maxWidth)
-	runes := make([]rune, 0, maxWidth)
-	extra := 0
-	if newLine {
-		extra = indent
-	}
-	tempWidth := maxWidth - extra
-	for _, c := range text {
-		if c == ' ' {
-			if len(runes)+extra+len(curr) <= tempWidth {
-				if len(runes) != 0 {
-					runes = append(runes, ' ')
-				}
-				runes = append(runes, curr...)
-				curr = make([]rune, 0, maxWidth)
-			} else {
-				s := string(runes)
-				if justify {
-					s = Justify(s, tempWidth)
-				}
-				if tempWidth < maxWidth {
-					lines = append(lines, indentStr+s)
-				} else {
-					lines = append(lines, s)
-				}
-				tempWidth = maxWidth
-				runes = make([]rune, 0, maxWidth)
-				for len(curr) > tempWidth {
-					left := curr[:tempWidth]
-					curr = curr[tempWidth:]
-					lines = append(lines, string(left))
-				}
-				runes = append(runes, curr...)
-				curr = make([]rune, 0, maxWidth)
-			}
-		} else {
-			curr = append(curr, c)
-		}
-	}
-
-	if len(curr) > 0 || len(runes) > 0 {
-		if len(runes)+len(curr) <= tempWidth {
-			if len(runes) == 0 {
-				lines = append(lines, string(curr))
-			} else {
-				lines = append(lines, string(runes)+" "+string(curr))
-			}
-		} else {
-			if len(runes) > 0 {
-				lines = append(lines, Justify(string(runes), tempWidth))
-			}
-			for len(curr) > tempWidth {
-				left := curr[:tempWidth]
-				curr = curr[tempWidth:]
-				if tempWidth < maxWidth {
-					lines = append(lines, indentStr+string(left))
-				} else {
-					lines = append(lines, string(left))
-				}
-				tempWidth = maxWidth
-			}
-			lines = append(lines, string(curr))
-		}
-	}
-
-	return lines
-}
-
 // center puts s in the middle of width terminal cells. If the spaces
 // cannot be split evenly, the extra one goes to the right.
 func center(s string, width int) string {
@@ -741,12 +656,17 @@ func center(s string, width int) string {
 	return strings.Repeat(" ", remains/2) + s + strings.Repeat(" ", (remains+1)/2)
 }
 
-// FormatBook turns the lines a parser returns into the text to show: lines
-// of at most maxWidth characters. How each kind of line is formatted is
-// described with the kinds, see LineKind.
+// paragraphIndent begins the first row of a paragraph.
+const paragraphIndent = "  "
+
+// FormatBook turns the lines a parser returns into the text to show: rows
+// that take at most maxWidth cells of a terminal, counted as the terminal
+// draws the characters: a Chinese character takes two cells, a letter with
+// a combining mark one. How each kind of line is formatted is described with
+// the kinds, see LineKind.
 //
-// With justify set, extra spaces are added between the words of every line
-// of a paragraph but the last, so that they all have the same width.
+// With justify set, extra spaces are added between the words of every row
+// of a paragraph but the last, so that they all fill the width.
 //
 // The text of a line is shown as it is, whatever is in it. Emphasis is not
 // shown.
@@ -805,8 +725,12 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 
 		default:
 			inEpi = false
-			lines := formatSection(line.Text, maxWidth, justify, true)
-			formatted = append(formatted, lines...)
+			for k, row := range rows(line.Text, maxWidth-len(paragraphIndent), maxWidth, justify) {
+				if k == 0 && row != "" {
+					row = paragraphIndent + row
+				}
+				formatted = append(formatted, row)
+			}
 		}
 	}
 
