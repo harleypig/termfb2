@@ -41,9 +41,14 @@ func (e *DamagedError) Unwrap() error {
 	return e.Err
 }
 
-// BookInfo is a short description of an FB2 book. Only a few tags are read:
-// the title, the first and last name of the author, the sequence, the genre
-// and the language of the text (not the original language of the book).
+// BookInfo is a short description of an FB2 book. Only a few tags are read,
+// and only from <title-info>, which describes the book itself: the title, the
+// first and last name of the author, the sequence, the genre and the language
+// of the text (not the original language of the book).
+//
+// A book can have several authors, genres and sequences. The first of each
+// is taken: the first author that has a first or a last name, and the first
+// genre and the first sequence that have a name at all.
 type BookInfo struct {
 	FirstName string
 	LastName  string
@@ -243,6 +248,10 @@ func isInside(path []string, sectionName string) bool {
 	return false
 }
 
+// A paragraph that holds nothing but this character is how a book asks for
+// an empty line when the tool that made it does not use <empty-line>.
+const noBreakSpace = " "
+
 // squeezeSpaces turns line breaks and tabs into spaces and every run of
 // spaces into a single one. These four characters are all the white space
 // XML knows, and all that is white space to the parser.
@@ -278,10 +287,6 @@ type lineBuilder struct {
 	// How many emphasis tags are open, and where in the text the outermost
 	// one began.
 	emOpen, emStart int
-
-	// The space at the end of the text is white space that stood alone
-	// between two tags. It is not emphasised, whatever tags it stood in.
-	loose bool
 }
 
 // reset starts a new line of the given kind.
@@ -298,7 +303,6 @@ func (b *lineBuilder) add(s string) {
 		s = strings.TrimPrefix(s, " ")
 	}
 	b.text += s
-	b.loose = false
 }
 
 // space adds the white space that is all there is between two tags: one
@@ -310,7 +314,6 @@ func (b *lineBuilder) space() {
 		return
 	}
 	b.text += " "
-	b.loose = true
 }
 
 // content returns the text of the line as it is now: without the space at
@@ -337,31 +340,36 @@ func (b *lineBuilder) emphasisOff() {
 	}
 }
 
-// endSpan notes the text since the beginning of emphasis as emphasised.
+// endSpan notes the text since the beginning of emphasis as emphasised:
+// from its first character that is not a space to its last one. A space
+// stands between words, in emphasis or not, and is no part of what is
+// emphasised; with nothing but a space there is nothing emphasised.
 func (b *lineBuilder) endSpan() {
-	end := len(b.text)
-	if b.loose {
+	start, end := b.emStart, len(b.text)
+	for start < end && b.text[start] == ' ' {
+		start++
+	}
+	for end > start && b.text[end-1] == ' ' {
 		end--
 	}
-	if b.emStart < end {
-		b.emphasis = append(b.emphasis, Span{Start: b.emStart, End: end})
+	if start < end {
+		b.emphasis = append(b.emphasis, Span{Start: start, End: end})
 	}
 }
 
-// line returns the line as it is now. Without text it is no line: see
-// ParseBook.
+// line returns the line as it is now. Without text it is no line, and with
+// nothing but non-breaking spaces it is an empty one: see ParseBook.
 func (b *lineBuilder) line() Line {
 	if b.emOpen > 0 {
 		b.emOpen = 0
 		b.endSpan()
 	}
 
-	// The space at the end of the text is not in the line, so it is not
-	// emphasised either. Only the last emphasised part can reach it, and
-	// that part has more in it than the space: add never adds a space alone.
+	// The space at the end of the text is not in the line. No emphasised
+	// part reaches it: see endSpan.
 	text := b.content()
-	if n := len(b.emphasis); n > 0 && b.emphasis[n-1].End > len(text) {
-		b.emphasis[n-1].End = len(text)
+	if text != "" && strings.Trim(text, " "+noBreakSpace) == "" {
+		return Line{Kind: EmptyLine}
 	}
 	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis}
 }
@@ -404,7 +412,9 @@ func (b *lineBuilder) line() Line {
 // A SectionStart and an EmptyLine have no text, and every other line has
 // some: a tag without text, as "<p></p>" or "<p><emphasis> </emphasis></p>",
 // is no line, in a title and in an epigraph as anywhere else. An empty line
-// is where the book asks for one with <empty-line>.
+// is where the book asks for one: with <empty-line>, or with a paragraph that
+// holds nothing but non-breaking spaces, "<p>&#160;</p>". The EPUB parser
+// reads such a paragraph in the same way.
 //
 // Only what is inside a <body> is the text of the book. The description is
 // not: the paragraphs of its annotation, an <empty-line> between them, or a
@@ -414,7 +424,8 @@ func (b *lineBuilder) line() Line {
 // and line breaks squeezed into one space, and nothing else: no tag of any kind
 // is written into it, so a book is free to hold any characters. Text that is
 // emphasised, <emphasis> or <strong> in FB2, is listed in Emphasis by its
-// place in the text.
+// place in the text. An emphasised part does not begin or end with a space:
+// in "a<emphasis> b </emphasis>c" it is the "b" of the line "a b c".
 //
 // White space that is all there is between two tags is one space if text of
 // the same line stands before it and after it, as in "<emphasis>two</emphasis>
@@ -442,6 +453,8 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 	decoder.CharsetReader = charset.NewReaderLabel
 
 	var curr lineBuilder
+	// The author of the book has been read: see BookInfo.
+	haveAuthor := false
 	for {
 		t, err := decoder.Token()
 		if err == io.EOF {
@@ -474,9 +487,15 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 			} else if isInline(se.Name.Local) {
 				// the line collected so far goes on
 			} else if se.Name.Local == "sequence" {
-				for i := 0; i < len(se.Attr); i++ {
-					if se.Attr[i].Name.Local == "name" {
-						binfo.Sequence = se.Attr[i].Value
+				// Only the sequence of the book itself: <publish-info> has
+				// the publisher's, and <src-title-info> that of the
+				// original. The first one with a name; a sequence inside it
+				// is a part of that one.
+				if binfo.Sequence == "" && isInBookInfo(tags) {
+					for i := 0; i < len(se.Attr); i++ {
+						if se.Attr[i].Name.Local == "name" {
+							binfo.Sequence = strings.Trim(squeezeSpaces(se.Attr[i].Value), " ")
+						}
 					}
 				}
 			} else {
@@ -506,11 +525,24 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				// the block the tag is in ends the line
 			} else if isInBookInfo(tags) {
 				if se.Name.Local == "genre" {
-					binfo.Genre = curr.content()
+					// the first one that is not empty
+					if binfo.Genre == "" {
+						binfo.Genre = curr.content()
+					}
 				} else if se.Name.Local == "first-name" && isInside(tags, "author") {
-					binfo.FirstName = curr.content()
+					if !haveAuthor {
+						binfo.FirstName = curr.content()
+					}
 				} else if se.Name.Local == "last-name" && isInside(tags, "author") {
-					binfo.LastName = curr.content()
+					if !haveAuthor {
+						binfo.LastName = curr.content()
+					}
+				} else if se.Name.Local == "author" {
+					// The first author with a name is the author. One who
+					// has only a nickname leaves the place to the next.
+					if binfo.FirstName != "" || binfo.LastName != "" {
+						haveAuthor = true
+					}
 				} else if se.Name.Local == "book-title" {
 					binfo.Title = curr.content()
 				} else if se.Name.Local == "lang" {
@@ -520,8 +552,9 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
 					curr.emphasisOff()
 				} else {
-					// A tag without text is no line.
-					if line := curr.line(); line.Text != "" {
+					// A tag without text is no line, unless it asks for an
+					// empty one.
+					if line := curr.line(); line.Text != "" || line.Kind == EmptyLine {
 						lines = append(lines, line)
 					}
 					curr.reset(Paragraph)
@@ -530,6 +563,11 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				curr.reset(Paragraph)
 			}
 		case xml.CharData:
+			// A CDATA section can hold nothing at all, and then it is
+			// nothing: "a<![CDATA[]]>b" is "ab".
+			if len(se) == 0 {
+				break
+			}
 			// Nothing but white space is one space at most.
 			if s := squeezeSpaces(string(se)); s != "" && s != " " {
 				curr.add(s)

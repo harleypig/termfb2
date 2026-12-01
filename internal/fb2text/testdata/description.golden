@@ -1,0 +1,305 @@
+== info
+{FirstName:Ann LastName:First Title:A Full Description Sequence:The Book's Own Series Language:en Genre:sf_space}
+== parsed
+title |A Full Description|
+empty line
+title |A book in two series, by two authors|
+section
+title |Empty lines|
+paragraph |This paragraph is followed by one that holds nothing but a non-breaking space.|
+empty line
+paragraph |That was an empty line, like the next one, which is asked for with a tag.|
+empty line
+paragraph |A non-breaking space between a number and its unit stays: 10 km.|
+section
+title |Emphasis and its spaces|
+paragraph |Here the emphasis has its spaces inside, and here on both sides.| [5:17 "the emphasis"] [45:49 "here"]
+section
+title |Character data|
+paragraph |An empty section of character data adds nothing, and one with text is text: if a < b && b > c.|
+== width 30 justify false
+|      A Full Description      |
+|  |
+|A book in  two series, by  two|
+|authors|
+||
+|         Empty lines          |
+|  This paragraph is followed|
+|by one that holds nothing but|
+|a non-breaking space.|
+|  |
+|  That was an empty line,|
+|like the next one, which is|
+|asked for with a tag.|
+|  |
+|  A non-breaking space|
+|between a number and its unit|
+|stays: 10 km.|
+||
+|   Emphasis and its spaces    |
+|  Here the emphasis has its|
+|spaces inside, and here on|
+|both sides.|
+||
+|        Character data        |
+|  An empty section of|
+|character data adds nothing,|
+|and one with text is text: if|
+|a < b && b > c.|
+== width 30 justify true
+|      A Full Description      |
+|  |
+|A book in  two series, by  two|
+|authors|
+||
+|         Empty lines          |
+|  This paragraph  is  followed|
+|by one that holds nothing  but|
+|a non-breaking space.|
+|  |
+|  That  was  an  empty   line,|
+|like the  next one,  which  is|
+|asked for with a tag.|
+|  |
+|  A     non-breaking     space|
+|between a number and its  unit|
+|stays: 10 km.|
+||
+|   Emphasis and its spaces    |
+|  Here the  emphasis  has  its|
+|spaces  inside,  and  here  on|
+|both sides.|
+||
+|        Character data        |
+|  An    empty    section    of|
+|character data  adds  nothing,|
+|and one with text is text:  if|
+|a < b && b > c.|
+== width 33 justify false
+|       A Full Description        |
+|  |
+|A book  in  two  series,  by  two|
+|authors|
+||
+|           Empty lines           |
+|  This paragraph is followed by|
+|one that holds nothing but a|
+|non-breaking space.|
+|  |
+|  That was an empty line, like|
+|the next one, which is asked for|
+|with a tag.|
+|  |
+|  A non-breaking space between a|
+|number and its unit stays: 10 km.|
+||
+|     Emphasis and its spaces     |
+|  Here the emphasis has its|
+|spaces inside, and  here on  both|
+|sides.|
+||
+|         Character data          |
+|  An empty section of character|
+|data adds nothing, and one with|
+|text is text: if a < b && b > c.|
+== width 33 justify true
+|       A Full Description        |
+|  |
+|A book  in  two  series,  by  two|
+|authors|
+||
+|           Empty lines           |
+|  This paragraph  is followed  by|
+|one  that  holds  nothing  but  a|
+|non-breaking space.|
+|  |
+|  That was  an empty  line,  like|
+|the next one, which is asked  for|
+|with a tag.|
+|  |
+|  A non-breaking space between  a|
+|number and its unit stays: 10 km.|
+||
+|     Emphasis and its spaces     |
+|  Here  the   emphasis  has   its|
+|spaces inside, and  here on  both|
+|sides.|
+||
+|         Character data          |
+|  An empty  section of  character|
+|data adds nothing,  and one  with|
+|text is text: if a < b && b > c.|
+== width 80 justify false
+|                               A Full Description                               |
+|  |
+|                      A book in two series, by two authors                      |
+||
+|                                  Empty lines                                   |
+|  This paragraph is followed by one that holds nothing but a non-breaking space.|
+|  |
+|  That was an empty line, like the next one, which is asked for with a tag.|
+|  |
+|  A non-breaking space between a number and its unit stays: 10 km.|
+||
+|                            Emphasis and its spaces                             |
+|  Here the emphasis has its spaces inside, and here on both sides.|
+||
+|                                 Character data                                 |
+|  An empty section of character data adds nothing, and one with text is text:|
+|if a < b && b > c.|
+== width 80 justify true
+|                               A Full Description                               |
+|  |
+|                      A book in two series, by two authors                      |
+||
+|                                  Empty lines                                   |
+|  This paragraph is followed by one that holds nothing but a non-breaking space.|
+|  |
+|  That was an empty line, like the next one, which is asked for with a tag.|
+|  |
+|  A non-breaking space between a number and its unit stays: 10 km.|
+||
+|                            Emphasis and its spaces                             |
+|  Here the emphasis has its spaces inside, and here on both sides.|
+||
+|                                 Character data                                 |
+|  An empty section of character  data adds nothing, and  one with text is  text:|
+|if a < b && b > c.|
+== width 20 justify false
+| A Full Description |
+|  |
+|A book in two series,|
+|by two authors|
+||
+|    Empty lines     |
+|  This paragraph is|
+|followed by one|
+|that holds nothing|
+|but  a  non-breaking|
+|space.|
+|  |
+|  That was an empty|
+|line, like the next|
+|one, which is asked|
+|for with a tag.|
+|  |
+|  A non-breaking|
+|space between a|
+|number and its unit|
+|stays: 10 km.|
+||
+|Emphasis   and   its|
+|spaces|
+|  Here the emphasis|
+|has its spaces|
+|inside, and here on|
+|both sides.|
+||
+|   Character data   |
+|  An empty section|
+|of character data|
+|adds nothing, and|
+|one with text is|
+|text: if a < b && b|
+|> c.|
+== width 20 justify true
+| A Full Description |
+|  |
+|A book in two series,|
+|by two authors|
+||
+|    Empty lines     |
+|  This paragraph  is|
+|followed   by    one|
+|that  holds  nothing|
+|but  a  non-breaking|
+|space.|
+|  |
+|  That was an  empty|
+|line, like the  next|
+|one, which is  asked|
+|for with a tag.|
+|  |
+|  A     non-breaking|
+|space   between    a|
+|number and its  unit|
+|stays: 10 km.|
+||
+|Emphasis   and   its|
+|spaces|
+|  Here the  emphasis|
+|has    its    spaces|
+|inside, and here  on|
+|both sides.|
+||
+|   Character data   |
+|  An  empty  section|
+|of  character   data|
+|adds  nothing,   and|
+|one  with  text   is|
+|text: if a < b &&  b|
+|> c.|
+== width 25 justify false
+|   A Full Description    |
+|  |
+|A book in two series, by|
+|two authors|
+||
+|       Empty lines       |
+|  This paragraph is|
+|followed by one that|
+|holds nothing but a|
+|non-breaking space.|
+|  |
+|  That was an empty|
+|line, like the next one,|
+|which is asked for with|
+|a tag.|
+|  |
+|  A non-breaking space|
+|between a number and its|
+|unit stays: 10 km.|
+||
+| Emphasis and its spaces |
+|  Here the emphasis has|
+|its spaces inside, and|
+|here on both sides.|
+||
+|     Character data      |
+|  An empty section of|
+|character data adds|
+|nothing, and one with|
+|text is text: if a < b|
+|&& b > c.|
+== width 25 justify true
+|   A Full Description    |
+|  |
+|A book in two series, by|
+|two authors|
+||
+|       Empty lines       |
+|  This    paragraph    is|
+|followed  by   one   that|
+|holds   nothing   but   a|
+|non-breaking space.|
+|  |
+|  That   was   an   empty|
+|line, like the next  one,|
+|which is  asked for  with|
+|a tag.|
+|  |
+|  A  non-breaking   space|
+|between a number and  its|
+|unit stays: 10 km.|
+||
+| Emphasis and its spaces |
+|  Here the  emphasis  has|
+|its  spaces  inside,  and|
+|here on both sides.|
+||
+|     Character data      |
+|  An  empty  section   of|
+|character    data    adds|
+|nothing,  and  one   with|
+|text is  text: if  a <  b|
+|&& b > c.|

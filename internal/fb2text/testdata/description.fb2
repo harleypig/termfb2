@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+  <description>
+    <title-info>
+      <genre>sf_space</genre>
+      <genre>adventure</genre>
+      <author>
+        <nickname>anon</nickname>
+      </author>
+      <author>
+        <first-name>Ann</first-name>
+        <middle-name>B.</middle-name>
+        <last-name>First</last-name>
+      </author>
+      <author>
+        <first-name>Carl</first-name>
+        <last-name>Second</last-name>
+      </author>
+      <book-title>A Full Description</book-title>
+      <annotation>
+        <p>The annotation is not text of the book.</p>
+        <p>&#160;</p>
+      </annotation>
+      <lang>en</lang>
+      <src-lang>ru</src-lang>
+      <translator>
+        <first-name>Dora</first-name>
+        <last-name>Translator</last-name>
+      </translator>
+      <sequence name="  The Book's Own   Series " number="2">
+        <sequence name="Part Two" number="1"/>
+      </sequence>
+      <sequence name="Another Series" number="7"/>
+    </title-info>
+    <src-title-info>
+      <genre>prose</genre>
+      <author>
+        <first-name>Анна</first-name>
+        <last-name>Первая</last-name>
+      </author>
+      <book-title>Полное описание</book-title>
+      <lang>ru</lang>
+      <sequence name="Серия оригинала" number="2"/>
+    </src-title-info>
+    <document-info>
+      <author>
+        <first-name>File</first-name>
+        <last-name>Maker</last-name>
+      </author>
+      <program-used>hand</program-used>
+      <date>2026-11-30</date>
+      <id>description-sample</id>
+      <version>1.0</version>
+    </document-info>
+    <publish-info>
+      <book-name>A Full Description, Paperback</book-name>
+      <publisher>Publisher</publisher>
+      <year>2026</year>
+      <sequence name="The Publisher's Library" number="40"/>
+    </publish-info>
+  </description>
+  <body>
+    <title>
+      <p>A Full Description</p>
+      <p>&#160;</p>
+      <p>A book in two series, by two authors</p>
+    </title>
+    <section>
+      <title>
+        <p>Empty lines</p>
+      </title>
+      <p>This paragraph is followed by one that holds nothing but a non-breaking space.</p>
+      <p>&#160;</p>
+      <p>That was an empty line, like the next one, which is asked for with a tag.</p>
+      <empty-line/>
+      <p>A non-breaking space between a number and its unit stays: 10&#160;km.</p>
+    </section>
+    <section>
+      <title>
+        <p>Emphasis and its spaces</p>
+      </title>
+      <p>Here<emphasis> the emphasis </emphasis>has its spaces inside, and <strong> here </strong> on both sides.</p>
+    </section>
+    <section>
+      <title>
+        <p>Character data</p>
+      </title>
+      <p>An empty section of character data adds noth<![CDATA[]]>ing, and one with text is text: <![CDATA[if a < b && b > c]]>.</p>
+    </section>
+  </body>
+</FictionBook>

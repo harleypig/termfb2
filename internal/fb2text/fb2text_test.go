@@ -392,7 +392,8 @@ func TestParseBookSpaceBetweenTags(t *testing.T) {
 
 	// One space where emphasis begins or ends between two spaces. There
 	// were two as long as a mark of the emphasis stood between them (#89).
-	checkLines(t, p("a <emphasis> b </emphasis> c"), "{{section}}", "a {{emon}}b {{emoff}}c")
+	// The space is not emphasised (#100).
+	checkLines(t, p("a <emphasis> b </emphasis> c"), "{{section}}", "a {{emon}}b{{emoff}} c")
 	checkLines(t, p("a <strong> <emphasis> b</emphasis></strong>"), "{{section}}", "a {{emon}}b{{emoff}}")
 }
 
@@ -429,8 +430,13 @@ func TestParseBookSpacesAroundText(t *testing.T) {
 		{Kind: SectionStart}, {Text: "a b", Emphasis: []Span{{0, 1}}},
 		{Kind: SectionStart}, {Text: "Это важно", Emphasis: []Span{{7, 17}}},
 	})
-	// A space inside the line stays where it is, emphasised or not.
-	checkLines(t, p(" a<emphasis> b </emphasis>c "), "{{section}}", "a{{emon}} b {{emoff}}c")
+	// A space inside the line stays where it is, but it is not emphasised
+	// where emphasis begins or ends with it (#100): what is emphasised is
+	// the words. The spaces between emphasised words are.
+	checkLines(t, p(" a<emphasis> b </emphasis>c "), "{{section}}", "a {{emon}}b{{emoff}} c")
+	checkLines(t, p("a<emphasis> b  c </emphasis>d"), "{{section}}", "a {{emon}}b c{{emoff}} d")
+	checkLines(t, p("a<emphasis> <strong> b</strong> </emphasis> <emphasis>c </emphasis>"), "{{section}}", "a {{emon}}b{{emoff}} {{emon}}c{{emoff}}")
+	checkLines(t, p("a <emphasis>b</emphasis> <strong> </strong> c"), "{{section}}", "a {{emon}}b{{emoff}} c")
 
 	// in every kind of line
 	checkLines(t, "<title><p> A title </p></title>"+
