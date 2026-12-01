@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -63,7 +64,12 @@ func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 		return err
 	}
 
-	shown := show(newDisplay(conf, session, view, term.width, term.height), term.in, term.out)
+	// A terminal that is closed under the program ends the display, and
+	// does not end the process before the place is saved.
+	hangup, stopWatching := watchHangup()
+	defer stopWatching()
+
+	shown := show(newDisplay(conf, session, view, term.width, term.height), term.in, term.out, hangup)
 
 	// Whatever happened to the display, the place in the book is saved: a
 	// terminal that went away must not cost it.
@@ -71,10 +77,10 @@ func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 }
 
 // show runs the display on a terminal that is read from in and drawn on
-// out, and returns when the program is closed. The error is nil if the user
-// closed it or the program was asked to end; the terminal is as it was
-// before in every case.
-func show(display display, in io.Reader, out io.Writer) error {
+// out, and returns when the program is closed. Something sent on hangup
+// closes it as well. The error is nil if the user closed it or the program
+// was asked to end; the terminal is as it was before in every case.
+func show(display display, in io.Reader, out io.Writer, hangup <-chan os.Signal) error {
 	program := tea.NewProgram(display,
 		tea.WithInput(in),
 		tea.WithOutput(out),
@@ -87,11 +93,29 @@ func show(display display, in io.Reader, out io.Writer) error {
 		tea.WithColorProfile(colorprofile.ANSI),
 	)
 
+	hungUp := false
+	ended, watched := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(watched)
+		select {
+		case <-hangup:
+			hungUp = true
+			// as the UI library does with SIGTERM; Send returns once the
+			// program has ended, also if it ended before taking this
+			program.Send(tea.QuitMsg{})
+		case <-ended:
+		}
+	}()
+
 	_, err := program.Run()
+	close(ended)
+	<-watched
+
 	// An interrupt from outside (SIGINT; Ctrl+C is a key here) ends the
 	// program like a request to end it (SIGTERM) does: it is no failure of
-	// the display.
-	if err == nil || errors.Is(err, tea.ErrInterrupted) {
+	// the display. Neither is what failed on a terminal that was closed under
+	// it, which nothing could be drawn on any more.
+	if err == nil || errors.Is(err, tea.ErrInterrupted) || hungUp {
 		return nil
 	}
 	return fmt.Errorf("the terminal UI stopped: %w", err)
