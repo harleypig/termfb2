@@ -215,6 +215,7 @@ func TestReaderF2OpensTheLibrary(t *testing.T) {
 	r.Press("Down", "Down")
 	r.WaitAt(2)
 
+	needsLibrary(t)
 	r.Press("F2")
 	r.WaitTitle("Book list []")
 
@@ -518,6 +519,7 @@ func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 		// not protected from that). The second time there is no library
 		// to close any more, and the reader is asked to close.
 		"the library closed twice": func(r *readerView) {
+			needsLibrary(r.t)
 			r.Press("F2")
 			r.WaitTitle("Book list [")
 			r.Press("C-q", "Enter")
@@ -537,6 +539,7 @@ func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 				t.Fatal("the program ended")
 			}
 			// the library still opens, and closes
+			needsLibrary(t)
 			r.Press("F2")
 			r.WaitTitle("Book list [")
 			r.Press("Escape")

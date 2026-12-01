@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"testing"
+	"unicode/utf8"
 )
 
 // The terminal of Linux and macOS: a tmux session of a fixed size. tmux
@@ -107,15 +109,86 @@ func (t *tmuxTerminal) Resize(cols, rows int) error {
 }
 
 func (t *tmuxTerminal) Screen() (string, error) {
-	return t.tmux("capture-pane", "-p")
+	return t.capture()
 }
 
 func (t *tmuxTerminal) Colours(first, last int) (string, error) {
-	args := []string{"capture-pane", "-p", "-e", "-S", strconv.Itoa(first)}
+	args := []string{"-e", "-S", strconv.Itoa(first)}
 	if last >= 0 {
 		args = append(args, "-E", strconv.Itoa(last))
 	}
-	return t.tmux(args...)
+	return t.capture(args...)
+}
+
+// capture returns the screen as "tmux capture-pane -p" with these arguments
+// hands it back, with the cells that tmux keeps as a tab written as the
+// cells without a character that they are on the screen (expandTabs).
+func (t *tmuxTerminal) capture(args ...string) (string, error) {
+	// the width of the screen first, in the same call, so that the two
+	// belong together also while the terminal is resized
+	command := append([]string{"display-message", "-p", "#{pane_width}", ";", "capture-pane", "-p"}, args...)
+	out, err := t.tmux(command...)
+	if err != nil {
+		return "", err
+	}
+	width, screen, _ := strings.Cut(out, "\n")
+	cols, err := strconv.Atoi(strings.TrimSpace(width))
+	if err != nil {
+		return "", fmt.Errorf("tmux %s: no width of the screen in %q", strings.Join(command, " "), out)
+	}
+
+	lines := strings.Split(screen, "\n")
+	for i, line := range lines {
+		lines[i] = expandTabs(line, cols)
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// expandTabs returns a line of the screen as capture-pane wrote it, of a
+// screen that is cols cells wide, with every tab in it as the cells without
+// a character that the tab stands for.
+//
+// A program may move the cursor to the right with a tab character instead of
+// an escape sequence; the display that is written with Bubble Tea does, the
+// one drawn with clui never did. A newer tmux does not take such a tab for a
+// move only: where the cursor passes cells without a character, it keeps
+// them as a tab, and capture-pane writes a tab for them where an older tmux
+// writes the spaces. (Seen with tmux 3.6a, on the runners of GitHub; tmux
+// 3.4 writes spaces.) What is on the screen is the same in both: a tab goes
+// to the next column that is a multiple of eight, and not past the last
+// column of the screen.
+//
+// The escape sequences of "capture-pane -e", which select colours, take no
+// cell.
+func expandTabs(line string, cols int) string {
+	if !strings.Contains(line, "\t") {
+		return line
+	}
+
+	var out strings.Builder
+	col := 0
+	for len(line) > 0 {
+		if strings.HasPrefix(line, "\x1b[") {
+			if end := strings.IndexByte(line, 'm'); end >= 0 {
+				out.WriteString(line[:end+1])
+				line = line[end+1:]
+				continue
+			}
+		}
+
+		r, size := utf8.DecodeRuneInString(line)
+		line = line[size:]
+		if r != '\t' {
+			out.WriteRune(r)
+			col += runeWidth(r)
+			continue
+		}
+		next := min((col/8+1)*8, cols-1)
+		for ; col < next; col++ {
+			out.WriteByte(' ')
+		}
+	}
+	return out.String()
 }
 
 func (t *tmuxTerminal) Exit() (code int, ended bool, err error) {
@@ -183,4 +256,40 @@ func startShell(c shell) (terminal, error) {
 func terminalFlag(t terminal, name string) (string, error) {
 	out, err := t.(*tmuxTerminal).tmux("display-message", "-p", "#{"+name+"}")
 	return strings.TrimSpace(out), err
+}
+
+// The terminal of the tests reads a tab that tmux kept as the cells it
+// stands for, whatever is in front of it on the line.
+func TestTmuxTabsAreTheCellsTheyStandFor(t *testing.T) {
+	blank := func(n int) string { return strings.Repeat(" ", n) }
+	for _, tt := range []struct {
+		name, line string
+		cols       int
+		want       string
+	}{
+		{"no tab", "║  Short.   ║", 80, "║  Short.   ║"},
+		// as tmux 3.6a wrote a row of the reader: the text ends in column
+		// 57, the tabs go to 64, 72 and to the last column, 79
+		{"to the border", "║" + blank(26) + "be wrapped onto several lines.\t\t\t║", 80,
+			"║" + blank(26) + "be wrapped onto several lines." + blank(22) + "║"},
+		{"at 40 columns", "║very long title.\t\t\t║", 40, "║very long title." + blank(22) + "║"},
+		{"from the first column", "\t\tx", 80, blank(16) + "x"},
+		{"from a column that is a multiple of eight", "12345678\tx", 80, "12345678" + blank(8) + "x"},
+		{"between words", "║a\tb\tc║", 80, "║a" + blank(6) + "b" + blank(7) + "c║"},
+		// a letter of two bytes is one cell, a wide character two
+		{"after Russian text", "║Война\tи мир║", 80, "║Война" + blank(2) + "и мир║"},
+		{"after wide characters", "║中文\tx║", 80, "║中文" + blank(3) + "x║"},
+		// the sequences that select colours are no cells
+		{"with colours", "║\x1b[32m\x1b[44m  Jane\t\tDoe\x1b[39m\x1b[49m║", 80,
+			"║\x1b[32m\x1b[44m  Jane" + blank(1) + blank(8) + "Doe\x1b[39m\x1b[49m║"},
+		{"in the last column", "1234567\t", 8, "1234567"},
+	} {
+		got := expandTabs(tt.line, tt.cols)
+		if got != tt.want {
+			t.Errorf("%s: expandTabs(%q, %d) = %q, want %q", tt.name, tt.line, tt.cols, got, tt.want)
+		}
+		if strings.Contains(got, "\t") {
+			t.Errorf("%s: a tab is left in %q", tt.name, got)
+		}
+	}
 }

@@ -353,6 +353,7 @@ func (s *Session) WaitLibrary(what string, ok func(v libraryView) bool) libraryV
 // OpenLibrary presses F2 in the reader and waits for the dialog.
 func (s *Session) OpenLibrary() libraryView {
 	s.t.Helper()
+	needsLibrary(s.t)
 	s.Press("F2")
 	return s.WaitLibrary("open", nil)
 }

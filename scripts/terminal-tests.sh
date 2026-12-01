@@ -19,6 +19,15 @@
 #            pseudo-console. It needs nothing but Go; it is the same as
 #            go test -tags terminal ./internal/termtest
 #   both     one after the other.
+#
+# Two environment variables of the tests (see internal/termtest/doc.go) are
+# handed on to the tests wherever they run, the Linux subsystem included:
+#
+#   TERMFB2_UI=tea        test the display that is written with Bubble Tea
+#                         instead of the one the program uses (issue #19)
+#   TERMFB2_KNOWN_BUGS=1  run the tests that are skipped for a known bug too
+#
+#   TERMFB2_UI=tea scripts/terminal-tests.sh both
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -51,7 +60,10 @@ run_wsl() {
     esac
   done
 
-  MSYS_NO_PATHCONV=1 wsl.exe --cd "$pkg" -e env "TERMFB2_BIN=$pkg/.wsl/termfb2" \
+  # WSLENV names the variables of Windows that the Linux subsystem is given;
+  # one that is not set here is not set there.
+  WSLENV="${WSLENV:+$WSLENV:}TERMFB2_UI:TERMFB2_KNOWN_BUGS" MSYS_NO_PATHCONV=1 \
+    wsl.exe --cd "$pkg" -e env "TERMFB2_BIN=$pkg/.wsl/termfb2" \
     ./.wsl/termtest.test -test.v "${flags[@]}"
 }
 

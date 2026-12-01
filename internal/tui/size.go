@@ -1,24 +1,20 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	ui "github.com/VladimirMarkelov/clui"
+	"github.com/harleypig/termfb2/internal/app"
 	term "github.com/nsf/termbox-go"
 )
 
-// The smallest terminal the program can be used in, in columns and rows. In
-// a smaller one the windows would be cut or empty, so a notice is shown
-// instead (see sizeGuard).
-//
-// The size is the one the library dialog needs: a frame of one cell at each
-// side around a table that is as large as the smallest reader, and one row
-// more for the line under the table. The reader alone would fit into one row
-// less.
+// The smallest terminal the program can be used in, the test for it and the
+// notice for a smaller one are the application's (app.MinTerminalWidth and
+// the others): every display has to agree on them. They keep their names
+// here for what is written against this package.
 const (
-	MinTerminalWidth  = 27
-	MinTerminalHeight = 17
+	MinTerminalWidth  = app.MinTerminalWidth
+	MinTerminalHeight = app.MinTerminalHeight
 )
 
 // The smallest size of the reader widget and of the table of the library:
@@ -30,16 +26,15 @@ const (
 )
 
 // TerminalTooSmall tells whether a terminal of this size is too small for
-// the program.
+// the program (app.TerminalTooSmall).
 func TerminalTooSmall(width, height int) bool {
-	return width < MinTerminalWidth || height < MinTerminalHeight
+	return app.TerminalTooSmall(width, height)
 }
 
 // TooSmallMessage is what is shown in a terminal of this size that is too
-// small. The most important part comes first: often only the beginning fits.
+// small (app.TooSmallMessage).
 func TooSmallMessage(width, height int) string {
-	return fmt.Sprintf("Terminal too small: %dx%d. Needs %dx%d or more. Ctrl+Q twice quits.",
-		width, height, MinTerminalWidth, MinTerminalHeight)
+	return app.TooSmallMessage(width, height)
 }
 
 // wrapWords breaks text into at most height lines of at most width

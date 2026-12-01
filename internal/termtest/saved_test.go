@@ -397,6 +397,7 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down")
 	s.WaitTitle("[3/33]")
+	needsLibrary(t)
 	s.Press("F2")
 	s.WaitTitle("Book list []")
 	s.Press("Escape")

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -699,8 +698,10 @@ func showReader(controls *ControlList) {
 // ErrNoTerminal is the error of Run when the terminal UI cannot be started:
 // the program is not run from a terminal at all, or the terminal is of a
 // type that cannot be drawn on. The error Run returns wraps it and adds the
-// reason as far as it is known (see noTerminalReason).
-var ErrNoTerminal = errors.New("cannot start the terminal UI")
+// reason as far as it is known (see noTerminalReason). It is the
+// application's error (app.ErrNoTerminal), the same for every display, under
+// the name it always had here.
+var ErrNoTerminal = app.ErrNoTerminal
 
 // startUI and stopUI switch the terminal to the UI and back (see console.go).
 // They are variables so that tests can run without a terminal.

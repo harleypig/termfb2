@@ -83,6 +83,7 @@ func TestLibraryOpensAndCloses(t *testing.T) {
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle("The Golden Sample")
 
+	needsLibrary(t)
 	s.Press("F2")
 	screen := s.WaitTitle("Book list []")
 	if header := strings.Join(screen, "\n"); !strings.Contains(header, "Author") || !strings.Contains(header, "Title") {

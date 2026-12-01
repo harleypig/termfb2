@@ -224,6 +224,7 @@ func TestColourTagsInTheReaderText(t *testing.T) {
 // The colours of the configuration are the colours of all of the text, also
 // after a tag.
 func TestColourTagsInTheReaderTextWithColours(t *testing.T) {
+	needsTextColourInBlankCells(t)
 	r := tagReader(t, tagTextBook(), readerOptions{Conf: "textColor = green\nbackColor = blue\n"})
 	r.WaitAt(0)
 
