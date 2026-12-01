@@ -120,8 +120,11 @@ func (db *FileDb) ReadDatabase() error {
 }
 
 // UpdateBookInDb saves the reading position of a book, adding the book to the
-// library, with the details from bookInfo, if it is not there yet. bookInfo is
-// not used for a book that is already in the library.
+// library, with the details from bookInfo, if it is not there yet. Of a book
+// that is already in the library, only the number of the book in its series
+// is taken from bookInfo, and only if the series is the one of the record:
+// so a record written before the number was kept gets it when its book is
+// next opened. bookInfo may be nil for such a book.
 //
 // pos is the line the book is left at, counted from 0, and length the number
 // of its lines. A book whose position is its last line is completed: the time
@@ -138,7 +141,9 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 	book, found := db.byPath[bookPath]
 	if found {
 		completeNow := atEnd && book.Completed == ""
-		if book.LineLast == pos && book.LineTotal == length && !completeNow {
+		newNumber := bookInfo != nil && bookInfo.Sequence == book.Sequence &&
+			bookInfo.SequenceNumber != book.SequenceNumber
+		if book.LineLast == pos && book.LineTotal == length && !completeNow && !newNumber {
 			return nil
 		}
 
@@ -149,6 +154,9 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		updated.LineTotal = length
 		if completeNow {
 			updated.Completed = now
+		}
+		if newNumber {
+			updated.SequenceNumber = bookInfo.SequenceNumber
 		}
 
 		if err := db.store.write(updated.Id, &updated); err != nil {
@@ -166,6 +174,7 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		book.FirstName = bookInfo.FirstName
 		book.LastName = bookInfo.LastName
 		book.Sequence = bookInfo.Sequence
+		book.SequenceNumber = bookInfo.SequenceNumber
 		book.Language = bookInfo.Language
 		book.Genre = bookInfo.Genre
 		book.FilePath = bookPath
@@ -223,7 +232,7 @@ func (db *FileDb) bookFilter() []*common.BookRecord {
 				strings.Contains(strings.ToLower(b.LastName), flt) ||
 				strings.Contains(strings.ToLower(b.Title), flt) ||
 				strings.Contains(strings.ToLower(b.FilePath), flt) ||
-				strings.Contains(strings.ToLower(b.Sequence), flt) ||
+				strings.Contains(strings.ToLower(b.SequenceText()), flt) ||
 				strings.Contains(strings.ToLower(b.Genre), flt) {
 				list = append(list, b)
 			}
@@ -235,10 +244,11 @@ func (db *FileDb) bookFilter() []*common.BookRecord {
 
 // compareByAuthorTitleSequence is the default book order: by the author's
 // last and first name, then the title, then the sequence, compared with the
-// collator. Books that are equal in all four that way, such as two that
-// differ only in letter case, are ordered by the bytes of the same four, so
-// their order does not depend on the order the records were loaded in. It
-// reports whether b1 must be placed before b2 for the given direction.
+// collator, and then the number in the sequence (see compareSequenceNumbers).
+// Books that are equal in all five that way, such as two that differ only in
+// letter case, are ordered by the bytes of the same five, so their order
+// does not depend on the order the records were loaded in. It reports
+// whether b1 must be placed before b2 for the given direction.
 func (db *FileDb) compareByAuthorTitleSequence(b1, b2 *common.BookRecord, asc bool) bool {
 	pairs := [][2]string{
 		{b1.LastName, b2.LastName},
@@ -247,15 +257,84 @@ func (db *FileDb) compareByAuthorTitleSequence(b1, b2 *common.BookRecord, asc bo
 		{b1.Sequence, b2.Sequence},
 	}
 
-	for _, compare := range []func(s1, s2 string) int{db.collator.CompareString, strings.Compare} {
+	passes := []struct{ text, number func(s1, s2 string) int }{
+		{db.collator.CompareString, compareSequenceNumbers},
+		{strings.Compare, strings.Compare},
+	}
+	for _, pass := range passes {
 		for _, p := range pairs {
-			if c := compare(p[0], p[1]); c != 0 {
+			if c := pass.text(p[0], p[1]); c != 0 {
 				return (c < 0) == asc
 			}
+		}
+		if c := pass.number(b1.SequenceNumber, b2.SequenceNumber); c != 0 {
+			return (c < 0) == asc
 		}
 	}
 
 	return false
+}
+
+// compareSequenceNumbers compares the numbers of two books in a series, like
+// strings.Compare. A number such as "2" or "1.5" is compared by its value,
+// so 2 comes before 10 and "2" and "2.0" are equal. No number comes before
+// every number: the books of a series that have none are usually the ones
+// outside its order, such as a companion book, and a record written before
+// the number was kept has none until its book is opened again. A number that
+// is not a decimal number, such as "II" or the "2.2.1" EPUB 3 allows, cannot
+// be placed among them and comes after them; two such are compared as text.
+func compareSequenceNumbers(n1, n2 string) int {
+	kind := func(n string) int {
+		if n == "" {
+			return 0
+		}
+		if _, _, ok := splitDecimal(n); ok {
+			return 1
+		}
+		return 2
+	}
+
+	k1, k2 := kind(n1), kind(n2)
+	if k1 != k2 {
+		return k1 - k2
+	}
+	if k1 != 1 {
+		return strings.Compare(n1, n2)
+	}
+
+	whole1, frac1, _ := splitDecimal(n1)
+	whole2, frac2, _ := splitDecimal(n2)
+	if len(whole1) != len(whole2) {
+		return len(whole1) - len(whole2)
+	}
+	if c := strings.Compare(whole1, whole2); c != 0 {
+		return c
+	}
+
+	return strings.Compare(frac1, frac2)
+}
+
+// splitDecimal splits a decimal number of digits, with or without a point
+// and more digits after it, into the digits before the point without the
+// zeros they begin with and the digits after it without the zeros they end
+// with. So the parts of two numbers compare as the numbers do, however long
+// they are: the whole parts by length and then as text, the fractions as
+// text. ok is false if n is not such a number.
+func splitDecimal(n string) (whole, frac string, ok bool) {
+	whole, frac, point := strings.Cut(n, ".")
+	allDigits := func(s string) bool {
+		for _, c := range s {
+			if c < '0' || c > '9' {
+				return false
+			}
+		}
+		return s != ""
+	}
+	if !allDigits(whole) || (point && !allDigits(frac)) {
+		return "", "", false
+	}
+
+	return strings.TrimLeft(whole, "0"), strings.TrimRight(frac, "0"), true
 }
 
 // percentRead returns how much of a book is read, from 0 to 100: the number
@@ -281,9 +360,11 @@ func (db *FileDb) compareByField(b1, b2 *common.BookRecord, field string) int {
 	case common.FIELD_PERCENT:
 		return percentRead(b1) - percentRead(b2)
 	case common.FIELD_SEQUENCE:
-		// Sequence is the name of the series. The number of the book in the
-		// series is not stored, so there is nothing numeric to order by.
-		return db.collator.CompareString(b1.Sequence, b2.Sequence)
+		// by the name of the series, and in one series by the number
+		if c := db.collator.CompareString(b1.Sequence, b2.Sequence); c != 0 {
+			return c
+		}
+		return compareSequenceNumbers(b1.SequenceNumber, b2.SequenceNumber)
 	case common.FIELD_FILEPATH:
 		return db.collator.CompareString(b1.FilePath, b2.FilePath)
 	}

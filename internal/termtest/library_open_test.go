@@ -55,9 +55,12 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 	}
 
 	// the author is cut to the 16 characters of its column; Foundation's time
-	// was saved with an offset, and shows as the same time saved in UTC would
+	// was saved with an offset, and shows as the same time saved in UTC would.
+	// Foundation is open, and its book gives it the number 1 in its series,
+	// which its record gets; "Trantor #1" is cut to the 9 characters of the
+	// column.
 	want := [][]string{
-		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor", "sf", shownTime("2023-03-03T10:00:00Z"), "", lib.Path("found.fb2")},
+		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), cut("Trantor #1", 9), "sf", shownTime("2023-03-03T10:00:00Z"), "", lib.Path("found.fb2")},
 		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", shownTime("2020-04-04T10:00:00Z"), shownTime("2020-06-06T10:00:00Z"), lib.Path("zzz.fb2")},
 		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", shownTime("2022-02-02T10:00:00Z"), "", lib.Path("bleak.fb2")},
 		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", shownTime("2024-01-01T10:00:00Z"), shownTime("2019-09-09T10:00:00Z"), lib.Path("anna.fb2")},

@@ -275,19 +275,28 @@ func TestSort(t *testing.T) {
 }
 
 func TestSortByAdded(t *testing.T) {
-	// Added has one-second resolution, so books added in the same test share
-	// a timestamp and fall back to the author order.
-	d := openDb(t, newLibrary(t))
+	// Each book is added at a time of its own, given by the clock of the
+	// store, and not in the order of the author or of the title.
+	times := []time.Time{
+		time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC),
+		time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2024, 1, 2, 3, 4, 6, 0, time.UTC),
+	}
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	addAt := func(at time.Time, path, last, title string) {
+		d.now = func() time.Time { return at }
+		addBook(d, path, "", last, title, "sf", "", 0, 100)
+	}
+	addAt(times[0], pathFoundation, "Asimov", "Foundation")
+	addAt(times[1], pathDandelion, "Bradbury", "Dandelion Wine")
+	addAt(times[2], pathChildhood, "Clarke", "Childhood's End")
+
+	d = openDb(t, dir)
 	d.SetSortMode(common.FIELD_ADDED, true)
-	if n := len(d.FilteredBooks()); n != 3 {
-		t.Fatalf("got %d books, want 3", n)
-	}
-	books := d.FilteredBooks()
-	for i := 1; i < len(books); i++ {
-		if books[i-1].Added > books[i].Added {
-			t.Errorf("books are not ordered by Added: %q before %q", books[i-1].Added, books[i].Added)
-		}
-	}
+	checkTitles(t, "added ascending", d.FilteredBooks(), "Dandelion Wine", "Foundation", "Childhood's End")
+	d.SetSortMode(common.FIELD_ADDED, false)
+	checkTitles(t, "added descending", d.FilteredBooks(), "Childhood's End", "Foundation", "Dandelion Wine")
 }
 
 func TestDeleteBook(t *testing.T) {
@@ -1473,5 +1482,205 @@ func TestSortTiesThatDifferInCase(t *testing.T) {
 			d.SetSortMode(tt.field, tt.asc)
 			checkTitles(t, "sorted", d.FilteredBooks(), tt.want...)
 		})
+	}
+}
+
+// addToSeries adds a book of the author Jane Doe to the series name with
+// the number number.
+func addToSeries(d *FileDb, filePath, title, name, number string) {
+	d.UpdateBookInDb(filePath, 0, 100, &common.BookRecord{
+		FirstName: "Jane", LastName: "Doe", Title: title,
+		Sequence: name, SequenceNumber: number,
+	})
+}
+
+// The Sequence column is sorted by the name of the series and then by the
+// number of the book in it, by its value: 2 before 10 (#36). A book of the
+// series without a number, such as one whose record was written before the
+// number was kept, comes before the numbered ones; a number that is not a
+// decimal number comes after them.
+func TestSortBySequenceNumber(t *testing.T) {
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	addToSeries(d, "/books/f10.fb2", "Ten", "Foundation", "10")
+	addToSeries(d, "/books/f2.fb2", "Two", "Foundation", "2")
+	addToSeries(d, "/books/f1-5.fb2", "One and a Half", "Foundation", "1.5")
+	addToSeries(d, "/books/f-roman.fb2", "Roman", "Foundation", "II")
+	addToSeries(d, "/books/a3.fb2", "Another", "Alpha", "3")
+	addToSeries(d, "/books/none.fb2", "No Series", "", "")
+	// a record as an earlier version wrote it, without the field at all
+	writeRecord(t, dir, common.BookRecord{
+		Id: "old-record", FilePath: "/books/old.fb2", Added: "2020-01-01T00:00:00Z",
+		LineTotal: 100, LastName: "Doe", FirstName: "Jane", Title: "Old", Sequence: "Foundation",
+	})
+	data, err := os.ReadFile(filepath.Join(booksDir(dir), "old-record.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "SequenceNumber") {
+		t.Fatalf("the old record has the field of the number:\n%s", data)
+	}
+
+	d = openDb(t, dir)
+	if n := len(d.FilteredBooks()); n != 7 {
+		t.Fatalf("the library lists %d books, want 7 (the old record too)", n)
+	}
+	ascending := []string{"No Series", "Another", "Old", "One and a Half", "Two", "Ten", "Roman"}
+	d.SetSortMode(common.FIELD_SEQUENCE, true)
+	checkTitles(t, "sequence ascending", d.FilteredBooks(), ascending...)
+	d.SetSortMode(common.FIELD_SEQUENCE, false)
+	descending := slices.Clone(ascending)
+	slices.Reverse(descending)
+	checkTitles(t, "sequence descending", d.FilteredBooks(), descending...)
+
+	// The default order breaks a tie of author, title and series by the
+	// number, by its value too.
+	tie := openDb(t, t.TempDir())
+	addToSeries(tie, "/books/b.fb2", "Same", "Series", "10")
+	addToSeries(tie, "/books/c.fb2", "Same", "Series", "2")
+	addToSeries(tie, "/books/a.fb2", "Same", "Series", "")
+	got := []string{}
+	for _, b := range tie.FilteredBooks() {
+		got = append(got, b.SequenceNumber)
+	}
+	if want := []string{"", "2", "10"}; !slices.Equal(got, want) {
+		t.Errorf("default order of the numbers = %q, want %q", got, want)
+	}
+}
+
+func TestCompareSequenceNumbers(t *testing.T) {
+	tests := []struct {
+		n1, n2 string
+		want   int // the sign only
+	}{
+		{"", "", 0},
+		{"2", "2", 0},
+		{"2", "10", -1},
+		{"10", "2", 1},
+		{"9.99", "10", -1},
+		{"1.5", "2", -1},
+		{"1", "1.5", -1},
+		{"1.25", "1.5", -1},
+		{"1.5", "1.55", -1},
+		{"0", "1", -1},
+		// the same value written another way
+		{"2", "2.0", 0},
+		{"02", "2", 0},
+		{"1.50", "1.5", 0},
+		{"0", "00.0", 0},
+		// longer than any integer type
+		{"99", "123456789012345678901234567890", -1},
+		{"123456789012345678901234567891", "123456789012345678901234567890", 1},
+		// no number first, then numbers, then what is not a decimal number,
+		// compared as text
+		{"", "0", -1},
+		{"1000", "II", -1},
+		{"", "II", -1},
+		{"2.2.1", "II", -1},
+		{"II", "2.2.1", 1},
+		{"5", "2.2.1", -1},
+		{"1", "1.", -1},
+		{"1", ".5", -1},
+		{"1", "-1", -1},
+		{"1", "1 000", -1},
+	}
+	sign := func(c int) int {
+		switch {
+		case c < 0:
+			return -1
+		case c > 0:
+			return 1
+		}
+		return 0
+	}
+	for _, test := range tests {
+		t.Run(test.n1+" vs "+test.n2, func(t *testing.T) {
+			if got := sign(compareSequenceNumbers(test.n1, test.n2)); got != test.want {
+				t.Errorf("compareSequenceNumbers(%q, %q) = %d, want %d", test.n1, test.n2, got, test.want)
+			}
+			if got := sign(compareSequenceNumbers(test.n2, test.n1)); got != -test.want {
+				t.Errorf("compareSequenceNumbers(%q, %q) = %d, want %d", test.n2, test.n1, got, -test.want)
+			}
+		})
+	}
+}
+
+// The filter looks in the series as the Sequence column shows it, with its
+// number (#36).
+func TestFilterBySequenceNumber(t *testing.T) {
+	d := openDb(t, t.TempDir())
+	// no digit in the paths, which the filter looks in too
+	addToSeries(d, "/books/two.epub", "Two", "Foundation", "2")
+	addToSeries(d, "/books/twelve.epub", "Twelve", "Foundation", "12")
+	addToSeries(d, "/books/three.epub", "Three", "Foundation", "3")
+	addToSeries(d, "/books/plain.epub", "Plain", "Foundation", "")
+
+	tests := []struct {
+		filter string
+		want   []string
+	}{
+		{"foundation #2", []string{"Two"}},
+		{"#2", []string{"Two"}},
+		{"#1", []string{"Twelve"}},
+		{"2", []string{"Twelve", "Two"}},
+		{"#", []string{"Three", "Twelve", "Two"}},
+		{"foundation", []string{"Plain", "Three", "Twelve", "Two"}},
+	}
+	for _, test := range tests {
+		d.SetFilter(test.filter)
+		checkTitles(t, "filter "+test.filter, d.FilteredBooks(), test.want...)
+	}
+}
+
+// A record that is in the library takes the number of the book in its series
+// when the book is saved again: a record written before the number was kept
+// gets it when its book is next opened (#36). Only the number is taken, and
+// only for the series the record has.
+func TestUpdateGivesARecordItsNumber(t *testing.T) {
+	const path = "/books/f2.fb2"
+	tests := []struct {
+		name       string
+		info       *common.BookRecord
+		wantNumber string
+	}{
+		{"the number of its series", &common.BookRecord{Sequence: "Foundation", SequenceNumber: "2"}, "2"},
+		{"no details", nil, ""},
+		{"another series", &common.BookRecord{Sequence: "Empire", SequenceNumber: "2"}, ""},
+		{"no number", &common.BookRecord{Sequence: "Foundation"}, ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			d := openDb(t, dir)
+			addToSeries(d, path, "Two", "Foundation", "")
+
+			// the same position: only the number can make it save the record
+			if err := d.UpdateBookInDb(path, 0, 100, test.info); err != nil {
+				t.Fatal(err)
+			}
+			b, _ := openDb(t, dir).BookByFilePath(path)
+			if b.Sequence != "Foundation" || b.SequenceNumber != test.wantNumber {
+				t.Errorf("saved series = %q, number %q; want %q, %q", b.Sequence, b.SequenceNumber, "Foundation", test.wantNumber)
+			}
+			if b, _ := d.BookByFilePath(path); b.SequenceNumber != test.wantNumber {
+				t.Errorf("number in memory = %q, want %q", b.SequenceNumber, test.wantNumber)
+			}
+		})
+	}
+
+	// A number that is already there is not written again.
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	addToSeries(d, path, "Two", "Foundation", "2")
+	b, _ := d.BookByFilePath(path)
+	record := filepath.Join(booksDir(dir), b.Id+".json")
+	if err := os.Remove(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateBookInDb(path, 0, 100, &common.BookRecord{Sequence: "Foundation", SequenceNumber: "2"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(record); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the record was written again for the same number: %v", err)
 	}
 }

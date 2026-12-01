@@ -22,8 +22,10 @@ func checkSampleInfo(t *testing.T, info fbutils.BookInfo) {
 		LastName:  "Doe",
 		Title:     "Sample Book",
 		Sequence:  "Samples",
-		Language:  "en",
-		Genre:     "sf",
+		// testdata/sample.fb2 is number 1 of its series
+		SequenceNumber: "1",
+		Language:       "en",
+		Genre:          "sf",
 	}
 	if info != want {
 		t.Errorf("book info = %+v, want %+v", info, want)
@@ -180,7 +182,7 @@ func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 		t.Errorf("record = %q %d/%d, want %q 0/%d", first.FilePath, first.LineLast, first.LineTotal, sampleBookPath(t), lines)
 	}
 	if first.FirstName != "Jane" || first.LastName != "Doe" || first.Title != "Sample Book" ||
-		first.Sequence != "Samples" || first.Language != "en" || first.Genre != "sf" {
+		first.Sequence != "Samples" || first.SequenceNumber != "1" || first.Language != "en" || first.Genre != "sf" {
 		t.Errorf("record details = %+v", first)
 	}
 	if first.Completed != "" {
@@ -370,5 +372,38 @@ func TestJoinErrorsReportsAFailureOnce(t *testing.T) {
 	if got, want := JoinErrors(JoinErrors(other, lastFile), onOpen).Error(),
 		other.Error()+"; "+lastFile.Error()+"; "+onOpen.Error(); got != want {
 		t.Errorf("message = %q, want %q", got, want)
+	}
+}
+
+// A record written before the number of a book in its series was kept gets
+// the number when its book is opened again; the rest of the record stays
+// (#36).
+func TestRecordBookGivesAnOldRecordItsNumber(t *testing.T) {
+	s, _ := newTestSession(t)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
+	}
+	openSampleBook(t, s)
+
+	// the record as an earlier version saved it: the series without a number
+	old := BookRecordFromInfo(s.book.Info)
+	old.SequenceNumber = ""
+	if err := s.library.UpdateBookInDb(s.libraryRecordKey(s.file), 3, len(s.lines), &old); err != nil {
+		t.Fatal(err)
+	}
+	if saved := savedLibrary(t); len(saved) != 1 || saved[0].SequenceNumber != "" {
+		t.Fatalf("the old record is %+v, want one without a number", saved)
+	}
+
+	s.position = 3
+	if err := s.recordBook(); err != nil {
+		t.Fatalf("recordBook: %v", err)
+	}
+	saved := savedLibrary(t)
+	if len(saved) != 1 {
+		t.Fatalf("%d records on disk, want 1", len(saved))
+	}
+	if got := saved[0]; got.Sequence != "Samples" || got.SequenceNumber != "1" || got.LineLast != 3 {
+		t.Errorf("record = %+v, want the series Samples, number 1, at line 3", got)
 	}
 }

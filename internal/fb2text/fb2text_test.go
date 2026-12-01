@@ -46,7 +46,7 @@ const book = `<?xml version="1.0" encoding="UTF-8"?>
 
 var bookInfo = BookInfo{
 	FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
-	Sequence: "Samples", Language: "en", Genre: "sf",
+	Sequence: "Samples", SequenceNumber: "3", Language: "en", Genre: "sf",
 }
 
 func writeFile(t *testing.T, name string, content []byte) string {
@@ -700,11 +700,11 @@ func TestParseBookNothingOutsideBody(t *testing.T) {
 		for _, book := range []string{
 			"<FictionBook><description><title-info>" + annotation +
 				"<genre>sf</genre><author><first-name>Jane</first-name><last-name>Doe</last-name></author>" +
-				"<book-title>Sample Book</book-title><lang>en</lang><sequence name=\"Samples\"/></title-info></description>" +
+				"<book-title>Sample Book</book-title><lang>en</lang><sequence name=\"Samples\" number=\"3\"/></title-info></description>" +
 				"<body><title><p>Title</p></title><section><p>Text.</p></section></body></FictionBook>",
 			"<FictionBook><description><title-info>" +
 				"<genre>sf</genre><author><first-name>Jane</first-name><last-name>Doe</last-name></author>" +
-				"<book-title>Sample Book</book-title><lang>en</lang><sequence name=\"Samples\"/>" + annotation + "</title-info></description>" +
+				"<book-title>Sample Book</book-title><lang>en</lang><sequence name=\"Samples\" number=\"3\"/>" + annotation + "</title-info></description>" +
 				"<body><title><p>Title</p></title><section><p>Text.</p></section></body></FictionBook>",
 		} {
 			info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)

@@ -123,58 +123,77 @@ func TestParseBookSequence(t *testing.T) {
 		publish = `<publish-info><book-name>Sample Book, Paperback</book-name><publisher>Publisher</publisher>` +
 			`<sequence name="Pocket Library" number="12"/></publish-info>`
 	)
-	info := func(sequence string) BookInfo {
-		return BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample Book", Language: "en", Genre: "sf", Sequence: sequence}
+	info := func(sequence, number string) BookInfo {
+		return BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample Book", Language: "en", Genre: "sf", Sequence: sequence, SequenceNumber: number}
 	}
 
 	tests := []struct {
 		name, description string
-		want              string
+		sequence, number  string
 	}{
-		{"none", "<title-info>" + titleInfo + "</title-info>", ""},
-		{"the book's own", "<title-info>" + titleInfo + `<sequence name="Samples" number="3"/></title-info>`, "Samples"},
+		{"none", "<title-info>" + titleInfo + "</title-info>", "", ""},
+		{"the book's own", "<title-info>" + titleInfo + `<sequence name="Samples" number="3"/></title-info>`, "Samples", "3"},
 		{
 			"the book's own, then the others",
 			"<title-info>" + titleInfo + `<sequence name="Samples" number="3"/></title-info>` + source + document + publish,
-			"Samples",
+			"Samples", "3",
 		},
-		{"only the publisher's", "<title-info>" + titleInfo + "</title-info>" + publish, ""},
-		{"only the original's", "<title-info>" + titleInfo + "</title-info>" + source, ""},
-		{"none of the book, the others have one", "<title-info>" + titleInfo + "</title-info>" + source + document + publish, ""},
+		{"only the publisher's", "<title-info>" + titleInfo + "</title-info>" + publish, "", ""},
+		{"only the original's", "<title-info>" + titleInfo + "</title-info>" + source, "", ""},
+		{"none of the book, the others have one", "<title-info>" + titleInfo + "</title-info>" + source + document + publish, "", ""},
 
 		// Of several, the first one. A sequence inside a sequence is a part
-		// of it: the book is in the outer one.
+		// of it: the book is in the outer one, and has its number.
 		{
 			"two",
 			"<title-info>" + titleInfo + `<sequence name="Samples" number="3"/><sequence name="Other Samples" number="1"/></title-info>`,
-			"Samples",
+			"Samples", "3",
 		},
 		{
 			"one inside another",
 			"<title-info>" + titleInfo + `<sequence name="Samples"><sequence name="Part Two" number="3"/></sequence></title-info>`,
-			"Samples",
+			"Samples", "",
+		},
+		{
+			"one inside another, both with a number",
+			"<title-info>" + titleInfo + `<sequence name="Samples" number="2"><sequence name="Part Two" number="3"/></sequence></title-info>`,
+			"Samples", "2",
 		},
 		{
 			"one without a name first",
-			"<title-info>" + titleInfo + `<sequence number="1"/><sequence name=""/><sequence name="  "/><sequence name="Samples"/></title-info>`,
-			"Samples",
+			"<title-info>" + titleInfo + `<sequence number="1"/><sequence name="" number="2"/><sequence name="  "/><sequence name="Samples"/></title-info>`,
+			"Samples", "",
 		},
-		{"before the rest", `<title-info><sequence name="Samples"/>` + titleInfo + "</title-info>" + publish, "Samples"},
+		{
+			"a number without a name, then one with both",
+			"<title-info>" + titleInfo + `<sequence number="1"/><sequence name="Samples" number="4"/></title-info>`,
+			"Samples", "4",
+		},
+		{"before the rest", `<title-info><sequence name="Samples"/>` + titleInfo + "</title-info>" + publish, "Samples", ""},
 
-		// The name is read as the other values are: no spaces around it, and
-		// one where there are several.
-		{"spaces around the name", "<title-info>" + titleInfo + `<sequence name="  Samples  " number="3"/></title-info>`, "Samples"},
+		// The name and the number are read as the other values are: no
+		// spaces around them, and one where there are several.
+		{"spaces around the name", "<title-info>" + titleInfo + `<sequence name="  Samples  " number=" 3 "/></title-info>`, "Samples", "3"},
 		{
 			"white space in the name",
 			"<title-info>" + titleInfo + "<sequence name=\"\tThe   Sample\n    Books \" number=\"3\"/></title-info>",
-			"The Sample Books",
+			"The Sample Books", "3",
 		},
-		{"any characters", "<title-info>" + titleInfo + `<sequence name="Tom &amp; Jerry &lt;1&gt; {{title}}"/></title-info>`, "Tom & Jerry <1> {{title}}"},
+		{"any characters", "<title-info>" + titleInfo + `<sequence name="Tom &amp; Jerry &lt;1&gt; {{title}}"/></title-info>`, "Tom & Jerry <1> {{title}}", ""},
+
+		// The number is kept as the book gives it; the library decides what
+		// it is worth when it sorts.
+		{"a fraction", "<title-info>" + titleInfo + `<sequence name="Samples" number="1.5"/></title-info>`, "Samples", "1.5"},
+		{"zero", "<title-info>" + titleInfo + `<sequence name="Samples" number="0"/></title-info>`, "Samples", "0"},
+		{"not a number", "<title-info>" + titleInfo + `<sequence name="Samples" number="II"/></title-info>`, "Samples", "II"},
+		{"an empty number", "<title-info>" + titleInfo + `<sequence name="Samples" number=""/></title-info>`, "Samples", ""},
 	}
 	for _, test := range tests {
-		if got, want := parseDescription(t, test.description), info(test.want); got != want {
-			t.Errorf("%s: info = %+v, want %+v", test.name, got, want)
-		}
+		t.Run(test.name, func(t *testing.T) {
+			if got, want := parseDescription(t, test.description), info(test.sequence, test.number); got != want {
+				t.Errorf("info = %+v, want %+v", got, want)
+			}
+		})
 	}
 
 	// A <sequence> in the text of the book is nothing.

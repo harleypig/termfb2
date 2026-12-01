@@ -1,5 +1,5 @@
 == info
-{FirstName:Jane LastName:Doe Title:The Golden Sample Sequence:Samples Language:en Genre:sf_history}
+{FirstName:Jane LastName:Doe Title:The Golden Sample Sequence:Samples SequenceNumber:3 Language:en Genre:sf_history}
 == parsed
 title |Jane Doe|
 title |The Golden Sample: a title that is rather longer than a narrow terminal is wide|

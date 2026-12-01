@@ -29,6 +29,10 @@
 //   - Sequence: an EPUB 3 belongs-to-collection of the type "series",
 //     otherwise calibre:series, otherwise the first belongs-to-collection
 //     that has no type. A collection of the type "set" is not a series.
+//   - SequenceNumber: from the same place as the name, so that it is the
+//     number of the book in that series: the group-position that refines
+//     the collection, or calibre:series_index beside calibre:series. It is
+//     kept as the book gives it ("2", or "1.5" from calibre).
 //
 // # The text
 //

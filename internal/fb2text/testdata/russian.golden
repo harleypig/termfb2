@@ -1,5 +1,5 @@
 == info
-{FirstName:Лев LastName:Толстой Title:Образец текста Sequence:Образцы Language:ru Genre:prose_classic}
+{FirstName:Лев LastName:Толстой Title:Образец текста Sequence:Образцы SequenceNumber:1 Language:ru Genre:prose_classic}
 == parsed
 title |Образец текста|
 section

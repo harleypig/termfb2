@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -134,6 +135,31 @@ func TestLibraryTimeColumns(t *testing.T) {
 				if tt.want != tt.saved && utf8.RuneCountInString(got) > column.Width {
 					t.Errorf("%s shows %q, longer than its %d characters", column.Title, got, column.Width)
 				}
+			}
+		})
+	}
+}
+
+// The Sequence column shows the number of the book in its series after the
+// name, as the book gives it, and the name alone if there is no number
+// (#36).
+func TestLibrarySequenceColumn(t *testing.T) {
+	col := slices.IndexFunc(LibraryColumns(), func(c LibraryColumn) bool { return c.Field == common.FIELD_SEQUENCE })
+	tests := []struct {
+		name             string
+		sequence, number string
+		want             string
+	}{
+		{"name and number", "Foundation", "2", "Foundation #2"},
+		{"a fraction", "Foundation", "1.5", "Foundation #1.5"},
+		{"name alone", "Foundation", "", "Foundation"},
+		{"no series", "", "", ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			book := common.BookRecord{Title: "Book", Sequence: test.sequence, SequenceNumber: test.number}
+			if got := GetBookColumnText(book, col, time.UTC); got != test.want {
+				t.Errorf("Sequence = %q, want %q", got, test.want)
 			}
 		})
 	}

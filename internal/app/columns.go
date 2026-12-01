@@ -72,7 +72,7 @@ var libraryColumns = []LibraryColumn{
 	},
 	{
 		Title: "Sequence", Field: common.FIELD_SEQUENCE, Width: 9, Align: AlignLeft,
-		Text: func(book common.BookRecord, _ *time.Location) string { return book.Sequence },
+		Text: func(book common.BookRecord, _ *time.Location) string { return book.SequenceText() },
 	},
 	{
 		Title: "Genre", Field: common.FIELD_GENRE, Width: 8, Align: AlignLeft,

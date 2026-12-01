@@ -325,6 +325,42 @@ func TestLibrarySort(t *testing.T) {
 	}
 }
 
+// The Sequence column shows the number of a book in its series after the
+// name, and F4 on it sorts by the name and then by the number, by its
+// value: 2 before 10. A book of the series without a number comes before
+// the numbered ones (#36).
+func TestLibrarySequenceNumber(t *testing.T) {
+	record := func(file, title, sequence, number string) common.BookRecord {
+		return common.BookRecord{FilePath: file, FirstName: "Anna", LastName: "Scribe", Title: title,
+			Sequence: sequence, SequenceNumber: number, LineTotal: 2}
+	}
+	s := openLibrary(t, bookOptions{
+		first: "Anna", last: "Scribe", title: "Alone", paragraphs: []string{"One."},
+		records: []common.BookRecord{
+			record("book.fb2", "Alone", "", ""),
+			record("ring10.fb2", "Ring Ten", "Ring", "10"),
+			record("ring2.fb2", "Ring Two", "Ring", "2"),
+			record("ring.fb2", "Ring Extra", "Ring", ""),
+			record("arc.fb2", "Arc One", "Arc", "1.5"),
+		},
+	})
+	const sequence = 4 // the column of the rows
+
+	s.press("Right", "Right", "Right")
+	for _, step := range []struct{ titles, sequences string }{
+		{"Alone, Arc One, Ring Extra, Ring Two, Ring Ten", ", Arc #1.5, Ring, Ring #2, Ring #10"},
+		{"Ring Ten, Ring Two, Ring Extra, Arc One, Alone", "Ring #10, Ring #2, Ring, Arc #1.5, "},
+	} {
+		s.press("F4")
+		if got := s.titles(); got != step.titles {
+			t.Errorf("the books are %q, want %q", got, step.titles)
+		}
+		if got := s.column(sequence); got != step.sequences {
+			t.Errorf("the Sequence column is %q, want %q", got, step.sequences)
+		}
+	}
+}
+
 // Enter opens the book of the selected row in the reader, at the line it
 // was left at, and closes the library. The book that was open is saved
 // first. Enter on the book that is open only closes the library.
@@ -669,8 +705,8 @@ func TestLibraryTextIsShownAsItIs(t *testing.T) {
 func TestRunWithTheLibrary(t *testing.T) {
 	o := standardLibrary()
 	conf, session, book := newSession(t, o)
-	// two lines down, the library, the third book, Enter; one line down, and
-	// out from the library
+	// two lines down, the library, the third book, Enter; one line down, the
+	// library again, and Ctrl+Q twice, which ends the program there
 	screen := withTerminal(t, "jj\x1bOQ\x1b[B\x1b[B\r"+"j\x1bOQ"+"\x11\x11", 80, 24)
 
 	if err := Run(conf, session, book); err != nil {
@@ -680,8 +716,13 @@ func TestRunWithTheLibrary(t *testing.T) {
 	if saved := conf.ReadLastFileInfo(); saved.File != bleak || saved.Position != 1 || saved.Length != 63 {
 		t.Errorf("the last file is %+v, want %s at line 1 of 63", saved, bleak)
 	}
-	if written := screen.String(); !strings.Contains(written, "Book list []") || !strings.Contains(written, leaveUI) {
-		t.Errorf("the library was not drawn, or the terminal was not given back")
+	// The keys come all at once, so what is sure to be drawn is the screen
+	// after the last one, the library opened again, and it is read from the
+	// screen the terminal shows, not from what was written (see lastScreen).
+	if shown, ok := lastScreen(screen.String(), 80, 24); !ok {
+		t.Error("the alternate screen was not left: there is no last screen to read")
+	} else if !strings.HasPrefix(shown[0], "╔Book list []") || !strings.Contains(shown[1], "│Title ") {
+		t.Errorf("the last screen is not the library:\n%s", strings.Join(shown, "\n"))
 	}
 	if _, err := os.Stat(bleak); err != nil {
 		t.Errorf("the book file is gone: %v", err)
