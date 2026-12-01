@@ -380,7 +380,8 @@ func (b *lineBuilder) line() Line {
 //
 // fileName is the FB2 file. It can be packed as a zip archive, of which the
 // first .fb2 file is read, or with gzip. The encoding named in the XML
-// declaration is honoured.
+// declaration is honoured. Besides the entities of XML, those of HTML, as
+// &nbsp; or &mdash;, are known; any other entity is damage.
 //
 // If parseBody is false, reading stops at the first <body> tag, when the
 // whole description has been read. That is a quick way to get the
@@ -449,8 +450,11 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 	}
 	defer closeBook()
 
+	// Strict all the same: a book that is not well-formed is reported as
+	// damaged, and only the entities themselves are let through.
 	decoder := xml.NewDecoder(reader)
 	decoder.CharsetReader = charset.NewReaderLabel
+	decoder.Entity = xml.HTMLEntity
 
 	var curr lineBuilder
 	// The author of the book has been read: see BookInfo.

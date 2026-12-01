@@ -764,6 +764,52 @@ func TestParseBookPacked(t *testing.T) {
 	}
 }
 
+// The HTML entities are known, as converters write them into FB2 files
+// (#117). The five of XML and the numeric ones are known anyway.
+func TestParseBookHTMLEntities(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{"nbsp", "<p>One&nbsp;two.</p><p>Three.</p>", []string{"One two.", "Three."}},
+		{"nbsp alone is an empty line", "<p>One.</p><p>&nbsp;</p><p>Two.</p>", []string{"One.", "", "Two."}},
+		{"dashes and quotes", "<p>&laquo;Yes&raquo; &mdash; no &ndash; &hellip;</p>", []string{"«Yes» — no – …"}},
+		{"in emphasis", "<p>A <emphasis>&ldquo;b&rdquo;</emphasis> c</p>", []string{"A {{emon}}“b”{{emoff}} c"}},
+		{"XML and numeric entities", "<p>&amp; &lt; &gt; &quot; &apos; &#8212; &#x2014;</p>", []string{"& < > \" ' — —"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkLines(t, "<section>"+tt.body+"</section>", append([]string{"{{section}}"}, tt.want...)...)
+		})
+	}
+
+	t.Run("in the description", func(t *testing.T) {
+		info := parseDescription(t, "<title-info><book-title>Tom&nbsp;&amp;&nbsp;Jerry</book-title>"+
+			`<sequence name="&laquo;Cats&raquo;"/></title-info>`)
+		if info.Title != "Tom & Jerry" || info.Sequence != "«Cats»" {
+			t.Errorf("info = %+v", info)
+		}
+	})
+
+	// An entity that HTML does not know either is damage, as before: the
+	// text before it comes back with the error.
+	t.Run("unknown entity", func(t *testing.T) {
+		content := strings.Replace(book, "Last paragraph", "Last &nosuchentity; paragraph", 1)
+		info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(content)), true)
+		var damaged *DamagedError
+		if !errors.As(err, &damaged) || !strings.Contains(err.Error(), "&nosuchentity;") {
+			t.Fatalf("error = %v, want a DamagedError that names the entity", err)
+		}
+		if info != bookInfo {
+			t.Errorf("info = %+v, want %+v", info, bookInfo)
+		}
+		if text := show(lines); !strings.Contains(text, "With") || strings.Contains(text, "Last") {
+			t.Errorf("lines, want those before the damage:\n%s", text)
+		}
+	})
+}
+
 func TestParseBookEncoding(t *testing.T) {
 	// "Привет" in windows-1251
 	word := []byte{0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2}
