@@ -32,28 +32,40 @@ func libraryBooksExist(t *testing.T, lib *library) {
 }
 
 // libraryPressDelete presses Delete on a row that can be deleted and waits
-// for the confirmation to be ready. It returns the screen.
+// for the confirmation to be ready. It returns the confirmation as it is on
+// the screen.
 //
 // Ready means that both buttons are drawn at rest, side by side in one row,
 // and that Cancel, which has the focus, is in reverse video: a button that
 // was pressed is drawn one row lower for a tenth of a second and takes no
 // second press in that time. A person cannot be back at the same button that
 // fast, but a test that deletes two books in a row can.
-func libraryPressDelete(s *Session) []string {
+func libraryPressDelete(s *Session) confirmView {
 	s.t.Helper()
 	s.Press("DC")
-	screen := s.WaitFor("Remove book")
+	s.WaitFor("Remove book")
 	deadline := time.Now().Add(waitTimeout)
 	for {
 		colours := s.Colours()
 		if libraryButtonsAtRest.MatchString(colours) {
-			return screen
+			break
 		}
 		if time.Now().After(deadline) {
 			s.t.Fatalf("the buttons of the confirmation are not at rest:\n%q", colours)
 		}
 		time.Sleep(pollInterval)
 	}
+
+	// The whole window, with its frame: the UI library sends the windows to
+	// the terminal one after the other, so a look at the screen can catch
+	// the library without the confirmation.
+	var view confirmView
+	s.waitFor("the whole confirmation", func(screen []string) bool {
+		v, ok := parseConfirmation(screen)
+		view = v
+		return ok
+	})
+	return view
 }
 
 // libraryButtonsAtRest matches a row of the screen, with its escape
@@ -63,17 +75,16 @@ var libraryButtonsAtRest = regexp.MustCompile(` Remove [^\n]*\x1b\[(?:[0-9;]*;)?
 
 // libraryAskRemove selects the row (from 1) of a list that has the selection
 // in its first row, presses Delete and waits for the confirmation, which
-// must name the title.
+// must ask about the book with this title: the whole question, in lines that
+// are broken between its words.
 func libraryAskRemove(s *Session, row int, title string) {
 	s.t.Helper()
 	for i := 1; i < row; i++ {
 		s.Press("Down")
 	}
-	screen := strings.Join(libraryPressDelete(s), "\n")
-	for _, want := range []string{"Information about book '" + title + "' will be removed from the", "Continue?", "Remove", "Cancel"} {
-		if !strings.Contains(screen, want) {
-			s.t.Fatalf("the confirmation has no %q:\n%s", want, screen)
-		}
+	view := libraryPressDelete(s)
+	if got := strings.Join(view.Question, " "); got != removeQuestion(title) {
+		s.t.Fatalf("the confirmation asks\n%s\nwant the words of %q", strings.Join(view.Question, "\n"), removeQuestion(title))
 	}
 }
 
