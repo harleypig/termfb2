@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	ui "github.com/VladimirMarkelov/clui"
-	"github.com/harleypig/termfb2/internal/app"
 )
 
 // Tests for the size and the place of the delete confirmation (issue #83).
@@ -22,10 +21,10 @@ func newTestConfirm() *ControlList {
 }
 
 // checkConfirmPlaced reports an error if the widgets of the confirmation are
-// not where app.RemoveBookConfirm puts them for this title and this terminal.
+// not where RemoveBookConfirm puts them for this title and this terminal.
 func checkConfirmPlaced(t *testing.T, controls *ControlList, title string, width, height int) {
 	t.Helper()
-	want := app.RemoveBookConfirm(title, width, height)
+	want := RemoveBookConfirm(title, width, height)
 	lines := len(want.Lines)
 
 	type rect struct{ x, y, w, h int }
@@ -198,8 +197,8 @@ func TestResizeBookConfirm(t *testing.T) {
 // The confirmation fits into every terminal the program shows its windows
 // in.
 func TestMinTerminalSizeFitsTheConfirmation(t *testing.T) {
-	if MinTerminalWidth < app.ConfirmMinWidth || MinTerminalHeight < app.ConfirmMinHeight {
+	if MinTerminalWidth < confirmMinWidth || MinTerminalHeight < confirmMinHeight {
 		t.Errorf("the smallest terminal is %dx%d, the confirmation needs %dx%d",
-			MinTerminalWidth, MinTerminalHeight, app.ConfirmMinWidth, app.ConfirmMinHeight)
+			MinTerminalWidth, MinTerminalHeight, confirmMinWidth, confirmMinHeight)
 	}
 }

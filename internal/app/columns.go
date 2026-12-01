@@ -1,0 +1,150 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/harleypig/termfb2/internal/common"
+)
+
+// The list of the library: what its columns are and what order it is in.
+// The display makes its table from this description.
+
+// SortOrder is the order a column of the library is sorted in.
+type SortOrder int
+
+const (
+	// SortNone - the column is not what the library is sorted by.
+	SortNone SortOrder = iota
+	// SortAsc - from the smallest value to the largest.
+	SortAsc
+	// SortDesc - from the largest value to the smallest.
+	SortDesc
+)
+
+// Align is the side of its place a text is kept at.
+type Align int
+
+const (
+	// AlignLeft - the text begins where its place begins.
+	AlignLeft Align = iota
+	// AlignRight - the text ends where its place ends.
+	AlignRight
+	// AlignCenter - the text is in the middle of its place.
+	AlignCenter
+)
+
+// LibraryColumn describes a column of the list of the library.
+type LibraryColumn struct {
+	// Title is the name of the column, for its header.
+	Title string
+	// Field is the field of the library the column is sorted by: one of
+	// the common.FIELD_ constants.
+	Field string
+	// Width is the width of the column in characters, unless the display
+	// has a reason to give it another one. It is more than the length of
+	// Title: a header has to have room for a mark of the sort order next
+	// to the name.
+	Width int
+	// Align is the side of the column its texts are kept at.
+	Align Align
+	// Text returns what the column shows for a book.
+	Text func(book common.BookRecord) string
+}
+
+// libraryColumns are the columns of the library, in their order.
+var libraryColumns = []LibraryColumn{
+	{
+		Title: "Author", Field: common.FIELD_AUTHOR, Width: 16, Align: AlignLeft,
+		Text: func(book common.BookRecord) string { return book.LastName + ", " + book.FirstName },
+	},
+	{
+		Title: "Title", Field: common.FIELD_TITLE, Width: 25, Align: AlignLeft,
+		Text: func(book common.BookRecord) string { return book.Title },
+	},
+	{
+		Title: "Done", Field: common.FIELD_PERCENT, Width: 5, Align: AlignRight,
+		Text: func(book common.BookRecord) string {
+			return fmt.Sprintf("%v%%", common.PercentRead(book.LineLast, book.LineTotal))
+		},
+	},
+	{
+		Title: "Sequence", Field: common.FIELD_SEQUENCE, Width: 9, Align: AlignLeft,
+		Text: func(book common.BookRecord) string { return book.Sequence },
+	},
+	{
+		Title: "Genre", Field: common.FIELD_GENRE, Width: 8, Align: AlignLeft,
+		Text: func(book common.BookRecord) string { return book.Genre },
+	},
+	{
+		Title: "Added", Field: common.FIELD_ADDED, Width: 20, Align: AlignLeft,
+		Text: func(book common.BookRecord) string { return book.Added },
+	},
+	{
+		Title: "Completed", Field: common.FIELD_COMPLETED, Width: 20, Align: AlignLeft,
+		Text: func(book common.BookRecord) string { return book.Completed },
+	},
+	{
+		Title: "FilePath", Field: common.FIELD_FILEPATH, Width: 100, Align: AlignLeft,
+		Text: func(book common.BookRecord) string { return book.FilePath },
+	},
+}
+
+// LibraryColumns returns the columns of the list of the library, in their
+// order. The number of a column, where a function of this package takes one,
+// is its place in this list, from 0.
+func LibraryColumns() []LibraryColumn {
+	return slices.Clone(libraryColumns)
+}
+
+// GetBookColumnText returns what a column of the library shows for a book.
+// It is empty for a column the library does not have.
+func GetBookColumnText(book common.BookRecord, col int) string {
+	if col < 0 || col >= len(libraryColumns) {
+		return ""
+	}
+
+	return libraryColumns[col].Text(book)
+}
+
+// ApplySort changes the library sort mode after a column is chosen for
+// sorting. Every column sorts by its own field (see LibraryColumn).
+func ApplySort(db common.BookDb, col int, sort SortOrder) {
+	if col == -1 {
+		return
+	}
+
+	if sort == SortNone || col >= len(libraryColumns) {
+		db.SetSortMode(common.FIELD_AUTHOR, true)
+		return
+	}
+
+	db.SetSortMode(libraryColumns[col].Field, sort == SortAsc)
+}
+
+// LibrarySortMark tells which column header of the library must show a sort
+// mark for the order the library is in, and which one. It is the reverse of
+// ApplySort and is used when the library is shown: the library keeps its
+// order while the program runs, a list that is made anew knows nothing of
+// it.
+//
+// The column is -1 and the order SortNone if no header gets a mark: for the
+// default order (by author, ascending), which is also what switching the
+// sort off gives, and for a field that has no column.
+func LibrarySortMark(db common.BookDb) (col int, sort SortOrder) {
+	field, asc := db.SortMode()
+	if field == common.FIELD_AUTHOR && asc {
+		return -1, SortNone
+	}
+
+	for i, column := range libraryColumns {
+		if column.Field == field {
+			if asc {
+				return i, SortAsc
+			}
+			return i, SortDesc
+		}
+	}
+
+	return -1, SortNone
+}

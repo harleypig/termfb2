@@ -1,4 +1,4 @@
-package app
+package tui
 
 import (
 	"strings"
@@ -7,6 +7,10 @@ import (
 )
 
 // Text that the UI library must show as it is (issue #93).
+//
+// The application gives every text as it is meant: it knows nothing of what
+// is written here, and it is this package that takes a text past the UI
+// library.
 //
 // The UI library (clui v1.2.1) draws nearly every text through a parser of
 // colour tags. A tag is a "<", one of the letters c, t, f (the colour of the
@@ -24,10 +28,10 @@ import (
 // nothing is put after every "<" (escapeTags). Which tag changes nothing
 // depends on what the UI library does with the text before it draws it:
 //
-//   - A text that it draws as it gets it (PlainText): "<c:>", back to the
+//   - A text that it draws as it gets it (plainText): "<c:>", back to the
 //     colour of the beginning. That is the colour in use, because nothing
 //     else in the text changes it.
-//   - A line of the reader (PlainReaderLine), which the reader widget always
+//   - A line of the reader (plainReaderLine), which the reader widget always
 //     writes anew first.
 //   - A text with colours of the program in it: the tag of the colour that
 //     is in use at that place (the delete confirmation, confirmLineText).
@@ -38,8 +42,8 @@ import (
 // black text, and a tag right after the first character of the text is left
 // out. No tag stays without effect both in a text that is cut and in one
 // that is not. So the program cuts such a text itself, as the library would
-// have, before it puts the tags in (PlainFit, PlainTitle), and the library
-// gets a text that fits.
+// have, before it puts the tags in (plainFit, plainTitle), and the library
+// gets a text that fits. See plain.go for where the widths come from.
 //
 // What is escaped here must not be escaped again, and must not be measured:
 // the program keeps a text as it is and calls these functions where it hands
@@ -71,18 +75,18 @@ func escapeTags(text, colour string) string {
 	return strings.ReplaceAll(text, "<", "<"+colour)
 }
 
-// PlainText returns text as the UI library must be given it to show exactly
+// plainText returns text as the UI library must be given it to show exactly
 // text in the colours of its place. It is for a text that the library draws
-// as it gets it, and that fits into its place: see PlainFit and PlainTitle
+// as it gets it, and that fits into its place: see plainFit and plainTitle
 // for the others. The result is for the UI library only.
-func PlainText(text string) string {
+func plainText(text string) string {
 	return escapeTags(text, plainTag)
 }
 
-// PlainReaderLine is PlainText for a line of the reader widget: what the
+// plainReaderLine is plainText for a line of the reader widget: what the
 // widget's OnDrawLine callback returns. The widget cuts a line that is wider
 // than itself; such a line stays right.
-func PlainReaderLine(text string) string {
+func plainReaderLine(text string) string {
 	return escapeTags(text, readerTag)
 }
 
@@ -98,7 +102,7 @@ func oneLine(text string) []rune {
 	return kept
 }
 
-// PlainFit is PlainText for a place that is width characters wide, where the
+// plainFit is plainText for a place that is width characters wide, where the
 // UI library shows only a part of a text that is wider: the cell of a table
 // and a label of one line. The text is cut as the library cuts it: for a
 // place that is aligned left the beginning is kept, for one that is aligned
@@ -106,7 +110,7 @@ func oneLine(text string) []rune {
 //
 // Line breaks are left out first. The library does not draw them in these
 // places, but it counts them.
-func PlainFit(text string, width int, align ui.Align) string {
+func plainFit(text string, width int, align ui.Align) string {
 	runes := oneLine(text)
 	if extra := len(runes) - max(width, 0); extra > 0 {
 		skip := 0
@@ -119,18 +123,18 @@ func PlainFit(text string, width int, align ui.Align) string {
 		runes = runes[skip : skip+max(width, 0)]
 	}
 
-	return PlainText(string(runes))
+	return plainText(string(runes))
 }
 
-// PlainTitle is PlainText for the title of a window whose title bar has room
+// plainTitle is plainText for the title of a window whose title bar has room
 // for width characters. A title that is wider is shortened as the UI library
 // shortens it: to its beginning and three dots. Line breaks are left out, as
-// in PlainFit.
-func PlainTitle(text string, width int) string {
+// in plainFit.
+func plainTitle(text string, width int) string {
 	runes := oneLine(text)
 	if len(runes) > width && width >= len(titleEllipsis) {
 		runes = append(runes[:width-len(titleEllipsis)], []rune(titleEllipsis)...)
 	}
 
-	return PlainText(string(runes))
+	return plainText(string(runes))
 }

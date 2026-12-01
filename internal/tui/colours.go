@@ -25,8 +25,9 @@ const termDefault = term.Attribute(1) << 62
 // video is visible whatever the colours of the terminal are.
 const selected = termDefault | term.AttrReverse
 
-// orTerminal returns a colour of the configuration as the widgets need it:
-// the colour itself, or the terminal's default colour if none is configured.
+// orTerminal returns a colour of the configuration (see colourAttribute) as
+// the widgets need it: the colour itself, or the terminal's default colour if
+// none is configured.
 func orTerminal(colour term.Attribute) term.Attribute {
 	if colour == term.ColorDefault {
 		return termDefault

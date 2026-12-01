@@ -10,11 +10,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
-	term "github.com/nsf/termbox-go"
 )
 
 // fakeDb is an in-memory common.BookDb that records how it was called.
@@ -893,42 +891,39 @@ func TestFilterClear(t *testing.T) {
 	}
 }
 
+// What the display reports as which key - the two codes terminals send for
+// Backspace, the space bar - is tested where the display is (package tui).
 func TestHandleLibraryKey(t *testing.T) {
-	// The key codes are part of the terminal protocol. If these change, the
-	// two Backspace cases below no longer test two different keys.
-	if term.KeyBackspace != 0x08 || term.KeyBackspace2 != 0x7F {
-		t.Fatalf("unexpected Backspace codes %#x and %#x", term.KeyBackspace, term.KeyBackspace2)
-	}
-
 	tests := []struct {
 		name       string
 		filter     string // the filter before the key press
-		key        term.Key
+		key        Key
 		ch         rune
 		want       LibraryKeyAction
 		wantFilter string
 		wantCalls  int // how many times the filter must be set
 	}{
-		{"printable character", "wa", 0, 'r', LibraryKeyFilterChanged, "war", 1},
-		{"multi-byte character", "во", 0, 'й', LibraryKeyFilterChanged, "вой", 1},
-		{"first character", "", 0, 'w', LibraryKeyFilterChanged, "w", 1},
-		{"space", "war", term.KeySpace, 0, LibraryKeyFilterChanged, "war ", 1},
-		{"space inside a phrase", "war and", term.KeySpace, 0, LibraryKeyFilterChanged, "war and ", 1},
-		{"backspace 0x08", "war", term.KeyBackspace, 0, LibraryKeyFilterChanged, "wa", 1},
-		{"backspace 0x7F", "war", term.KeyBackspace2, 0, LibraryKeyFilterChanged, "wa", 1},
-		{"backspace 0x7F removes a whole multi-byte character", "вой", term.KeyBackspace2, 0, LibraryKeyFilterChanged, "во", 1},
-		{"backspace removes a space", "war ", term.KeyBackspace2, 0, LibraryKeyFilterChanged, "war", 1},
-		{"backspace 0x08 on an empty filter", "", term.KeyBackspace, 0, LibraryKeyHandled, "", 0},
-		{"backspace 0x7F on an empty filter", "", term.KeyBackspace2, 0, LibraryKeyHandled, "", 0},
-		{"clear", "war and peace", term.KeyCtrlU, 0, LibraryKeyFilterChanged, "", 1},
-		{"clear on an empty filter", "", term.KeyCtrlU, 0, LibraryKeyHandled, "", 0},
-		{"escape keeps the filter", "war", term.KeyEsc, 0, LibraryKeyClose, "war", 0},
-		{"enter keeps the filter", "war", term.KeyEnter, 0, LibraryKeyOpen, "war", 0},
-		{"unhandled key", "war", term.KeyF5, 0, LibraryKeyIgnored, "war", 0},
-		{"table navigation key", "war", term.KeyArrowDown, 0, LibraryKeyIgnored, "war", 0},
-		{"sort key", "war", term.KeyF4, 0, LibraryKeyIgnored, "war", 0},
-		{"delete key", "war", term.KeyDelete, 0, LibraryKeyIgnored, "war", 0},
-		{"event without key and character", "war", 0, 0, LibraryKeyIgnored, "war", 0},
+		{"printable character", "wa", KeyChar, 'r', LibraryKeyFilterChanged, "war", 1},
+		{"multi-byte character", "во", KeyChar, 'й', LibraryKeyFilterChanged, "вой", 1},
+		{"first character", "", KeyChar, 'w', LibraryKeyFilterChanged, "w", 1},
+		{"space", "war", KeyChar, ' ', LibraryKeyFilterChanged, "war ", 1},
+		{"space inside a phrase", "war and", KeyChar, ' ', LibraryKeyFilterChanged, "war and ", 1},
+		{"backspace", "war", KeyBackspace, 0, LibraryKeyFilterChanged, "wa", 1},
+		{"backspace removes a whole multi-byte character", "вой", KeyBackspace, 0, LibraryKeyFilterChanged, "во", 1},
+		{"backspace removes a space", "war ", KeyBackspace, 0, LibraryKeyFilterChanged, "war", 1},
+		{"backspace on an empty filter", "", KeyBackspace, 0, LibraryKeyHandled, "", 0},
+		{"clear", "war and peace", KeyCtrlU, 0, LibraryKeyFilterChanged, "", 1},
+		{"clear on an empty filter", "", KeyCtrlU, 0, LibraryKeyHandled, "", 0},
+		{"escape keeps the filter", "war", KeyEscape, 0, LibraryKeyClose, "war", 0},
+		{"enter keeps the filter", "war", KeyEnter, 0, LibraryKeyOpen, "war", 0},
+		// the keys of the table (the arrows, the sort key, Delete) and
+		// every other key the application has no use for
+		{"unhandled key", "war", KeyOther, 0, LibraryKeyIgnored, "war", 0},
+		{"a key that types nothing", "war", KeyChar, 0, LibraryKeyIgnored, "war", 0},
+		// the character is that of a typed character only
+		{"backspace with a character", "war", KeyBackspace, 'x', LibraryKeyFilterChanged, "wa", 1},
+		{"escape with a character", "war", KeyEscape, 'x', LibraryKeyClose, "war", 0},
+		{"unhandled key with a character", "war", KeyOther, 'x', LibraryKeyIgnored, "war", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -950,11 +945,7 @@ func TestHandleLibraryKey(t *testing.T) {
 func TestHandleLibraryKeyTypesPhrase(t *testing.T) {
 	db := &fakeDb{}
 	for _, ch := range "war and" {
-		if ch == ' ' {
-			HandleLibraryKey(db, term.KeySpace, 0)
-		} else {
-			HandleLibraryKey(db, 0, ch)
-		}
+		HandleLibraryKey(db, KeyChar, ch)
 	}
 	if db.filter != "war and" {
 		t.Errorf("filter = %q, want %q", db.filter, "war and")
@@ -998,24 +989,24 @@ func TestApplySort(t *testing.T) {
 	tests := []struct {
 		name string
 		col  int
-		sort ui.SortOrder
+		sort SortOrder
 		want []sortCall
 	}{
-		{"no column selected", -1, ui.SortAsc, nil},
-		{"author ascending", 0, ui.SortAsc, []sortCall{{author, true}}},
-		{"author descending", 0, ui.SortDesc, []sortCall{{author, false}}},
-		{"title", 1, ui.SortAsc, []sortCall{{common.FIELD_TITLE, true}}},
-		{"percent descending", 2, ui.SortDesc, []sortCall{{common.FIELD_PERCENT, false}}},
-		{"genre", 4, ui.SortAsc, []sortCall{{common.FIELD_GENRE, true}}},
-		{"added descending", 5, ui.SortDesc, []sortCall{{common.FIELD_ADDED, false}}},
-		{"completed", 6, ui.SortAsc, []sortCall{{common.FIELD_COMPLETED, true}}},
-		{"sorting switched off returns to the default", 1, ui.SortNone, []sortCall{{author, true}}},
-		{"sequence ascending", 3, ui.SortAsc, []sortCall{{common.FIELD_SEQUENCE, true}}},
-		{"sequence descending", 3, ui.SortDesc, []sortCall{{common.FIELD_SEQUENCE, false}}},
-		{"file path ascending", 7, ui.SortAsc, []sortCall{{common.FIELD_FILEPATH, true}}},
-		{"file path descending", 7, ui.SortDesc, []sortCall{{common.FIELD_FILEPATH, false}}},
-		{"file path switched off returns to the default", 7, ui.SortNone, []sortCall{{author, true}}},
-		{"column outside the table returns to the default", 8, ui.SortDesc, []sortCall{{author, true}}},
+		{"no column selected", -1, SortAsc, nil},
+		{"author ascending", 0, SortAsc, []sortCall{{author, true}}},
+		{"author descending", 0, SortDesc, []sortCall{{author, false}}},
+		{"title", 1, SortAsc, []sortCall{{common.FIELD_TITLE, true}}},
+		{"percent descending", 2, SortDesc, []sortCall{{common.FIELD_PERCENT, false}}},
+		{"genre", 4, SortAsc, []sortCall{{common.FIELD_GENRE, true}}},
+		{"added descending", 5, SortDesc, []sortCall{{common.FIELD_ADDED, false}}},
+		{"completed", 6, SortAsc, []sortCall{{common.FIELD_COMPLETED, true}}},
+		{"sorting switched off returns to the default", 1, SortNone, []sortCall{{author, true}}},
+		{"sequence ascending", 3, SortAsc, []sortCall{{common.FIELD_SEQUENCE, true}}},
+		{"sequence descending", 3, SortDesc, []sortCall{{common.FIELD_SEQUENCE, false}}},
+		{"file path ascending", 7, SortAsc, []sortCall{{common.FIELD_FILEPATH, true}}},
+		{"file path descending", 7, SortDesc, []sortCall{{common.FIELD_FILEPATH, false}}},
+		{"file path switched off returns to the default", 7, SortNone, []sortCall{{author, true}}},
+		{"column outside the table returns to the default", 8, SortDesc, []sortCall{{author, true}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1032,7 +1023,7 @@ func TestApplySort(t *testing.T) {
 // a table that is created afterwards marks the same column the same way.
 func TestLibrarySortMark(t *testing.T) {
 	for col := 0; col < 8; col++ {
-		for _, sort := range []ui.SortOrder{ui.SortAsc, ui.SortDesc, ui.SortNone} {
+		for _, sort := range []SortOrder{SortAsc, SortDesc, SortNone} {
 			db := &fakeDb{}
 			ApplySort(db, col, sort)
 
@@ -1041,8 +1032,8 @@ func TestLibrarySortMark(t *testing.T) {
 			wantCol, wantSort := col, sort
 			// no mark for the default order: sorting switched off, or
 			// by the author ascending, which is the same order
-			if sort == ui.SortNone || (col == 0 && sort == ui.SortAsc) {
-				wantCol, wantSort = -1, ui.SortNone
+			if sort == SortNone || (col == 0 && sort == SortAsc) {
+				wantCol, wantSort = -1, SortNone
 			}
 			if gotCol != wantCol || gotSort != wantSort {
 				t.Errorf("after ApplySort(%d, %v): mark = column %d, %v; want column %d, %v",
@@ -1066,13 +1057,13 @@ func TestLibrarySortMarkWithoutAColumn(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := &fakeDb{sortCalls: []sortCall{{tt.field, tt.asc}}}
-			if col, sort := LibrarySortMark(db); col != -1 || sort != ui.SortNone {
+			if col, sort := LibrarySortMark(db); col != -1 || sort != SortNone {
 				t.Errorf("mark = column %d, %v; want none", col, sort)
 			}
 		})
 	}
 
-	if col, sort := LibrarySortMark(&fakeDb{}); col != -1 || sort != ui.SortNone {
+	if col, sort := LibrarySortMark(&fakeDb{}); col != -1 || sort != SortNone {
 		t.Errorf("never sorted: mark = column %d, %v; want none", col, sort)
 	}
 }
@@ -1227,18 +1218,17 @@ func TestLibraryRowsAreAlwaysOnTheScreen(t *testing.T) {
 func TestHandleConfirmKey(t *testing.T) {
 	tests := []struct {
 		name string
-		key  term.Key
+		key  Key
 		want ConfirmKeyAction
 	}{
-		{"Escape cancels", term.KeyEsc, ConfirmKeyCancel},
-		{"Enter presses the focused button", term.KeyEnter, ConfirmKeyPress},
+		{"Escape cancels", KeyEscape, ConfirmKeyCancel},
+		{"Enter presses the focused button", KeyEnter, ConfirmKeyPress},
 		// Space is the button's own key and does not get here; if it did,
 		// it must not answer the question a second time
-		{"Space", term.KeySpace, ConfirmKeyIgnored},
-		{"Delete", term.KeyDelete, ConfirmKeyIgnored},
-		{"Backspace", term.KeyBackspace2, ConfirmKeyIgnored},
-		{"F2", term.KeyF2, ConfirmKeyIgnored},
-		{"a letter", 0, ConfirmKeyIgnored},
+		{"Space or a letter", KeyChar, ConfirmKeyIgnored},
+		{"Backspace", KeyBackspace, ConfirmKeyIgnored},
+		{"Ctrl+U", KeyCtrlU, ConfirmKeyIgnored},
+		{"Delete, F2 and the like", KeyOther, ConfirmKeyIgnored},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

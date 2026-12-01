@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	ui "github.com/VladimirMarkelov/clui"
+	cf "github.com/harleypig/termfb2/internal/config"
 	term "github.com/nsf/termbox-go"
 )
 
@@ -48,6 +49,25 @@ func TestOrTerminal(t *testing.T) {
 	for _, colour := range []term.Attribute{term.ColorBlack, term.ColorRed, term.ColorWhite, term.ColorGreen | term.AttrBold} {
 		if got := orTerminal(colour); got != colour {
 			t.Errorf("orTerminal(%#x) = %#x, want the colour itself", colour, got)
+		}
+	}
+
+	// as the reader gets its colours from the settings
+	if got := orTerminal(colourAttribute(cf.Colour{})); got != termDefault {
+		t.Errorf("a colour the settings do not name: %#x, want termDefault", got)
+	}
+	for value, want := range map[string]term.Attribute{
+		"default":   termDefault,
+		"":          termDefault,
+		"nosuch":    termDefault,
+		"black":     term.ColorBlack,
+		"white":     term.ColorWhite,
+		"bold red":  term.ColorRed | term.AttrBold,
+		"bold":      term.AttrBold,
+		"underline": term.AttrUnderline,
+	} {
+		if got := orTerminal(colourAttribute(cf.ParseColour(value))); got != want {
+			t.Errorf("the colour %q of the settings: %#x, want %#x", value, got, want)
 		}
 	}
 }

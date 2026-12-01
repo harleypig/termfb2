@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	term "github.com/nsf/termbox-go"
-
 	"github.com/harleypig/termfb2/internal/common"
 	"github.com/harleypig/termfb2/internal/db"
 )
@@ -54,17 +52,17 @@ func TestReadOptionsDefaults(t *testing.T) {
 	if conf.Justify {
 		t.Error("Justify = true, want false by default")
 	}
-	if conf.TextColor != term.ColorDefault || conf.BackColor != term.ColorDefault {
-		t.Errorf("colors = %v/%v, want ColorDefault", conf.TextColor, conf.BackColor)
+	if conf.TextColor != (Colour{}) || conf.BackColor != (Colour{}) {
+		t.Errorf("colors = %+v/%+v, want the terminal's own colours", conf.TextColor, conf.BackColor)
 	}
 }
 
 func TestReadOptions(t *testing.T) {
 	type want struct {
 		useDb, justify bool
-		text, back     term.Attribute
+		text, back     Colour
 	}
-	defaults := want{useDb: true, text: term.ColorDefault, back: term.ColorDefault}
+	defaults := want{useDb: true}
 
 	tests := []struct {
 		name    string
@@ -75,27 +73,27 @@ func TestReadOptions(t *testing.T) {
 		{
 			"all options",
 			"useDb = 0\ntextColor = white\nbackColor = black\njustify = 1\n",
-			want{useDb: false, justify: true, text: term.ColorWhite, back: term.ColorBlack},
+			want{useDb: false, justify: true, text: Colour{Name: ColourWhite}, back: Colour{Name: ColourBlack}},
 		},
 		{
 			"no spaces and CRLF line endings",
 			"useDb=0\r\njustify=1\r\ntextColor=red\r\n",
-			want{useDb: false, justify: true, text: term.ColorRed, back: term.ColorDefault},
+			want{useDb: false, justify: true, text: Colour{Name: ColourRed}},
 		},
 		{
 			"keys are case-insensitive",
 			"USEDB = 0\nJustify = on\nTEXTCOLOR = green\n",
-			want{useDb: false, justify: true, text: term.ColorGreen, back: term.ColorDefault},
+			want{useDb: false, justify: true, text: Colour{Name: ColourGreen}},
 		},
 		{
 			"boolean spellings",
 			"useDb = TRUE\njustify = true\n",
-			want{useDb: true, justify: true, text: term.ColorDefault, back: term.ColorDefault},
+			want{useDb: true, justify: true},
 		},
 		{
 			"unrecognised boolean is false",
 			"useDb = yes\njustify = yes\n",
-			want{useDb: false, justify: false, text: term.ColorDefault, back: term.ColorDefault},
+			want{useDb: false, justify: false},
 		},
 		{
 			"comments, unknown keys and malformed lines are ignored",
@@ -115,7 +113,7 @@ func TestReadOptions(t *testing.T) {
 		{
 			"color modifiers",
 			"textColor = bold red\nbackColor = default\n",
-			want{useDb: true, text: term.ColorRed | term.AttrBold, back: term.ColorDefault},
+			want{useDb: true, text: Colour{Name: ColourRed, Bold: true}},
 		},
 	}
 

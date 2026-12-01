@@ -101,8 +101,8 @@ func (r *readerControl) SetActive(bool) {
 // leaves everything else to the widget.
 func (r *readerControl) ProcessEvent(ev ui.Event) bool {
 	if ev.Type == ui.EventMouse {
-		if top, isWheel := app.WheelTarget(ev.Key, r.TopLine(), r.LineCount()); isWheel {
-			if top != r.TopLine() {
+		if lines, isWheel := wheelLines(ev.Key); isWheel {
+			if top := app.ScrollTarget(r.TopLine(), lines, r.LineCount()); top != r.TopLine() {
 				r.SetTopLine(top)
 			}
 			return true
@@ -200,8 +200,8 @@ func createView(controls *ControlList, conf *cf.Config) {
 	controls.mainWindow.AddChild(newPainter(func() {
 		fitWindowTitle(controls.mainWindow, controls.readerTitle)
 	}))
-	controls.reader.SetTextColor(orTerminal(conf.TextColor))
-	controls.reader.SetBackColor(orTerminal(conf.BackColor))
+	controls.reader.SetTextColor(orTerminal(colourAttribute(conf.TextColor)))
+	controls.reader.SetBackColor(orTerminal(colourAttribute(conf.BackColor)))
 	ui.ActivateControl(controls.mainWindow, reader)
 	controls.mainWindow.SetMaximized(true)
 	controls.mainWindow.SetModal(true)
@@ -383,12 +383,12 @@ func setSize(control ui.Control, width, height int) {
 
 // placeBookConfirm gives the delete confirmation the size and the place it
 // needs in a terminal of width x height cells, with the question about the
-// book it asks about (app.RemoveBookConfirm). It is called when the
+// book it asks about (RemoveBookConfirm). It is called when the
 // confirmation is shown and when the size of the terminal changes while it
 // is open: the window used to get its size once, when the program started
 // (issue #83).
 func placeBookConfirm(controls *ControlList, width, height int) {
-	layout := app.RemoveBookConfirm(controls.askTitle, width, height)
+	layout := RemoveBookConfirm(controls.askTitle, width, height)
 	window := controls.askWindow
 
 	// The label gets the question with its line breaks and must not break a
@@ -481,11 +481,13 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 	controls.askCancel.OnClick(func(ev ui.Event) {
 		closeBookConfirm(controls)
 	})
-	// The buttons of clui react to Space only and nothing reacts to Escape.
-	// The window gets the keys its buttons did not use: Escape cancels and
-	// Enter presses the button that has the focus (app.HandleConfirmKey).
+	// The buttons of clui react to Space only, and nothing in a window
+	// reacts to Escape. The window gets the keys its buttons did not use,
+	// and the application says what they do (app.HandleConfirmKey): Escape
+	// cancels and Enter presses the button that has the focus.
 	controls.askWindow.OnKeyDown(func(ev ui.Event, data any) bool {
-		switch app.HandleConfirmKey(ev.Key) {
+		key, _ := appKey(ev.Key, ev.Ch)
+		switch app.HandleConfirmKey(key) {
 		case app.ConfirmKeyCancel:
 			closeBookConfirm(controls)
 			return true
@@ -510,26 +512,23 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 }
 
 // libraryColumns returns the columns of the library table, with the sort
-// mark of the order the library is in.
+// mark of the order the library is in. What the columns are is described by
+// the application (app.LibraryColumns); the table is made from that.
 func libraryColumns(db common.BookDb) []ui.Column {
-	// Every column is at least one character wider than its name: the table
-	// draws the sort mark in the last character of the header.
-	cols := []ui.Column{
-		ui.Column{Title: "Author", Width: 16, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Title", Width: 25, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Done", Width: 5, Alignment: ui.AlignRight},
-		ui.Column{Title: "Sequence", Width: 9, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Genre", Width: 8, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Added", Width: 20, Alignment: ui.AlignLeft},
-		ui.Column{Title: "Completed", Width: 20, Alignment: ui.AlignLeft},
-		ui.Column{Title: "FilePath", Width: 100, Alignment: ui.AlignLeft},
+	// Every column has to be at least one character wider than its name:
+	// the table draws the sort mark in the last character of the header.
+	// The widths the application gives leave that room; a test sees to it
+	// (TestLibraryColumnsHaveRoomForTheSortMark).
+	var cols []ui.Column
+	for _, column := range app.LibraryColumns() {
+		cols = append(cols, ui.Column{Title: column.Title, Width: column.Width, Alignment: cluiAlign(column.Align)})
 	}
 	// The library keeps its sort order (and its filter) while the program
 	// runs, so a dialog that is opened again must show the mark of that
 	// order: a new table has none, and the first F4 would then only change
 	// the mark.
 	if col, sort := app.LibrarySortMark(db); col >= 0 && col < len(cols) {
-		cols[col].Sort = sort
+		cols[col].Sort = cluiSort(sort)
 	}
 
 	return cols
@@ -574,7 +573,8 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 	// what a key does is decided by app.HandleLibraryKey, only the widget
 	// calls are here
 	controls.bookListWindow.OnKeyDown(func(ev ui.Event, data any) bool {
-		switch app.HandleLibraryKey(conf.DbDriver, ev.Key, ev.Ch) {
+		key, ch := appKey(ev.Key, ev.Ch)
+		switch app.HandleLibraryKey(conf.DbDriver, key, ch) {
 		case app.LibraryKeyHandled:
 			return true
 		case app.LibraryKeyFilterChanged:
@@ -654,7 +654,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 			return
 		}
 
-		app.ApplySort(conf.DbDriver, ev.Col, ev.Sort)
+		app.ApplySort(conf.DbDriver, ev.Col, appSort(ev.Sort))
 		libraryListChanged(controls, conf)
 	})
 
@@ -790,7 +790,7 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	})
 
 	controls.reader.OnDrawLine(func(ind int) string {
-		return app.PlainReaderLine(app.BookLine(conf, ind))
+		return plainReaderLine(app.BookLine(conf, ind))
 	})
 	showBook(&controls, conf, conf.LastPosition)
 
