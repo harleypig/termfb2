@@ -177,12 +177,6 @@ func TestReaderColours(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(strings.ReplaceAll(strings.TrimSpace(tt.conf), "\n", ", "), func(t *testing.T) {
-			if tt.fg != 39 && tt.bg == 49 {
-				skipOnWindows(t, windowsBlankCells)
-			}
-			if tt.fg != 39 {
-				needsTextColourInBlankCells(t)
-			}
 			r := openReader(t, "reader-long.fb2", readerOptions{Conf: tt.conf})
 			// to the end, so that rows with text, empty rows and the end
 			// marker are all on the screen
@@ -198,11 +192,14 @@ func TestReaderColours(t *testing.T) {
 					t.Fatalf("row %d has %d characters, want 80", y+1, len(row))
 				}
 				for x, cell := range row {
+					// the text, and the frame around it
 					wantFg, wantBg := 39, 49
+					ok := cell.Fg == wantFg && cell.Bg == wantBg
 					if y > 0 && y < len(screen)-1 && x > 0 && x < len(row)-1 {
 						wantFg, wantBg = tt.fg, tt.bg
+						ok = cell.hasTextColours(wantFg, wantBg)
 					}
-					if cell.Fg != wantFg || cell.Bg != wantBg {
+					if !ok {
 						t.Fatalf("row %d, column %d (%q) has the colours %d on %d, want %d on %d",
 							y+1, x+1, cell.Char, cell.Fg, cell.Bg, wantFg, wantBg)
 					}

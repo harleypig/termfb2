@@ -41,10 +41,9 @@
 //     the program.
 //   - The Windows console knows neither TERM nor the permission bits of
 //     chmod.
-//   - The console host does not write the text colour of a cell without a
-//     character that has the terminal's own background, and the emulator of
-//     the tests takes every character for one cell (windowsBlankCells and
-//     the two constants after it in session_test.go).
+//   - The emulator of the tests takes every character for one cell
+//     (windowsWideOverwritten and windowsCombiningMarks in
+//     session_test.go).
 //   - The emulator keeps reverse video and bold in a way of its own;
 //     Session.Colours reports them the way the program means them (see
 //     Colours in terminal_windows_test.go).
@@ -58,19 +57,17 @@
 // imported by terminal_windows_test.go only: the program does not depend on
 // them.
 //
-// Two more kinds of test are skipped, on every system:
+// One more kind of test is skipped, on every system: a test that describes
+// how the program should behave but does not behave today, with a reason
+// that starts with "known bug:" and names the issue (knownBug in
+// platform_helpers_test.go).
 //
-//   - A test that describes how the program should behave but does not
-//     behave today, with a reason that starts with "known bug:" and names
-//     the issue (knownBug in platform_helpers_test.go).
-//   - A test that asserts what only the libraries did that the program was
-//     first drawn with, clui on termbox-go, which the display written with
-//     Bubble Tea replaced (issue #19). Most of the tests were written
-//     against that display, and the one that draws now passes them as they
-//     were. The few it does not are for the owner to decide, in issue #110;
-//     until then they are skipped with a reason that starts with "issue
-//     #110:" (undecided_test.go). Where a comment in these tests speaks of
-//     "the first UI library", that is clui.
+// Most of the tests were written against the display the program was first
+// drawn with, clui on termbox-go, which the display written with Bubble Tea
+// replaced (issue #19); the one that draws now passes them as they were.
+// The few that asserted what only the old libraries did were decided in
+// issue #110: rewritten for what the program does now, or removed. Where a
+// comment in these tests speaks of "the first UI library", that is clui.
 //
 // Environment:
 //

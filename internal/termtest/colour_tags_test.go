@@ -224,16 +224,15 @@ func TestColourTagsInTheReaderText(t *testing.T) {
 }
 
 // The colours of the configuration are the colours of all of the text, also
-// after a tag.
+// after a tag (for a cell without a character see hasTextColours).
 func TestColourTagsInTheReaderTextWithColours(t *testing.T) {
-	needsTextColourInBlankCells(t)
 	r := tagReader(t, tagTextBook(), readerOptions{Conf: "textColor = green\nbackColor = blue\n"})
 	r.WaitAt(0)
 
 	screen := readerCells(r.Session)
 	for y := 1; y < len(screen)-1; y++ {
 		for x := 1; x < len(screen[y])-1; x++ {
-			if cell := screen[y][x]; cell.Fg != 32 || cell.Bg != 44 {
+			if cell := screen[y][x]; !cell.hasTextColours(32, 44) {
 				t.Fatalf("row %d, column %d (%q) has the colours %d on %d, want green on blue (32 on 44)",
 					y+1, x+1, cell.Char, cell.Fg, cell.Bg)
 			}

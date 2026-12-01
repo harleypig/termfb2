@@ -265,6 +265,22 @@ func readerCells(s *Session) [][]readerCell {
 	return screen
 }
 
+// hasTextColours tells whether a cell of the text of the reader has the
+// colours of the settings, fg on bg (39 and 49 are the terminal's own).
+//
+// The background is that of every cell of the text. The text colour is that
+// of every cell that holds a character. A cell that holds none may have it
+// or the terminal's own: the display does not write a space into each of
+// those but has the terminal erase them, and a terminal keeps the background
+// of an erased cell and, some of them, no text colour. No one can see the
+// text colour of a cell without text (issue #110).
+func (c readerCell) hasTextColours(fg, bg int) bool {
+	if c.Bg != bg {
+		return false
+	}
+	return c.Fg == fg || (c.Char == ' ' && c.Fg == 39)
+}
+
 // applySGR applies the parameters of one "select graphic rendition" escape
 // sequence to the current colours. Colours from the 256 colour table that
 // are among the first sixteen are turned into their classic numbers.
