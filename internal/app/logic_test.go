@@ -92,9 +92,9 @@ func (f *fakeDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
 // by newTestSession. The library is not opened.
 func mustNewSession(t *testing.T) *Session {
 	t.Helper()
-	conf, err := cf.InitConfig()
+	conf, err := cf.InitConfigIn("")
 	if err != nil {
-		t.Fatalf("InitConfig: %v", err)
+		t.Fatalf("InitConfigIn: %v", err)
 	}
 	return NewSession(conf)
 }

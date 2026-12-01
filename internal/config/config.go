@@ -56,12 +56,6 @@ type LastFileInfo struct {
 	Length   int
 }
 
-// InitConfig reads the configuration from its default place; see
-// InitConfigIn.
-func InitConfig() (*Config, error) {
-	return InitConfigIn("")
-}
-
 // InitConfigIn reads the configuration. The directory of the settings, the
 // last opened book and the library is, in this order:
 //

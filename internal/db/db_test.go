@@ -1270,3 +1270,88 @@ func TestStoreWriteErrorNamesTheDirectory(t *testing.T) {
 		t.Errorf("error %q has no reason in its chain", msg)
 	}
 }
+
+// Added and Completed are saved in UTC, whatever the local zone is (issue
+// #119): a time with the local offset sorts by the clock on the wall.
+func TestTimesAreSavedInUTC(t *testing.T) {
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	west := time.FixedZone("UTC-7", -7*60*60)
+	d.now = func() time.Time { return time.Date(2026, 11, 30, 18, 14, 45, 0, west) }
+	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 99, 100)
+
+	const want = "2026-12-01T01:14:45Z"
+	for _, lib := range []*FileDb{d, openDb(t, dir)} {
+		b, _ := lib.BookByFilePath(pathFoundation)
+		if b.Added != want || b.Completed != want {
+			t.Errorf("Added = %q, Completed = %q; want both %q", b.Added, b.Completed, want)
+		}
+	}
+}
+
+// The Added and Completed columns are sorted by when the times were, not by
+// their text, so records saved with a zone offset by earlier versions are in
+// their right place (issue #119).
+func TestSortByTimeNotText(t *testing.T) {
+	dir := t.TempDir()
+	for i, r := range []struct{ title, added, completed string }{
+		// 2026-12-01 01:00 UTC; not completed
+		{"Alpha", "2026-11-30T18:00:00-07:00", ""},
+		// 2026-11-30 18:00 UTC; 2026-12-02 00:00 UTC
+		{"Beta", "2026-11-30T20:00:00+02:00", "2026-12-02T09:00:00+09:00"},
+		// 2026-11-30 23:00 UTC; 2026-12-02 01:00 UTC
+		{"Gamma", "2026-11-30T23:00:00Z", "2026-12-01T20:00:00-05:00"},
+		// a time that cannot be read; not completed
+		{"Delta", "not a time", ""},
+	} {
+		writeRecord(t, dir, common.BookRecord{
+			Id:       fmt.Sprintf("00000000-0000-4000-8000-00000000000%d", i),
+			FilePath: "/books/" + r.title + ".fb2", Title: r.title, LastName: r.title,
+			Added: r.added, Completed: r.completed, LineTotal: 100,
+		})
+	}
+	d := openDb(t, dir)
+
+	tests := []struct {
+		field string
+		asc   bool
+		want  []string
+	}{
+		{common.FIELD_ADDED, true, []string{"Delta", "Beta", "Gamma", "Alpha"}},
+		{common.FIELD_ADDED, false, []string{"Alpha", "Gamma", "Beta", "Delta"}},
+		// the two books that are not completed tie and are in author order
+		{common.FIELD_COMPLETED, true, []string{"Alpha", "Delta", "Beta", "Gamma"}},
+		{common.FIELD_COMPLETED, false, []string{"Gamma", "Beta", "Delta", "Alpha"}},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s ascending %v", tt.field, tt.asc), func(t *testing.T) {
+			d.SetSortMode(tt.field, tt.asc)
+			checkTitles(t, "sorted", d.FilteredBooks(), tt.want...)
+		})
+	}
+}
+
+func TestCompareTimes(t *testing.T) {
+	tests := []struct {
+		name, t1, t2 string
+		want         int
+	}{
+		{"earlier in UTC", "2026-11-30T23:00:00Z", "2026-12-01T00:00:00Z", -1},
+		{"later by the clock, earlier in fact", "2026-11-30T20:00:00+02:00", "2026-11-30T18:00:00-07:00", -1},
+		{"the same moment in two zones", "2026-12-01T01:00:00Z", "2026-11-30T18:00:00-07:00", 0},
+		{"a time after an empty one", "2026-12-01T01:00:00Z", "", 1},
+		{"an empty one before a time", "", "2026-12-01T01:00:00Z", -1},
+		{"a time after one that cannot be read", "2026-12-01T01:00:00Z", "yesterday", 1},
+		{"one that cannot be read before a time", "yesterday", "2026-12-01T01:00:00Z", -1},
+		{"two that cannot be read, as text", "today", "yesterday", -1},
+		{"empty before one that cannot be read", "", "yesterday", -1},
+		{"two empty", "", "", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := compareTimes(tt.t1, tt.t2); got != tt.want {
+				t.Errorf("compareTimes(%q, %q) = %d, want %d", tt.t1, tt.t2, got, tt.want)
+			}
+		})
+	}
+}

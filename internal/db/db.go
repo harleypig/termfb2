@@ -34,6 +34,9 @@ type FileDb struct {
 	filter   string
 	sortMode string
 	sortAsc  bool
+
+	// now tells the time that is saved as Added and Completed.
+	now func() time.Time
 }
 
 // maxSkippedNames limits how many file names a SkippedRecordsError lists, so
@@ -68,6 +71,7 @@ func InitDb(dbPath string) (*FileDb, error) {
 	db := new(FileDb)
 	db.sortMode = common.FIELD_AUTHOR
 	db.sortAsc = true
+	db.now = time.Now
 	db.store = &jsonStore{dir: filepath.Join(dbPath, common.DBFILE, common.DBCOLLECTION)}
 	db.rebuild()
 
@@ -114,12 +118,12 @@ func (db *FileDb) ReadDatabase() error {
 // of its lines. A book whose position is its last line is completed: the time
 // this is first seen is saved as Completed, whether the record is new, has
 // just reached that line, or was saved at that line earlier without the time.
-// Once set, Completed is never changed.
+// Once set, Completed is never changed. Both times are saved in UTC.
 //
 // If the record cannot be written, the error is returned and the library in
 // memory is left as it was, so it never shows progress that was not saved.
 func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) error {
-	now := time.Now().Format(time.RFC3339)
+	now := db.now().UTC().Format(time.RFC3339)
 	atEnd := common.LastLine(pos, length)
 
 	book, found := db.byPath[bookPath]
@@ -254,9 +258,9 @@ func compareByField(b1, b2 *common.BookRecord, field string) int {
 	case common.FIELD_TITLE:
 		return strings.Compare(b1.Title, b2.Title)
 	case common.FIELD_ADDED:
-		return strings.Compare(b1.Added, b2.Added)
+		return compareTimes(b1.Added, b2.Added)
 	case common.FIELD_COMPLETED:
-		return strings.Compare(b1.Completed, b2.Completed)
+		return compareTimes(b1.Completed, b2.Completed)
 	case common.FIELD_PERCENT:
 		return percentRead(b1) - percentRead(b2)
 	case common.FIELD_SEQUENCE:
@@ -268,6 +272,25 @@ func compareByField(b1, b2 *common.BookRecord, field string) int {
 	}
 
 	return 0
+}
+
+// compareTimes compares two saved times by when they were, whatever zone
+// offset they were saved with: records of earlier versions have the local
+// offset. A time that is empty or cannot be read comes before every time
+// that can; two such times are compared as text.
+func compareTimes(t1, t2 string) int {
+	time1, err1 := time.Parse(time.RFC3339, t1)
+	time2, err2 := time.Parse(time.RFC3339, t2)
+	switch {
+	case err1 == nil && err2 == nil:
+		return time1.Compare(time2)
+	case err1 == nil:
+		return 1
+	case err2 == nil:
+		return -1
+	}
+
+	return strings.Compare(t1, t2)
 }
 
 // bookArraySort sorts the view by the current sort mode. Books that are equal
