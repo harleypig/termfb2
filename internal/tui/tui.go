@@ -325,6 +325,15 @@ func showLibraryCell(controls *ControlList, conf *cf.Config) {
 		app.LibraryStatusText(conf.DbDriver, table.SelectedRow(), table.SelectedCol()))
 }
 
+// showLibraryError shows why something could not be done in the bottom line
+// of the library dialog. The line shows only the beginning of a text that is
+// longer than the window is wide, so the message is made for the width of
+// the line (app.StatusText).
+func showLibraryError(controls *ControlList, err error) {
+	width, _ := controls.bookInfoDetail.Size()
+	controls.bookInfoDetail.SetTitle(app.StatusText(err, width))
+}
+
 // libraryListChanged makes the library dialog match the book list after it
 // has changed (and when the dialog opens): the number of rows, the selected
 // row, the filter in the title and the bottom line.
@@ -351,7 +360,7 @@ func removeAskedBook(controls *ControlList, conf *cf.Config) {
 	closeBookConfirm(controls)
 
 	if err != nil {
-		controls.bookInfoDetail.SetTitle(err.Error())
+		showLibraryError(controls, err)
 	}
 }
 
@@ -564,7 +573,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 					saveErr := app.CloseBook(conf)
 					if err := loadBook(controls, conf, book); err != nil {
 						// keep the current book and the dialog open
-						controls.bookInfoDetail.SetTitle(err.Error())
+						showLibraryError(controls, err)
 						return true
 					}
 					// the book that is open now is in the library from now
@@ -576,7 +585,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 						// be recorded: keep the dialog open to show that,
 						// and report it again on exit
 						controls.saveErrors = append(controls.saveErrors, saveErr)
-						controls.bookInfoDetail.SetTitle(saveErr.Error())
+						showLibraryError(controls, saveErr)
 						return true
 					}
 				}
@@ -614,7 +623,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 
 			if err := app.CheckBookRemovable(conf, book); err != nil {
 				// no confirmation dialog: say why in the status line
-				controls.bookInfoDetail.SetTitle(err.Error())
+				showLibraryError(controls, err)
 				return
 			}
 			showBookConfirm(controls, ev.Row, book.Title)
@@ -699,11 +708,11 @@ func showReader(controls *ControlList) {
 // reason as far as it is known (see noTerminalReason).
 var ErrNoTerminal = errors.New("cannot start the terminal UI")
 
-// startUI and stopUI switch the terminal to the UI and back. They are
-// variables so that tests can run without a terminal.
+// startUI and stopUI switch the terminal to the UI and back (see console.go).
+// They are variables so that tests can run without a terminal.
 var (
-	startUI = ui.InitLibrary
-	stopUI  = ui.DeinitLibrary
+	startUI = openUI
+	stopUI  = closeUI
 )
 
 // Run starts the terminal UI, shows the book and returns after the user

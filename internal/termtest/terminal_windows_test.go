@@ -301,8 +301,8 @@ func (t *consoleTerminal) Resize(cols, rows int) error {
 	// The call returns before the console host has told the program. Give
 	// it the time a terminal gives it: a window that is dragged to another
 	// size changes a few dozen times a second, not six times in a
-	// millisecond. Without the pause the program can be left drawing for
-	// one of the sizes in between (see resizeSettle).
+	// millisecond. Without the pause the console can be left with one of
+	// the sizes in between (see resizeSettle).
 	time.Sleep(resizeSettle)
 	return err
 }
@@ -310,10 +310,27 @@ func (t *consoleTerminal) Resize(cols, rows int) error {
 // inputSettle is the least time between a key and a resize that follows it.
 const inputSettle = 200 * time.Millisecond
 
-// resizeSettle is the pause after a resize of the pseudo-console. Observed
-// without it (Windows 11 23H2): six resizes in a row, ending at 80x24, leave
-// the frame of the 2x2 console on the screen; the program still takes keys
-// but nothing is drawn until the next resize.
+// resizeSettle is the pause after a resize of the pseudo-console.
+//
+// Without it, resizes that follow each other at once leave the console with
+// a size that is not the last one: the program draws for that size, a window
+// that does not fit the terminal or the notice that the terminal is too
+// small, and stays so until the next resize. Measured on Windows 11 23H2
+// with series of six and seven resizes that end at 80x24: 70 of 100 runs
+// without a pause, none of 100 with 5 ms between the resizes, none with 40
+// and with 100 ms (issue #86).
+//
+// It is a race in the terminal library, not something the program draws
+// wrong. For every size it finds changed, termbox-go v1.1.2 reads the size
+// of the console window and then writes it back as the size of the screen
+// buffer (update_size_maybe), a few system calls later. If the terminal is
+// resized in between, the console host takes the size that is written back,
+// the old one, for a new size of the console: it now has a size its terminal
+// does not have. Nothing shows that to a program. The console reports the
+// old size, and the resize events are those of a terminal that went to the
+// new size and back to the old one. So the program cannot find out the size
+// of the terminal and cannot repair this; the next resize of the terminal
+// does.
 const resizeSettle = 100 * time.Millisecond
 
 // The console host writes a frame in several pieces, and the program may

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // The library dialog (F2): how it opens and looks, and opening a book from
@@ -476,12 +477,33 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	s.WaitLibraryStatus("Vanished")
 
 	s.Press("Enter")
-	// (the bottom line shows what fits into the window: the message of
-	// Windows is longer than that)
-	v = s.WaitLibraryStatus(cut("cannot open book "+lib.Path("gone.fb2")+": "+noSuchFile, 78))
+	// The bottom line has 78 characters. The reason comes first and is whole,
+	// also the long one of Windows; of the name of the file the directories
+	// are left out as far as needed, which with the temporary directory of a
+	// test is all or nearly all of them.
+	const start = "cannot open book: " + noSuchFile + " ("
+	v = s.WaitLibrary("the reason in the bottom line", func(v libraryView) bool {
+		return strings.HasPrefix(v.Status, start) && strings.HasSuffix(v.Status, ")")
+	})
+	if n := utf8.RuneCountInString(v.Status); n > 78 {
+		t.Errorf("the bottom line has %d characters, want at most 78: %q", n, v.Status)
+	}
+	// the whole name, or "..." and its end, or the name without directories
+	shown := strings.TrimSuffix(strings.TrimPrefix(v.Status, start), ")")
+	end := strings.TrimPrefix(shown, "...")
+	if !strings.HasSuffix(end, "gone.fb2") || !strings.HasSuffix(lib.Path("gone.fb2"), end) {
+		t.Errorf("the bottom line names the file as %q, want the end of %q", shown, lib.Path("gone.fb2"))
+	}
 	if v.Titles() != libraryStandardOrder+", Vanished" {
 		t.Errorf("the list changed: %q", v.Titles())
 	}
+	s.WaitLibrarySelected("6", "Vanished")
+
+	// in a window that is wide enough the whole name is there
+	s.Resize(250, 24)
+	s.Press("Enter")
+	s.WaitLibraryStatus(start + lib.Path("gone.fb2") + ")")
+	s.Resize(80, 24)
 	s.WaitLibrarySelected("6", "Vanished")
 
 	// the dialog still works: another book can be chosen, or none
