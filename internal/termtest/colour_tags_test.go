@@ -710,8 +710,8 @@ func TestColourTagsInALibraryMessage(t *testing.T) {
 	// In a line that is too short for the name of the file its directories
 	// are left out from the front; what is left is there as it is. (If the
 	// reason alone fills the line, as the one of Windows for such a name
-	// does, the line shows the beginning of the message with the name
-	// without its directories.)
+	// does, the reason is shortened and the name without its directories is
+	// whole.)
 	reason := strings.TrimSuffix(v.Status, " ("+lib.Gone+")")
 	// The message for the wide line goes first: it stays through a resize,
 	// and what the narrower line shows of it could be taken for the new one.
@@ -723,10 +723,10 @@ func TestColourTagsInALibraryMessage(t *testing.T) {
 	s.waitFrame("Book list []", 80, 24)
 	s.Press("Enter")
 	v = s.WaitLibrary("the reason in a shorter bottom line", func(v libraryView) bool {
-		return strings.HasPrefix(v.Status, "cannot open book: ") && utf8.RuneCountInString(v.Status) <= 78
+		return strings.HasPrefix(v.Status, "cannot open book") && utf8.RuneCountInString(v.Status) <= 78
 	})
 	if shortest := reason + " (gone.fb2)"; utf8.RuneCountInString(shortest) > 78 {
-		if want := cut(shortest, 78); v.Status != want {
+		if want := shortenedReason(reason, " (gone.fb2)", 78); v.Status != want {
 			t.Errorf("the bottom line is %q, want %q", v.Status, want)
 		}
 	} else {
@@ -741,6 +741,30 @@ func TestColourTagsInALibraryMessage(t *testing.T) {
 	tagCheckColours(t, s, "the library with a shortened message about a file", 0, 23)
 
 	s.LibraryQuit()
+}
+
+// shortenedReason returns the line of a book that cannot be opened, made of
+// message ("cannot open book: REASON") and nameEnd (" (FILE)"), as a bottom
+// line of width characters that is too short for both shows it: the reason
+// is cut after the last word that leaves room for "..." and the name, with
+// the punctuation after that word, and left out if fewer than 12 characters
+// of it are left.
+func shortenedReason(message, nameEnd string, width int) string {
+	const start = "cannot open book"
+	reason := strings.TrimPrefix(message, start+": ")
+	room := width - utf8.RuneCountInString(start+": "+nameEnd) - len("...")
+
+	kept := ""
+	for i, r := range reason {
+		if r == ' ' && utf8.RuneCountInString(reason[:i]) <= room {
+			kept = reason[:i]
+		}
+	}
+	kept = strings.TrimRight(kept, ",;:.")
+	if utf8.RuneCountInString(kept) < 12 {
+		return start + nameEnd
+	}
+	return start + ": " + kept + "..." + nameEnd
 }
 
 // The delete confirmation shows the title of the book with its tags, and in

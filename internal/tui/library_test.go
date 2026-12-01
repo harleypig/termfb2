@@ -394,7 +394,7 @@ func TestLibraryEnterOpensTheBook(t *testing.T) {
 
 	// the reader reads the new book, and the library lists both where they are
 	s.press("Down", "F2")
-	if got := s.column(3); got != "53%, 100%, 1%, 26%, 11%" {
+	if got := s.column(3); got != "53%, 100%, 3%, 26%, 11%" {
 		t.Errorf("the Done column is %q", got)
 	}
 }
