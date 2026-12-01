@@ -2,17 +2,19 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/harleypig/termfb2/internal/common"
 )
 
-// The tests in this file swap the package variables executable, userHomeDir
-// and getwd, so none of them runs in parallel. Each swap is put back with
+// The tests in this file swap the package variables executable, userHomeDir,
+// getwd, userConfigDir and userDataDir, so none of them runs in parallel. Each swap is put back with
 // t.Cleanup.
 
 // swap sets *v to fake for the rest of the test.
@@ -80,6 +82,7 @@ func TestInitConfigWithoutExecutablePath(t *testing.T) {
 	cwd := t.TempDir()
 	writeConfig(t, cwd, "justify = 1\n")
 	t.Chdir(cwd)
+	mkOldDir(t)
 
 	conf := mustInitConfigIn(t, "")
 
@@ -106,7 +109,7 @@ func TestDirIsTheDirectoryInUse(t *testing.T) {
 	if got := mustInitConfigIn(t, given).Dir(); got != given {
 		t.Errorf("with -config-dir: Dir() = %q, want %q", got, given)
 	}
-	home := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	home := mkOldDir(t)
 	if got := mustInitConfigIn(t, "").Dir(); got != home {
 		t.Errorf("in the home directory: Dir() = %q, want %q", got, home)
 	}
@@ -137,5 +140,163 @@ func TestSaveLastFileInfoKeepsTheOldFileWhenTheNewOneCannotBeWritten(t *testing.
 	}
 	if last := conf.ReadLastFileInfo(); last.File != "old.fb2" || last.Position != 1 || last.Length != 10 {
 		t.Errorf("read back %q %d/%d, want the old old.fb2 1/10", last.File, last.Position, last.Length)
+	}
+}
+
+// mkOldDir makes the directory of an earlier version in the home directory
+// of the tests, and returns it.
+func mkOldDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Each branch of the order in which detectPaths looks for the directories,
+// in a home directory of its own.
+func TestDetectPathsOrder(t *testing.T) {
+	failing := errors.New("no such directory here")
+
+	tests := []struct {
+		name string
+		// what is there before the start
+		given, env, portable, oldDir bool
+		configErr, dataErr           error
+		// where the settings and the rest are: "given", "env", "bin", "old",
+		// or "new" (the system's directories)
+		settings, data string
+	}{
+		{name: "new installation", settings: "new", data: "new"},
+		{name: "earlier installation", oldDir: true, settings: "old", data: "old"},
+		{name: "no directory for settings", configErr: failing, settings: "old", data: "old"},
+		{name: "no directory for data", dataErr: failing, settings: "old", data: "old"},
+		{name: "portable wins over an earlier installation", portable: true, oldDir: true, settings: "bin", data: "bin"},
+		{name: "TERMFB2_CONFIG_DIR wins over portable", env: true, portable: true, oldDir: true, settings: "env", data: "env"},
+		{name: "-config-dir wins over all", given: true, env: true, portable: true, oldDir: true,
+			settings: "given", data: "given"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			dirs := map[string]string{
+				"given": filepath.Join(home, "given"),
+				"env":   filepath.Join(home, "env"),
+				"bin":   noPortableExecutable(t),
+				"old":   filepath.Join(home, common.VENDOR, common.APPNAME),
+			}
+			swap(t, &userHomeDir, func() (string, error) { return home, nil })
+			swap(t, &userConfigDir, func() (string, error) { return filepath.Join(home, "config"), tt.configErr })
+			swap(t, &userDataDir, func(h string) (string, error) {
+				if h != home {
+					t.Errorf("userDataDir(%q), want the home directory %q", h, home)
+				}
+				return filepath.Join(home, "data"), tt.dataErr
+			})
+			newSettings := filepath.Join(home, "config", "termfb2")
+			newData := filepath.Join(home, "data", "termfb2")
+
+			t.Setenv(ConfigDirEnv, "")
+			if tt.env {
+				t.Setenv(ConfigDirEnv, dirs["env"])
+			}
+			if tt.portable {
+				writeConfig(t, dirs["bin"], "")
+			}
+			if tt.oldDir {
+				if err := os.MkdirAll(dirs["old"], 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			given := ""
+			if tt.given {
+				given = dirs["given"]
+			}
+
+			conf := mustInitConfigIn(t, given)
+
+			wantSettings, wantData := dirs[tt.settings], dirs[tt.data]
+			if tt.settings == "new" {
+				wantSettings, wantData = newSettings, newData
+			}
+			if conf.SettingsDir() != wantSettings || conf.Dir() != wantData {
+				t.Errorf("settings in %q, the rest in %q; want %q and %q",
+					conf.SettingsDir(), conf.Dir(), wantSettings, wantData)
+			}
+			if conf.Portable != (tt.settings == "bin") {
+				t.Errorf("Portable = %v", conf.Portable)
+			}
+			// nothing is made in the old place by looking
+			if !tt.oldDir {
+				if _, err := os.Stat(dirs["old"]); !os.IsNotExist(err) {
+					t.Errorf("%s is there: %v", dirs["old"], err)
+				}
+			}
+		})
+	}
+}
+
+// In a new installation the settings file is read from the directory for
+// settings, and the last opened book is kept in the directory for data.
+func TestNewInstallationUsesBothDirectories(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv(ConfigDirEnv, "")
+	noPortableExecutable(t)
+	swap(t, &userHomeDir, func() (string, error) { return home, nil })
+	swap(t, &userConfigDir, func() (string, error) { return filepath.Join(home, "config"), nil })
+	swap(t, &userDataDir, func(string) (string, error) { return filepath.Join(home, "data"), nil })
+	settings := filepath.Join(home, "config", "termfb2")
+	data := filepath.Join(home, "data", "termfb2")
+	writeConfig(t, settings, "justify = 1\nnoSuchOption = 1\n")
+
+	conf := mustInitConfigIn(t, "")
+	if !conf.Justify {
+		t.Error("the settings file in the directory for settings was not read")
+	}
+	if p := conf.Problems(); len(p) != 1 || p[0].File != filepath.Join(settings, common.CONFIGFILE) {
+		t.Errorf("problems %v, want one in %s", p, filepath.Join(settings, common.CONFIGFILE))
+	}
+	if err := conf.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Length: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(data, common.LASTFILE)); err != nil {
+		t.Errorf("the last file is not in the directory for data: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(settings, common.LASTFILE)); !os.IsNotExist(err) {
+		t.Errorf("the last file is in the directory for settings: %v", err)
+	}
+}
+
+func TestSystemDataDir(t *testing.T) {
+	home := filepath.Join(string(filepath.Separator)+"home", "reader")
+	abs := filepath.Join(string(filepath.Separator)+"xdg", "data")
+	if runtime.GOOS == "windows" {
+		abs = `C:\xdg\data`
+	}
+
+	tests := []struct {
+		goos string
+		env  map[string]string
+		want string
+		err  bool
+	}{
+		{goos: "linux", want: filepath.Join(home, ".local", "share")},
+		{goos: "linux", env: map[string]string{"XDG_DATA_HOME": abs}, want: abs},
+		{goos: "freebsd", env: map[string]string{"XDG_DATA_HOME": "relative/data"}, want: filepath.Join(home, ".local", "share")},
+		{goos: "darwin", env: map[string]string{"XDG_DATA_HOME": abs}, want: filepath.Join(home, "Library", "Application Support")},
+		{goos: "plan9", want: filepath.Join(home, "lib")},
+		{goos: "windows", env: map[string]string{"LocalAppData": abs}, want: abs},
+		{goos: "windows", err: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprint(tt.goos, tt.env), func(t *testing.T) {
+			got, err := systemDataDir(tt.goos, func(name string) string { return tt.env[name] }, home)
+			if (err != nil) != tt.err || got != tt.want {
+				t.Errorf("systemDataDir = %q, %v; want %q and an error %v", got, err, tt.want, tt.err)
+			}
+		})
 	}
 }

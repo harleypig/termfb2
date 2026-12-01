@@ -5,6 +5,7 @@ package termtest
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -426,9 +427,13 @@ func TestStartupConfigDir(t *testing.T) {
 		expectNoDir(t, filepath.Join(home, ".rionnag"))
 	})
 
-	t.Run("neither: .rionnag/termfb2 in the home directory", func(t *testing.T) {
+	t.Run("neither, an earlier installation: .rionnag/termfb2 in the home directory", func(t *testing.T) {
 		dir := t.TempDir()
 		home := filepath.Join(dir, "home")
+		oldDir := filepath.Join(home, ".rionnag", "termfb2")
+		if err := os.MkdirAll(oldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		book := Book(t, dir, "english.fb2")
 
 		// An empty TERMFB2_CONFIG_DIR is the same as none. (On Windows the
@@ -436,7 +441,33 @@ func TestStartupConfigDir(t *testing.T) {
 		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "USERPROFILE=" + home, "TERMFB2_CONFIG_DIR="}}, book)
 		readAndQuit(t, s)
 
-		expectSavedIn(t, filepath.Join(home, ".rionnag", "termfb2"), book)
+		expectSavedIn(t, oldDir, book)
+		expectNoDir(t, s.ConfDir)
+	})
+
+	t.Run("neither, a new installation: the system's directory for data", func(t *testing.T) {
+		dir := t.TempDir()
+		home := filepath.Join(dir, "home")
+		system := filepath.Join(dir, "system")
+		book := Book(t, dir, "english.fb2")
+
+		env := []string{"HOME=" + home, "USERPROFILE=" + home, "TERMFB2_CONFIG_DIR="}
+		for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+			env = append(env, name+"="+filepath.Join(system, name))
+		}
+		dataDir := filepath.Join(system, "XDG_DATA_HOME", "termfb2")
+		switch runtime.GOOS {
+		case "windows":
+			dataDir = filepath.Join(system, "LocalAppData", "termfb2")
+		case "darwin":
+			dataDir = filepath.Join(home, "Library", "Application Support", "termfb2")
+		}
+
+		s := Start(t, Options{Dir: dir, Env: env}, book)
+		readAndQuit(t, s)
+
+		expectSavedIn(t, dataDir, book)
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
 		expectNoDir(t, s.ConfDir)
 	})
 
@@ -569,12 +600,18 @@ func TestStartupPortableMode(t *testing.T) {
 		if err := os.Remove(filepath.Join(dir, "termfb2.conf")); err != nil {
 			t.Fatal(err)
 		}
+		// an earlier installation in the home directory, so that what is
+		// saved has one place to be looked for
+		oldDir := filepath.Join(home, ".rionnag", "termfb2")
+		if err := os.MkdirAll(oldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
 
 		s := StartProgram(t, opts, program, book)
 		readAndQuit(t, s.Session)
 
-		expectSavedIn(t, filepath.Join(home, ".rionnag", "termfb2"), book)
+		expectSavedIn(t, oldDir, book)
 		expectNothingSaved(t, dir)
 	})
 }

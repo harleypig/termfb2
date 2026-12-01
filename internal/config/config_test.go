@@ -24,6 +24,11 @@ func TestMain(m *testing.M) {
 	testHome = dir
 	os.Setenv("HOME", dir)
 	os.Setenv("USERPROFILE", dir)
+	// a new installation goes to the system's directories: these, not the
+	// ones of the user who runs the tests
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+		os.Setenv(name, filepath.Join(dir, "system", name))
+	}
 
 	code := m.Run()
 	os.RemoveAll(dir)
@@ -41,7 +46,7 @@ func writeConfig(t *testing.T, dir, content string) {
 }
 
 func TestReadOptionsDefaults(t *testing.T) {
-	conf := &Config{confPath: t.TempDir()}
+	conf := &Config{settingsPath: t.TempDir()}
 	conf.readOptions()
 
 	if !conf.UseDb {
@@ -119,7 +124,7 @@ func TestReadOptions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeConfig(t, dir, tt.content)
-			conf := &Config{confPath: dir}
+			conf := &Config{settingsPath: dir}
 			conf.readOptions()
 
 			got := want{conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor}
@@ -796,10 +801,11 @@ func TestSetOption(t *testing.T) {
 		{"unknown option", []string{"justfy=1"}, fromFile,
 			`unknown option "justfy"; the options are useDb, textColor, backColor and justify`},
 		{"value that is not on or off", []string{"useDb=no"}, fromFile,
-			`useDb = "no" is not on or off; use 1, on or true, or 0, off or false. It is read as off`},
+			`useDb = "no" is not on or off; use 1, on or true, or 0, off or false`},
 		{"two words that are not colours", []string{"textColor=pink+blinking"}, fromFile,
-			`textColor: "pink" is not a colour, bold, bright, underline or reverse, so it is left out; ` +
-				`textColor: "blinking" is not a colour, bold, bright, underline or reverse, so it is left out`},
+			`textColor: "pink" is not a colour, bold, bright, underline or reverse; ` +
+				`textColor: "blinking" is not a colour, bold, bright, underline or reverse`},
+		{"no colour", []string{"backColor=+"}, fromFile, `backColor = "+" names no colour`},
 		{"no =", []string{"justify"}, fromFile,
 			`"justify" is not an option: an option is name=value`},
 		{"empty", []string{""}, fromFile, `"" is not an option: an option is name=value`},
@@ -832,5 +838,34 @@ func TestSetOption(t *testing.T) {
 				t.Errorf("problems %v, want none: the file has none", conf.Problems())
 			}
 		})
+	}
+}
+
+// A file that starts with a byte order mark, as some editors on Windows
+// write one, is read as without it.
+func TestInitConfigByteOrderMark(t *testing.T) {
+	for name, content := range map[string]string{
+		"without a mark": "useDb = 0\njustify = 1\n",
+		"with a mark":    "\ufeffuseDb = 0\njustify = 1\n",
+		"mark and CRLF":  "\ufeffuseDb = 0\r\njustify = 1\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, content)
+			conf := mustInitConfigIn(t, dir)
+			if conf.UseDb || !conf.Justify {
+				t.Errorf("useDb %v, justify %v; want false and true", conf.UseDb, conf.Justify)
+			}
+			if p := conf.Problems(); len(p) != 0 {
+				t.Errorf("problems %v, want none", p)
+			}
+		})
+	}
+
+	// only at the start of the file
+	dir := t.TempDir()
+	writeConfig(t, dir, "justify = 1\n\ufeffuseDb = 0\n")
+	if p := mustInitConfigIn(t, dir).Problems(); len(p) != 1 || p[0].Line != 2 {
+		t.Errorf("a mark on line 2: problems %v, want one on line 2", p)
 	}
 }

@@ -471,6 +471,9 @@ func TestRunOldHomeNotice(t *testing.T) {
 	}
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOME", oldHome)
+	// a new installation: the system's directories, not the runner's
+	t.Setenv("AppData", t.TempDir())
+	t.Setenv("LocalAppData", t.TempDir())
 	t.Setenv(cf.ConfigDirEnv, "")
 	book := sampleBook(t, t.TempDir())
 
@@ -583,7 +586,7 @@ func TestRunOptionFlag(t *testing.T) {
 		{"unknown option", []string{"-o", "justfy=1"}, false, cf.Colour{}, exitUsage,
 			"termfb2: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor and justify\n\n" + usageText},
 		{"bad value", []string{"-o", "justify=1", "-o", "useDb=no"}, false, cf.Colour{}, exitUsage,
-			"termfb2: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n\n" + usageText},
+			"termfb2: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false\n\n" + usageText},
 		{"not an option", []string{"-o", "justify"}, false, cf.Colour{}, exitUsage,
 			"termfb2: -o justify: \"justify\" is not an option: an option is name=value\n\n" + usageText},
 		{"no value", []string{"-o"}, false, cf.Colour{}, exitUsage, "flag needs an argument: -o\n" + usageText},
