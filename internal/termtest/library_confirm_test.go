@@ -4,14 +4,13 @@ package termtest
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
-	"github.com/harleypig/termfb2/internal/tui"
+	"github.com/harleypig/termfb2/internal/confirm"
 )
 
 // The size and the place of the "Remove book" confirmation. Issue #83: it
@@ -42,7 +41,7 @@ type confirmView struct {
 
 // parseConfirmation reads the confirmation from a screen. ok is false if it
 // is not on the screen with all of its frame, or if its two buttons are not
-// in one row: a button that is pressed is drawn one row lower for a moment.
+// in one row.
 func parseConfirmation(screen []string) (view confirmView, ok bool) {
 	for row, line := range screen {
 		at := strings.Index(line, "╔Remove book")
@@ -89,8 +88,6 @@ func parseConfirmation(screen []string) (view confirmView, ok bool) {
 	return view, false
 }
 
-var confirmColourTag = regexp.MustCompile(`<c:[^>]*>`)
-
 // confirmationProblem tells what is wrong with the confirmation for the book
 // with this title on the screen of a terminal of cols x rows cells, or
 // returns "" if it is as it should be:
@@ -100,7 +97,7 @@ var confirmColourTag = regexp.MustCompile(`<c:[^>]*>`)
 //   - inside the frame there are an empty row, the question with an empty
 //     column at each side, another empty row, and the two buttons at the
 //     right, with nothing cut off;
-//   - the window is where tui.RemoveBookConfirm puts it for this terminal,
+//   - the window is where confirm.RemoveBook puts it for this terminal,
 //     and the question has the lines it has there.
 func confirmationProblem(screen []string, cols, rows int, title string) string {
 	if len(screen) != rows {
@@ -122,8 +119,8 @@ func confirmationProblem(screen []string, cols, rows int, title string) string {
 	}
 
 	// an empty row, the question, an empty row, the three rows of the
-	// buttons with their names in the middle one, and the row they use
-	// while they are pressed
+	// buttons with their names in the middle one, and the row that is kept
+	// free under them (confirm.ButtonHeight)
 	lines := len(view.Question)
 	if len(view.Inside) != lines+6 || view.Buttons != lines+3 {
 		return fmt.Sprintf("the window has %d rows inside with the buttons in row %d, want %d rows and the buttons in row %d for a question of %d lines",
@@ -148,14 +145,14 @@ func confirmationProblem(screen []string, cols, rows int, title string) string {
 		}
 	}
 
-	want := tui.RemoveBookConfirm(title, cols, rows)
+	want := confirm.RemoveBook(title, cols, rows)
 	if view.Col != want.X || view.Row != want.Y || view.Width != want.Width || view.Height != want.Height {
 		return fmt.Sprintf("the window is %dx%d at %d,%d, want %dx%d at %d,%d", view.Width, view.Height, view.Col, view.Row,
 			want.Width, want.Height, want.X, want.Y)
 	}
 	var wantLines []string
 	for _, line := range want.Lines {
-		wantLines = append(wantLines, confirmColourTag.ReplaceAllString(line, ""))
+		wantLines = append(wantLines, confirm.LineText(line))
 	}
 	if !slices.Equal(view.Question, wantLines) {
 		return fmt.Sprintf("the question is\n%s\nwant\n%s", strings.Join(view.Question, "\n"), strings.Join(wantLines, "\n"))

@@ -20,17 +20,17 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The terminal of Windows: a pseudo-console (ConPTY). The Windows build of
-// the program does not write escape sequences; it draws through the console
-// API. The console host carries those calls out on a console of its own and
-// writes what a terminal has to show as escape sequences to a pipe. A
-// terminal emulator in this process (vt10x) reads the pipe and keeps the
-// screen. Keys go the other way: escape sequences written to the pipe for
-// input, which the console host turns into the key events the program reads.
+// The terminal of Windows: a pseudo-console (ConPTY). The program writes
+// escape sequences to its console, as it does everywhere. The console host
+// reads them, keeps a console of its own, and writes what a terminal has to
+// show of that console as escape sequences to a pipe. A terminal emulator in
+// this process (vt10x) reads the pipe and keeps the screen. Keys go the
+// other way: escape sequences written to the pipe for input, which the
+// console host turns into the key events the program reads.
 //
-// So the screen the tests see is what the console host makes of the calls of
-// the program, the same bytes that Windows Terminal is sent, and not the
-// console buffer itself.
+// So the screen the tests see is what the console host makes of what the
+// program writes, the same bytes that Windows Terminal is sent, and neither
+// the bytes of the program nor the console buffer itself.
 
 const exeSuffix = ".exe"
 
@@ -273,7 +273,39 @@ func (t *consoleTerminal) Press(key string) error {
 	return t.Send(seq)
 }
 
+// inputSettle is the least time between a key and a resize that follows it.
+//
+// Keys and a new size reach the console host through two pipes, and it may
+// take the size first although the keys were sent before it. The program has
+// to see them in the order of the test (keys pressed while the terminal is
+// too small must not arrive when it is large again), so the keys get a head
+// start. The other way round nothing waits: after a resize a test waits for
+// what the program draws for the new size (Session.Resize), and resizes that
+// follow each other at once are something the program has to get right
+// (TestResizeManyTimesAtOnce).
+const inputSettle = 200 * time.Millisecond
+
+// keyPace is the least time between two keys.
+//
+// A key goes to the console host as an escape sequence of up to 34 bytes
+// (consoleKey). The console host reads what has come in so far, at most a few
+// hundred bytes at a time, and what it has read it takes for complete: a
+// sequence that goes on in the next piece is not a key for it but the
+// characters of its first part, and the program is given those. Keys that
+// are sent faster than they are read pile up, and one in so many bytes is
+// cut this way. Measured on Windows 11 23H2 with 120 keys at once, 60 times:
+// about eight of the 120 arrived as something else every time, and none with
+// this pause. A keyboard never types that fast; it is the tests that do.
+const keyPace = 2 * time.Millisecond
+
 func (t *consoleTerminal) Send(text string) error {
+	t.mu.Lock()
+	wait := keyPace - time.Since(t.sent)
+	t.mu.Unlock()
+	if wait > 0 {
+		time.Sleep(wait)
+	}
+
 	_, err := t.pty.Write([]byte(text))
 	t.mu.Lock()
 	t.sent = time.Now()
@@ -282,11 +314,6 @@ func (t *consoleTerminal) Send(text string) error {
 }
 
 func (t *consoleTerminal) Resize(cols, rows int) error {
-	// Keys and a new size reach the console host through two pipes, and it
-	// may take the size first although the keys were sent before it. The
-	// program has to see them in the order of the test (keys pressed while
-	// the terminal is too small must not arrive when it is large again), so
-	// the keys get a head start.
 	t.mu.Lock()
 	wait := inputSettle - time.Since(t.sent)
 	t.mu.Unlock()
@@ -299,44 +326,11 @@ func (t *consoleTerminal) Resize(cols, rows int) error {
 	// The emulator first: the console host draws for the new size at once.
 	t.screen.Resize(cols, rows)
 	t.cols, t.rows = cols, rows
-	err := t.pty.Resize(cols, rows)
-	// The call returns before the console host has told the program. Give
-	// it the time a terminal gives it: a window that is dragged to another
-	// size changes a few dozen times a second, not six times in a
-	// millisecond. Without the pause the console can be left with one of
-	// the sizes in between (see resizeSettle).
-	time.Sleep(resizeSettle)
-	return err
+	return t.pty.Resize(cols, rows)
 }
 
-// inputSettle is the least time between a key and a resize that follows it.
-const inputSettle = 200 * time.Millisecond
-
-// resizeSettle is the pause after a resize of the pseudo-console.
-//
-// Without it, resizes that follow each other at once leave the console with
-// a size that is not the last one: the program draws for that size, a window
-// that does not fit the terminal or the notice that the terminal is too
-// small, and stays so until the next resize. Measured on Windows 11 23H2
-// with series of six and seven resizes that end at 80x24: 70 of 100 runs
-// without a pause, none of 100 with 5 ms between the resizes, none with 40
-// and with 100 ms (issue #86).
-//
-// It is a race in the terminal library, not something the program draws
-// wrong. For every size it finds changed, termbox-go v1.1.2 reads the size
-// of the console window and then writes it back as the size of the screen
-// buffer (update_size_maybe), a few system calls later. If the terminal is
-// resized in between, the console host takes the size that is written back,
-// the old one, for a new size of the console: it now has a size its terminal
-// does not have. Nothing shows that to a program. The console reports the
-// old size, and the resize events are those of a terminal that went to the
-// new size and back to the old one. So the program cannot find out the size
-// of the terminal and cannot repair this; the next resize of the terminal
-// does.
-const resizeSettle = 100 * time.Millisecond
-
-// The console host writes a frame in several pieces, and the program may
-// draw a window with several calls that end up in two frames. A screen that
+// The console host writes a frame in several pieces, and what the program
+// writes for one window may end up in two frames. A screen that
 // is read between two pieces has the title of the new window and the text of
 // the old one. So the screen is read when nothing has been written for
 // screenQuiet, a few frames of the console host; if the writing does not
@@ -411,27 +405,16 @@ const (
 // then both colours are written again), then the colour of the text, then
 // the background.
 //
-// A cell of the Windows console has sixteen colours for the text and sixteen
-// for the background, and nothing else. A pseudo-console starts with white
-// on black (attribute 0x07), which is what the UI library writes for "the
-// terminal's own colours", and the console host reports a cell with that
-// attribute as "the default colours". What the program draws with an
-// attribute is therefore not an attribute here, and is written as the
-// program means it:
+// The console host hands on what the program selects: the colours, also
+// "the terminal's own", bold, and reverse video. Two things the emulator
+// keeps in a way of its own, and they are written as the program means
+// them:
 //
-//   - White text is the terminal's own text colour, and a black background
-//     the terminal's own background, also next to another colour.
-//   - Bold: the UI library sets the intensity bit of the text colour, and
-//     the console host reports one of the eight bright colours. That is bold
-//     text in the plain colour.
-//   - Reverse video: the UI library swaps the two colours. Black on white is
-//     the terminal's own colours in reverse video. (Other colours that were
-//     swapped cannot be told from colours that were chosen that way.)
-//
-// The display that draws with escape sequences on Windows as well selects
-// reverse video as such, and the console host hands that on. The emulator
-// keeps a cell in reverse video with its two colours swapped, next to the
-// mark that it is one; here it has the colours the program chose.
+//   - Reverse video: the emulator keeps such a cell with its two colours
+//     swapped, next to the mark that it is one. Here it has the colours the
+//     program chose.
+//   - Bold: the emulator keeps bold text in one of the eight colours as text
+//     in the bright colour. That is bold text in the plain colour here.
 func (t *consoleTerminal) Colours(first, last int) (string, error) {
 	var out strings.Builder
 	bold, reverse, fg, bg := false, false, vt10x.DefaultFG, vt10x.DefaultBG
@@ -444,16 +427,6 @@ func (t *consoleTerminal) Colours(first, last int) (string, error) {
 			if g.FG >= vt10x.DarkGrey && g.FG <= vt10x.White {
 				g.FG -= 8
 				g.Mode |= glyphBold
-			}
-			if g.FG == vt10x.Black && g.BG == vt10x.LightGrey {
-				g.FG, g.BG = vt10x.DefaultFG, vt10x.DefaultBG
-				g.Mode |= glyphReverse
-			}
-			if g.FG == vt10x.LightGrey {
-				g.FG = vt10x.DefaultFG
-			}
-			if g.BG == vt10x.Black {
-				g.BG = vt10x.DefaultBG
 			}
 		}
 		// like tmux, leave out the cells after the last character

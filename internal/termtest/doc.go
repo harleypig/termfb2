@@ -2,17 +2,19 @@
 // binary in a real terminal, press keys, and check what is on the screen and
 // what is on disk afterwards.
 //
-// The program draws in two ways, so there are two terminals, behind one
-// interface (terminal_test.go); the same tests run in both:
+// The program draws with escape sequences on every system, but a terminal
+// is not the same thing everywhere, so there are two, behind one interface
+// (terminal_test.go); the same tests run in both:
 //
 //   - On Linux and macOS the terminal is a tmux session of a fixed size.
-//     tmux gives the program a terminal to draw on with escape sequences,
-//     takes key names to send, and hands back the screen as plain text.
-//   - On Windows the program draws through the console API. The terminal is
-//     a pseudo-console (ConPTY) there: the console host carries out the
-//     calls of the program and writes the result as escape sequences, which
-//     a terminal emulator in the test process turns into the screen. Keys
-//     are sent as the escape sequences of a terminal.
+//     tmux gives the program a terminal to draw on, takes key names to send,
+//     and hands back the screen as plain text.
+//   - On Windows the terminal is a pseudo-console (ConPTY): the console host
+//     reads what the program writes, keeps a console, and writes what a
+//     terminal has to show of it as escape sequences, which a terminal
+//     emulator in the test process turns into the screen. Keys are sent as
+//     the escape sequences of a terminal, and the program reads them as the
+//     key events of a console.
 //
 // The tests are behind the build tag "terminal", so that `go test ./...`
 // needs neither tmux nor a terminal:
@@ -21,8 +23,8 @@
 //
 // On Windows that tests the Windows build in a pseudo-console.
 // scripts/terminal-tests.sh can also build for Linux and run the tests in
-// tmux in the Windows Subsystem for Linux, which is the code path of the
-// other systems:
+// tmux in the Windows Subsystem for Linux, which is how the program meets a
+// terminal on the other systems:
 //
 //	scripts/terminal-tests.sh            (Windows: Linux build in WSL)
 //	scripts/terminal-tests.sh console    (Windows: Windows build, pseudo-console)
@@ -39,11 +41,13 @@
 //     the program.
 //   - The Windows console knows neither TERM nor the permission bits of
 //     chmod.
-//   - A cell of the Windows console has sixteen colours for the text and for
-//     the background and nothing else: bold text is text in a bright colour,
-//     reverse video is the two colours swapped, and the terminal's own
-//     colours are white on black. Session.Colours reports them the way the
-//     program means them (see Colours in terminal_windows_test.go).
+//   - The console host does not write the text colour of a cell without a
+//     character that has the terminal's own background, and the emulator of
+//     the tests takes every character for one cell (windowsBlankCells and
+//     the two constants after it in session_test.go).
+//   - The emulator keeps reverse video and bold in a way of its own;
+//     Session.Colours reports them the way the program means them (see
+//     Colours in terminal_windows_test.go).
 //   - The temporary directory of the tests is put at the top of the drive,
 //     in a directory with only digits in its name: the usual one is below
 //     the home directory, and the filter of the library would find the name
@@ -54,26 +58,27 @@
 // imported by terminal_windows_test.go only: the program does not depend on
 // them.
 //
-// While the UI library is replaced (issue #19) the program has two displays,
-// and the tests run against either: the one it uses, drawn with clui, and,
-// with TERMFB2_UI=tea, the one that is written with Bubble Tea. They are the
-// same tests, and the new display has to pass them as they are. The one kind
-// of test that ends early on the new display, skipped with a reason that
-// starts with "new display:" (display_test.go), is a test of something that
-// only the old libraries do. The new display draws with escape sequences on
-// Windows as well; what is said above about the console API is about the
-// old one. The terminals of the tests are the same for both.
+// Two more kinds of test are skipped, on every system:
+//
+//   - A test that describes how the program should behave but does not
+//     behave today, with a reason that starts with "known bug:" and names
+//     the issue (knownBug in platform_helpers_test.go).
+//   - A test that asserts what only the libraries did that the program was
+//     first drawn with, clui on termbox-go, which the display written with
+//     Bubble Tea replaced (issue #19). Most of the tests were written
+//     against that display, and the one that draws now passes them as they
+//     were. The few it does not are for the owner to decide, in issue #110;
+//     until then they are skipped with a reason that starts with "issue
+//     #110:" (undecided_test.go). Where a comment in these tests speaks of
+//     "the first UI library", that is clui.
 //
 // Environment:
 //
 //   - TERMFB2_BIN: a termfb2 binary to test. Without it the tests build one
 //     with the Go toolchain.
-//   - TERMFB2_UI: the display the program draws with, which is the variable
-//     the program reads itself: "tea" for the new one, anything else or
-//     nothing for the one it uses.
 //   - TERMFB2_KNOWN_BUGS: if set, the tests that are skipped because of a
 //     known bug run as well, to see whether the bug is still there.
 //
-// scripts/terminal-tests.sh hands the last two over to the Linux subsystem
+// scripts/terminal-tests.sh hands the second over to the Linux subsystem
 // when it runs the tests there.
 package termtest

@@ -11,35 +11,36 @@ import (
 	"testing"
 )
 
-// display is one display of the program: the only directory of the module,
-// from its root, whose files may import the libraries it draws with.
-type display struct {
-	// dir is the directory of the package, and of what is below it.
-	dir string
+// importRule says where in the module some libraries may be imported.
+type importRule struct {
 	// libraries are the libraries: the import path of a module, or of
 	// everything a host or an organisation publishes. An import is of a
 	// library if it is that path or below it.
 	libraries []string
-}
-
-// displays are the displays of the program. There are two while the UI
-// library is replaced (issue #19): this package, which draws with clui and
-// the terminal library under it, and the one that is written with Bubble
-// Tea, which may use what Charm publishes, under either of its two names.
-// Neither may use the libraries of the other.
-var displays = []display{
-	{dir: uiPackage, libraries: []string{
-		"github.com/VladimirMarkelov/clui",
-		"github.com/nsf/termbox-go",
-	}},
-	{dir: "internal/teaui", libraries: []string{
-		"charm.land",
-		"github.com/charmbracelet",
-	}},
+	// dir is the only directory of the module, from its root, whose files
+	// may import them, with what is below it. No file may if it is empty.
+	dir string
 }
 
 // uiPackage is the directory of this package from the root of the module.
 const uiPackage = "internal/tui"
+
+// importRules are the rules of the module for the libraries a display is
+// drawn with.
+var importRules = []importRule{
+	// What Charm publishes, under either of its two names: Bubble Tea and
+	// what is used with it. Only the display draws with them.
+	{dir: uiPackage, libraries: []string{
+		"charm.land",
+		"github.com/charmbracelet",
+	}},
+	// The libraries the program was first written with. They are gone
+	// (issue #19) and do not come back by the way.
+	{libraries: []string{
+		"github.com/VladimirMarkelov/clui",
+		"github.com/nsf/termbox-go",
+	}},
+}
 
 // moduleRoot returns the directory of the module: the nearest one above the
 // directory of this package that has a go.mod.
@@ -61,10 +62,10 @@ func moduleRoot(t *testing.T) string {
 	}
 }
 
-// uses tells whether an import path is one of the libraries of the display,
+// covers tells whether an import path is one of the libraries of the rule,
 // or a package of one.
-func (d display) uses(path string) bool {
-	for _, library := range d.libraries {
+func (r importRule) covers(path string) bool {
+	for _, library := range r.libraries {
 		if path == library || strings.HasPrefix(path, library+"/") {
 			return true
 		}
@@ -72,15 +73,22 @@ func (d display) uses(path string) bool {
 	return false
 }
 
+// allows tells whether the rule lets a file of the module import its
+// libraries: rel is the path of the file from the root of the module, with
+// slashes.
+func (r importRule) allows(rel string) bool {
+	return r.dir != "" && strings.HasPrefix(rel, r.dir+"/")
+}
+
 // uiImports returns what is wrong in the Go files below root: every import
-// of a library of one of the displays in a file that is not of that display,
+// of a library in a file that the rule for the library does not allow it in,
 // as "file: imports path". Every Go file counts, tests and files of any
 // build tag and any system as well; only their imports are read.
 //
 // Left out is what the go command leaves out of a module too: directories
 // whose names begin with "." or "_", testdata, vendor, and a directory that
 // is a module of its own.
-func uiImports(root string, displays []display) ([]string, error) {
+func uiImports(root string, rules []importRule) ([]string, error) {
 	var found []string
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -118,8 +126,8 @@ func uiImports(root string, displays []display) ([]string, error) {
 			if err != nil {
 				return err
 			}
-			for _, d := range displays {
-				if d.uses(imported) && !strings.HasPrefix(rel, d.dir+"/") {
+			for _, rule := range rules {
+				if rule.covers(imported) && !rule.allows(rel) {
 					found = append(found, rel+": imports "+imported)
 				}
 			}
@@ -130,38 +138,32 @@ func uiImports(root string, displays []display) ([]string, error) {
 	return found, err
 }
 
-// Only a display knows the libraries it draws with (issue #103): everything
-// else in the module - the application, the settings, the library of books,
-// the parsers, the command, the other display, and the terminal tests, which
-// drive the program from outside - is written without them, so that the
-// libraries can be replaced by replacing the package. That is what is being
-// done (issue #19).
+// Only the display knows the libraries it draws with (issue #103):
+// everything else in the module - the application, the settings, the
+// library of books, the parsers, the layout of the confirmation, the
+// command, and the terminal tests, which drive the program from outside - is
+// written without them, so that the libraries can be replaced by replacing
+// this package. That is how clui and termbox-go were replaced (issue #19),
+// and nothing imports those two any more.
 //
 // If this fails, the import is not what to argue with. What the file needs
 // of the library belongs into the display; the application gives its data as
-// it is, in types of its own, and the display translates (see translate.go).
-func TestOnlyTheDisplaysImportTheUILibraries(t *testing.T) {
+// it is, in types of its own, and the display translates.
+func TestOnlyTheDisplayImportsTheUILibraries(t *testing.T) {
 	root := moduleRoot(t)
 
-	// the test itself is in a package it allows: it would not see that
+	// the test itself is in the package it allows: it would not see that
 	// package being moved without it
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(uiPackage), "imports_test.go")); err != nil {
 		t.Fatalf("this test is not in %s of the module at %s: %v", uiPackage, root, err)
 	}
-	// a display that is not where the test thinks would be found as a
-	// package that may not import its own libraries; say what is wrong
-	for _, d := range displays {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(d.dir))); err != nil {
-			t.Fatalf("no display in %s of the module at %s: %v", d.dir, root, err)
-		}
-	}
 
-	found, err := uiImports(root, displays)
+	found, err := uiImports(root, importRules)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, problem := range found {
-		t.Errorf("%s: only the display that draws with a UI library may import it and the terminal library under it", problem)
+		t.Errorf("%s: only the display, %s, may import the libraries it draws with, and nothing the ones it was first written with", problem, uiPackage)
 	}
 }
 
@@ -182,36 +184,32 @@ func TestUIImportsFindsThem(t *testing.T) {
 
 	write("go.mod", "module example.test/m\n")
 	// allowed
-	write("internal/tui/tui.go", "package tui\n\nimport ui \"github.com/VladimirMarkelov/clui\"\n\nvar _ = ui.AlignLeft\n")
-	write("internal/tui/sub/sub.go", "package sub\n\nimport _ \"github.com/nsf/termbox-go\"\n")
-	write("internal/teaui/teaui.go", "package teaui\n\nimport (\n\ttea \"charm.land/bubbletea/v2\"\n\t\"github.com/charmbracelet/x/ansi\"\n)\n\nvar _, _ = tea.Quit, ansi.ResetStyle\n")
-	write("internal/teaui/teaui_test.go", "package teaui\n\nimport uv \"github.com/charmbracelet/ultraviolet\"\n")
-	write("internal/teaui/sub/sub.go", "package sub\n\nimport _ \"charm.land/lipgloss/v2\"\n")
-	// not allowed
-	write("internal/app/logic.go", "package app\n\nimport (\n\t\"fmt\"\n\n\tterm \"github.com/nsf/termbox-go\"\n)\n\nvar _ = fmt.Sprint(term.KeyEsc)\n")
-	write("internal/app/logic_test.go", "package app\n\nimport ui \"github.com/VladimirMarkelov/clui\"\n")
-	write("internal/config/config.go", "package config\n\nimport \"github.com/VladimirMarkelov/clui\"\n")
-	write("internal/termtest/keys_test.go", "//go:build terminal\n\npackage termtest\n\nimport `github.com/nsf/termbox-go`\n")
-	write("internal/app/draw_windows.go", "package app\n\nimport . \"github.com/nsf/termbox-go\"\n")
-	write("cmd/termfb2/main.go", "package main\n\nimport _ \"github.com/VladimirMarkelov/clui/sub\"\n")
-	write("internal/tuiother/other.go", "package tuiother\n\nimport _ \"github.com/nsf/termbox-go\"\n")
-	write("internal/app/session.go", "package app\n\nimport tea \"charm.land/bubbletea/v2\"\n")
+	write("internal/tui/tui.go", "package tui\n\nimport (\n\ttea \"charm.land/bubbletea/v2\"\n\t\"github.com/charmbracelet/x/ansi\"\n)\n\nvar _, _ = tea.Quit, ansi.ResetStyle\n")
+	write("internal/tui/tui_test.go", "package tui\n\nimport uv \"github.com/charmbracelet/ultraviolet\"\n")
+	write("internal/tui/sub/sub.go", "package sub\n\nimport _ \"charm.land/lipgloss/v2\"\n")
+	// not allowed: the libraries of the display anywhere else
+	write("internal/app/session.go", "package app\n\nimport (\n\t\"fmt\"\n\n\ttea \"charm.land/bubbletea/v2\"\n)\n\nvar _ = fmt.Sprint(tea.KeyEscape)\n")
 	write("internal/config/colour.go", "package config\n\nimport \"github.com/charmbracelet/x/ansi\"\n")
 	write("internal/config/colour_test.go", "package config\n\nimport \"charm.land/lipgloss/v2\"\n")
+	write("internal/confirm/layout.go", "package confirm\n\nimport . \"github.com/charmbracelet/x/ansi\"\n")
 	write("internal/termtest/screen_test.go", "//go:build terminal\n\npackage termtest\n\nimport `github.com/charmbracelet/x/vt`\n")
+	write("internal/app/draw_windows.go", "package app\n\nimport _ \"github.com/charmbracelet/x/windows\"\n")
 	write("cmd/termfb2/display.go", "package main\n\nimport _ \"charm.land/bubbles/v2/table\"\n")
-	write("internal/teauiother/other.go", "package teauiother\n\nimport _ \"github.com/charmbracelet/colorprofile\"\n")
-	// neither display may draw with the libraries of the other
-	write("internal/tui/tea.go", "package tui\n\nimport _ \"charm.land/bubbletea/v2\"\n")
-	write("internal/teaui/clui.go", "package teaui\n\nimport _ \"github.com/VladimirMarkelov/clui\"\n")
-	write("internal/teaui/term_test.go", "package teaui\n\nimport _ \"github.com/nsf/termbox-go\"\n")
+	write("internal/tuiother/other.go", "package tuiother\n\nimport _ \"github.com/charmbracelet/colorprofile\"\n")
+	// not allowed: the libraries that are gone, the display included
+	write("internal/app/logic.go", "package app\n\nimport term \"github.com/nsf/termbox-go\"\n")
+	write("internal/app/logic_test.go", "package app\n\nimport ui \"github.com/VladimirMarkelov/clui\"\n")
+	write("internal/termtest/keys_test.go", "//go:build terminal\n\npackage termtest\n\nimport `github.com/nsf/termbox-go`\n")
+	write("cmd/termfb2/main.go", "package main\n\nimport _ \"github.com/VladimirMarkelov/clui/sub\"\n")
+	write("internal/tui/clui.go", "package tui\n\nimport _ \"github.com/VladimirMarkelov/clui\"\n")
+	write("internal/tui/term_test.go", "package tui\n\nimport _ \"github.com/nsf/termbox-go\"\n")
 	// nothing wrong: other packages, the name in a comment or in a string,
 	// and a name that only begins like a library
 	write("internal/db/db.go", "package db\n\n// clui: github.com/VladimirMarkelov/clui\n// charm.land/bubbletea/v2\nimport \"strings\"\n\nvar _ = strings.ToLower(\"github.com/nsf/termbox-go charm.land/bubbletea/v2\")\n")
 	write("internal/common/common.go", "package common\n\nimport (\n\t_ \"charm.landing/bubbletea\"\n\t_ \"github.com/charmbraceletx/ansi\"\n\t_ \"github.com/nsf/termbox-go-other\"\n)\n")
 	// what is no part of the module
 	write("internal/app/testdata/data.go", "package data\n\nimport _ \"github.com/nsf/termbox-go\"\n")
-	write(".claude/worktrees/other/internal/app/logic.go", "package app\n\nimport _ \"github.com/nsf/termbox-go\"\n")
+	write(".claude/worktrees/other/internal/app/logic.go", "package app\n\nimport _ \"charm.land/bubbletea/v2\"\n")
 	write("_old/old.go", "package old\n\nimport _ \"github.com/nsf/termbox-go\"\n")
 	write("vendor/github.com/nsf/termbox-go/api.go", "package termbox\n\nimport _ \"github.com/nsf/termbox-go\"\n")
 	write("vendor/charm.land/bubbletea/v2/tea.go", "package tea\n\nimport _ \"github.com/charmbracelet/x/ansi\"\n")
@@ -222,22 +220,20 @@ func TestUIImportsFindsThem(t *testing.T) {
 	want := []string{
 		"cmd/termfb2/display.go: imports charm.land/bubbles/v2/table",
 		"cmd/termfb2/main.go: imports github.com/VladimirMarkelov/clui/sub",
-		"internal/app/draw_windows.go: imports github.com/nsf/termbox-go",
+		"internal/app/draw_windows.go: imports github.com/charmbracelet/x/windows",
 		"internal/app/logic.go: imports github.com/nsf/termbox-go",
 		"internal/app/logic_test.go: imports github.com/VladimirMarkelov/clui",
 		"internal/app/session.go: imports charm.land/bubbletea/v2",
 		"internal/config/colour.go: imports github.com/charmbracelet/x/ansi",
 		"internal/config/colour_test.go: imports charm.land/lipgloss/v2",
-		"internal/config/config.go: imports github.com/VladimirMarkelov/clui",
-		"internal/teaui/clui.go: imports github.com/VladimirMarkelov/clui",
-		"internal/teaui/term_test.go: imports github.com/nsf/termbox-go",
-		"internal/teauiother/other.go: imports github.com/charmbracelet/colorprofile",
+		"internal/confirm/layout.go: imports github.com/charmbracelet/x/ansi",
 		"internal/termtest/keys_test.go: imports github.com/nsf/termbox-go",
 		"internal/termtest/screen_test.go: imports github.com/charmbracelet/x/vt",
-		"internal/tui/tea.go: imports charm.land/bubbletea/v2",
-		"internal/tuiother/other.go: imports github.com/nsf/termbox-go",
+		"internal/tui/clui.go: imports github.com/VladimirMarkelov/clui",
+		"internal/tui/term_test.go: imports github.com/nsf/termbox-go",
+		"internal/tuiother/other.go: imports github.com/charmbracelet/colorprofile",
 	}
-	got, err := uiImports(root, displays)
+	got, err := uiImports(root, importRules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +243,7 @@ func TestUIImportsFindsThem(t *testing.T) {
 
 	// a file that is not Go is an error, not a file without imports
 	write("internal/app/broken.go", "this is not Go\n")
-	if _, err := uiImports(root, displays); err == nil {
+	if _, err := uiImports(root, importRules); err == nil {
 		t.Error("a file that cannot be read as Go is passed over")
 	}
 }

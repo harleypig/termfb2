@@ -501,6 +501,7 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 
 	// in a window that is wide enough the whole name is there
 	s.Resize(250, 24)
+	s.waitFrame("Book list []", 250, 24)
 	s.Press("Enter")
 	s.WaitLibraryStatus(start + lib.Path("gone.fb2") + ")")
 	s.Resize(80, 24)

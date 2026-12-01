@@ -56,9 +56,9 @@ func libraryPressDelete(s *Session) confirmView {
 		time.Sleep(pollInterval)
 	}
 
-	// The whole window, with its frame: the UI library sends the windows to
-	// the terminal one after the other, so a look at the screen can catch
-	// the library without the confirmation.
+	// The whole window, with its frame: a terminal may show what is drawn
+	// in pieces, so a look at the screen can catch the library without all
+	// of the confirmation.
 	var view confirmView
 	s.waitFor("the whole confirmation", func(screen []string) bool {
 		v, ok := parseConfirmation(screen)
@@ -355,7 +355,7 @@ func TestLibraryDeleteThatFails(t *testing.T) {
 // nothing; after Tab it is Remove.
 //
 // (Until issue #69 Enter did nothing in the confirmation: the buttons of the
-// UI library react to Space only.)
+// UI library the program had then, clui, reacted to Space only.)
 func TestLibraryDeleteEnterPressesTheFocusedButton(t *testing.T) {
 	lib, s := startStandardLibrary(t, Options{})
 

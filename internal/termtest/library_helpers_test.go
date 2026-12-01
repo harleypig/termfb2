@@ -435,12 +435,8 @@ const librarySettle = 400 * time.Millisecond
 // LibraryUnchanged fails the test if, for a short while, the program ends or
 // the screen becomes different from before.
 //
-// It is for the library dialog without the confirmation on top of it: the
-// library is then the only window that is drawn (the reader under it is
-// hidden, see TestLibraryKeysDoNotShowTheReader), so a key that changes
-// nothing writes nothing to the terminal. With two windows on the screen the
-// UI library sends the lower one to the terminal on its own after every key,
-// and a look at the screen can find it without the upper one.
+// A key that changes nothing writes nothing to the terminal: the display
+// sends only what differs from what is on the screen.
 func (s *Session) LibraryUnchanged(before []string) {
 	s.t.Helper()
 	want := strings.Join(before, "\n")

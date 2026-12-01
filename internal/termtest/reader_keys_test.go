@@ -82,7 +82,7 @@ func TestReaderPageKeys(t *testing.T) {
 	}
 }
 
-// Home and End are not in the README; they are keys of the widget.
+// Home and End are not in the README; they are keys the reader always had.
 func TestReaderHomeAndEnd(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 
@@ -249,9 +249,8 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 
 	// Keys of other readers and pagers, keys next to the ones that are
 	// used, and keys that mean something in the library. Not here: Ctrl+Q,
-	// Ctrl+S, Ctrl+P and Ctrl+W, which the UI library takes for itself (see
-	// TestReaderKeyAfterCtrlQActsTwice and the notes in the pull request),
-	// and F2 (see above).
+	// and Ctrl+S, Ctrl+P and Ctrl+W, which were keys of the first UI library
+	// (see TestReaderKeyAfterAPrefixKeyActsOnce), and F2 (see above).
 	keys := []string{
 		"Left", "Right", "Enter", "Tab", "BTab", "Escape", "BSpace", "DC", "IC",
 		"F1", "F3", "F4", "F5", "F10", "F12",
@@ -274,17 +273,16 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 	}
 }
 
-// After a key that starts a two-key command of the UI library - Ctrl+Q,
-// Ctrl+W, Ctrl+S, Ctrl+P - a key that does not complete a command acts once,
-// as it always does.
+// After Ctrl+Q, the first key of the only two-key command of the program,
+// and after Ctrl+W, Ctrl+S and Ctrl+P, which began the two-key commands of
+// the UI library the program was first written with, a key that does not
+// complete a command acts once, as it always does.
 //
 // It used to act twice if it was a key with a name: an arrow, Page Down,
-// Home (#65). That is how the UI library works (clui v1.2.1,
-// Composer.processKey): the second key is passed to the window once as an
+// Home (#65). That was how that library worked (clui v1.2.1,
+// Composer.processKey): the second key was passed to the window once as an
 // ordinary key and then a second time as the end of the unfinished command.
-// The second time only the code of the key is passed on, not its character,
-// so a letter such as j acted once. The reader now makes the library forget
-// the first key while it handles the second.
+// Only Ctrl+Q waits for a second key now.
 func TestReaderKeyAfterAPrefixKeyActsOnce(t *testing.T) {
 	for _, prefix := range []string{"C-q", "C-w", "C-s", "C-p"} {
 		t.Run(prefix, func(t *testing.T) {
@@ -336,9 +334,8 @@ func TestReaderKeyAfterAPrefixKeyActsOnce(t *testing.T) {
 
 			// Any key ends the two-key command: the first key does not
 			// wait for more. So the program closes with two Ctrl+Q right
-			// after it, and not with three. (The UI library keeps Ctrl+S
-			// and Ctrl+P waiting after an arrow key, and Ctrl+W after its
-			// command.)
+			// after it, and not with three. (clui kept Ctrl+S and Ctrl+P
+			// waiting after an arrow key, and Ctrl+W after its command.)
 			for _, key := range []string{"Left", "Right", "Tab", "Enter", "C-c", "C-h"} {
 				r.Press(prefix, key)
 			}
@@ -353,8 +350,8 @@ func TestReaderKeyAfterAPrefixKeyActsOnce(t *testing.T) {
 	}
 }
 
-// The widget takes a click of the left button as a page key: in the upper
-// half of the text one page up, in the lower half one page down.
+// A click of the left button is a page key: in the upper half of the text
+// one page up, in the lower half one page down.
 func TestReaderMouseClickTurnsThePage(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	page := r.Page()
@@ -407,8 +404,7 @@ func TestReaderMouseDragIsOneClick(t *testing.T) {
 }
 
 // The wheel scrolls the text by a few lines, wherever the mouse is, and stops
-// at both ends of the book (#65; the widget of the UI library knows only the
-// left button).
+// at both ends of the book (#65).
 func TestReaderMouseWheelScrolls(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	const step = app.WheelLines
@@ -503,11 +499,12 @@ func TestReaderMouseOtherButtonsDoNothing(t *testing.T) {
 	}
 }
 
-// The reader window cannot be closed (#65). The UI library closes the window
-// on top for Ctrl+W Ctrl+C, and for a click on the close button it gives
-// every window - and it went on running behind an empty screen, where no key
-// but Ctrl+Q Ctrl+Q did anything. The reader has no such button now, and the
-// command does nothing; the program ends with Ctrl+Q Ctrl+Q only.
+// The reader window cannot be closed (#65). The UI library the program was
+// first written with closed the window on top for Ctrl+W Ctrl+C, and for a
+// click on the close button it gave every window - and the program went on
+// running behind an empty screen, where no key but Ctrl+Q Ctrl+Q did
+// anything. The reader has no such button, and the keys do nothing; the
+// program ends with Ctrl+Q Ctrl+Q only.
 func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 	closeIt := map[string]func(r *readerView){
 		"click where the close button was": func(r *readerView) { readerMouse(r.Session, 0, 79, 1) },
@@ -552,8 +549,8 @@ func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 	}
 }
 
-// The title bar of the reader has no buttons of the UI library: it is the
-// corner, the title and the frame up to the other corner (#65).
+// The title bar of the reader has no buttons: it is the corner, the title
+// and the frame up to the other corner (#65).
 func TestReaderTitleBarHasNoButtons(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 
@@ -564,14 +561,14 @@ func TestReaderTitleBarHasNoButtons(t *testing.T) {
 	}
 }
 
-// The reader window always fills the terminal (#65). The UI library switches
-// a window between the whole terminal and its smallest size for a click on
-// the button "^" it gives every window, and for Ctrl+W Ctrl+M; the reader
-// became a window of 27x16 with the text cut. It resizes a window for Ctrl+S
-// and moves it for Ctrl+P, each followed by arrow keys, and for dragging its
-// border or its title with the mouse. None of that does anything to the
-// reader now. An arrow key after Ctrl+S or Ctrl+P is the arrow key it always
-// is.
+// The reader window always fills the terminal (#65). The UI library the
+// program was first written with switched a window between the whole
+// terminal and its smallest size for a click on the button "^" it gave every
+// window, and for Ctrl+W Ctrl+M; the reader became a window of 27x16 with
+// the text cut. It resized a window for Ctrl+S and moved it for Ctrl+P, each
+// followed by arrow keys, and for dragging its border or its title with the
+// mouse. None of that does anything to the reader. An arrow key after Ctrl+S
+// or Ctrl+P is the arrow key it always is.
 func TestReaderWindowCannotBeShrunkResizedOrMoved(t *testing.T) {
 	drag := func(r *readerView, col, row, toCol, toRow int) {
 		readerMouseDrag(r.Session, [][2]int{{col, row}, {(col + toCol) / 2, (row + toRow) / 2}, {toCol, toRow}})

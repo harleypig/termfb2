@@ -1,16 +1,10 @@
 name: Terminal tests
 
 # Runs the real program in a real terminal and checks the screen; see
-# internal/termtest. The program draws in two ways, so there are two jobs:
-# with escape sequences in tmux on Linux, and through the console API in a
-# pseudo-console on Windows. Not required checks: these tests are new, and a
-# problem with the terminal of the runner should not block a pull request.
-#
-# While the UI library is replaced (issue #19) the program has two displays,
-# and each job runs once for each: the one the program uses, under the name
-# the job always had, and the one that is written with Bubble Tea, which the
-# environment variable TERMFB2_UI chooses. The second run of each job goes
-# away with the old display.
+# internal/termtest. A terminal is not the same thing everywhere, so there
+# are two jobs: in tmux on Linux, and in a pseudo-console on Windows. Not
+# required checks: a problem with the terminal of the runner should not block
+# a pull request.
 
 on:
   push:
@@ -27,19 +21,8 @@ concurrency:
 
 jobs:
   terminal:
-    name: ${{ matrix.name }}
+    name: Terminal tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Terminal tests
-            ui: ""
-          - name: Terminal tests, new display (Bubble Tea)
-            ui: tea
-    env:
-      # empty for the display the program uses
-      TERMFB2_UI: ${{ matrix.ui }}
     steps:
       - uses: actions/checkout@v7
 
@@ -54,10 +37,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y tmux
 
-      # the tests are behind a build tag, so the other checks do not see them;
-      # they are the same tests for both displays, so once is enough
+      # the tests are behind a build tag, so the other checks do not see them
       - name: Vet and lint the tests
-        if: matrix.ui == ''
         run: |
           go vet -tags terminal ./internal/termtest
           go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags terminal ./internal/termtest
@@ -66,19 +47,8 @@ jobs:
         run: go test -tags terminal -v ./internal/termtest
 
   windows-console:
-    name: ${{ matrix.name }}
+    name: Terminal tests (Windows console)
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Terminal tests (Windows console)
-            ui: ""
-          - name: Terminal tests (Windows console), new display (Bubble Tea)
-            ui: tea
-    env:
-      # empty for the display the program uses
-      TERMFB2_UI: ${{ matrix.ui }}
     steps:
       - uses: actions/checkout@v7
 
@@ -90,14 +60,11 @@ jobs:
 
       # the Windows terminal of the tests is in files of its own, which the
       # job on Linux does not compile. (Two steps: PowerShell goes on after a
-      # command that failed.) They are the same tests for both displays, so
-      # once is enough.
+      # command that failed.)
       - name: Vet the tests
-        if: matrix.ui == ''
         run: go vet -tags terminal ./internal/termtest
 
       - name: Lint the tests
-        if: matrix.ui == ''
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags terminal ./internal/termtest
 
       - name: Test

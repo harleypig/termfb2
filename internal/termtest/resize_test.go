@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/tui"
+	"github.com/harleypig/termfb2/internal/app"
 )
 
 // Resizing the terminal while the program runs.
@@ -93,10 +93,11 @@ func TestResizeWindowFollowsTheTerminal(t *testing.T) {
 }
 
 // A program that ends in a terminal of another size than it started in
-// leaves nothing of its window behind. On the Windows console the terminal
-// library puts the size of the start back when it is closed; after the
-// console was enlarged, the console host then cleared only the lines of the
-// old size, and the end of the last window stayed on the screen (issue #86).
+// leaves nothing of its window behind. (Issue #86: on the Windows console
+// the terminal library the program had then put the size of the start back
+// when it was closed; after the console was enlarged, the console host
+// cleared only the lines of the old size, and the end of the last window
+// stayed on the screen.)
 func TestQuitAfterAResizeLeavesNothingOnTheScreen(t *testing.T) {
 	for _, tt := range []struct {
 		name             string
@@ -128,6 +129,57 @@ func TestQuitAfterAResizeLeavesNothingOnTheScreen(t *testing.T) {
 				t.Errorf("last file = %q at line %d, want %q at line 1", gotBook, line, book)
 			}
 		})
+	}
+}
+
+// Resizes that follow each other at once, with no time for the program to
+// draw in between, end like one resize to the last size: a complete window
+// of that size, at the same place in the book, and the keys work.
+//
+// Issue #98: on the Windows console the terminal library the program had
+// then (termbox-go) read the size of the console and wrote it back a few
+// system calls later; a resize in between left the console with a size its
+// terminal did not have, and the program drew for it until the next resize -
+// in 70 of 100 such series. The tests paused after every resize because of
+// it, and do not any more. The display that took the place of that library
+// asks for the size and changes nothing: no series of 100 left a wrong
+// frame.
+func TestResizeManyTimesAtOnce(t *testing.T) {
+	s, book, before := startAtLine4(t, Options{})
+
+	for i, series := range [][][2]int{
+		// larger and smaller, through sizes that are too small for the
+		// program
+		{{100, 30}, {60, 20}, {40, 10}, {120, 40}, {27, 17}, {90, 28}, {80, 24}},
+		// a cell at a time, as a window that is dragged
+		{{81, 24}, {82, 25}, {83, 26}, {82, 25}, {81, 24}, {80, 24}},
+		{{26, 16}, {80, 24}, {26, 16}, {80, 24}, {10, 5}, {80, 24}},
+		// and to another size than the one before the series
+		{{120, 40}, {100, 30}, {61, 19}, {60, 18}},
+		{{61, 19}, {80, 24}},
+	} {
+		for _, size := range series {
+			s.Resize(size[0], size[1])
+		}
+		last := series[len(series)-1]
+		screen := s.waitFrame("[4/33]", last[0], last[1])
+		if got, want := textOf(screen)[0], cut(before[0], last[0]-2); got != want {
+			t.Errorf("series %d: the first line of text is %q, want %q", i, got, want)
+		}
+
+		// a key, and back: the program reads and draws as before
+		s.Press("Down")
+		s.waitFrame("[5/33]", last[0], last[1])
+		s.Press("Up")
+		s.waitFrame("[4/33]", last[0], last[1])
+	}
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	s.checkNoUI()
+	if gotBook, line, _ := s.LastFile(); gotBook != book || line != 3 {
+		t.Errorf("last file = %q at line %d, want %q at line 3", gotBook, line, book)
 	}
 }
 
@@ -231,8 +283,8 @@ func TestResizeTooSmallAndBack(t *testing.T) {
 
 		// Large enough in between as well: the reader comes back each time.
 		if size.cols == 20 && size.rows == 24 {
-			s.Resize(tui.MinTerminalWidth, tui.MinTerminalHeight)
-			s.waitFrame("[4/33]", tui.MinTerminalWidth, tui.MinTerminalHeight)
+			s.Resize(app.MinTerminalWidth, app.MinTerminalHeight)
+			s.waitFrame("[4/33]", app.MinTerminalWidth, app.MinTerminalHeight)
 		}
 	}
 

@@ -1,4 +1,11 @@
-﻿2022-09-08
+﻿2026-12-01
+unreleased
+[*] The terminal UI is drawn with Bubble Tea; CLUI and termbox-go are not used any more
+[*] Japanese, fullwidth and emoji characters and combining marks are shown whole and in their place
+[*] Windows: the window follows the console also when it is resized several times at once
+[*] The window commands of CLUI (Ctrl+W, Ctrl+S, Ctrl+P and a second key) are gone
+
+2022-09-08
 0.7
 [*] Fix compatibility with the latest CLUI library
 [*] Allow lower windows size (40x20 terminal window works fine)

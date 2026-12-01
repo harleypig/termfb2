@@ -18,10 +18,10 @@ import (
 
 // Helpers for the tests of the reading view (reader_*_test.go).
 
-// endMarker is what the reader widget shows below the last line of a book.
+// endMarker is what the reader shows below the last line of a book.
 const endMarker = "--- THE END ---"
 
-// endMarkerGap is how many empty rows the widget leaves between the last
+// endMarkerGap is how many empty rows the reader leaves between the last
 // line of the book and the marker.
 const endMarkerGap = 5
 
@@ -198,7 +198,7 @@ func frameRows(rows []string) string {
 }
 
 // readerMouse sends a mouse report to the program, as a terminal does (SGR
-// encoding, which the UI library asks for). col and row count from 1, the
+// encoding, which the program asks for). col and row count from 1, the
 // top left corner of the terminal is 1,1. button is 0 for the left, 1 for
 // the middle and 2 for the right button, 64 and 65 for the wheel up and
 // down. A release is sent after a button, as a click is both.

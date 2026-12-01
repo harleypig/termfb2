@@ -11,7 +11,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/harleypig/termfb2/internal/tui"
+	"github.com/harleypig/termfb2/internal/app"
 )
 
 // Helpers of the tests for window sizes, resizing, text outside ASCII and
@@ -120,10 +120,6 @@ func (s *Session) waitFrame(title string, cols, rows int) []string {
 // shows what it should: nothing of a window, only the notice that names the
 // size of the terminal and the size that is needed. In a terminal that is
 // too small even for the notice, the beginning of the notice is enough.
-//
-// A Windows console of fewer than windowsMinRows rows shows the end of what
-// the program draws for windowsMinRows rows, so there a part of that notice
-// is enough, wherever it begins.
 func tooSmallProblem(screen []string, cols, rows int) string {
 	if len(screen) > rows {
 		return fmt.Sprintf("the screen has %d lines, want at most %d", len(screen), rows)
@@ -141,19 +137,12 @@ func tooSmallProblem(screen []string, cols, rows int) string {
 	// The notice is broken into lines to fit, in the middle of a word if the
 	// terminal is narrower than the word, so it is compared without spaces.
 	got := strings.Join(strings.Fields(joined), "")
-	if onWindows && rows < windowsMinRows {
-		told := strings.ReplaceAll(tui.TooSmallMessage(cols, windowsMinRows), " ", "")
-		if got == "" || !strings.Contains(told, got) {
-			return fmt.Sprintf("the screen does not show a part of the notice %q", tui.TooSmallMessage(cols, windowsMinRows))
-		}
-		return ""
-	}
-	want := strings.ReplaceAll(tui.TooSmallMessage(cols, rows), " ", "")
+	want := strings.ReplaceAll(app.TooSmallMessage(cols, rows), " ", "")
 	if got == "" || !strings.HasPrefix(want, got) {
-		return fmt.Sprintf("the screen does not show the notice %q", tui.TooSmallMessage(cols, rows))
+		return fmt.Sprintf("the screen does not show the notice %q", app.TooSmallMessage(cols, rows))
 	}
 	if cols >= 20 && rows >= 5 && got != want {
-		return fmt.Sprintf("the notice is not complete, want %q", tui.TooSmallMessage(cols, rows))
+		return fmt.Sprintf("the notice is not complete, want %q", app.TooSmallMessage(cols, rows))
 	}
 	return ""
 }
