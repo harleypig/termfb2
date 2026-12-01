@@ -85,6 +85,14 @@ var colourNames = map[string]ColourName{
 //     bit. "red green" is green, "red blue" is cyan, and "white" with
 //     another colour is a lighter one: "white red" is light red.
 func ParseColour(value string) Colour {
+	colour, _, _ := parseColourWords(value)
+	return colour
+}
+
+// parseColourWords is ParseColour that also returns the words of value it
+// left out, and whether value had a word it knows. Empty words, as between
+// two spaces, are not counted as either.
+func parseColourWords(value string) (colour Colour, unknown []string, known bool) {
 	separator := " "
 	switch {
 	case strings.Contains(value, "+"):
@@ -93,10 +101,11 @@ func ParseColour(value string) Colour {
 		separator = "|"
 	}
 
-	var colour Colour
 	for _, word := range strings.Split(value, separator) {
-		word = strings.ToLower(strings.Trim(word, " "))
+		trimmed := strings.Trim(word, " ")
+		word = strings.ToLower(trimmed)
 		switch word {
+		case "":
 		case "bold", "bright":
 			colour.Bold = true
 		case "underline", "underlined":
@@ -104,10 +113,17 @@ func ParseColour(value string) Colour {
 		case "reverse":
 			colour.Reverse = true
 		default:
-			// a word that is not known adds nothing: the map gives 0
-			colour.Name |= colourNames[word]
+			name, ok := colourNames[word]
+			if !ok {
+				unknown = append(unknown, trimmed)
+				continue
+			}
+			colour.Name |= name
+		}
+		if word != "" {
+			known = true
 		}
 	}
 
-	return colour
+	return colour, unknown, known
 }

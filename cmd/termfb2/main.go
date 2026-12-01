@@ -42,6 +42,15 @@ func showOldHomeNotice(w io.Writer, conf *cf.Config) {
 	conf.OldHomeNoticeShown()
 }
 
+// showConfigProblems writes a line for each problem found in the
+// configuration file. They are warnings: the program runs with what could be
+// read.
+func showConfigProblems(w io.Writer, conf *cf.Config) {
+	for _, problem := range conf.Problems() {
+		fmt.Fprintf(w, "termfb2: %v\n", problem)
+	}
+}
+
 // reportError writes the message for a start-up error and returns the exit
 // code of the application: the usage text if there is no book to open, the
 // error itself otherwise.
@@ -91,6 +100,14 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		return reportError(stderr, err)
 	}
 
+	// The problems in the configuration are written once, as the program
+	// ends: after the UI, which would hide them and then bring back what was
+	// on the screen before it, or before an error that keeps it from starting.
+	stop := func(err error) int {
+		showConfigProblems(stderr, conf)
+		return reportError(stderr, err)
+	}
+
 	// the session reads the last book file name, for the case that the
 	// argument list is empty
 	session := app.NewSession(conf)
@@ -100,19 +117,20 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	// is not a book is reported without touching the terminal
 	book, err := app.ReadBook(fileName)
 	if err != nil {
-		return reportError(stderr, err)
+		return stop(err)
 	}
 
 	// read book database if it is ON
 	warning, err := libraryWarning(session.OpenLibrary())
 	if err != nil {
-		return reportError(stderr, err)
+		return stop(err)
 	}
 
 	// the terminal is restored when the display returns
 	err = startUI(conf, session, book)
 
 	// shown after the UI has closed, so that the UI does not draw over it
+	showConfigProblems(stderr, conf)
 	if warning != nil {
 		fmt.Fprintf(stderr, "termfb2: warning: %v\n", warning)
 	}

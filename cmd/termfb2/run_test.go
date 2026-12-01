@@ -491,3 +491,76 @@ func TestRunOldHomeNotice(t *testing.T) {
 		t.Errorf("second start: exit code %d, standard error %q; want 0 and nothing", code, stderr)
 	}
 }
+
+// A configuration file with problems is told about after the UI has
+// closed, once: the UI hides whatever is written before it starts, and
+// brings it back when it closes. The program runs and the exit code does
+// not change.
+func TestRunConfigProblems(t *testing.T) {
+	saveErr := errors.New("cannot save the last file: disk full")
+
+	tests := []struct {
+		name   string
+		config string
+		uiErr  error
+		code   int
+		// what is written after the UI; @file is the configuration file
+		after string
+	}{
+		{"clean configuration", "useDb = 0\njustify = 1\n", nil, 0, ""},
+		{
+			"problems", "textColour = red\njustify = yes\n", nil, 0,
+			"termfb2: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor and justify\n" +
+				"termfb2: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n",
+		},
+		{
+			"problems and an error of the UI", "backColor = purple\n", saveErr, exitError,
+			"termfb2: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse, so it is left out\n" +
+				"termfb2: cannot save the last file: disk full\n",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			book := sampleBook(t, dir)
+			if err := os.MkdirAll(confDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte(test.config))
+
+			var out bytes.Buffer
+			atStart := "@not started"
+			startUI := func(*cf.Config, *app.Session, *app.Book) error {
+				atStart = out.String()
+				return test.uiErr
+			}
+			code := run([]string{"-config-dir", confDir, book}, &out, startUI)
+
+			if code != test.code {
+				t.Errorf("exit code = %d, want %d", code, test.code)
+			}
+			if atStart != "" {
+				t.Errorf("before the UI: %q, want nothing", atStart)
+			}
+			if want := strings.ReplaceAll(test.after, "@file", file); out.String() != want {
+				t.Errorf("after the UI: %q, want %q", out.String(), want)
+			}
+		})
+	}
+}
+
+// A problem in the configuration is told about also when the program stops
+// before the UI, before the error.
+func TestRunConfigProblemsBeforeAnError(t *testing.T) {
+	confDir := t.TempDir()
+	file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("useDb = maybe\n"))
+
+	code, stderr, ui := runWith(t, nil, "-config-dir", confDir)
+	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n" +
+		"termfb2: no book to open\n\n" + usageText
+	if code != exitUsage || stderr != want || ui.started {
+		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and %q", code, ui.started, stderr, exitUsage, want)
+	}
+}

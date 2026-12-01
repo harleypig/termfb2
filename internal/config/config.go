@@ -51,6 +51,9 @@ type Config struct {
 	Justify bool
 	// UseDb tells that the library is on.
 	UseDb bool
+
+	// problems found in the configuration file; see Problems
+	problems []Problem
 }
 
 // LastFileInfo is what the "last file" holds: the book that was open when
@@ -81,7 +84,7 @@ func InitConfigIn(configDir string) (*Config, error) {
 	if err := conf.detectPaths(configDir); err != nil {
 		return nil, err
 	}
-	conf.readOptions()
+	conf.problems = conf.readOptions()
 
 	return conf, nil
 }
@@ -257,46 +260,143 @@ func (conf *Config) SaveLastFileInfo(last LastFileInfo) error {
 	return nil
 }
 
-// parseBool reports whether an option value switches the option on. Anything
-// other than "1", "on" or "true" (in any letter case) is off.
-func parseBool(value string) bool {
-	return value == "1" || strings.EqualFold(value, "on") || strings.EqualFold(value, "true")
+// boolValues are the values an option that is on or off takes, in any
+// letter case, and whether each is on.
+var boolValues = map[string]bool{
+	"1": true, "on": true, "true": true,
+	"0": false, "off": false, "false": false,
 }
 
-func (conf *Config) readOptions() {
+// parseBool reports whether an option value switches the option on, and
+// whether it is one of boolValues. Anything else is off, as it always was.
+func parseBool(value string) (on, ok bool) {
+	on, ok = boolValues[strings.ToLower(value)]
+	return on, ok
+}
+
+// notAnOption is what is wrong with a line that is neither an option nor a
+// comment.
+const notAnOption = "is not an option: an option is name = value, and a comment starts with # or / at the start of the line"
+
+// readOptions reads the configuration file and returns what it found wrong
+// in it. Without a file every option has its default and nothing is wrong.
+func (conf *Config) readOptions() []Problem {
 	conf.BackColor = Colour{}
 	conf.TextColor = Colour{}
 	conf.UseDb = true
 
-	file, err := os.Open(filepath.Join(conf.confPath, common.CONFIGFILE))
+	path := filepath.Join(conf.confPath, common.CONFIGFILE)
+	file, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+
 	if err != nil {
-		return
+		return []Problem{{File: path, Text: fmt.Sprintf("cannot read the settings: %v", err)}}
 	}
 	defer file.Close()
 
+	var problems []Problem
+	report := func(line int, format string, args ...any) {
+		problems = append(problems, Problem{File: path, Line: line, Text: fmt.Sprintf(format, args...)})
+	}
+
+	lineNo := 0
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
+		lineNo++
 		line := scanner.Text()
 		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, "/") {
 			continue
 		}
 
-		items := strings.SplitN(line, "=", 2)
-		if len(items) != 2 {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
 			continue
 		}
 
+		items := strings.SplitN(line, "=", 2)
 		name := strings.TrimSpace(items[0])
+		if len(items) != 2 || name == "" || strings.HasPrefix(name, "#") || strings.HasPrefix(name, "/") {
+			report(lineNo, "%q %s", trimmed, notAnOption)
+			continue
+		}
+
 		value := strings.TrimSpace(items[1])
 
-		if strings.EqualFold(name, "useDb") {
-			conf.UseDb = parseBool(value)
-		} else if strings.EqualFold(name, "textColor") {
-			conf.TextColor = ParseColour(value)
-		} else if strings.EqualFold(name, "backColor") {
-			conf.BackColor = ParseColour(value)
-		} else if strings.EqualFold(name, "justify") {
-			conf.Justify = parseBool(value)
+		switch {
+		case strings.EqualFold(name, "useDb"):
+			conf.UseDb = readBool(report, lineNo, "useDb", value)
+		case strings.EqualFold(name, "justify"):
+			conf.Justify = readBool(report, lineNo, "justify", value)
+		case strings.EqualFold(name, "textColor"):
+			conf.TextColor = readColour(report, lineNo, "textColor", value)
+		case strings.EqualFold(name, "backColor"):
+			conf.BackColor = readColour(report, lineNo, "backColor", value)
+		default:
+			report(lineNo, "unknown option %q; the options are useDb, textColor, backColor and justify", name)
 		}
 	}
+
+	if err := scanner.Err(); err != nil {
+		report(lineNo+1, "cannot read the settings: %v", err)
+	}
+
+	return problems
+}
+
+// readBool reads the value of an option that is on or off, and reports a
+// value that is neither.
+func readBool(report func(int, string, ...any), line int, name, value string) bool {
+	on, ok := parseBool(value)
+	if !ok {
+		report(line, "%s = %q is not on or off; use 1, on or true, or 0, off or false. It is read as off", name, value)
+	}
+	return on
+}
+
+// readColour reads the value of a colour option, and reports each word of
+// it that is left out, or a value that names nothing.
+func readColour(report func(int, string, ...any), line int, name, value string) Colour {
+	colour, unknown, known := parseColourWords(value)
+	for _, word := range unknown {
+		hint := ""
+		if strings.ContainsAny(word, " |+") {
+			hint = " (only one of +, | and space separates the words of a value)"
+		}
+		report(line, "%s: %q is not a colour, bold, bright, underline or reverse, so it is left out%s", name, word, hint)
+	}
+	if !known && len(unknown) == 0 {
+		report(line, "%s = %q names no colour; it is read as the terminal's own colour", name, value)
+	}
+	return colour
+}
+
+// Problem is a line of the configuration file that is not used as it is
+// written: an option that is not known, a value that is not one the option
+// takes, a line that is neither an option nor a comment. It is a warning
+// only; the program runs with what it could read.
+type Problem struct {
+	// File is the path of the configuration file.
+	File string
+	// Line is the number of the line, from 1; 0 if the problem is with the
+	// whole file.
+	Line int
+	// Text says what is wrong.
+	Text string
+}
+
+// String returns the problem as "file:line: text", or "file: text" if it
+// is not on one line.
+func (p Problem) String() string {
+	if p.Line == 0 {
+		return fmt.Sprintf("%s: %s", p.File, p.Text)
+	}
+	return fmt.Sprintf("%s:%d: %s", p.File, p.Line, p.Text)
+}
+
+// Problems returns what InitConfigIn found wrong in the configuration file,
+// in the order of the lines.
+func (conf *Config) Problems() []Problem {
+	return conf.problems
 }
