@@ -18,15 +18,83 @@ import (
 //     book in the list a moment ago; what is new is the reason.
 //   - If the text is still too long, the file names in it are shortened as
 //     far as it takes, in any message: see shortenPaths.
+//   - If a book that cannot be opened is still too long without the
+//     directories of its file, the reason is shortened or left out, so that
+//     the name of the file stays whole: see shortBookError. Some reasons of
+//     Windows alone are longer than a line of 80 columns.
 //
-// A text that is too long without its directories is returned as it is then;
-// the line shows its beginning. The message of the error itself is not
-// changed: it is what is printed when there is room for it.
+// Any other text that is too long without its directories is returned as it
+// is then; the line shows its beginning. The message of the error itself is
+// not changed: it is what is printed when there is room for it.
 func StatusText(err error, width int) string {
 	if err == nil {
 		return ""
 	}
-	return shortenPaths(statusMessage(err), width)
+
+	text := shortenPaths(statusMessage(err), width)
+	if e, ok := err.(*bookOpenError); ok && utf8.RuneCountInString(text) > width {
+		return shortBookError(e, width)
+	}
+	return text
+}
+
+// Parts of the status text of a book that cannot be opened.
+const (
+	bookErrorStart = "cannot open book"
+	// reasonEllipsis ends a reason of which the end is left out.
+	reasonEllipsis = "..."
+	// reasonMinimum is the least number of characters of a shortened reason
+	// that are shown: fewer tell nothing, and the reason is left out then.
+	reasonMinimum = 12
+)
+
+// shortBookError returns the status text of a book that cannot be opened for
+// a line that is too narrow for the reason and the name of the file without
+// its directories. The first of these that fits is returned:
+//
+//   - the beginning of the reason, up to the end of a word and at least
+//     reasonMinimum characters long, and "...":
+//     "cannot open book: The filename, directory name... (FILE)";
+//   - no reason: "cannot open book (FILE)";
+//   - as much of the end of the name of the file as fits, after "...":
+//     "cannot open book (...ILE)".
+//
+// If not even one character of the name fits, the text without the reason is
+// returned; the line shows its beginning.
+func shortBookError(e *bookOpenError, width int) string {
+	name := shortenPaths(e.fileName, 0)
+	nameEnd := " (" + name + ")"
+
+	// room for the reason with its ellipsis
+	room := width - utf8.RuneCountInString(bookErrorStart+": "+nameEnd) - len(reasonEllipsis)
+	if reason := reasonStart(e.reason.Error(), room); utf8.RuneCountInString(reason) >= reasonMinimum {
+		return bookErrorStart + ": " + reason + reasonEllipsis + nameEnd
+	}
+
+	text := bookErrorStart + nameEnd
+	room = width - utf8.RuneCountInString(bookErrorStart+" (...)")
+	if utf8.RuneCountInString(text) <= width || room < 1 {
+		return text
+	}
+	runes := []rune(name)
+	return bookErrorStart + " (" + pathEllipsis + string(runes[len(runes)-room:]) + ")"
+}
+
+// reasonStart returns the longest beginning of a reason that ends with a
+// word and is at most room characters long, without the punctuation after
+// that word; empty if not even the first word fits.
+func reasonStart(reason string, room int) string {
+	start := ""
+	for i, r := range reason {
+		if r != ' ' {
+			continue
+		}
+		if utf8.RuneCountInString(reason[:i]) > room {
+			break
+		}
+		start = reason[:i]
+	}
+	return strings.TrimRight(start, ",;:.")
 }
 
 // statusMessage is the message of an error in the order of a status line.

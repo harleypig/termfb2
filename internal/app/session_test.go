@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -296,6 +297,95 @@ func TestReaderKey(t *testing.T) {
 		if got := (&Session{}).ReaderKey(key); got != ReaderKeyIgnored {
 			t.Errorf("library off: ReaderKey(%v) = %v, want it ignored", key, got)
 		}
+	}
+}
+
+// The row of the open book shows where the reader is when the library is
+// opened, not where the book was opened (issue #37): F2 saves the place.
+func TestReaderKeyLibraryShowsTheOpenBookWhereItIsRead(t *testing.T) {
+	const doneCol, completedCol = 2, 6
+	bookPath := sampleBookPath(t)
+	s, view := startSession(t, t.TempDir(), bookPath, true)
+	last := view.Lines - 1
+
+	tests := []struct {
+		name          string
+		position      int
+		withCompleted bool
+	}{
+		{"moved down", 5, false},
+		{"at the end", last, true},
+		// Completed stays once it is set
+		{"back to the start", 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s.ReaderMoved(tt.position, view.Lines)
+			if got := s.ReaderKey(KeyF2); got != ReaderKeyLibrary {
+				t.Fatalf("ReaderKey(F2) = %v, want the library", got)
+			}
+			row := rowOf(t, s, bookPath)
+			want := fmt.Sprintf("%v%%", common.PercentRead(tt.position, view.Lines))
+			if got, _ := s.LibraryCell(row, doneCol); got != want {
+				t.Errorf("Done = %q, want %q", got, want)
+			}
+			if got, _ := s.LibraryCell(row, completedCol); (got != "") != tt.withCompleted {
+				t.Errorf("Completed = %q, want it set: %v", got, tt.withCompleted)
+			}
+		})
+	}
+}
+
+// The save at F2 can move the open book in a list sorted by progress. That
+// happens before the list is shown, so Enter takes the book that is shown in
+// the row (pull request #45 fixed a wrong row after such a move).
+func TestReaderKeyLibrarySortedByProgress(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+
+	// the second book was read up to line 3
+	s, _ := startSession(t, confDir, second, true)
+	s.ReaderMoved(3, s.length)
+	if err := s.Finish(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, view := startSession(t, confDir, first, true)
+	s.SortLibrary(2, SortDesc)
+	if rowOf(t, s, first) != 1 {
+		t.Fatalf("at 0%% the open book is not after the other one: %+v", s.library.FilteredBooks())
+	}
+
+	s.ReaderMoved(view.Lines-1, view.Lines)
+	s.ReaderKey(KeyF2)
+	if got := rowOf(t, s, first); got != 0 {
+		t.Errorf("at the end the open book is in row %d, want 0", got)
+	}
+	if got := s.LibraryKey(KeyEnter, 0, 1, 60); got.Book == nil || s.LastFileInfo().File != second {
+		t.Errorf("Enter on row 1: %+v, the open book is %q; want %q", got, s.LastFileInfo().File, second)
+	}
+}
+
+// A save at F2 that fails does not keep the library from opening, and is not
+// told at the end when the save at the end works.
+func TestReaderKeyLibrarySaveFails(t *testing.T) {
+	s, view := startSession(t, t.TempDir(), sampleBookPath(t), false)
+	libraryErr := errors.New("library is read-only")
+	fake := &fakeDb{updateErr: libraryErr}
+	s.library = fake
+
+	s.ReaderMoved(5, view.Lines)
+	if got := s.ReaderKey(KeyF2); got != ReaderKeyLibrary {
+		t.Errorf("ReaderKey(F2) with a library that cannot be written = %v, want the library", got)
+	}
+	if fake.updates != 1 || fake.lastPosition != 5 || fake.lastLength != view.Lines {
+		t.Errorf("the library was asked %d time(s), last for %d/%d; want once, for 5/%d",
+			fake.updates, fake.lastPosition, fake.lastLength, view.Lines)
+	}
+
+	fake.updateErr = nil
+	if err := s.Finish(); err != nil {
+		t.Errorf("Finish error = %v, want none: the save at the end worked", err)
 	}
 }
 

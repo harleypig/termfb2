@@ -15,6 +15,10 @@ import (
 // the end of the old status line out of a window of 80 columns.
 const windowsNoFile = "The system cannot find the file specified."
 
+// The message of Windows for a name it does not take, such as one with a
+// colon in it: alone longer than a line of 80 columns (issue #37).
+const windowsBadName = "The filename, directory name, or volume label syntax is incorrect."
+
 func TestStatusTextOfABookThatCannotBeOpened(t *testing.T) {
 	const windowsBook = `C:\0-1234567\TestLibraryEnterOnAVanishedBook123\001\gone.fb2`
 	const linuxBook = "/tmp/TestLibraryEnterOnAVanishedBook123/001/gone.fb2"
@@ -62,10 +66,76 @@ func TestStatusTextOfABookThatCannotBeOpened(t *testing.T) {
 			"cannot open book: " + windowsNoFile + ` (...\001\gone.fb2)`,
 		},
 		{
-			"too narrow for the reason: the name is as short as it gets",
+			"Windows, a reason longer than 80 columns: it is shortened",
+			bookError(windowsBook, errors.New(windowsBadName)),
+			78,
+			"cannot open book: The filename, directory name, or volume label... (gone.fb2)",
+		},
+		{
+			"Windows, a reason longer than 80 columns, 40 columns: it is left out",
+			bookError(windowsBook, errors.New(windowsBadName)),
+			38,
+			"cannot open book (gone.fb2)",
+		},
+		{
+			"a reason that fits whole after its last word is not cut",
+			bookError(windowsBook, errors.New(windowsBadName)),
+			95,
+			"cannot open book: " + windowsBadName + " (gone.fb2)",
+		},
+		{
+			"one character too narrow for the whole reason: its last word goes",
+			bookError(windowsBook, errors.New(windowsBadName)),
+			94,
+			"cannot open book: The filename, directory name, or volume label syntax is... (gone.fb2)",
+		},
+		{
+			"the punctuation after the last word shown goes with the rest",
+			bookError("/books/gone.fb2", errors.New("The filename, directory name, or volume label syntax is incorrect.")),
+			45,
+			"cannot open book: The filename... (gone.fb2)",
+		},
+		{
+			"less than the shortest reason is shown: it is left out",
+			bookError("/books/gone.fb2", errors.New("The filename, directory name, or volume label syntax is incorrect.")),
+			44,
+			"cannot open book (gone.fb2)",
+		},
+		{
+			"a reason without a space in it is left out",
+			bookError("/books/gone.fb2", errors.New(strings.Repeat("x", 80))),
+			78,
+			"cannot open book (gone.fb2)",
+		},
+		{
+			"too narrow for the name: the end of the name is kept",
 			bookError(windowsBook, errors.New(windowsNoFile)),
 			25,
-			"cannot open book: " + windowsNoFile + " (gone.fb2)",
+			"cannot open book (...fb2)",
+		},
+		{
+			"exactly as wide as the text without the reason",
+			bookError(windowsBook, errors.New(windowsNoFile)),
+			27,
+			"cannot open book (gone.fb2)",
+		},
+		{
+			"one character of the name",
+			bookError(windowsBook, errors.New(windowsNoFile)),
+			23,
+			"cannot open book (...2)",
+		},
+		{
+			"no room for any of the name",
+			bookError(windowsBook, errors.New(windowsNoFile)),
+			22,
+			"cannot open book (gone.fb2)",
+		},
+		{
+			"a long name of a file: its end",
+			bookError("/books/"+strings.Repeat("long name ", 6)+"of a book.fb2", errors.New(windowsBadName)),
+			38,
+			"cannot open book (...me of a book.fb2)",
 		},
 		{
 			"the system call and the name the system adds are not shown",
@@ -76,8 +146,14 @@ func TestStatusTextOfABookThatCannotBeOpened(t *testing.T) {
 		{
 			"a name with spaces",
 			bookError(`C:\Users\A Reader\My Books\War and Peace.fb2`, errors.New(windowsNoFile)),
-			78,
+			80,
 			"cannot open book: " + windowsNoFile + " (War and Peace.fb2)",
+		},
+		{
+			"a name with spaces, 80 columns: the reason is shortened",
+			bookError(`C:\Users\A Reader\My Books\War and Peace.fb2`, errors.New(windowsNoFile)),
+			78,
+			"cannot open book: The system cannot find the file... (War and Peace.fb2)",
 		},
 		{
 			"a reason with a punctuation mark of its own",
