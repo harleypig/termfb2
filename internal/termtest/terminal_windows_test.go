@@ -516,11 +516,12 @@ func (t *consoleTerminal) Close() {
 	t.stop()
 	t.pty.Close()
 
-	// Closing the console tells its programs to end, and that is all it does
-	// on a newer Windows: it used to wait until they had ended. A program
-	// that is told so may still save something first - the display that is
-	// written with Bubble Tea saves the place in the book - and the files of
-	// the test must not be removed under it. So wait here.
+	// Closing the console tells its programs to end. On Windows Server 2025
+	// the call is back while they still run (seen on the runners of GitHub;
+	// on Windows 11 23H2 they had always ended by then). A program that is
+	// told to end may save something first - the display that is written
+	// with Bubble Tea saves the place in the book - and the files of the
+	// test must not be removed under it. So wait here.
 	deadline := time.Now().Add(closeWait)
 	for _, process := range running {
 		windows.WaitForSingleObject(process, uint32(max(time.Until(deadline), 0).Milliseconds()))
