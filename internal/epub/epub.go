@@ -60,15 +60,14 @@ func damaged(name string, err error) error {
 }
 
 // ParseBook reads an EPUB file and returns its description and its text as
-// lines in the internal format that fb2text.ParseBook describes and
-// fb2text.FormatBook formats.
+// the lines that fb2text.ParseBook describes and fb2text.FormatBook formats.
 //
 // If parseBody is false only the description is read.
 //
 // The errors are described in the comment of the package. With a
 // *fb2text.DamagedError the description and the lines that could be read
 // are returned as well.
-func ParseBook(fileName string, parseBody bool) (fb2text.BookInfo, []string, error) {
+func ParseBook(fileName string, parseBody bool) (fb2text.BookInfo, []fb2text.Line, error) {
 	file, err := os.Open(fileName)
 	if err != nil {
 		return fb2text.BookInfo{}, nil, err
@@ -84,7 +83,7 @@ func ParseBook(fileName string, parseBody bool) (fb2text.BookInfo, []string, err
 }
 
 // Parse is ParseBook for an EPUB that is not a file by itself.
-func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []string, error) {
+func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2text.Line, error) {
 	var info fb2text.BookInfo
 
 	// Names that would be unsafe to unpack to are reported with a usable
@@ -126,7 +125,7 @@ func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []strin
 		return info, nil, ErrDRM
 	}
 
-	var lines []string
+	var lines []fb2text.Line
 	var total int64
 	for _, doc := range docs {
 		remaining := maxBookSize - total
@@ -146,7 +145,7 @@ func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []strin
 		total += int64(len(data))
 
 		if text := convertHTML(decode(data)); len(text) > 0 {
-			lines = append(lines, tagSection)
+			lines = append(lines, fb2text.Line{Kind: fb2text.SectionStart})
 			lines = append(lines, text...)
 		}
 	}

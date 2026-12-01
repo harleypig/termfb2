@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	ui "github.com/VladimirMarkelov/clui"
+	"github.com/harleypig/termfb2/internal/app"
 	"github.com/harleypig/termfb2/internal/common"
 	"github.com/harleypig/termfb2/internal/db"
 	term "github.com/nsf/termbox-go"
@@ -194,6 +195,287 @@ func TestSetLibraryRowCountShowsTheRowItSelects(t *testing.T) {
 	}
 	if _, firstRow, _, _ := table.VisibleArea(); firstRow != 0 {
 		t.Errorf("the first row on the screen is %d, want the selected row 0", firstRow)
+	}
+}
+
+// tableTop returns the first row of the table that is on the screen.
+func tableTop(table *ui.TableView) int {
+	_, top, _, _ := table.VisibleArea()
+	return top
+}
+
+// newTestTable returns a table of rows rows and the given height that was
+// scrolled with the arrow keys: the selection went down to the row lowest
+// and then up to the row selected. The table scrolls only as far as it must,
+// so the first row on the screen is where going down left it, unless going
+// up passed it.
+func newTestTable(t *testing.T, height, rows, lowest, selected int) *ui.TableView {
+	t.Helper()
+
+	// as the dialog creates it; the window then gives it the height that is
+	// left in the terminal, which is never less
+	table := ui.CreateTableView(nil, minWidth, minHeight, 1)
+	table.SetSize(minWidth, height)
+	if _, got := table.Size(); got != height {
+		t.Fatalf("setup: the table is %d rows high, want %d", got, height)
+	}
+	table.SetRowCount(rows)
+	for _, step := range []struct {
+		key  term.Key
+		done func() bool
+	}{
+		{term.KeyArrowDown, func() bool { return table.SelectedRow() >= lowest }},
+		{term.KeyArrowUp, func() bool { return table.SelectedRow() <= selected }},
+	} {
+		for !step.done() {
+			before := table.SelectedRow()
+			table.ProcessEvent(ui.Event{Type: ui.EventKey, Key: step.key})
+			if table.SelectedRow() == before {
+				t.Fatalf("setup: the selection is stuck at row %d", before)
+			}
+		}
+	}
+	if table.SelectedRow() != selected {
+		t.Fatalf("setup: selected row = %d, want %d", table.SelectedRow(), selected)
+	}
+	return table
+}
+
+// Issue #78: a list that was scrolled down and then got shorter was drawn
+// from the row it had been scrolled to, which the list no longer had, or
+// without its first rows.
+func TestSetLibraryRowCountScrollsToRowsOfTheList(t *testing.T) {
+	// the table of the library in a terminal of 80x24, as in the issue
+	const height = 21
+	const page = height - tableFixedRows
+
+	tests := []struct {
+		name string
+		// the list before, how far down the selection went and where it is
+		rows, lowest, selected int
+		// the first row on the screen before: to see that the setup is the
+		// case that is meant
+		top     int
+		newRows int
+		// the selected row and the first row on the screen afterwards
+		wantSelected, wantTop int
+	}{
+		{"Page Down twice, then a filter that leaves nine", 45, 36, 36, 19, 9, 8, 0},
+		{"filter that leaves one", 45, 36, 36, 19, 1, 0, 0},
+		{"filter that leaves exactly a page", 45, 36, 36, 19, page, page - 1, 0},
+		{"filter that leaves nothing", 45, 36, 36, 19, 0, -1, 0},
+		{"last row of a list one longer than a page deleted", page + 1, page, page, 1, page, page - 1, 0},
+		{"last row of a long list deleted", 45, 44, 44, 27, 44, 43, 26},
+		{"shorter, but still longer than a page", 45, 44, 44, 27, 30, 29, 12},
+		{"shorter list, selection still in it but above the last page", 45, 36, 20, 19, 30, 20, 12},
+		{"row deleted in the middle of a scrolled list", 45, 36, 30, 19, 44, 30, 19},
+		{"sorted: as many rows as before", 45, 36, 36, 19, 45, 36, 19},
+		{"list gets longer", 30, 29, 29, 12, 45, 29, 12},
+		{"not scrolled", 45, 5, 5, 0, 9, 5, 0},
+		{"not scrolled, selection past the end", 45, 15, 15, 0, 9, 8, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			table := newTestTable(t, height, tt.rows, tt.lowest, tt.selected)
+			if got := tableTop(table); got != tt.top {
+				t.Fatalf("setup: the first row on the screen is %d, want %d", got, tt.top)
+			}
+			reported := -2
+			table.OnSelectCell(func(col, row int) { reported = row })
+
+			setLibraryRowCount(table, tt.newRows)
+
+			if got := table.RowCount(); got != tt.newRows {
+				t.Errorf("row count = %d, want %d", got, tt.newRows)
+			}
+			if got := table.SelectedRow(); got != tt.wantSelected {
+				t.Errorf("selected row = %d, want %d", got, tt.wantSelected)
+			}
+			if got := tableTop(table); got != tt.wantTop {
+				t.Errorf("the first row on the screen is %d, want %d", got, tt.wantTop)
+			}
+			// what the bottom line would show if it were left to the callback
+			if reported != -2 && tt.newRows > 0 && reported != tt.wantSelected {
+				t.Errorf("the table reported row %d last, want the selected row %d", reported, tt.wantSelected)
+			}
+		})
+	}
+}
+
+// The filter of the issue typed and cleared again, and what the arrow keys do
+// after it: the table is left in a state clui can go on with.
+func TestSetLibraryRowCountFilterAndBack(t *testing.T) {
+	const height = 21
+	table := newTestTable(t, height, 45, 36, 36)
+
+	setLibraryRowCount(table, 9)
+	setLibraryRowCount(table, 45)
+
+	if got := table.SelectedRow(); got != 8 {
+		t.Errorf("selected row = %d, want 8", got)
+	}
+	if got := tableTop(table); got != 0 {
+		t.Errorf("the first row on the screen is %d, want 0", got)
+	}
+
+	// down to the last row of the page and one further: the list scrolls by
+	// one row
+	for i := 0; i < 10; i++ {
+		table.ProcessEvent(ui.Event{Type: ui.EventKey, Key: term.KeyArrowDown})
+	}
+	if got, top := table.SelectedRow(), tableTop(table); got != 18 || top != 1 {
+		t.Errorf("after ten times Down: selected row %d, first row on the screen %d; want 18 and 1", got, top)
+	}
+}
+
+// Every list the table can be left with, after every list it can come from:
+// the table does what app.LibraryRows decides. That the decision is right is
+// tested there.
+func TestSetLibraryRowCountDoesWhatLibraryRowsDecides(t *testing.T) {
+	const height = minHeight
+	const page = height - tableFixedRows
+
+	for rows := 0; rows <= 3*page; rows += 4 {
+		for lowest := 0; lowest < max(rows, 1); lowest += 3 {
+			for selected := lowest; selected >= 0; selected -= 5 {
+				for newRows := 0; newRows <= 3*page+2; newRows++ {
+					table := newTestTable(t, height, rows, lowest, selected)
+					if rows == 0 {
+						// as the dialog leaves a table without rows
+						setLibraryRowCount(table, 0)
+					}
+					oldSelected, oldTop := table.SelectedRow(), tableTop(table)
+					wantSelected, wantTop := app.LibraryRows(oldSelected, oldTop, newRows, page)
+
+					setLibraryRowCount(table, newRows)
+
+					if table.RowCount() != newRows || table.SelectedRow() != wantSelected || tableTop(table) != wantTop {
+						t.Fatalf("%d rows, row %d selected, row %d first on the screen, then %d rows: "+
+							"%d rows, selected row %d, first row on the screen %d; want selected row %d, first row %d",
+							rows, oldSelected, oldTop, newRows,
+							table.RowCount(), table.SelectedRow(), tableTop(table), wantSelected, wantTop)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A table that gets another height (the terminal was resized) is given the
+// number of rows it has: a taller table shows the rows above the ones it
+// showed, a shorter one keeps the selected row on the screen.
+func TestSetLibraryRowCountAfterTheTableWasResized(t *testing.T) {
+	tests := []struct {
+		name string
+		// a table of 21 rows height (18 books on the screen) with 45 books
+		lowest, selected, top int
+		newHeight             int
+		wantTop               int
+	}{
+		{"taller than the list", 44, 44, 27, 60, 0},
+		{"taller", 44, 44, 27, 33, 15},
+		{"shorter, the selected row was the last one on the screen", 36, 36, 19, 14, 26},
+		{"shorter, the selected row is still on the screen", 36, 20, 19, 14, 19},
+		{"same height", 36, 36, 19, 21, 19},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			table := newTestTable(t, 21, 45, tt.lowest, tt.selected)
+			if got := tableTop(table); got != tt.top {
+				t.Fatalf("setup: the first row on the screen is %d, want %d", got, tt.top)
+			}
+
+			table.SetSize(minWidth, tt.newHeight)
+			if _, got := table.Size(); got != tt.newHeight {
+				t.Fatalf("setup: the table is %d rows high, want %d", got, tt.newHeight)
+			}
+			setLibraryRowCount(table, table.RowCount())
+
+			if got := table.RowCount(); got != 45 {
+				t.Errorf("row count = %d, want 45", got)
+			}
+			if got := table.SelectedRow(); got != tt.selected {
+				t.Errorf("selected row = %d, want %d", got, tt.selected)
+			}
+			if got := tableTop(table); got != tt.wantTop {
+				t.Errorf("the first row on the screen is %d, want %d", got, tt.wantTop)
+			}
+		})
+	}
+}
+
+// Pins the clui v1.2.1 behaviour that setLibraryRowCount works around when
+// it scrolls the table itself: a table that was scrolled down goes on showing
+// the row it was scrolled to when all its rows would fit on the screen. If
+// this fails after a clui update, scrollTableTo may not be needed anymore.
+func TestTableKeepsItsFirstRowQuirk(t *testing.T) {
+	table := newTestTable(t, 21, 45, 36, 36)
+	if got := tableTop(table); got != 19 {
+		t.Fatalf("setup: the first row on the screen is %d, want 19", got)
+	}
+
+	// as the dialog did it before: the selection is limited to the list
+	table.SetRowCount(9)
+	table.SetSelectedRow(table.SelectedRow())
+	table.EnsureRowVisible()
+
+	if table.SelectedRow() != 8 {
+		t.Fatalf("selected row = %d, want 8", table.SelectedRow())
+	}
+	if got := tableTop(table); got != 19 {
+		t.Errorf("the first row on the screen is %d, want 19 still: clui now scrolls a short list back", got)
+	}
+}
+
+// selectTableRow relies on SetSelectedRow taking a row past the end for the
+// last row, whatever was selected before.
+func TestSelectTableRow(t *testing.T) {
+	for _, from := range []int{-1, 0, 7, 44} {
+		for _, row := range []int{-1, 0, 1, 7, 30, 44, 100} {
+			table := ui.CreateTableView(nil, minWidth, minHeight, 1)
+			table.SetRowCount(45)
+			selectTableRow(table, from)
+			if table.SelectedRow() != from {
+				t.Fatalf("setup: selected row = %d, want %d", table.SelectedRow(), from)
+			}
+
+			selectTableRow(table, row)
+
+			if got := table.SelectedRow(); got != row {
+				t.Errorf("from row %d: selected row = %d, want %d", from, got, row)
+			}
+			if got := table.RowCount(); got != row+1 {
+				t.Errorf("from row %d to row %d: row count = %d, want %d", from, row, got, row+1)
+			}
+		}
+	}
+}
+
+// scrollTableTo from every row the table can be scrolled to, to every row.
+func TestScrollTableTo(t *testing.T) {
+	const height = minHeight
+	const page = height - tableFixedRows
+	const rows = 4 * page
+
+	for from := 0; from <= rows-page; from++ {
+		for to := 0; to <= rows-page; to++ {
+			// the row that is selected when the table has been scrolled down
+			// to from with the arrow keys
+			lowest := from + page - 1
+			if from == 0 {
+				lowest = 0
+			}
+			table := newTestTable(t, height, rows, lowest, lowest)
+			if got := tableTop(table); got != from {
+				t.Fatalf("setup: the first row on the screen is %d, want %d", got, from)
+			}
+
+			scrollTableTo(table, to, page)
+
+			if got := tableTop(table); got != to {
+				t.Fatalf("from row %d: the first row on the screen is %d, want %d", from, got, to)
+			}
+		}
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -269,9 +268,98 @@ func squeezeSpaces(s string) string {
 	return out.String()
 }
 
+// lineBuilder collects the line that is being read.
+type lineBuilder struct {
+	kind     LineKind
+	text     string
+	emphasis []Span
+
+	// How many emphasis tags are open, and where in the text the outermost
+	// one began.
+	emOpen, emStart int
+
+	// The line is there even if it has no text: it is a line of a title or
+	// of an epigraph, or emphasis began or ended in it.
+	started bool
+	// The space at the end of the text is white space that stood alone
+	// between two tags. It is kept only if more text follows.
+	loose bool
+}
+
+// reset starts a new line of the given kind.
+func (b *lineBuilder) reset(kind LineKind) {
+	*b = lineBuilder{kind: kind, started: kind != Paragraph}
+}
+
+// add adds a piece of text, in which the spaces are squeezed already.
+func (b *lineBuilder) add(s string) {
+	// One space is enough where two pieces of text meet, whatever tags
+	// stand between them: an image, the beginning or the end of emphasis.
+	if strings.HasSuffix(b.text, " ") {
+		s = strings.TrimPrefix(s, " ")
+	}
+	b.text += s
+	b.started, b.loose = true, false
+}
+
+// space adds the white space that is all there is between two tags: one
+// space after the text of the line, unless one is there. At the beginning
+// of a line it is nothing, and at its end it is taken back, see content.
+func (b *lineBuilder) space() {
+	if b.text == "" || strings.HasSuffix(b.text, " ") {
+		return
+	}
+	b.text += " "
+	b.loose = true
+}
+
+// content returns the text of the line as it is now: without the space
+// that is kept only if more text follows.
+func (b *lineBuilder) content() string {
+	if b.loose {
+		return b.text[:len(b.text)-1]
+	}
+	return b.text
+}
+
+func (b *lineBuilder) emphasisOn() {
+	if b.emOpen == 0 {
+		b.emStart = len(b.text)
+	}
+	b.emOpen++
+	b.started = true
+}
+
+func (b *lineBuilder) emphasisOff() {
+	b.started = true
+	if b.emOpen == 0 {
+		return
+	}
+	b.emOpen--
+	if b.emOpen == 0 {
+		b.endSpan()
+	}
+}
+
+// endSpan notes the text since the beginning of emphasis as emphasised.
+func (b *lineBuilder) endSpan() {
+	if end := len(b.content()); b.emStart < end {
+		b.emphasis = append(b.emphasis, Span{Start: b.emStart, End: end})
+	}
+}
+
+// line returns the line as it is now.
+func (b *lineBuilder) line() Line {
+	if b.emOpen > 0 {
+		b.emOpen = 0
+		b.endSpan()
+	}
+	return Line{Kind: b.kind, Text: b.content(), Emphasis: b.emphasis}
+}
+
 // ParseBook reads an FB2 file and returns its description and its text as a
-// list of lines in an internal format. The lines are not meant to be shown
-// as they are: FormatBook turns them into text of a given width.
+// list of lines. The lines are not meant to be shown as they are: FormatBook
+// turns them into text of a given width.
 //
 // fileName is the FB2 file. It can be packed as a zip archive, of which the
 // first .fb2 file is read, or with gzip. The encoding named in the XML
@@ -288,39 +376,40 @@ func squeezeSpaces(s string) string {
 // A file that is well-formed XML but not an FB2 book gives no lines and no
 // error.
 //
-// # The internal format
+// # The lines
 //
-// A line is one paragraph. Tags of the internal format are in double curly
-// brackets. Only a few FB2 tags are kept, as a terminal cannot show more.
+// A Line is one paragraph of the book, or something that is not text at all.
+// Only a few FB2 tags are kept, as a terminal cannot show more. What a line
+// is, is its Kind:
 //
-// These tags are always at the very beginning of a line:
+//   - SectionStart is where a <section> begins.
+//   - EmptyLine is an <empty-line>.
+//   - Title is a <p> of a <title>; there can be several in a row.
+//   - Epigraph is a <p> of an <epigraph>, and EpigraphAuthor its
+//     <text-author>.
+//   - Paragraph is everything else: <p>, <v>, <subtitle>, <text-author>
+//     outside an epigraph, a table cell and so on.
 //
-//   - {{section}} starts a section. FormatBook puts an empty line there.
-//   - {{title}} is a line of a title; there can be several in a row.
-//     FormatBook centres a title that fits the width and formats a longer
-//     one as a paragraph.
-//   - {{epi}} is a line of an epigraph. FormatBook takes all consecutive
-//     epigraph lines and shifts them to the right, so that the longest one
-//     ends at the right edge.
-//   - {{epiauth}} is the author of an epigraph. FormatBook treats it as
-//     {{epi}}.
+// How FormatBook formats each kind is described with the kinds.
 //
-// These tags can be anywhere in a line:
+// The text of a line is the text of the book, with every run of spaces and
+// line breaks squeezed into one space, and nothing else: no tag of any kind
+// is written into it, so a book is free to hold any characters. Text that is
+// emphasised, <emphasis> or <strong> in FB2, is listed in Emphasis by its
+// place in the text.
 //
-//   - {{emon}} and {{emoff}} are around emphasised text, <emphasis> or
-//     <strong> in FB2. FormatBook removes them.
+// White space that is all there is between two tags is one space if text of
+// the same line stands before it and after it, as in "<emphasis>two</emphasis>
+// <strong>words</strong>", and nothing otherwise: at the beginning and at the
+// end of a line, and between paragraphs. Spaces at the beginning and at the
+// end of the text of a paragraph itself, as in "<p> text </p>", are kept.
 //
 // The other FB2 tags that sit inside a line of text (a, sub, sup,
 // strikethrough, code, style) leave only their text, in its place: a
 // footnote reference [1] stays where the author put it. An image inside a
 // paragraph leaves nothing.
-//
-// A line without a tag at its beginning is an ordinary paragraph. FormatBook
-// breaks it into lines no longer than the width, at spaces; a word longer
-// than the width is cut. With justification on, every line of a paragraph
-// but the last is stretched to the full width with extra spaces.
-func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
-	lines := make([]string, 0)
+func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
+	lines := make([]Line, 0)
 	var binfo BookInfo
 	tags := make([]string, 0, 10)
 
@@ -333,7 +422,7 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 	decoder := xml.NewDecoder(reader)
 	decoder.CharsetReader = charset.NewReaderLabel
 
-	var currLine string
+	var curr lineBuilder
 	for {
 		t, err := decoder.Token()
 		if err == io.EOF {
@@ -351,13 +440,13 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 			}
 
 			if se.Name.Local == "empty-line" {
-				lines = append(lines, "")
-				currLine = ""
+				lines = append(lines, Line{Kind: EmptyLine})
+				curr.reset(Paragraph)
 			} else if se.Name.Local == "section" {
-				lines = append(lines, "{{section}}")
-				currLine = ""
+				lines = append(lines, Line{Kind: SectionStart})
+				curr.reset(Paragraph)
 			} else if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
-				currLine += "{{emon}}"
+				curr.emphasisOn()
 			} else if isInline(se.Name.Local) {
 				// the line collected so far goes on
 			} else if se.Name.Local == "sequence" {
@@ -368,17 +457,17 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 				}
 			} else {
 				if se.Name.Local == "text-author" && isInside(tags, "epigraph") {
-					currLine = "{{epiauth}}"
+					curr.reset(EpigraphAuthor)
 				} else if se.Name.Local == "p" {
 					if isInside(tags, "epigraph") {
-						currLine = "{{epi}}"
+						curr.reset(Epigraph)
 					} else if isInside(tags, "title") {
-						currLine = "{{title}}"
+						curr.reset(Title)
 					} else {
-						currLine = ""
+						curr.reset(Paragraph)
 					}
 				} else {
-					currLine = ""
+					curr.reset(Paragraph)
 				}
 			}
 			tags = append(tags, se.Name.Local)
@@ -393,38 +482,34 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 				// the block the tag is in ends the line
 			} else if isInBookInfo(tags) {
 				if se.Name.Local == "genre" {
-					binfo.Genre = currLine
+					binfo.Genre = curr.content()
 				} else if se.Name.Local == "first-name" && isInside(tags, "author") {
-					binfo.FirstName = currLine
+					binfo.FirstName = curr.content()
 				} else if se.Name.Local == "last-name" && isInside(tags, "author") {
-					binfo.LastName = currLine
+					binfo.LastName = curr.content()
 				} else if se.Name.Local == "book-title" {
-					binfo.Title = currLine
+					binfo.Title = curr.content()
 				} else if se.Name.Local == "lang" {
-					binfo.Language = currLine
+					binfo.Language = curr.content()
 				}
 			} else if isInBookContent(tags) {
 				if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
-					currLine += "{{emoff}}"
+					curr.emphasisOff()
 				} else {
-					if currLine != "" {
-						lines = append(lines, currLine)
+					if curr.started {
+						lines = append(lines, curr.line())
 					}
-					currLine = ""
+					curr.reset(Paragraph)
 				}
 			} else {
-				currLine = ""
+				curr.reset(Paragraph)
 			}
 		case xml.CharData:
 			ss := string(se)
 			if strings.Trim(ss, "\n\r ") != "" {
-				ss = squeezeSpaces(ss)
-				// Text after a tag that left nothing, like an image between
-				// two words, must not double the space before it.
-				if strings.HasSuffix(currLine, " ") {
-					ss = strings.TrimPrefix(ss, " ")
-				}
-				currLine += ss
+				curr.add(squeezeSpaces(ss))
+			} else {
+				curr.space()
 			}
 		}
 	}
@@ -432,25 +517,20 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []string, error) {
 	return binfo, lines, nil
 }
 
-var formatTag = regexp.MustCompile(`\{\{[^\{]*\}\}`)
-
-// clearFormat removes the tags of the internal format from a line.
-func clearFormat(line string) string {
-	return formatTag.ReplaceAllString(line, "")
-}
-
-func epiMaxWidth(parsed []string, lineStart int) int {
+// epiMaxWidth returns the width of the longest line of the epigraph that
+// begins at lineStart.
+func epiMaxWidth(parsed []Line, lineStart int) int {
 	maxWidth := 0
 	ll := len(parsed)
 
 	for lineStart < ll {
-		if parsed[lineStart] != "" && !strings.HasPrefix(parsed[lineStart], "{{epi") {
+		line := parsed[lineStart]
+		if line.Kind != Epigraph && line.Kind != EpigraphAuthor && line.Kind != EmptyLine {
 			break
 		}
 
-		cl := len(clearFormat(parsed[lineStart]))
-		if cl > maxWidth {
-			maxWidth = cl
+		if line.Kind != EmptyLine && len(line.Text) > maxWidth {
+			maxWidth = len(line.Text)
 		}
 
 		lineStart++
@@ -555,15 +635,18 @@ func center(s string, width int) string {
 	return strings.Repeat(" ", remains/2) + s + strings.Repeat(" ", (remains+1)/2)
 }
 
-// FormatBook turns the lines ParseBook returns into the text to show: lines
+// FormatBook turns the lines a parser returns into the text to show: lines
 // of at most maxWidth characters. How each kind of line is formatted is
-// described with ParseBook.
+// described with the kinds, see LineKind.
 //
 // With justify set, extra spaces are added between the words of every line
 // of a paragraph but the last, so that they all have the same width.
 //
+// The text of a line is shown as it is, whatever is in it. Emphasis is not
+// shown.
+//
 // ErrTooNarrow is returned if maxWidth is less than MinWidth.
-func FormatBook(parsed []string, maxWidth int, justify bool) ([]string, error) {
+func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 	if maxWidth < MinWidth {
 		return nil, ErrTooNarrow
 	}
@@ -573,25 +656,28 @@ func FormatBook(parsed []string, maxWidth int, justify bool) ([]string, error) {
 	epiWidth := 0
 
 	for ind, line := range parsed {
-		if strings.HasPrefix(line, "{{section}}") {
+		switch line.Kind {
+		case SectionStart:
 			formatted = append(formatted, "")
 			inEpi = false
-		} else if strings.HasPrefix(line, "{{title}}") {
+
+		case Title:
 			inEpi = false
-			s := clearFormat(line)
+			s := line.Text
 			if len(s) <= maxWidth {
 				formatted = append(formatted, center(s, maxWidth))
 			} else {
 				lines := formatSection(s, maxWidth, false, false)
 				formatted = append(formatted, lines...)
 			}
-		} else if strings.HasPrefix(line, "{{epi") {
+
+		case Epigraph, EpigraphAuthor:
 			if !inEpi {
 				inEpi = true
 				epiWidth = epiMaxWidth(parsed, ind)
 			}
 
-			s := clearFormat(line)
+			s := line.Text
 			if epiWidth < maxWidth {
 				spNo := maxWidth - epiWidth
 				formatted = append(formatted, strings.Repeat(" ", spNo)+s)
@@ -604,12 +690,15 @@ func FormatBook(parsed []string, maxWidth int, justify bool) ([]string, error) {
 					formatted = append(formatted, strings.Repeat(" ", spNo)+ss)
 				}
 			}
-		} else {
-			if line != "" {
-				inEpi = false
-			}
-			s := clearFormat(line)
-			lines := formatSection(s, maxWidth, justify, true)
+
+		case EmptyLine:
+			// An empty line inside an epigraph does not end it.
+			lines := formatSection("", maxWidth, justify, true)
+			formatted = append(formatted, lines...)
+
+		default:
+			inEpi = false
+			lines := formatSection(line.Text, maxWidth, justify, true)
 			formatted = append(formatted, lines...)
 		}
 	}

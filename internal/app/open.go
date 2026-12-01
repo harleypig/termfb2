@@ -79,8 +79,8 @@ type Book struct {
 	// Info is the description of the book.
 	Info fbutils.BookInfo
 
-	// the text in the parser's internal format
-	parsed []string
+	// the text as the parser returned it, for FormatBook
+	parsed []fbutils.Line
 }
 
 // The first bytes of the files that are told apart before a parser is
@@ -155,7 +155,7 @@ func ReadBook(fileName string) (*Book, error) {
 
 	format := "FB2"
 	var info fbutils.BookInfo
-	var parsed []string
+	var parsed []fbutils.Line
 	err := epub.ErrNotEPUB
 	if isZip {
 		info, parsed, err = epub.ParseBook(fileName, true)
