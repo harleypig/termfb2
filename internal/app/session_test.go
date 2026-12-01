@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/harleypig/termfb2/internal/common"
 	cf "github.com/harleypig/termfb2/internal/config"
@@ -29,6 +30,14 @@ func sessionIn(t *testing.T, dir string, useDb bool) *Session {
 	}
 	conf.UseDb = useDb
 	return NewSession(conf)
+}
+
+// A session shows the times of the library in the local time zone of the
+// machine.
+func TestNewSessionShowsLocalTimes(t *testing.T) {
+	if s := sessionIn(t, t.TempDir(), true); s.zone != time.Local {
+		t.Errorf("the zone of a new session is %v, want the local one", s.zone)
+	}
 }
 
 func TestOpenLibrary(t *testing.T) {
@@ -629,6 +638,16 @@ func TestSessionLibraryList(t *testing.T) {
 	}
 	if got := s.LibraryStatus(-1, -1); got != "" {
 		t.Errorf("LibraryStatus without a selected cell = %q, want nothing", got)
+	}
+
+	// the times are shown in the zone of the session
+	s.zone = time.FixedZone("UTC+3", 3*60*60)
+	fake.books[0].Added = "2026-11-30T18:14:45Z"
+	if text, _ := s.LibraryCell(0, 5); text != "2026-11-30 21:14" {
+		t.Errorf("LibraryCell(0, 5) in UTC+3 = %q, want 2026-11-30 21:14", text)
+	}
+	if got := s.LibraryStatus(0, 5); got != "2026-11-30 21:14" {
+		t.Errorf("LibraryStatus(0, 5) in UTC+3 = %q, want 2026-11-30 21:14", got)
 	}
 
 	// sorting: the library is told, and the list comes back with the mark

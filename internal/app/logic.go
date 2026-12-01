@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"time"
 	"unicode/utf8"
 
 	"github.com/harleypig/termfb2/internal/common"
@@ -235,23 +236,24 @@ func LibraryBookAt(db common.BookDb, row int) (common.BookRecord, bool) {
 	return filtered[row], true
 }
 
-// LibraryCellText returns the text of a library table cell. The second value
-// is false if the row is outside the filtered book list.
-func LibraryCellText(db common.BookDb, row, col int) (string, bool) {
+// LibraryCellText returns the text of a library table cell, with its times in
+// zone. The second value is false if the row is outside the filtered book
+// list.
+func LibraryCellText(db common.BookDb, row, col int, zone *time.Location) (string, bool) {
 	filtered := db.FilteredBooks()
 	if row >= len(filtered) {
 		return "", false
 	}
 
-	return GetBookColumnText(filtered[row], col), true
+	return GetBookColumnText(filtered[row], col, zone), true
 }
 
 // LibraryStatusText returns the text for the bottom line of the library
 // dialog: the full text of the selected cell, which the table may show cut to
 // the width of its column. It is empty if no cell is selected (row or col is
 // -1, as the table reports it for an empty list) or the row is outside the
-// filtered book list.
-func LibraryStatusText(db common.BookDb, row, col int) string {
+// filtered book list. Times are in zone.
+func LibraryStatusText(db common.BookDb, row, col int, zone *time.Location) string {
 	if col < 0 {
 		return ""
 	}
@@ -260,7 +262,7 @@ func LibraryStatusText(db common.BookDb, row, col int) string {
 		return ""
 	}
 
-	return GetBookColumnText(book, col)
+	return GetBookColumnText(book, col, zone)
 }
 
 // LibraryRows decides which row of the library table is selected and which

@@ -50,6 +50,8 @@ func TestTitleForBook(t *testing.T) {
 }
 
 func TestGetBookColumnText(t *testing.T) {
+	// seven hours behind UTC: the times show the day before
+	zone := time.FixedZone("UTC-7", -7*60*60)
 	book := common.BookRecord{
 		FilePath:  "/books/sample.fb2",
 		Added:     "2024-01-02T03:04:05Z",
@@ -68,19 +70,19 @@ func TestGetBookColumnText(t *testing.T) {
 		"13%", // line 26 of 200, as the reader's title shows it
 		"Samples",
 		"sf",
-		"2024-01-02T03:04:05Z",
-		"2024-02-03T04:05:06Z",
+		"2024-01-01 20:04",
+		"2024-02-02 21:05",
 		"/books/sample.fb2",
 		"", // out of range column
 	}
 	for col, w := range want {
-		if got := GetBookColumnText(book, col); got != w {
+		if got := GetBookColumnText(book, col, zone); got != w {
 			t.Errorf("column %d = %q, want %q", col, got, w)
 		}
 	}
 
 	book.LineTotal = 0
-	if got := GetBookColumnText(book, 2); got != "0%" {
+	if got := GetBookColumnText(book, 2, time.UTC); got != "0%" {
 		t.Errorf("percent with zero total = %q, want %q", got, "0%")
 	}
 }
@@ -92,7 +94,7 @@ func TestDoneColumnAgreesWithReaderTitle(t *testing.T) {
 	info := fbutils.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample"}
 	for _, total := range []int{1, 2, 33, 63, 100, 200, 1001} {
 		for line := 0; line < total; line++ {
-			done := GetBookColumnText(common.BookRecord{LineLast: line, LineTotal: total}, 2)
+			done := GetBookColumnText(common.BookRecord{LineLast: line, LineTotal: total}, 2, time.UTC)
 			title := ReaderTitle(line, total, info)
 			if !strings.HasPrefix(title, "["+done+"] ") {
 				t.Fatalf("line %d of %d: Done = %q, the reader's title = %q", line+1, total, done, title)
@@ -109,7 +111,7 @@ func TestDoneColumnAgreesWithReaderTitle(t *testing.T) {
 		{61, 63, "98%"},
 		{0, 63, "1%"},
 	} {
-		if got := GetBookColumnText(common.BookRecord{LineLast: tt.line, LineTotal: tt.total}, 2); got != tt.want {
+		if got := GetBookColumnText(common.BookRecord{LineLast: tt.line, LineTotal: tt.total}, 2, time.UTC); got != tt.want {
 			t.Errorf("Done at line %d of %d = %q, want %q", tt.line+1, tt.total, got, tt.want)
 		}
 	}
@@ -164,7 +166,7 @@ func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 	if len(listed) != 1 || listed[0].Title != "Sample Book" {
 		t.Fatalf("the library lists %+v, want the opened book", listed)
 	}
-	if got := GetBookColumnText(listed[0], 2); !strings.HasPrefix(ReaderTitle(0, lines, s.book.Info), "["+got+"] ") {
+	if got := GetBookColumnText(listed[0], 2, time.UTC); !strings.HasPrefix(ReaderTitle(0, lines, s.book.Info), "["+got+"] ") {
 		t.Errorf("Done = %q, want the percent of %q", got, ReaderTitle(0, lines, s.book.Info))
 	}
 
@@ -268,7 +270,7 @@ func TestRecordBookAtTheLastLineIsCompleted(t *testing.T) {
 	if _, err := time.Parse(time.RFC3339, saved[0].Completed); err != nil {
 		t.Errorf("Completed = %q, want a time: %v", saved[0].Completed, err)
 	}
-	if got := GetBookColumnText(saved[0], 2); got != "100%" {
+	if got := GetBookColumnText(saved[0], 2, time.UTC); got != "100%" {
 		t.Errorf("Done = %q, want 100%%", got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/harleypig/termfb2/internal/common"
@@ -25,7 +26,8 @@ import (
 //	5 Tolstoy, Leo      War and Peace  Epics     history  6     2021   peace.fb2
 //
 // Bleak House has a book file, and so has the open book; the others are
-// records of books that are gone.
+// records of books that are gone. Foundation was added by an earlier version,
+// which saved the time with the local offset; the others have it in UTC.
 func standardLibrary() bookOptions {
 	paragraphs := func(title string) []string {
 		var out []string
@@ -40,7 +42,7 @@ func standardLibrary() bookOptions {
 			{FilePath: "peace.fb2", FirstName: "Leo", LastName: "Tolstoy", Title: "War and Peace", Sequence: "Epics", Genre: "history",
 				LineLast: 6, Added: "2021-05-05T10:00:00Z"},
 			{FilePath: "book.fb2", FirstName: "Isaac", LastName: "Asimov", Title: "Foundation", Sequence: "Trantor", Genre: "sf",
-				LineLast: 31, Added: "2023-03-03T10:00:00Z"},
+				LineLast: 31, Added: "2023-03-03T03:00:00-07:00"},
 			{FilePath: "bleak.fb2", FirstName: "Charles", LastName: "Dickens", Title: "Bleak House", Sequence: "Chancery", Genre: "prose",
 				LineLast: 0, Added: "2022-02-02T10:00:00Z"},
 			{FilePath: "zzz.fb2", FirstName: "Charlotte", LastName: "Bronte", Title: "Villette", Genre: "romance",
@@ -106,6 +108,18 @@ func openLibrary(t *testing.T, o bookOptions) *shown {
 // file returns the path of a file in the directory of the test.
 func (s *shown) file(name string) string {
 	return filepath.Join(filepath.Dir(s.path), name)
+}
+
+// shownTime returns a saved time as the library shows it on the machine that
+// runs the test: the date and the time to the minute in its local time zone.
+// The exact text in a given zone is the test of the app package.
+func shownTime(t *testing.T, saved string) string {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at.Local().Format("2006-01-02 15:04")
 }
 
 // status returns the line under the table of the library.

@@ -2,13 +2,15 @@ package app
 
 import (
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/harleypig/termfb2/internal/common"
 )
 
-// The columns of the library as they have always been shown: their names,
-// their order, their widths and the side their texts are kept at.
+// The columns of the library: their names, their order, their widths and the
+// side their texts are kept at. Added and Completed are as wide as the short
+// time they show.
 func TestLibraryColumns(t *testing.T) {
 	want := []struct {
 		title, field string
@@ -20,8 +22,8 @@ func TestLibraryColumns(t *testing.T) {
 		{"Done", common.FIELD_PERCENT, 5, AlignRight},
 		{"Sequence", common.FIELD_SEQUENCE, 9, AlignLeft},
 		{"Genre", common.FIELD_GENRE, 8, AlignLeft},
-		{"Added", common.FIELD_ADDED, 20, AlignLeft},
-		{"Completed", common.FIELD_COMPLETED, 20, AlignLeft},
+		{"Added", common.FIELD_ADDED, 16, AlignLeft},
+		{"Completed", common.FIELD_COMPLETED, 16, AlignLeft},
 		{"FilePath", common.FIELD_FILEPATH, 100, AlignLeft},
 	}
 
@@ -59,7 +61,7 @@ func TestLibraryColumnsAreOneDescription(t *testing.T) {
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book", Sequence: "Samples", Genre: "sf",
 	}
 	for col, column := range LibraryColumns() {
-		if got, want := GetBookColumnText(book, col), column.Text(book); got != want {
+		if got, want := GetBookColumnText(book, col, time.UTC), column.Text(book, time.UTC); got != want {
 			t.Errorf("column %q: GetBookColumnText = %q, its own text = %q", column.Title, got, want)
 		}
 
@@ -72,7 +74,7 @@ func TestLibraryColumnsAreOneDescription(t *testing.T) {
 		}
 	}
 
-	if got := GetBookColumnText(book, -1); got != "" {
+	if got := GetBookColumnText(book, -1, time.UTC); got != "" {
 		t.Errorf("a column before the first one shows %q", got)
 	}
 }
@@ -86,5 +88,53 @@ func TestLibraryColumnsReturnsACopy(t *testing.T) {
 
 	if again := LibraryColumns(); again[0].Title != "Author" || again[0].Width != 16 {
 		t.Errorf("the first column is now %q, %d wide", again[0].Title, again[0].Width)
+	}
+}
+
+// Added and Completed show a saved time as a short date and time in the zone
+// they are given, whatever offset the time was saved with: since #124 a time
+// is saved in UTC, and records of earlier versions have the local offset.
+// An empty time shows nothing, and one that cannot be read is shown as it
+// is saved.
+func TestLibraryTimeColumns(t *testing.T) {
+	east := time.FixedZone("UTC+5:30", 5*60*60+30*60)
+	west := time.FixedZone("UTC-7", -7*60*60)
+	tests := []struct {
+		name  string
+		saved string
+		zone  *time.Location
+		want  string
+	}{
+		{"saved in UTC, shown in UTC", "2026-11-30T18:14:45Z", time.UTC, "2026-11-30 18:14"},
+		{"saved in UTC, shown east", "2026-11-30T18:14:45Z", east, "2026-11-30 23:44"},
+		{"saved in UTC, shown west", "2026-11-30T18:14:45Z", west, "2026-11-30 11:14"},
+		{"saved with an offset, shown in UTC", "2026-11-30T11:14:45-07:00", time.UTC, "2026-11-30 18:14"},
+		{"saved with an offset, shown east", "2026-11-30T11:14:45-07:00", east, "2026-11-30 23:44"},
+		{"saved with an offset, shown in its own zone", "2026-11-30T11:14:45-07:00", west, "2026-11-30 11:14"},
+		{"the next day east", "2026-11-30T20:00:00Z", east, "2026-12-01 01:30"},
+		{"the day before west", "2026-12-01T03:00:00+00:00", west, "2026-11-30 20:00"},
+		{"seconds are dropped, not rounded", "2026-11-30T18:14:59Z", time.UTC, "2026-11-30 18:14"},
+		{"empty", "", east, ""},
+		{"not a time", "yesterday", east, "yesterday"},
+		{"a date without a time", "2026-11-30", east, "2026-11-30"},
+		{"no zone", "2026-11-30T18:14:45", east, "2026-11-30T18:14:45"},
+	}
+	columns := LibraryColumns()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			book := common.BookRecord{Added: tt.saved, Completed: tt.saved}
+			for col, column := range columns {
+				if column.Field != common.FIELD_ADDED && column.Field != common.FIELD_COMPLETED {
+					continue
+				}
+				got := GetBookColumnText(book, col, tt.zone)
+				if got != tt.want {
+					t.Errorf("%s of %q = %q, want %q", column.Title, tt.saved, got, tt.want)
+				}
+				if tt.want != tt.saved && utf8.RuneCountInString(got) > column.Width {
+					t.Errorf("%s shows %q, longer than its %d characters", column.Title, got, column.Width)
+				}
+			}
+		})
 	}
 }
