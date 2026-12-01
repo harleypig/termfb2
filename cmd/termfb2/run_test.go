@@ -1,0 +1,493 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/harleypig/termfb2/internal/app"
+	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termfb2/internal/db"
+)
+
+// How the program starts and ends: run with a fake UI, so that no terminal
+// is needed. The messages and exit codes are the command-line interface of
+// the program, so they are compared exactly.
+
+// fakeUI stands in for tui.Run. It records what it was started with and
+// returns err.
+type fakeUI struct {
+	started bool
+	conf    *cf.Config
+	book    *app.Book
+	err     error
+}
+
+func (ui *fakeUI) run(conf *cf.Config, _ *app.Session, book *app.Book) error {
+	ui.started = true
+	ui.conf = conf
+	ui.book = book
+	return ui.err
+}
+
+// runWith runs the program with args and a fake UI that returns uiErr. A
+// test that does not give -config-dir clears TERMFB2_CONFIG_DIR first.
+func runWith(t *testing.T, uiErr error, args ...string) (code int, stderr string, ui *fakeUI) {
+	t.Helper()
+	ui = &fakeUI{err: uiErr}
+	var out bytes.Buffer
+	code = run(args, &out, ui.run)
+	return code, out.String(), ui
+}
+
+// sampleBook copies a book into dir and returns its path.
+func sampleBook(t *testing.T, dir string) string {
+	t.Helper()
+	return putFile(t, filepath.Join(dir, "sample.fb2"), readSample(t))
+}
+
+func readSample(t *testing.T) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "app", "testdata", "sample.fb2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func putFile(t *testing.T, path string, data []byte) string {
+	t.Helper()
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// osReason is the text the operating system gives for path, as it is shown
+// in a message about a book.
+func osReason(t *testing.T, path string) string {
+	t.Helper()
+	_, err := os.Open(path)
+	var pathErr *fs.PathError
+	if !errors.As(err, &pathErr) {
+		t.Fatalf("opening %s: %v, want an error of the operating system", path, err)
+	}
+	return pathErr.Err.Error()
+}
+
+func TestRunUsage(t *testing.T) {
+	tests := []struct {
+		name   string
+		args   []string
+		code   int
+		stderr string
+	}{
+		{"-h", []string{"-h"}, 0, usageText},
+		{"-help", []string{"-help"}, 0, usageText},
+		{"unknown flag", []string{"-x", "book.fb2"}, exitUsage, "flag provided but not defined: -x\n" + usageText},
+		{"-config-dir without a value", []string{"-config-dir"}, exitUsage,
+			"flag needs an argument: -config-dir\n" + usageText},
+		{"too many arguments", []string{"a.fb2", "b.fb2"}, exitUsage,
+			"termfb2: too many arguments: only one book can be opened\n\n" + usageText},
+		{"a flag after the book", []string{"a.fb2", "-config-dir", "dir"}, exitUsage,
+			"termfb2: too many arguments: only one book can be opened\n\n" + usageText},
+		{"no argument and no last book", []string{"-config-dir", "@empty"}, exitUsage,
+			"termfb2: no book to open\n\n" + usageText},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			args := append([]string(nil), test.args...)
+			for i, arg := range args {
+				if arg == "@empty" {
+					args[i] = t.TempDir()
+				}
+			}
+
+			code, stderr, ui := runWith(t, nil, args...)
+			if code != test.code {
+				t.Errorf("exit code = %d, want %d", code, test.code)
+			}
+			if stderr != test.stderr {
+				t.Errorf("standard error = %q, want %q", stderr, test.stderr)
+			}
+			if ui.started {
+				t.Errorf("the UI was started")
+			}
+		})
+	}
+}
+
+func TestRunBookCannotBeRead(t *testing.T) {
+	tests := []struct {
+		name string
+		// make returns the argument and the book named in the message
+		make   func(t *testing.T, dir, confDir string) (arg, book string)
+		reason func(t *testing.T, book string) string
+		// the reason is only the start of the message: the rest is the
+		// error of the XML parser
+		startOnly bool
+	}{
+		{
+			name: "missing file",
+			make: func(t *testing.T, dir, _ string) (string, string) {
+				path := filepath.Join(dir, "no-such-book.fb2")
+				return path, path
+			},
+			reason: osReason,
+		},
+		{
+			name: "directory",
+			make: func(t *testing.T, dir, _ string) (string, string) {
+				path := filepath.Join(dir, "a-directory.fb2")
+				if err := os.Mkdir(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return path, path
+			},
+			reason: func(*testing.T, string) string { return "it is a directory" },
+		},
+		{
+			name: "unreadable file",
+			make: func(t *testing.T, dir, _ string) (string, string) {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("a file cannot be made unreadable here")
+				}
+				path := sampleBook(t, dir)
+				if err := os.Chmod(path, 0); err != nil {
+					t.Fatal(err)
+				}
+				return path, path
+			},
+			reason: osReason,
+		},
+		{
+			name: "text file",
+			make: func(t *testing.T, dir, _ string) (string, string) {
+				path := putFile(t, filepath.Join(dir, "notes.txt"), []byte("Just some notes.\nNot a book.\n"))
+				return path, path
+			},
+			reason: func(*testing.T, string) string { return "no FB2 text found" },
+		},
+		{
+			name: "PDF document",
+			make: func(t *testing.T, dir, _ string) (string, string) {
+				path := putFile(t, filepath.Join(dir, "paper.pdf"), []byte("%PDF-1.7\n"))
+				return path, path
+			},
+			reason: func(*testing.T, string) string { return "it is a PDF document; termfb2 reads FB2 and EPUB books" },
+		},
+		{
+			name: "archive without a book",
+			make: func(t *testing.T, dir, _ string) (string, string) {
+				var packed bytes.Buffer
+				w := zip.NewWriter(&packed)
+				f, err := w.Create("readme.txt")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := f.Write([]byte("Nothing to read here.\n")); err != nil {
+					t.Fatal(err)
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+				path := putFile(t, filepath.Join(dir, "papers.zip"), packed.Bytes())
+				return path, path
+			},
+			reason: func(*testing.T, string) string {
+				return "the archive holds no .fb2 file and is not an EPUB book"
+			},
+		},
+		{
+			name: "damaged book without text",
+			make: func(t *testing.T, dir, _ string) (string, string) {
+				// cut off inside the description, before any text
+				book := string(readSample(t))
+				path := putFile(t, filepath.Join(dir, "damaged.fb2"), []byte(book[:strings.Index(book, "</book-title>")]))
+				return path, path
+			},
+			reason:    func(*testing.T, string) string { return "the book is damaged: " },
+			startOnly: true,
+		},
+		{
+			name: "last book gone",
+			make: func(t *testing.T, dir, confDir string) (string, string) {
+				path := filepath.Join(dir, "last.fb2")
+				conf := mustInitConfigIn(t, confDir)
+				if err := conf.SaveLastFileInfo(cf.LastFileInfo{File: path, Length: 1}); err != nil {
+					t.Fatal(err)
+				}
+				return "", path
+			},
+			reason: osReason,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			arg, book := test.make(t, dir, confDir)
+			args := []string{"-config-dir", confDir}
+			if arg != "" {
+				args = append(args, arg)
+			}
+
+			code, stderr, ui := runWith(t, nil, args...)
+			if code != exitError {
+				t.Errorf("exit code = %d, want %d", code, exitError)
+			}
+			want := "termfb2: cannot open book " + book + ": " + test.reason(t, book)
+			if test.startOnly {
+				if !strings.HasPrefix(stderr, want) || strings.Count(stderr, "\n") != 1 || !strings.HasSuffix(stderr, "\n") {
+					t.Errorf("standard error = %q, want one line that starts with %q", stderr, want)
+				}
+			} else if stderr != want+"\n" {
+				t.Errorf("standard error = %q, want %q", stderr, want+"\n")
+			}
+			if ui.started {
+				t.Errorf("the UI was started")
+			}
+		})
+	}
+}
+
+func TestRunOpensTheBook(t *testing.T) {
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	book := sampleBook(t, dir)
+
+	code, stderr, ui := runWith(t, nil, "-config-dir", confDir, book)
+	if code != 0 || stderr != "" {
+		t.Errorf("exit code %d, standard error %q; want 0 and nothing", code, stderr)
+	}
+	if !ui.started {
+		t.Fatal("the UI was not started")
+	}
+	if ui.book.FileName != book || ui.book.Info.Title == "" {
+		t.Errorf("the UI was given %q titled %q, want %q with its title", ui.book.FileName, ui.book.Info.Title, book)
+	}
+
+	// Without an argument the last book is opened.
+	conf := mustInitConfigIn(t, confDir)
+	if err := conf.SaveLastFileInfo(cf.LastFileInfo{File: book, Length: 1}); err != nil {
+		t.Fatal(err)
+	}
+	code, stderr, ui = runWith(t, nil, "-config-dir", confDir)
+	if code != 0 || stderr != "" || !ui.started || ui.book.FileName != book {
+		t.Errorf("without an argument: exit code %d, standard error %q, UI started %v; want 0, nothing and %q shown",
+			code, stderr, ui.started, book)
+	}
+}
+
+func TestRunRelativeNames(t *testing.T) {
+	dir := t.TempDir()
+	sampleBook(t, dir)
+	t.Chdir(dir)
+
+	code, stderr, ui := runWith(t, nil, "-config-dir", filepath.Join("settings", "here"), "sample.fb2")
+	if code != 0 || stderr != "" || !ui.started {
+		t.Fatalf("exit code %d, standard error %q, UI started %v; want 0, nothing and the UI", code, stderr, ui.started)
+	}
+
+	// t.Chdir sets the directory as the program sees it, which can differ in
+	// spelling from dir (a symbolic link in the temporary directory).
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(wd, "sample.fb2"); ui.book.FileName != want {
+		t.Errorf("book = %q, want %q", ui.book.FileName, want)
+	}
+	if want := filepath.Join(wd, "settings", "here"); ui.conf.Dir() != want {
+		t.Errorf("configuration directory = %q, want %q", ui.conf.Dir(), want)
+	}
+}
+
+func TestRunConfigDir(t *testing.T) {
+	tests := []struct {
+		name   string
+		option bool
+		env    bool
+		want   string // "option" or "env"
+	}{
+		{"-config-dir", true, false, "option"},
+		{"TERMFB2_CONFIG_DIR", false, true, "env"},
+		{"-config-dir wins over TERMFB2_CONFIG_DIR", true, true, "option"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			book := sampleBook(t, dir)
+			dirs := map[string]string{"option": filepath.Join(dir, "option"), "env": filepath.Join(dir, "env")}
+
+			t.Setenv(cf.ConfigDirEnv, "")
+			if test.env {
+				t.Setenv(cf.ConfigDirEnv, dirs["env"])
+			}
+			var args []string
+			if test.option {
+				args = append(args, "-config-dir", dirs["option"])
+			}
+
+			code, stderr, ui := runWith(t, nil, append(args, book)...)
+			if code != 0 || stderr != "" || !ui.started {
+				t.Fatalf("exit code %d, standard error %q, UI started %v; want 0, nothing and the UI",
+					code, stderr, ui.started)
+			}
+			if got := ui.conf.Dir(); got != dirs[test.want] {
+				t.Errorf("configuration directory = %q, want %q", got, dirs[test.want])
+			}
+		})
+	}
+}
+
+func TestRunConfigDirCannotBeFound(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the current directory cannot be removed on Windows")
+	}
+
+	// No home directory, and a current directory that is gone.
+	dir := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", "")
+	t.Setenv(cf.ConfigDirEnv, "")
+	_, homeErr := os.UserHomeDir()
+	_, cwdErr := os.Getwd()
+	if homeErr == nil || cwdErr == nil {
+		t.Skipf("home directory error %v, current directory error %v; want both", homeErr, cwdErr)
+	}
+
+	code, stderr, ui := runWith(t, nil, filepath.Join(t.TempDir(), "book.fb2"))
+	if code != exitError {
+		t.Errorf("exit code = %d, want %d", code, exitError)
+	}
+	want := fmt.Sprintf("termfb2: cannot find a directory for the settings: no home directory (%v) "+
+		"and no current directory (%v); use -config-dir or %s\n", homeErr, cwdErr, cf.ConfigDirEnv)
+	if stderr != want {
+		t.Errorf("standard error = %q, want %q", stderr, want)
+	}
+	if ui.started {
+		t.Errorf("the UI was started")
+	}
+}
+
+func TestRunLibraryCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	confDir := filepath.Join(dir, "conf")
+	book := sampleBook(t, dir)
+	// a file where the directory of the library should be
+	if err := os.MkdirAll(confDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, filepath.Join(confDir, "book.db"), []byte("not a directory"))
+
+	code, stderr, ui := runWith(t, nil, "-config-dir", confDir, book)
+	if code != exitError {
+		t.Errorf("exit code = %d, want %d", code, exitError)
+	}
+	libDir := filepath.Join(confDir, "book.db", "books")
+	if !strings.HasPrefix(stderr, "termfb2: cannot read the library: ") || !strings.Contains(stderr, libDir) ||
+		strings.Count(stderr, "\n") != 1 || !strings.HasSuffix(stderr, "\n") {
+		t.Errorf("standard error = %q, want one line about the library in %s", stderr, libDir)
+	}
+	if ui.started {
+		t.Errorf("the UI was started")
+	}
+}
+
+func TestRunEnd(t *testing.T) {
+	saveErr := errors.New("cannot save the last file: disk full")
+	noTerminal := fmt.Errorf("%w: %w", app.ErrNoTerminal, errors.New("no terminal to draw on"))
+
+	tests := []struct {
+		name     string
+		uiErr    error
+		damaged  bool // a damaged record in the library
+		code     int
+		stderr   string // @warning is the warning about the damaged record
+		startsUI bool
+	}{
+		{"closed", nil, false, 0, "", true},
+		{"save error", saveErr, false, exitError, "termfb2: cannot save the last file: disk full\n", true},
+		{"no terminal", noTerminal, false, exitError,
+			"termfb2: cannot start the terminal UI: no terminal to draw on\n", true},
+		{"skipped library records", nil, true, 0, "@warning", true},
+		{"skipped library records and a save error", saveErr, true, exitError,
+			"@warning" + "termfb2: cannot save the last file: disk full\n", true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			book := sampleBook(t, dir)
+			libDir := filepath.Join(confDir, "book.db", "books")
+			if test.damaged {
+				if err := os.MkdirAll(libDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				putFile(t, filepath.Join(libDir, "corrupt.json"), []byte("{not json"))
+			}
+
+			code, stderr, ui := runWith(t, test.uiErr, "-config-dir", confDir, book)
+			if code != test.code {
+				t.Errorf("exit code = %d, want %d", code, test.code)
+			}
+			warning := (&db.SkippedRecordsError{Dir: libDir, Files: []string{"corrupt.json"}}).Error()
+			want := strings.ReplaceAll(test.stderr, "@warning", "termfb2: warning: "+warning+"\n")
+			if stderr != want {
+				t.Errorf("standard error = %q, want %q", stderr, want)
+			}
+			if ui.started != test.startsUI {
+				t.Errorf("UI started = %v, want %v", ui.started, test.startsUI)
+			}
+		})
+	}
+}
+
+func TestRunOldHomeNotice(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("HOME differs from the home directory only on Windows")
+	}
+	oldHome := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(oldHome, ".rionnag", "termfb2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("HOME", oldHome)
+	t.Setenv(cf.ConfigDirEnv, "")
+	book := sampleBook(t, t.TempDir())
+
+	// After the UI, and after an error of the UI as well.
+	code, stderr, ui := runWith(t, errors.New("cannot save"), book)
+	if code != exitError || !ui.started {
+		t.Errorf("exit code %d, UI started %v; want %d and the UI", code, ui.started, exitError)
+	}
+	lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "termfb2: note: ") || !strings.Contains(lines[0], oldHome) ||
+		lines[1] != "termfb2: cannot save" {
+		t.Errorf("standard error = %q, want the note and then the error", stderr)
+	}
+
+	// Once only.
+	code, stderr, _ = runWith(t, nil, book)
+	if code != 0 || stderr != "" {
+		t.Errorf("second start: exit code %d, standard error %q; want 0 and nothing", code, stderr)
+	}
+}

@@ -15,13 +15,6 @@ import (
 	"github.com/harleypig/termfb2/internal/db"
 )
 
-func TestGetFilenameFromArgsWithoutArguments(t *testing.T) {
-	// The test binary is started without positional arguments.
-	if got := getFilenameFromArgs(); got != "" {
-		t.Errorf("getFilenameFromArgs() = %q, want empty", got)
-	}
-}
-
 func TestReportErrorNoBook(t *testing.T) {
 	// Neither an argument nor a last book: the same check main() does.
 	session := app.NewSession(mustInitConfigIn(t, t.TempDir()))
