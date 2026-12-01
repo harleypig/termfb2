@@ -619,7 +619,7 @@ func TestInitConfigProblems(t *testing.T) {
 		{"empty file", "", nil},
 		{
 			"clean file",
-			"# a comment\n// another one\n\n  \t\nuseDb = 0\ntextColor = bold red\nbackColor=default\r\nJUSTIFY = Off\n" +
+			"# a comment\n// another one\n  # an indented comment\n\t#useDb = 1\n \t// justify = 0\n\n  \t\nuseDb = 0\ntextColor = bold red\nbackColor=default\r\nJUSTIFY = Off\n" +
 				"textColor = green+underline+bold\nbackColor = white | reverse\nuseDb = false\njustify = TRUE\n",
 			nil,
 		},
@@ -650,12 +650,11 @@ func TestInitConfigProblems(t *testing.T) {
 		},
 		{
 			"line that is not an option",
-			"just some text\n  # an indented comment\n\t#useDb = 0\n= 1\n",
+			"just some text\n= 1\nuseDb\n",
 			[]string{
-				`1: "just some text" is not an option: an option is name = value, and a comment starts with # or / at the start of the line`,
-				`2: "# an indented comment" is not an option: an option is name = value, and a comment starts with # or / at the start of the line`,
-				`3: "#useDb = 0" is not an option: an option is name = value, and a comment starts with # or / at the start of the line`,
-				`4: "= 1" is not an option: an option is name = value, and a comment starts with # or / at the start of the line`,
+				`1: "just some text" is not an option: an option is name = value, and a comment starts with # or /`,
+				`2: "= 1" is not an option: an option is name = value, and a comment starts with # or /`,
+				`3: "useDb" is not an option: an option is name = value, and a comment starts with # or /`,
 			},
 		},
 	}

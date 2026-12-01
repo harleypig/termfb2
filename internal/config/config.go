@@ -276,7 +276,7 @@ func parseBool(value string) (on, ok bool) {
 
 // notAnOption is what is wrong with a line that is neither an option nor a
 // comment.
-const notAnOption = "is not an option: an option is name = value, and a comment starts with # or / at the start of the line"
+const notAnOption = "is not an option: an option is name = value, and a comment starts with # or /"
 
 // readOptions reads the configuration file and returns what it found wrong
 // in it. Without a file every option has its default and nothing is wrong.
@@ -306,18 +306,16 @@ func (conf *Config) readOptions() []Problem {
 	for scanner.Scan() {
 		lineNo++
 		line := scanner.Text()
-		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, "/") {
-			continue
-		}
-
 		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
+		// No value can hold # or /, but a comment is only a whole line: one
+		// syntax for comments is enough.
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") {
 			continue
 		}
 
 		items := strings.SplitN(line, "=", 2)
 		name := strings.TrimSpace(items[0])
-		if len(items) != 2 || name == "" || strings.HasPrefix(name, "#") || strings.HasPrefix(name, "/") {
+		if len(items) != 2 || name == "" {
 			report(lineNo, "%q %s", trimmed, notAnOption)
 			continue
 		}
