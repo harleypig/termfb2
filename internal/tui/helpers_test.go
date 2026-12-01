@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"os"
@@ -45,6 +46,9 @@ type bookOptions struct {
 	// others are more book files in the directory of the test, for the
 	// records that are to be opened.
 	others []bookOptions
+	// cut is set for a book whose file ends in the middle of a paragraph
+	// after the paragraphs: a damaged book (issue #117).
+	cut bool
 }
 
 // The book most tests read: longBookParagraphs paragraphs that fit into one
@@ -96,7 +100,11 @@ func writeBook(t *testing.T, dir string, o bookOptions) string {
 	for _, p := range o.paragraphs {
 		fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(p))
 	}
-	b.WriteString("</section></body></FictionBook>\n")
+	if o.cut {
+		b.WriteString("<p>The file ends in the mid")
+	} else {
+		b.WriteString("</section></body></FictionBook>\n")
+	}
 
 	if o.file == "" {
 		o.file = "book.fb2"
@@ -202,7 +210,8 @@ func openBook(t *testing.T, o bookOptions) *shown {
 
 	var parsed []fb2text.Line
 	s.info, parsed, err = fb2text.ParseBook(s.path, true)
-	if err != nil {
+	var damaged *fb2text.DamagedError
+	if err != nil && !(o.cut && errors.As(err, &damaged)) {
 		t.Fatal(err)
 	}
 	s.lines, err = fb2text.FormatBook(parsed, textWidth(o.cols), s.conf.Justify)

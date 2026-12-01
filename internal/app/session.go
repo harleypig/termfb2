@@ -118,6 +118,10 @@ type BookView struct {
 	Position int
 	// Title is the title of the reader for this line.
 	Title string
+	// Notice is what the reader shows below the last line of a book that
+	// was read only in part (see DamagedBookError.Notice); empty for a
+	// book that was read to its end.
+	Notice string
 }
 
 // showAt makes position the line the book is read at, and returns what the
@@ -126,11 +130,15 @@ func (s *Session) showAt(position int) BookView {
 	s.position = position
 	s.length = len(s.lines)
 
-	return BookView{
+	view := BookView{
 		Lines:    s.length,
 		Position: position,
 		Title:    ReaderTitle(position, s.length, s.book.Info),
 	}
+	if s.book.damage != nil {
+		view.Notice = s.book.damage.Notice()
+	}
+	return view
 }
 
 // Start opens the book of ChooseBook, which was read with ReadBook, in a
