@@ -29,8 +29,6 @@ its name. Without an argument the last opened book is opened again.
         option wins if both are given.
 `
 
-var configDir = flag.String("config-dir", "", "directory of the settings, the last opened book and the library")
-
 // showOldHomeNotice tells the user, once, that data of an earlier version is
 // in a directory that is not read any more. If it cannot be recorded that the
 // note was shown, it is simply shown again next time.
@@ -42,14 +40,6 @@ func showOldHomeNotice(w io.Writer, conf *cf.Config) {
 
 	fmt.Fprintln(w, "termfb2: note:", notice)
 	conf.OldHomeNoticeShown()
-}
-
-// getFilenameFromArgs looks for a file name in the argument list and
-// generates a full path for the book if the path is not absolute
-func getFilenameFromArgs() string {
-	flag.Parse()
-
-	return app.ResolveBookPath(flag.Arg(0))
 }
 
 // reportError writes the message for a start-up error and returns the exit
@@ -66,45 +56,71 @@ func reportError(w io.Writer, err error) int {
 }
 
 func main() {
-	flag.Usage = func() {
-		fmt.Fprint(flag.CommandLine.Output(), usageText)
+	os.Exit(run(os.Args[1:], os.Stderr, tui.Run))
+}
+
+// run starts the application with the command-line arguments args, without
+// the name of the program, and returns its exit code. Messages are written
+// to stderr. startUI shows the book; it is tui.Run, and something else in a
+// test, which has no terminal.
+func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session, *app.Book) error) int {
+	flags := flag.NewFlagSet("termfb2", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() {
+		fmt.Fprint(stderr, usageText)
+	}
+	configDir := flags.String("config-dir", "", "directory of the settings, the last opened book and the library")
+
+	// the flag package has written the message and the usage text already
+	err := flags.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
 	}
 
-	flag.Parse()
+	if err != nil {
+		return exitUsage
+	}
+
+	if flags.NArg() > 1 {
+		fmt.Fprint(stderr, "termfb2: too many arguments: only one book can be opened\n\n", usageText)
+		return exitUsage
+	}
+
 	conf, err := cf.InitConfigIn(*configDir)
 	if err != nil {
-		os.Exit(reportError(os.Stderr, err))
+		return reportError(stderr, err)
 	}
 
 	// the session reads the last book file name, for the case that the
 	// argument list is empty
 	session := app.NewSession(conf)
-	fileName := session.ChooseBook(getFilenameFromArgs())
+	fileName := session.ChooseBook(app.ResolveBookPath(flags.Arg(0)))
 
 	// read the book before the terminal UI starts: a file that is missing or
 	// is not a book is reported without touching the terminal
 	book, err := app.ReadBook(fileName)
 	if err != nil {
-		os.Exit(reportError(os.Stderr, err))
+		return reportError(stderr, err)
 	}
 
 	// read book database if it is ON
 	warning, err := libraryWarning(session.OpenLibrary())
 	if err != nil {
-		os.Exit(reportError(os.Stderr, err))
+		return reportError(stderr, err)
 	}
 
 	// the terminal is restored when the display returns
-	err = tui.Run(conf, session, book)
+	err = startUI(conf, session, book)
 
 	// shown after the UI has closed, so that the UI does not draw over it
 	if warning != nil {
-		fmt.Fprintf(os.Stderr, "termfb2: warning: %v\n", warning)
+		fmt.Fprintf(stderr, "termfb2: warning: %v\n", warning)
 	}
-	showOldHomeNotice(os.Stderr, conf)
+	showOldHomeNotice(stderr, conf)
 	if err != nil {
-		os.Exit(reportError(os.Stderr, err))
+		return reportError(stderr, err)
 	}
+	return 0
 }
 
 // libraryWarning sorts the result of opening the library. Records that were

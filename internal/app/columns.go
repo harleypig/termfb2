@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/harleypig/termfb2/internal/common"
 )
@@ -48,45 +49,46 @@ type LibraryColumn struct {
 	Width int
 	// Align is the side of the column its texts are kept at.
 	Align Align
-	// Text returns what the column shows for a book.
-	Text func(book common.BookRecord) string
+	// Text returns what the column shows for a book. A time is shown in
+	// zone.
+	Text func(book common.BookRecord, zone *time.Location) string
 }
 
 // libraryColumns are the columns of the library, in their order.
 var libraryColumns = []LibraryColumn{
 	{
 		Title: "Author", Field: common.FIELD_AUTHOR, Width: 16, Align: AlignLeft,
-		Text: func(book common.BookRecord) string { return book.LastName + ", " + book.FirstName },
+		Text: func(book common.BookRecord, _ *time.Location) string { return book.LastName + ", " + book.FirstName },
 	},
 	{
 		Title: "Title", Field: common.FIELD_TITLE, Width: 25, Align: AlignLeft,
-		Text: func(book common.BookRecord) string { return book.Title },
+		Text: func(book common.BookRecord, _ *time.Location) string { return book.Title },
 	},
 	{
 		Title: "Done", Field: common.FIELD_PERCENT, Width: 5, Align: AlignRight,
-		Text: func(book common.BookRecord) string {
+		Text: func(book common.BookRecord, _ *time.Location) string {
 			return fmt.Sprintf("%v%%", common.PercentRead(book.LineLast, book.LineTotal))
 		},
 	},
 	{
 		Title: "Sequence", Field: common.FIELD_SEQUENCE, Width: 9, Align: AlignLeft,
-		Text: func(book common.BookRecord) string { return book.Sequence },
+		Text: func(book common.BookRecord, _ *time.Location) string { return book.Sequence },
 	},
 	{
 		Title: "Genre", Field: common.FIELD_GENRE, Width: 8, Align: AlignLeft,
-		Text: func(book common.BookRecord) string { return book.Genre },
+		Text: func(book common.BookRecord, _ *time.Location) string { return book.Genre },
 	},
 	{
-		Title: "Added", Field: common.FIELD_ADDED, Width: 20, Align: AlignLeft,
-		Text: func(book common.BookRecord) string { return book.Added },
+		Title: "Added", Field: common.FIELD_ADDED, Width: 16, Align: AlignLeft,
+		Text: func(book common.BookRecord, zone *time.Location) string { return shortTime(book.Added, zone) },
 	},
 	{
-		Title: "Completed", Field: common.FIELD_COMPLETED, Width: 20, Align: AlignLeft,
-		Text: func(book common.BookRecord) string { return book.Completed },
+		Title: "Completed", Field: common.FIELD_COMPLETED, Width: 16, Align: AlignLeft,
+		Text: func(book common.BookRecord, zone *time.Location) string { return shortTime(book.Completed, zone) },
 	},
 	{
 		Title: "FilePath", Field: common.FIELD_FILEPATH, Width: 100, Align: AlignLeft,
-		Text: func(book common.BookRecord) string { return book.FilePath },
+		Text: func(book common.BookRecord, _ *time.Location) string { return book.FilePath },
 	},
 }
 
@@ -97,14 +99,32 @@ func LibraryColumns() []LibraryColumn {
 	return slices.Clone(libraryColumns)
 }
 
-// GetBookColumnText returns what a column of the library shows for a book.
-// It is empty for a column the library does not have.
-func GetBookColumnText(book common.BookRecord, col int) string {
+// GetBookColumnText returns what a column of the library shows for a book,
+// with its times in zone. It is empty for a column the library does not
+// have.
+func GetBookColumnText(book common.BookRecord, col int, zone *time.Location) string {
 	if col < 0 || col >= len(libraryColumns) {
 		return ""
 	}
 
-	return libraryColumns[col].Text(book)
+	return libraryColumns[col].Text(book, zone)
+}
+
+// shortTimeLayout is how the library shows a time: 16 characters, which is
+// the width of its Added and Completed columns.
+const shortTimeLayout = "2006-01-02 15:04"
+
+// shortTime returns a saved time as the library shows it: the date and the
+// time to the minute, in zone. An empty time is empty. A time that cannot be
+// read is shown as it is saved, as the sort keeps it (see compareTimes in
+// the db package).
+func shortTime(saved string, zone *time.Location) string {
+	at, err := time.Parse(time.RFC3339, saved)
+	if err != nil {
+		return saved
+	}
+
+	return at.In(zone).Format(shortTimeLayout)
 }
 
 // ApplySort changes the library sort mode after a column is chosen for

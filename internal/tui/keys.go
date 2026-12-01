@@ -40,6 +40,30 @@ func withoutAlt(key tea.Key) tea.Key {
 	return key
 }
 
+// typedWithAltGr tells whether a key is a character typed with AltGr, and
+// returns it as the character it types.
+//
+// The Windows console has no AltGr of its own: it reports it as Ctrl and
+// Alt held together, and gives the key the character it types. The UI
+// library keeps both modifiers on such a key. A terminal that sends Alt with
+// a key as Escape and the key reports no text for it, so a key with text and
+// with Ctrl and Alt held is AltGr, and not Escape and a key.
+func typedWithAltGr(key tea.Key) (tea.Key, bool) {
+	if key.Text == "" || !key.Mod.Contains(tea.ModCtrl|tea.ModAlt) {
+		return key, false
+	}
+	key.Mod &^= tea.ModCtrl | tea.ModAlt
+	return key, true
+}
+
+// isModifierKey tells whether a key is a modifier key pressed on its own:
+// Shift, Ctrl, Alt and the like. Only a terminal that reports every key
+// press reports these, as the Windows console does for AltGr before the
+// character it types; such a press is no key here.
+func isModifierKey(key tea.Key) bool {
+	return key.Code >= tea.KeyLeftShift && key.Code <= tea.KeyIsoLevel5Shift
+}
+
 // isCtrlQ tells whether a key is Ctrl+Q, the key that ends the program when
 // it is pressed twice.
 //

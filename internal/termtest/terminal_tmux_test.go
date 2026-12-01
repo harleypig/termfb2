@@ -10,7 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -204,10 +206,39 @@ func (t *tmuxTerminal) Exit() (code int, ended bool, err error) {
 }
 
 func (t *tmuxTerminal) Close() {
+	running := t.processes()
 	exec.Command("tmux", "-L", t.socket, "kill-server").Run()
+	// A program that is still running gets a hangup and saves the place in
+	// its book before it ends (issue #115). It is waited for, so that it
+	// does not write into the directories of the test while they are
+	// removed.
+	for deadline := time.Now().Add(10 * time.Second); len(running) > 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if syscall.Kill(running[0], 0) != nil {
+			running = running[1:]
+		}
+	}
 	if t.dir != "" {
 		os.RemoveAll(t.dir)
 	}
+}
+
+// processes returns the process IDs of what runs in the terminal: the shell
+// that tmux started and the commands it runs. None if the terminal is gone.
+func (t *tmuxTerminal) processes() []int {
+	out, err := t.tmux("display-message", "-p", "#{pane_pid}")
+	if err != nil {
+		return nil
+	}
+	shell := strings.TrimSpace(out)
+	// pgrep exits 1 if the shell has no child; that leaves the shell
+	children, _ := exec.Command("pgrep", "-P", shell).Output()
+	var pids []int
+	for _, field := range strings.Fields(shell + " " + string(children)) {
+		if pid, err := strconv.Atoi(field); err == nil {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
 }
 
 // noWrap says why Options.Wrap cannot be used here, or is empty.

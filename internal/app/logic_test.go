@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/harleypig/termfb2/internal/common"
@@ -92,9 +93,9 @@ func (f *fakeDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
 // by newTestSession. The library is not opened.
 func mustNewSession(t *testing.T) *Session {
 	t.Helper()
-	conf, err := cf.InitConfig()
+	conf, err := cf.InitConfigIn("")
 	if err != nil {
-		t.Fatalf("InitConfig: %v", err)
+		t.Fatalf("InitConfigIn: %v", err)
 	}
 	return NewSession(conf)
 }
@@ -978,15 +979,21 @@ func TestLibraryCellText(t *testing.T) {
 		{10, 1, "", false},
 	}
 	for _, tt := range tests {
-		got, ok := LibraryCellText(db, tt.row, tt.col)
+		got, ok := LibraryCellText(db, tt.row, tt.col, time.UTC)
 		if got != tt.want || ok != tt.wantOK {
 			t.Errorf("LibraryCellText(row %d, col %d) = %q, %v; want %q, %v",
 				tt.row, tt.col, got, ok, tt.want, tt.wantOK)
 		}
 	}
 
-	if _, ok := LibraryCellText(&fakeDb{}, 0, 0); ok {
+	if _, ok := LibraryCellText(&fakeDb{}, 0, 0, time.UTC); ok {
 		t.Error("LibraryCellText reported a cell in an empty library")
+	}
+
+	// a time is shown in the zone that is given
+	db.books[1].Added = "2026-11-30T18:14:45Z"
+	if got, _ := LibraryCellText(db, 1, 5, time.FixedZone("UTC-7", -7*60*60)); got != "2026-11-30 11:14" {
+		t.Errorf("Added in UTC-7 = %q, want %q", got, "2026-11-30 11:14")
 	}
 }
 
@@ -1097,7 +1104,7 @@ func TestLibraryStatusText(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := LibraryStatusText(db, tt.row, tt.col); got != tt.want {
+			if got := LibraryStatusText(db, tt.row, tt.col, time.UTC); got != tt.want {
 				t.Errorf("LibraryStatusText(%d, %d) = %q, want %q", tt.row, tt.col, got, tt.want)
 			}
 		})
@@ -1105,11 +1112,16 @@ func TestLibraryStatusText(t *testing.T) {
 
 	// the same cell after the list changed under it
 	db.books = db.books[1:]
-	if got := LibraryStatusText(db, 0, 1); got != "War and Peace" {
+	if got := LibraryStatusText(db, 0, 1, time.UTC); got != "War and Peace" {
 		t.Errorf("after the list changed: %q, want %q", got, "War and Peace")
 	}
+	// a time is shown in the zone that is given
+	db.books[0].Completed = "2026-11-30T11:14:45-07:00"
+	if got := LibraryStatusText(db, 0, 6, time.FixedZone("UTC+1", 60*60)); got != "2026-11-30 19:14" {
+		t.Errorf("Completed in UTC+1 = %q, want %q", got, "2026-11-30 19:14")
+	}
 	db.books = nil
-	if got := LibraryStatusText(db, 0, 1); got != "" {
+	if got := LibraryStatusText(db, 0, 1, time.UTC); got != "" {
 		t.Errorf("empty list: %q, want nothing", got)
 	}
 }

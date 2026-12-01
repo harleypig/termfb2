@@ -1,9 +1,14 @@
 # The application never changes this configuration file
 # so everything you add to the file is preserved.
-# If you uncomment the options below you'll get a portable
-# application with white text on black background
+# A line that starts with # or / is a comment. Remove the # in front
+# of an option to use it; every option left out keeps its default.
+# Where this file is decides whether the reader is portable, not what
+# is in it: a termfb2.conf next to the executable makes it portable.
+# Uncommented, the options below turn the library off, justify the text
+# and show white text on a black background.
 
-## save information about all books to database
+## save information about all books to the library
+## The default is on; 0 turns it off (1, on or true turn it on)
 #useDb = 0
 
 ## color of the text for reader
@@ -17,4 +22,5 @@
 #backColor = black
 
 ## add spaces to make all book lines the same size
+## The default is off
 #justify = 1

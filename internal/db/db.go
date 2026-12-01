@@ -10,6 +10,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 )
 
 // FileDb is the library: the books that were opened, with their reading
@@ -34,6 +37,14 @@ type FileDb struct {
 	filter   string
 	sortMode string
 	sortAsc  bool
+
+	// now tells the time that is saved as Added and Completed.
+	now func() time.Time
+	// collator compares the texts of the books in the order a reader
+	// expects rather than by their bytes: letter case does not count, and
+	// the letters of every script are in the root order of Unicode. Like
+	// the rest of FileDb it must not be used by two goroutines at once.
+	collator *collate.Collator
 }
 
 // maxSkippedNames limits how many file names a SkippedRecordsError lists, so
@@ -68,6 +79,8 @@ func InitDb(dbPath string) (*FileDb, error) {
 	db := new(FileDb)
 	db.sortMode = common.FIELD_AUTHOR
 	db.sortAsc = true
+	db.now = time.Now
+	db.collator = collate.New(language.Und, collate.IgnoreCase)
 	db.store = &jsonStore{dir: filepath.Join(dbPath, common.DBFILE, common.DBCOLLECTION)}
 	db.rebuild()
 
@@ -114,12 +127,12 @@ func (db *FileDb) ReadDatabase() error {
 // of its lines. A book whose position is its last line is completed: the time
 // this is first seen is saved as Completed, whether the record is new, has
 // just reached that line, or was saved at that line earlier without the time.
-// Once set, Completed is never changed.
+// Once set, Completed is never changed. Both times are saved in UTC.
 //
 // If the record cannot be written, the error is returned and the library in
 // memory is left as it was, so it never shows progress that was not saved.
 func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) error {
-	now := time.Now().Format(time.RFC3339)
+	now := db.now().UTC().Format(time.RFC3339)
 	atEnd := common.LastLine(pos, length)
 
 	book, found := db.byPath[bookPath]
@@ -221,17 +234,24 @@ func (db *FileDb) bookFilter() []*common.BookRecord {
 }
 
 // compareByAuthorTitleSequence is the default book order: by the author's
-// last and first name, then the title, then the sequence. It reports whether
-// b1 must be placed before b2 for the given direction.
-func compareByAuthorTitleSequence(b1, b2 *common.BookRecord, asc bool) bool {
-	for _, c := range []int{
-		strings.Compare(b1.LastName, b2.LastName),
-		strings.Compare(b1.FirstName, b2.FirstName),
-		strings.Compare(b1.Title, b2.Title),
-		strings.Compare(b1.Sequence, b2.Sequence),
-	} {
-		if c != 0 {
-			return (c < 0) == asc
+// last and first name, then the title, then the sequence, compared with the
+// collator. Books that are equal in all four that way, such as two that
+// differ only in letter case, are ordered by the bytes of the same four, so
+// their order does not depend on the order the records were loaded in. It
+// reports whether b1 must be placed before b2 for the given direction.
+func (db *FileDb) compareByAuthorTitleSequence(b1, b2 *common.BookRecord, asc bool) bool {
+	pairs := [][2]string{
+		{b1.LastName, b2.LastName},
+		{b1.FirstName, b2.FirstName},
+		{b1.Title, b2.Title},
+		{b1.Sequence, b2.Sequence},
+	}
+
+	for _, compare := range []func(s1, s2 string) int{db.collator.CompareString, strings.Compare} {
+		for _, p := range pairs {
+			if c := compare(p[0], p[1]); c != 0 {
+				return (c < 0) == asc
+			}
 		}
 	}
 
@@ -245,29 +265,49 @@ func percentRead(b *common.BookRecord) int {
 }
 
 // compareByField compares two books by the field of a sort mode. It returns
-// a negative number, zero or a positive number, like strings.Compare. Sorting
-// by author, and any unknown mode, has no field of its own and returns zero.
-func compareByField(b1, b2 *common.BookRecord, field string) int {
+// a negative number, zero or a positive number, like strings.Compare. Texts
+// are compared with the collator. Sorting by author, and any unknown mode,
+// has no field of its own and returns zero.
+func (db *FileDb) compareByField(b1, b2 *common.BookRecord, field string) int {
 	switch field {
 	case common.FIELD_GENRE:
-		return strings.Compare(b1.Genre, b2.Genre)
+		return db.collator.CompareString(b1.Genre, b2.Genre)
 	case common.FIELD_TITLE:
-		return strings.Compare(b1.Title, b2.Title)
+		return db.collator.CompareString(b1.Title, b2.Title)
 	case common.FIELD_ADDED:
-		return strings.Compare(b1.Added, b2.Added)
+		return compareTimes(b1.Added, b2.Added)
 	case common.FIELD_COMPLETED:
-		return strings.Compare(b1.Completed, b2.Completed)
+		return compareTimes(b1.Completed, b2.Completed)
 	case common.FIELD_PERCENT:
 		return percentRead(b1) - percentRead(b2)
 	case common.FIELD_SEQUENCE:
 		// Sequence is the name of the series. The number of the book in the
 		// series is not stored, so there is nothing numeric to order by.
-		return strings.Compare(b1.Sequence, b2.Sequence)
+		return db.collator.CompareString(b1.Sequence, b2.Sequence)
 	case common.FIELD_FILEPATH:
-		return strings.Compare(b1.FilePath, b2.FilePath)
+		return db.collator.CompareString(b1.FilePath, b2.FilePath)
 	}
 
 	return 0
+}
+
+// compareTimes compares two saved times by when they were, whatever zone
+// offset they were saved with: records of earlier versions have the local
+// offset. A time that is empty or cannot be read comes before every time
+// that can; two such times are compared as text.
+func compareTimes(t1, t2 string) int {
+	time1, err1 := time.Parse(time.RFC3339, t1)
+	time2, err2 := time.Parse(time.RFC3339, t2)
+	switch {
+	case err1 == nil && err2 == nil:
+		return time1.Compare(time2)
+	case err1 == nil:
+		return 1
+	case err2 == nil:
+		return -1
+	}
+
+	return strings.Compare(t1, t2)
 }
 
 // bookArraySort sorts the view by the current sort mode. Books that are equal
@@ -275,11 +315,11 @@ func compareByField(b1, b2 *common.BookRecord, field string) int {
 func (db *FileDb) bookArraySort() {
 	sort.SliceStable(db.view, func(i, j int) bool {
 		b1, b2 := db.view[i], db.view[j]
-		if c := compareByField(b1, b2, db.sortMode); c != 0 {
+		if c := db.compareByField(b1, b2, db.sortMode); c != 0 {
 			return (c < 0) == db.sortAsc
 		}
 
-		return compareByAuthorTitleSequence(b1, b2, db.sortAsc)
+		return db.compareByAuthorTitleSequence(b1, b2, db.sortAsc)
 	})
 }
 

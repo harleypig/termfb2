@@ -486,12 +486,15 @@ func (s *Session) LibraryQuit() {
 //	3 Dickens, Charles  Bleak House    Chancery  prose    0     2022              bleak.fb2
 //	4 Tolstoy, Leo      Anna Karenina  Russia    drama    16    2024   2019       anna.fb2
 //	5 Tolstoy, Leo      War and Peace  Epics     history  6     2021              peace.fb2
+//
+// Foundation was added by an earlier version, which saved the time with the
+// local offset; the others have it in UTC.
 func libraryStandardBooks() []libBook {
 	return []libBook{
 		{File: "peace.fb2", First: "Leo", Last: "Tolstoy", Title: "War and Peace", Sequence: "Epics", Genre: "history",
 			LineLast: 6, Added: "2021-05-05T10:00:00Z"},
 		{File: "found.fb2", First: "Isaac", Last: "Asimov", Title: "Foundation", Sequence: "Trantor", Genre: "sf",
-			LineLast: 31, Added: "2023-03-03T10:00:00Z"},
+			LineLast: 31, Added: "2023-03-03T03:00:00-07:00"},
 		{File: "bleak.fb2", First: "Charles", Last: "Dickens", Title: "Bleak House", Sequence: "Chancery", Genre: "prose",
 			LineLast: 0, Added: "2022-02-02T10:00:00Z"},
 		{File: "zzz.fb2", First: "Charlotte", Last: "Bronte", Title: "Villette", Sequence: "", Genre: "romance",
@@ -533,4 +536,16 @@ func startStandardLibrary(t *testing.T, opts Options) (*library, *Session) {
 		t.Fatalf("the library shows %q, want %q", v.Titles(), libraryStandardOrder)
 	}
 	return lib, s
+}
+
+// shownTime returns a saved time as the library shows it: the date and the
+// time to the minute in the local time zone. The program runs on the machine
+// of the test with its zone (TZ is not read on Windows), so this is what it
+// shows. The exact text in a given zone is the test of the app package.
+func shownTime(saved string) string {
+	at, err := time.Parse(time.RFC3339, saved)
+	if err != nil {
+		return "a time that cannot be read: " + saved
+	}
+	return at.Local().Format("2006-01-02 15:04")
 }

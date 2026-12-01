@@ -54,13 +54,14 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 		t.Errorf("the header = %q, want %q", v.Header, wantHeader)
 	}
 
-	// the author is cut to the 16 characters of its column
+	// the author is cut to the 16 characters of its column; Foundation's time
+	// was saved with an offset, and shows as the same time saved in UTC would
 	want := [][]string{
-		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor", "sf", "2023-03-03T10:00:00Z", "", lib.Path("found.fb2")},
-		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", "2020-04-04T10:00:00Z", "2020-06-06T10:00:00Z", lib.Path("zzz.fb2")},
-		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", "2022-02-02T10:00:00Z", "", lib.Path("bleak.fb2")},
-		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", "2024-01-01T10:00:00Z", "2019-09-09T10:00:00Z", lib.Path("anna.fb2")},
-		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", "2021-05-05T10:00:00Z", "", lib.Path("peace.fb2")},
+		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor", "sf", shownTime("2023-03-03T10:00:00Z"), "", lib.Path("found.fb2")},
+		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", shownTime("2020-04-04T10:00:00Z"), shownTime("2020-06-06T10:00:00Z"), lib.Path("zzz.fb2")},
+		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", shownTime("2022-02-02T10:00:00Z"), "", lib.Path("bleak.fb2")},
+		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", shownTime("2024-01-01T10:00:00Z"), shownTime("2019-09-09T10:00:00Z"), lib.Path("anna.fb2")},
+		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", shownTime("2021-05-05T10:00:00Z"), "", lib.Path("peace.fb2")},
 	}
 	if !reflect.DeepEqual(v.Rows, want) {
 		t.Errorf("the rows are\n%q\nwant\n%q", v.Rows, want)
@@ -337,11 +338,11 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 
 	// Added is half visible: its full text is in the bottom line
 	s.Press("Right", "Right", "Right", "Right", "Right")
-	s.WaitLibraryStatus("2023-03-03T10:00:00Z")
+	s.WaitLibraryStatus(shownTime("2023-03-03T10:00:00Z"))
 
 	// Completed: select a book that has one
 	s.Press("Down", "Right")
-	v = s.WaitLibraryStatus("2020-06-06T10:00:00Z")
+	v = s.WaitLibraryStatus(shownTime("2020-06-06T10:00:00Z"))
 	if got := strings.Join(v.Header, " "); !strings.Contains(got, "Completed") {
 		t.Errorf("Completed is selected but not on the screen: %q", got)
 	}

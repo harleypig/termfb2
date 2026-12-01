@@ -111,14 +111,15 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	}
 
 	// Added is on the screen with its first half: the table stays, and the
-	// line under it has the whole text
+	// line under it has the whole text. Foundation's time was saved with an
+	// offset; it shows as the same time saved in UTC would.
 	s.press("Right", "Right", "Right", "Right", "Right")
-	if got := strings.Join(s.header(), " "); got != first || s.status() != "2023-03-03T10:00:00Z" {
+	if got := strings.Join(s.header(), " "); got != first || s.status() != shownTime(t, "2023-03-03T10:00:00Z") {
 		t.Errorf("with Added selected the columns are %q and the line is %q", got, s.status())
 	}
 
 	s.press("Down", "Right")
-	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != "2020-06-06T10:00:00Z" {
+	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != shownTime(t, "2020-06-06T10:00:00Z") {
 		t.Errorf("with Completed selected the columns are %q and the line is %q", got, s.status())
 	}
 	s.checkLaidOutFrame()
@@ -127,7 +128,7 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	// hold: the directory of a test has a long name on some systems
 	s.press("Right")
 	file := s.file("zzz.fb2")
-	if got := strings.Join(s.header(), " "); got != "# FilePath" || s.status() != file[:min(len(file), 78)] {
+	if got := strings.Join(s.header(), " "); got != "# FilePath" || s.status() != s.underTable(file) {
 		t.Errorf("with FilePath selected the columns are %q and the line is %q", got, s.status())
 	}
 	before := s.display
@@ -390,10 +391,11 @@ func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
 	s.wantSelected("2", "Villette", "Villette")
 
 	// in a line that is wide enough the whole name is there
-	s.resize(250, 30)
+	gone := s.file("zzz.fb2")
+	s.wideEnoughFor(gone)
 	s.press("Enter")
-	if got := s.status(); !strings.HasSuffix(got, " ("+s.file("zzz.fb2")+")") {
-		t.Errorf("in 250 columns the line under the table is %q, want the whole name of the file", got)
+	if got := s.status(); !strings.HasSuffix(got, " ("+gone+")") {
+		t.Errorf("in %d columns the line under the table is %q, want the whole name of the file", s.display.width, got)
 	}
 }
 
@@ -512,8 +514,16 @@ func TestLibraryMouse(t *testing.T) {
 
 	// the corner between the two bars: the last cell of the table
 	s.click(left, 79, 22)
-	if l := s.display.library; l.row != 4 || l.col != len(libraryColumns)-1 || s.status() != s.file("peace.fb2") {
+	peace := s.file("peace.fb2")
+	if l := s.display.library; l.row != 4 || l.col != len(libraryColumns)-1 || s.status() != s.underTable(peace) {
 		t.Errorf("after a click on the corner the cell %d,%d is selected, with %q under the table", l.row, l.col, s.status())
+	}
+	// In 80 columns the paths of all the books may begin with the same 78
+	// characters; in a window that holds the whole path, only this book's
+	// is right.
+	s.wideEnoughFor(peace)
+	if got := s.status(); got != peace {
+		t.Errorf("in %d columns the line under the table is %q, want %q", s.display.width, got, peace)
 	}
 }
 
