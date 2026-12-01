@@ -91,6 +91,74 @@ func gzipOf(t *testing.T, content string) []byte {
 	return buf.Bytes()
 }
 
+// The tests write a line as one string, for the sake of reading them:
+// "{{section}}" is the start of a section and "" an empty line; "{{title}}",
+// "{{epi}}" or "{{epiauth}}" before the text make it a line of a title, of an
+// epigraph or the author of one; "{{emon}}" and "{{emoff}}" are around
+// emphasised text. This is the form the parsers once handed their lines to
+// the formatter in (#89). A test about text that holds such brackets itself
+// writes its lines as they are, as Line values.
+func ln(s string) Line {
+	switch s {
+	case "":
+		return Line{Kind: EmptyLine}
+	case "{{section}}":
+		return Line{Kind: SectionStart}
+	}
+
+	var line Line
+	for prefix, kind := range map[string]LineKind{"{{title}}": Title, "{{epi}}": Epigraph, "{{epiauth}}": EpigraphAuthor} {
+		if rest, ok := strings.CutPrefix(s, prefix); ok {
+			line.Kind, s = kind, rest
+			break
+		}
+	}
+	for {
+		before, rest, ok := strings.Cut(s, "{{emon}}")
+		line.Text += before
+		if !ok {
+			return line
+		}
+		inside, after, _ := strings.Cut(rest, "{{emoff}}")
+		if inside != "" {
+			line.Emphasis = append(line.Emphasis, Span{Start: len(line.Text), End: len(line.Text) + len(inside)})
+		}
+		line.Text += inside
+		s = after
+	}
+}
+
+func lns(ss ...string) []Line {
+	lines := make([]Line, 0, len(ss))
+	for _, s := range ss {
+		lines = append(lines, ln(s))
+	}
+	return lines
+}
+
+// show prints lines one below the other, as the golden files do.
+func show(lines []Line) string {
+	var out strings.Builder
+	for _, line := range lines {
+		out.WriteString(line.String() + "\n")
+	}
+	return out.String()
+}
+
+// checkParsed compares lines with the lines that are expected, which are
+// written as ln reads them.
+func checkParsed(t *testing.T, got []Line, want ...string) {
+	t.Helper()
+	sameLines(t, got, lns(want...))
+}
+
+func sameLines(t *testing.T, got, want []Line) {
+	t.Helper()
+	if show(got) != show(want) {
+		t.Errorf("lines:\n%swant:\n%s", show(got), show(want))
+	}
+}
+
 func TestJustify(t *testing.T) {
 	tests := []struct {
 		s     string
@@ -174,19 +242,12 @@ func TestParseBook(t *testing.T) {
 		t.Errorf("info = %+v, want %+v", info, bookInfo)
 	}
 
-	text := strings.Join(lines, "\n")
-	for _, marker := range []string{
-		"{{section}}", "{{title}}Chapter One", "{{epi}}Short epigraph.", "{{epiauth}}Somebody",
-		"{{emon}}emphasis{{emoff}}", "{{emon}}strong{{emoff}}",
-	} {
-		if !strings.Contains(text, marker) {
-			t.Errorf("parsed lines do not contain %q:\n%s", marker, text)
-		}
-	}
 	// Every body is read: the notes follow the book as ordinary paragraphs.
-	if !strings.Contains(text, "A footnote in the second body.") {
-		t.Error("the second body was not read")
-	}
+	checkParsed(t, lines,
+		"{{section}}", "{{title}}Chapter One", "{{epi}}Short epigraph.", "{{epiauth}}Somebody",
+		"The quick brown fox jumps over the lazy dog and keeps running until this paragraph needs wrapping.",
+		"With {{emon}}emphasis{{emoff}} and {{emon}}strong{{emoff}} words.", "", "Last paragraph of the first body.",
+		"{{section}}", "A footnote in the second body.")
 
 	// Without the body only the description is read.
 	info, lines, err = ParseBook(path, false)
@@ -199,7 +260,7 @@ func TestParseBook(t *testing.T) {
 }
 
 // parseBody parses a book whose only body holds the given XML.
-func parseBody(t *testing.T, body string) []string {
+func parseBody(t *testing.T, body string) []Line {
 	t.Helper()
 	const head = `<?xml version="1.0" encoding="UTF-8"?>
 <FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info>` +
@@ -215,8 +276,8 @@ func parseBody(t *testing.T, body string) []string {
 func checkLines(t *testing.T, body string, want ...string) {
 	t.Helper()
 	got := parseBody(t, body)
-	if strings.Join(got, "\n") != strings.Join(want, "\n") || len(got) != len(want) {
-		t.Errorf("%s\n got  %q\n want %q", body, got, want)
+	if show(got) != show(lns(want...)) {
+		t.Errorf("%s\nlines:\n%swant:\n%s", body, show(got), show(lns(want...)))
 	}
 }
 
@@ -321,9 +382,7 @@ func TestParseBookInlineInDescription(t *testing.T) {
 	if info != bookInfo {
 		t.Errorf("info = %+v, want %+v", info, bookInfo)
 	}
-	if want := []string{"{{section}}", "Text."}; strings.Join(lines, "\n") != strings.Join(want, "\n") {
-		t.Errorf("lines = %q, want %q", lines, want)
-	}
+	checkParsed(t, lines, "{{section}}", "Text.")
 }
 
 func TestParseBookPacked(t *testing.T) {
@@ -331,7 +390,7 @@ func TestParseBookPacked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Join(plain, "\n")
+	want := show(plain)
 
 	tests := []struct {
 		name    string
@@ -355,7 +414,7 @@ func TestParseBookPacked(t *testing.T) {
 			if info != bookInfo {
 				t.Errorf("info = %+v, want %+v", info, bookInfo)
 			}
-			if got := strings.Join(lines, "\n"); got != want {
+			if got := show(lines); got != want {
 				t.Errorf("the packed book is parsed differently from the plain one:\n%s", got)
 			}
 		})
@@ -383,9 +442,10 @@ func TestParseBookEncoding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Title != "Привет" || !strings.Contains(strings.Join(lines, "\n"), "Привет") {
-		t.Errorf("title %q, lines %q; want the text decoded", info.Title, lines)
+	if info.Title != "Привет" {
+		t.Errorf("title %q, want it decoded", info.Title)
 	}
+	checkParsed(t, lines, "{{section}}", "Привет")
 }
 
 func TestParseBookErrors(t *testing.T) {
@@ -462,8 +522,8 @@ func TestParseBookErrors(t *testing.T) {
 			if info.Title != tt.wantTitle {
 				t.Errorf("title = %q, want %q", info.Title, tt.wantTitle)
 			}
-			if text := strings.Join(lines, "\n"); !strings.Contains(text, tt.wantText) {
-				t.Errorf("lines %q do not contain %q", text, tt.wantText)
+			if text := show(lines); !strings.Contains(text, tt.wantText) {
+				t.Errorf("lines do not contain %q:\n%s", tt.wantText, text)
 			}
 		})
 	}
@@ -499,11 +559,6 @@ func TestFormatBook(t *testing.T) {
 			if len(lines) == 0 {
 				t.Fatalf("width %d: no lines", width)
 			}
-			for i, line := range lines {
-				if strings.Contains(line, "{{") {
-					t.Errorf("width %d justify %v: line %d keeps a tag: %q", width, justify, i, line)
-				}
-			}
 			text := strings.Join(lines, "\n")
 			for _, want := range []string{"Chapter One", "Short epigraph.", "Somebody", "emphasis", "lazy", "Last paragraph"} {
 				if !strings.Contains(text, want) {
@@ -515,7 +570,7 @@ func TestFormatBook(t *testing.T) {
 
 	format := func(width int, justify bool, lines ...string) []string {
 		t.Helper()
-		out, err := FormatBook(lines, width, justify)
+		out, err := FormatBook(lns(lines...), width, justify)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -552,7 +607,7 @@ func TestFormatBook(t *testing.T) {
 }
 
 func TestFormatBookWidth(t *testing.T) {
-	lines := []string{"some text to format"}
+	lines := lns("some text to format")
 
 	for _, width := range []int{MinWidth - 1, 1, 0, -5} {
 		if got, err := FormatBook(lines, width, false); !errors.Is(err, ErrTooNarrow) || got != nil {
@@ -569,9 +624,9 @@ func TestFormatBookWidth(t *testing.T) {
 
 	// An epigraph too long for one line is formatted in two thirds of the
 	// width. That used to fail for every width below 30.
-	long := "{{epi}}" + strings.Repeat("epigraph ", 12)
+	long := lns("{{epi}}" + strings.Repeat("epigraph ", 12))
 	for width := MinWidth; width < 32; width++ {
-		got, err := FormatBook([]string{long}, width, false)
+		got, err := FormatBook(long, width, false)
 		if err != nil || len(got) < 2 {
 			t.Errorf("long epigraph at width %d: %d lines, error %v", width, len(got), err)
 		}
