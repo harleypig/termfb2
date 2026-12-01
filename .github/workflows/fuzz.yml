@@ -1,0 +1,78 @@
+name: Fuzz
+
+# Runs each fuzz test for a few minutes (#54). Fuzzing takes too long for
+# the pull request checks, so it runs once a week, and can be started by
+# hand. Their seeds run with every go test all the same. If a run finds an
+# input that fails, the job fails, shows the input in its summary and keeps
+# it as an artifact named after the test.
+#
+# To run one of them locally, name it and its package:
+#
+#   go test -run '^$' -fuzz '^FuzzParseBook$' -fuzztime 60s -fuzzminimizetime 0 ./internal/fb2text
+#
+# -fuzzminimizetime 0 because with the default the fuzzer spends a minute
+# making each new input smaller and runs nothing meanwhile. An input that
+# fails is written to testdata/fuzz/<name of the test>/ in the package; put
+# the file there to run it with the seeds, and keep it there as a seed once
+# the failure is fixed.
+
+on:
+  schedule:
+    - cron: "29 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: ${{ matrix.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: ./internal/fb2text, test: FuzzParseBook }
+          - { package: ./internal/fb2text, test: FuzzFormatBook }
+          - { package: ./internal/fb2text, test: FuzzJustify }
+          - { package: ./internal/app, test: FuzzScalePosition }
+          - { package: ./internal/app, test: FuzzBookPath }
+          - { package: ./internal/epub, test: FuzzParse }
+          - { package: ./internal/epub, test: FuzzConvertHTML }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Fuzz
+        env:
+          PACKAGE: ${{ matrix.package }}
+          TEST: ${{ matrix.test }}
+        run: go test -run '^$' -fuzz "^${TEST}\$" -fuzztime 5m -fuzzminimizetime 0 "$PACKAGE"
+
+      - name: Show the failing input
+        if: failure()
+        env:
+          PACKAGE: ${{ matrix.package }}
+          TEST: ${{ matrix.test }}
+        run: |
+          for input in "$PACKAGE/testdata/fuzz/$TEST"/*; do
+            [ -f "$input" ] || continue
+            {
+              echo "### $input"
+              echo '```'
+              cat "$input"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.test }}
+          path: ${{ matrix.package }}/testdata/fuzz/${{ matrix.test }}/
+          if-no-files-found: ignore

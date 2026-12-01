@@ -33,9 +33,8 @@ func TestGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// the golden files can be checked out with other line endings
-			if wantText := strings.ReplaceAll(string(want), "\r\n", "\n"); got != wantText {
-				t.Errorf("output differs from %s:\n%s", goldenPath, firstDifference(got, wantText))
+			if got != string(want) {
+				t.Errorf("output differs from %s:\n%s", goldenPath, firstDifference(got, string(want)))
 			}
 		})
 	}

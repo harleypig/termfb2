@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -658,5 +659,60 @@ func TestStartupPortable(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, common.VENDOR)); !os.IsNotExist(err) {
 		t.Errorf("something was written to the home directory in portable mode (stat error: %v)", err)
+	}
+}
+
+func TestSameBookOnEachSystem(t *testing.T) {
+	// SameBook compares without regard to letter case on Windows and exactly
+	// everywhere else, macOS included. Both comparisons run on every system.
+	// Goes red if the comparisons are swapped, or if one of them is used on
+	// every system.
+	binPath := t.TempDir()
+	conf := &cf.Config{BinPath: binPath}
+	book := filepath.Join(binPath, "books", "a.fb2")
+	upper := filepath.Join(binPath, "BOOKS", "A.FB2")
+	other := filepath.Join(binPath, "books", "b.fb2")
+
+	tests := []struct {
+		goos         string
+		upper, other bool
+	}{
+		{goos: "windows", upper: true, other: false},
+		{goos: "linux", upper: false, other: false},
+		{goos: "darwin", upper: false, other: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.goos, func(t *testing.T) {
+			if got := sameBook(tt.goos, conf, book, upper); got != tt.upper {
+				t.Errorf("sameBook(%q, %q) = %v, want %v", book, upper, got, tt.upper)
+			}
+			if got := sameBook(tt.goos, conf, book, other); got != tt.other {
+				t.Errorf("sameBook(%q, %q) = %v, want %v", book, other, got, tt.other)
+			}
+			// The names are compared as open paths, whatever the system.
+			if !sameBook(tt.goos, conf, "books/a.fb2", book) {
+				t.Errorf("a stored name and the open path of the same book differ")
+			}
+		})
+	}
+}
+
+func TestResolveBookPathWithoutCurrentDirectory(t *testing.T) {
+	// When the current directory cannot be read (it was removed while the
+	// program started), a name from the command line is used as it was
+	// typed, cleaned, so that the book can still be tried. Goes red if the
+	// name is lost or not cleaned. Swaps absPath, so not parallel.
+	saved := absPath
+	t.Cleanup(func() { absPath = saved })
+	absPath = func(string) (string, error) {
+		return "", errors.New("no current directory")
+	}
+
+	name := rawPath("books", "..", "a.fb2")
+	if got, want := ResolveBookPath(name), "a.fb2"; got != want {
+		t.Errorf("ResolveBookPath(%q) = %q, want %q", name, got, want)
+	}
+	if got := ResolveBookPath(""); got != "" {
+		t.Errorf("ResolveBookPath(\"\") = %q, want no name", got)
 	}
 }
