@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on every pull request. Tests on all operating systems are in
-# cross-platform.yml and run before a release.
+# cross-platform.yml, which runs once a week and before a release.
 
 on:
   push:
@@ -51,8 +51,42 @@ jobs:
       - name: Staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
+      # -race: Bubble Tea runs the program on goroutines of its own.
+      # -shuffle=on: a test that passes only in one order fails here. The log
+      # has the seed of each package ("-test.shuffle N"); go test -shuffle=N
+      # runs that order again.
+      # -json keeps the whole output in test.json for the list of skipped
+      # tests; the log shows what go test shows without -json.
       - name: Test
-        run: go test -coverprofile=coverage.out ./...
+        run: |
+          status=0
+          go test -race -shuffle=on -coverprofile=coverage.out -json ./... > test.json || status=$?
+          jq -rj --slurp '
+            [.[] | select(.Action == "fail" and .Test) | [.Package, .Test]] as $failed
+            | map(select(.Action == "build-output"
+                or (.Action == "output" and (.Test == null or ([.Package, .Test] | IN($failed[]))))))
+            | group_by(.Package)[] | .[].Output' test.json
+          exit "$status"
+
+      # A test that is skipped everywhere looks the same as one that passes
+      # unless it is listed. Also after a failed test step.
+      - name: Skipped tests
+        if: ${{ !cancelled() && hashFiles('test.json') != '' }}
+        run: |
+          {
+            echo '### Skipped tests'
+            jq -r --slurp '
+              . as $all
+              | [.[] | select(.Action == "skip" and .Test)] as $skips
+              | if $skips == [] then "None."
+                else "| Package | Test | Reason |", "|---|---|---|",
+                  ($skips[] | . as $s
+                    | [$all[] | select(.Action == "output" and .Package == $s.Package and .Test == $s.Test)
+                        | .Output | select(test("^\\s*(=== |--- )") | not) | gsub("^\\s+|\\s+$"; "")]
+                    | join(" ") | gsub("\\|"; "\\|") as $why
+                    | "| \($s.Package | sub("^github.com/harleypig/termfb2/"; "")) | \($s.Test) | \($why) |")
+                end' test.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Coverage
         run: |

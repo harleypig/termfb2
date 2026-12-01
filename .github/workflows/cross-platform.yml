@@ -1,9 +1,15 @@
 name: Cross-platform
 
 # Builds and tests on every supported operating system. Not run on pull
-# requests: start it manually before a release, or push a version tag.
+# requests (#22): pull requests are tested on Linux only. So that a break on
+# Windows or macOS is noticed before a release, it runs once a week; start it
+# manually as well before a release, or push a version tag. A run after each
+# merge that touches code for one system would miss most of that code: it is
+# in files for all systems, behind runtime.GOOS.
 
 on:
+  schedule:
+    - cron: "43 6 * * 1"
   workflow_dispatch:
   push:
     tags: ["v*"]
@@ -37,5 +43,7 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # as in ci.yml: the race detector, and the tests in shuffled order (the
+      # log of a failed package has its seed, for go test -shuffle=N)
       - name: Test
-        run: go test ./...
+        run: go test -race -shuffle=on ./...
