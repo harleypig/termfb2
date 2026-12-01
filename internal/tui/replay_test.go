@@ -76,10 +76,12 @@ func TestLastScreen(t *testing.T) {
 		},
 		{
 			// "\n" in the middle of a line: outside Windows, what the
-			// terminal driver makes of it is the start of the next line
+			// terminal driver makes of it is the start of the next line.
+			// "cd" does not end in the last column: a character written
+			// there makes the next one go to a new line, on Windows too.
 			name:    "a line feed",
 			written: enterUI + "\x1b[H\x1b[2Jab\x1b[1;5Hcd\nef" + leaveUI,
-			want:    lineFeed([]string{"ab  cd", "ef    "}, []string{"ab  cd", "    ef"}),
+			want:    lineFeed([]string{"ab  cd  ", "ef      "}, []string{"ab  cd  ", "      ef"}),
 		},
 		{
 			name:    "what follows the alternate screen",
