@@ -8,6 +8,7 @@ unreleased
 [*] 'bold' or 'bright' in backColor gives the lighter color on every system, not only on Windows
 [*] Library: pasted text goes into the filter and cannot open a book
 [*] Library: a button of the question about removing a book is pressed only by a click on the button itself
+[*] FB2: a book with HTML entities such as &nbsp; or &mdash; is read to its end; a book of more than 256 MiB, unpacked, is read only up to that size
 
 2022-09-08
 0.7
