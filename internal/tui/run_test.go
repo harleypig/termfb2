@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -37,8 +38,12 @@ func (b *screenBuffer) String() string {
 // one that sends the input and has this size, and returns what Run writes to
 // it. A terminal that is no terminal is enough for Bubble Tea: it then leaves
 // alone what only a terminal has, and draws and reads all the same.
+//
+// The terminal is an xterm, whatever TERM the test runs with: what Bubble
+// Tea writes depends on it, and lastScreen must know every sequence it gets.
 func withTerminal(t *testing.T, input string, cols, rows int) *screenBuffer {
 	t.Helper()
+	t.Setenv("TERM", "xterm-256color")
 	screen := &screenBuffer{}
 	old := openTerminal
 	openTerminal = func() (*terminal, error) {
@@ -84,16 +89,31 @@ func TestRunShowsTheBookAndSavesThePlace(t *testing.T) {
 	}
 
 	written := screen.String()
-	// The screen is drawn a number of times a second, not after every key,
-	// and these keys come all at once: what is sure to be drawn is the
-	// screen after the last one.
-	for _, want := range []string{
-		enterUI, hideCursor, mouseOn,
-		"[19%] [24/121] J.Doe - The Long Sample", "Paragraph 023 of the long book.",
-	} {
+	// each of these is written whole, when the mode is set
+	for _, want := range []string{enterUI, hideCursor, mouseOn} {
 		if !strings.Contains(written, want) {
 			t.Errorf("%q was not written to the terminal", want)
 		}
+	}
+	// The screen is drawn a number of times a second, not after every key,
+	// and these keys come all at once. What is sure to be drawn is the
+	// screen after the last one: Bubble Tea draws it as the program ends.
+	// It is read from the screen the terminal shows, not from what was
+	// written (see lastScreen).
+	if shown, ok := lastScreen(written, 80, 24); ok {
+		want := []string{frameTopLeft + "[19%] [24/121] J.Doe - The Long Sample" + frameHorizontal}
+		// the 22 rows inside the frame: the text from the line saved
+		for n := line; n < line+22; n++ {
+			want = append(want, fmt.Sprintf("%s  Paragraph %03d of the long book.", frameVertical, n))
+		}
+		for i, prefix := range want {
+			if !strings.HasPrefix(shown[i], prefix) {
+				t.Errorf("row %d of the last screen is %q, want it to begin with %q\nthe screen:\n%s",
+					i, shown[i], prefix, strings.Join(shown, "\n"))
+			}
+		}
+	} else {
+		t.Error("the alternate screen was not left: there is no last screen to read")
 	}
 	// given back, in this order: whatever follows the alternate screen is
 	// what the shell shows
@@ -160,9 +180,14 @@ func TestRunInATerminalThatIsTooSmall(t *testing.T) {
 	if saved := conf.ReadLastFileInfo(); saved.File != book.FileName || saved.Position != 0 || saved.Length <= 0 {
 		t.Errorf("the last file is %+v, want %s at line 0", saved, book.FileName)
 	}
+	// The notice is read from the screen the terminal shows (see
+	// lastScreen); that no frame was ever drawn, from all that was written.
 	written := screen.String()
-	if !strings.Contains(written, "Terminal too small:") || strings.Contains(written, frameTopLeft) {
-		t.Errorf("the notice was not written to the terminal, or the frame was: %q", written)
+	if shown, ok := lastScreen(written, 20, 10); !ok || !strings.Contains(strings.Join(shown, "\n"), "Terminal too small:") {
+		t.Errorf("the notice is not on the screen:\n%s", strings.Join(shown, "\n"))
+	}
+	if strings.Contains(written, frameTopLeft) {
+		t.Errorf("the frame was written to the terminal: %q", written)
 	}
 }
 
