@@ -14,8 +14,8 @@ A demo of termfb2 in action (the application is in portable mode with changed te
 * The application tells what a file is from its content, whatever its name is. An FB2 file can be plain, packed with zip or packed with gzip; it is unpacked automatically before reading. A zip file that is not an EPUB book is read as a packed FB2 book: the book is the first file in it whose name ends in `.fb2`. So `book.fb2.zip`, `book.zip` or any other name works, as long as the file inside is named `*.fb2`
 * An FB2 book does not have to be in UTF-8: the reader uses the encoding the first line of the file declares, for example `<?xml version="1.0" encoding="windows-1251"?>`
 * Remembers the last opened file and the position in it (this always works and does not depend on the library)
-* Optional (enabled by default) library - a book is added to the library as soon as it is opened. The library stores the following information about every book: author, title, sequence, genre, language, date added, date completed (shown to the minute in the local time zone), the last saved position in the book (so you can read a few books in turns and continue every time from the line you stopped at), and the file path (in portable mode, if the book is in the directory of the executable or in one of its sub-directories, the path is relative to that directory, so the whole directory can be moved; in any other case the path is absolute)
-* The library has a simple lookup: an incremental filter. Just start typing inside the library and the book list is filtered as you type. You do not need to choose a column to filter by - the application looks for the typed text in the author's first and last name, the title, the sequence, the genre and the file path at the same time. Upper and lower case letters are the same to the filter
+* Optional (enabled by default) library - a book is added to the library as soon as it is opened. The library stores the following information about every book: author, title, sequence (the name of the series and the number of the book in it, if the book gives one; a book that was in the library before the number was kept gets it the next time it is opened), genre, language, date added, date completed (shown to the minute in the local time zone), the last saved position in the book (so you can read a few books in turns and continue every time from the line you stopped at), and the file path (in portable mode, if the book is in the directory of the executable or in one of its sub-directories, the path is relative to that directory, so the whole directory can be moved; in any other case the path is absolute)
+* The library has a simple lookup: an incremental filter. Just start typing inside the library and the book list is filtered as you type. You do not need to choose a column to filter by - the application looks for the typed text in the author's first and last name, the title, the sequence with its number (as "Foundation #2"), the genre and the file path at the same time. Upper and lower case letters are the same to the filter
 * The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termfb2.conf.example](termfb2.conf.example) as an example). The application reads it at start but never writes anything to it, so you can edit it as you wish and all changes are kept. The syntax is simple: a line that starts with `#` or `/` is a comment, every other line is in **key=value** format. Spaces around the key and the value do not matter, and a line the reader does not understand is skipped
 * The reader is not portable by default: it reads its configuration from, and writes its library to, the directory ".rionnag/termfb2" in the user home directory. To make it portable, create a file named termfb2.conf (it can be empty) in the same directory as the executable before you start the reader. Where the file is makes the reader portable, not what is in it
 * Two ways of displaying the text: with and without justification. For examples of how both modes look, please see the images in the [fb2text repository](https://github.com/VladimirMarkelov/fb2text)
@@ -45,6 +45,14 @@ go build ./cmd/termfb2
 
 This makes the executable `termfb2` (`termfb2.exe` on Windows) in the current directory. `go install ./cmd/termfb2` puts it in your Go bin directory instead.
 
+The fuzz tests run once a week (Monday) and can be started by hand: the `Fuzz` workflow runs seven fuzz tests of the parsers, the formatter and the position and path maths for five minutes each. The seeds of every fuzz test run with each `go test`. To run one locally, name it and its package, for example:
+
+```sh
+go test -run '^$' -fuzz '^FuzzParseBook$' -fuzztime 60s -fuzzminimizetime 0 ./internal/fb2text
+```
+
+`-fuzzminimizetime 0` keeps the fuzzer from spending its time making each new input smaller. An input that fails is written to `testdata/fuzz/<test name>/` in the package.
+
 # Application arguments
 ```
 termfb2 [-config-dir DIR] [BOOK]
@@ -65,7 +73,7 @@ The reader takes a book file name and one option, `-config-dir DIR` (see *Files 
 * End - goes to the end of the book
 * Mouse wheel - scrolls three lines up or down
 * Left mouse button - scrolls one page down if the lower half of the text is clicked, one page up if the upper half is
-* F2 - opens the book library (if it is enabled)
+* F2 - opens the book library (if it is enabled). The place in the book is saved to the library first, so the book's row shows how much is read, and the book is marked completed if you are at its end
 
 The letters work in upper and lower case.
 ## Library dialog
@@ -75,7 +83,7 @@ The letters work in upper and lower case.
 * Page Up and Page Down - move the selection one page up or down
 * Arrow Left and Arrow Right - select the column before or after
 * Home and End - select the first or the last column
-* F4 - sorts the book list by the selected column (pressing the key again changes the mode in a cycle: ascending, descending, off - a marker in the column header shows the current mode). Every column sorts by its own value: Sequence by the name of the series, FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. If sorting is off, the default order is used: by author, title and sequence
+* F4 - sorts the book list by the selected column (pressing the key again changes the mode in a cycle: ascending, descending, off - a marker in the column header shows the current mode). Every column sorts by its own value: Sequence by the name of the series and then by the number of the book in it (2 before 10; the column is narrow, so select a cell to see the number in the line under the list), FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. If sorting is off, the default order is used: by author, title and sequence
 * Any printable character - incremental filter; the current filter is shown in the dialog title. Pasted text goes into the filter as well
 * Backspace - erases the last letter of the filter if the filter is not empty
 * Ctrl+U - clears the whole filter
