@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"strings"
+
 	ui "github.com/VladimirMarkelov/clui"
 	"github.com/harleypig/termfb2/internal/app"
 	"github.com/harleypig/termfb2/internal/common"
@@ -31,8 +33,9 @@ type ControlList struct {
 	askLabel  *ui.Label
 	askRemove *ui.Button
 	askCancel *ui.Button
-	// The row of the book the confirmation dialog asks about
-	askRow int
+	// The row and the title of the book the confirmation dialog asks about
+	askRow   int
+	askTitle string
 
 	// Failures to add a book to the library when it was opened, and to save
 	// the progress of a book that was replaced by another one from the
@@ -305,36 +308,105 @@ func removeAskedBook(controls *ControlList, conf *cf.Config) {
 	}
 }
 
+// setSize makes a control exactly this large. SetSize alone makes it no
+// smaller than the smallest size it was given before.
+func setSize(control ui.Control, width, height int) {
+	control.SetConstraints(width, height)
+	control.SetSize(width, height)
+}
+
+// placeBookConfirm gives the delete confirmation the size and the place it
+// needs in a terminal of width x height cells, with the question about the
+// book it asks about (app.RemoveBookConfirm). It is called when the
+// confirmation is shown and when the size of the terminal changes while it
+// is open: the window used to get its size once, when the program started
+// (issue #83).
+func placeBookConfirm(controls *ControlList, width, height int) {
+	layout := app.RemoveBookConfirm(controls.askTitle, width, height)
+	window := controls.askWindow
+
+	// The label gets the question with its line breaks and must not break a
+	// line itself: it does that where the line is full, in the middle of a
+	// word. It also goes on to the next line after a line that is exactly as
+	// wide as itself, so it is one cell wider than the question: that cell
+	// is the empty column at the right.
+	controls.askLabel.SetTitle(strings.Join(layout.Lines, "\n"))
+	setSize(controls.askLabel, layout.TextWidth+1, len(layout.Lines))
+
+	setSize(window, layout.Width, layout.Height)
+	window.SetPos(layout.X, layout.Y)
+	window.ResizeChildren()
+	window.PlaceChildren()
+}
+
+// showBookConfirm asks whether to remove the book in a row of the library,
+// in a window that is made for the size the terminal has now.
+func showBookConfirm(controls *ControlList, row int, title string) {
+	controls.askRow = row
+	controls.askTitle = title
+	width, height := term.Size()
+	placeBookConfirm(controls, width, height)
+	// The library stays modal under the confirmation. It used to be made not
+	// modal here and stayed so after Remove or Cancel, and then Ctrl+W Ctrl+H
+	// sent it behind the reader, still open.
+	controls.askWindow.SetModal(true)
+	controls.askWindow.SetVisible(true)
+	ui.ActivateControl(controls.askWindow, controls.askCancel)
+}
+
+// resizeBookConfirm makes a delete confirmation that is open follow the
+// terminal to a new size: it is laid out again for the same book, and the
+// button that had the focus keeps it. Closing it instead would answer the
+// question for the user, who only resized the terminal.
+//
+// Nothing is done in a terminal that is too small: the windows are off the
+// screen then (see sizeGuard), and this is called again when it is large
+// enough. It has to be called after the sizeGuard has seen the new size,
+// which puts the windows back where they were.
+func resizeBookConfirm(controls *ControlList, width, height int) {
+	if controls.askWindow.Visible() && !TerminalTooSmall(width, height) {
+		placeBookConfirm(controls, width, height)
+	}
+}
+
+// buildBookConfirm puts the widgets of the delete confirmation into its
+// window: an empty row, the question with an empty column at its left, an
+// empty row, and the two buttons at the right.
+//
+// The window and its rows are made as small as they can be here, and
+// placeBookConfirm sets the sizes. clui keeps the size a row has when a
+// widget is put into it as the smallest size of that row: a window that is
+// built for one size of the terminal does not fit into a smaller one.
+func buildBookConfirm(controls *ControlList, window *ui.Window) {
+	controls.askWindow = window
+	window.SetPack(ui.Vertical)
+	// only the close button: without the maximize button Ctrl+W Ctrl+M does
+	// nothing either
+	window.SetTitleButtons(ui.ButtonClose)
+
+	ui.CreateFrame(window, 1, 1, ui.BorderNone, ui.Fixed)
+	question := ui.CreateFrame(window, 1, 1, ui.BorderNone, 1)
+	ui.CreateFrame(question, 1, 1, ui.BorderNone, ui.Fixed)
+	controls.askLabel = ui.CreateLabel(question, 1, 1, "", 1)
+	controls.askLabel.SetMultiline(true)
+
+	ui.CreateFrame(window, 1, 1, ui.BorderNone, ui.Fixed)
+	buttons := ui.CreateFrame(window, 1, 1, ui.BorderNone, ui.Fixed)
+	ui.CreateFrame(buttons, 1, 1, ui.BorderNone, 1)
+	controls.askRemove = ui.CreateButton(buttons, ui.AutoSize, ui.AutoSize, "Remove", ui.Fixed)
+	controls.askCancel = ui.CreateButton(buttons, ui.AutoSize, ui.AutoSize, "Cancel", ui.Fixed)
+
+	useTerminalColours(window)
+}
+
 // Creates a confirmation dialog to use it when asking about
 // deleting a book from the library
 func createBookConfirm(controls *ControlList, conf *cf.Config) {
-	cw, ch := term.Size()
-	// In a terminal that is too small nothing is shown before it is made
-	// larger, so the dialog is made for the smallest terminal that can
-	// show it.
-	cw, ch = max(cw, MinTerminalWidth), max(ch, MinTerminalHeight)
-	halfWidth := cw / 2
-	dlgWidth := (halfWidth - 5) * 2
-	controls.askWindow = ui.AddWindow(5, ch/2-8, dlgWidth, 3, "Remove book")
-	controls.askWindow.SetConstraints(dlgWidth, ui.KeepValue)
+	// The window is kept, hidden, as long as the program runs. It has no
+	// place of its own: it is off the screen until it is shown for the first
+	// time (see showBookConfirm).
+	buildBookConfirm(controls, ui.AddWindow(offScreen, offScreen, 1, 1, "Remove book"))
 	controls.askWindow.SetModal(false)
-	controls.askWindow.SetPack(ui.Vertical)
-	// only the close button: without the maximize button Ctrl+W Ctrl+M does
-	// nothing either
-	controls.askWindow.SetTitleButtons(ui.ButtonClose)
-
-	ui.CreateFrame(controls.askWindow, 1, 1, ui.BorderNone, ui.Fixed)
-	fbtn := ui.CreateFrame(controls.askWindow, 1, 1, ui.BorderNone, 1)
-	ui.CreateFrame(fbtn, 1, 1, ui.BorderNone, ui.Fixed)
-	controls.askLabel = ui.CreateLabel(fbtn, 10, 3, "Remove book?", 1)
-	controls.askLabel.SetMultiline(true)
-	ui.CreateFrame(fbtn, 1, 1, ui.BorderNone, ui.Fixed)
-
-	ui.CreateFrame(controls.askWindow, 1, 1, ui.BorderNone, ui.Fixed)
-	frm1 := ui.CreateFrame(controls.askWindow, 16, 4, ui.BorderNone, ui.Fixed)
-	ui.CreateFrame(frm1, 1, 1, ui.BorderNone, 1)
-	controls.askRemove = ui.CreateButton(frm1, ui.AutoSize, ui.AutoSize, "Remove", ui.Fixed)
-	controls.askCancel = ui.CreateButton(frm1, ui.AutoSize, ui.AutoSize, "Cancel", ui.Fixed)
 	// The dialog is shown only from the library, so the library is ON here.
 	// The row to delete is set when the dialog is shown.
 	controls.askRemove.OnClick(func(ev ui.Event) {
@@ -362,7 +434,6 @@ func createBookConfirm(controls *ControlList, conf *cf.Config) {
 		return false
 	}, nil)
 
-	useTerminalColours(controls.askWindow)
 	controls.askWindow.SetVisible(false)
 	controls.askWindow.OnClose(func(ev ui.Event) bool {
 		controls.askWindow.SetVisible(false)
@@ -499,14 +570,7 @@ func createBookListDialog(controls *ControlList, conf *cf.Config) {
 				controls.bookInfoDetail.SetTitle(err.Error())
 				return
 			}
-			// The library stays modal under the confirmation. It used to be
-			// made not modal here and stayed so after Remove or Cancel, and
-			// then Ctrl+W Ctrl+H sent it behind the reader, still open.
-			controls.askRow = ev.Row
-			controls.askLabel.SetTitle(app.RemoveBookPrompt(book.Title))
-			controls.askWindow.SetModal(true)
-			controls.askWindow.SetVisible(true)
-			ui.ActivateControl(controls.askWindow, controls.askCancel)
+			showBookConfirm(controls, ev.Row, book.Title)
 
 			return
 		}
@@ -607,6 +671,7 @@ func Run(conf *cf.Config, book *app.Book, lastFileConf string) error {
 	guard := sizeGuard{controls: &controls}
 	controls.mainWindow.OnScreenResize(func(ev ui.Event) {
 		guard.check(ev.Width, ev.Height)
+		resizeBookConfirm(&controls, ev.Width, ev.Height)
 	})
 	guard.check(term.Size())
 
