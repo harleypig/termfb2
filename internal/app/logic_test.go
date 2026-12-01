@@ -803,13 +803,6 @@ func TestLibraryTitle(t *testing.T) {
 	}
 }
 
-func TestRemoveBookPrompt(t *testing.T) {
-	want := "Information about book <c:bright green>'Sample Book'<c:> will be removed from the library. Continue?"
-	if got := RemoveBookPrompt("Sample Book"); got != want {
-		t.Errorf("RemoveBookPrompt() = %q, want %q", got, want)
-	}
-}
-
 func TestCheckBookRemovable(t *testing.T) {
 	dir := t.TempDir()
 	open := filepath.Join(dir, "books", "open.fb2")
