@@ -3,9 +3,10 @@
 // and where on the screen it goes. It is worked out for the size the terminal
 // has when the window is shown, and again when that size changes (issue #83).
 //
-// A display draws the window from this, and the terminal tests compare what
-// is on the screen with it. Nothing here knows a UI library: it is what the
-// displays of the program share while there are two of them (issue #19).
+// The display draws the window from this (internal/tui), and the terminal
+// tests compare what is on the screen with it (internal/termtest). Nothing
+// here knows a UI library: the layout is the program's, and stays what it is
+// when the display is written anew, which has happened once (issue #19).
 //
 // What the confirmation asks is the application's (app.RemoveBookQuestion):
 // a text in pieces, of which one is the title of the book. Where the lines
