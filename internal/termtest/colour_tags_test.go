@@ -324,7 +324,6 @@ func TestColourTagsInAnEPUB(t *testing.T) {
 	}
 	text := s.Text()
 	for i, want := range []string{
-		"",
 		strings.Repeat(" ", (78-len(heading))/2) + heading,
 		"  " + paragraph,
 		"  <t:green>The second paragraph.",

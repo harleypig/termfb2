@@ -388,7 +388,7 @@ func TestLibraryEnterOpensTheBookAtItsSavedPosition(t *testing.T) {
 	// line 17: the three lines of the title page and thirteen paragraphs are
 	// above it
 	text := s.Text()
-	if text[0] != "  Anna Karenina, paragraph 14." {
+	if text[0] != "  Anna Karenina, part 14." {
 		t.Errorf("the first line of the reader = %q, want paragraph 14", text[0])
 	}
 	if joined := strings.Join(s.Screen(), "\n"); strings.Contains(joined, "Foundation") || strings.Contains(joined, "Author") {

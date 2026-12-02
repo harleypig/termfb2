@@ -59,7 +59,6 @@ func TestBracketsInText(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := []string{
-			"",
 			centred("{{title}}Templates: {{name}}"),
 			strings.Repeat(" ", width-len("{{epi}}An epigraph, {{x}}")) + "{{epi}}An epigraph, {{x}}",
 			strings.Repeat(" ", width-len("{{epi}}An epigraph, {{x}}")) + "{{epiauth}}Its author",

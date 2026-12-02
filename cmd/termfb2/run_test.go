@@ -514,11 +514,11 @@ func TestRunConfigProblems(t *testing.T) {
 		{
 			"problems", "textColour = red\njustify = yes\n", nil, 0,
 			"termfb2: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor and justify\n" +
-				"termfb2: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n",
+				"termfb2: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It stays off\n",
 		},
 		{
 			"problems and an error of the UI", "backColor = purple\n", saveErr, exitError,
-			"termfb2: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse, so it is left out\n" +
+			"termfb2: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse; backColor stays as it was\n" +
 				"termfb2: cannot save the last file: disk full\n",
 		},
 	}
@@ -561,7 +561,7 @@ func TestRunConfigProblemsBeforeAnError(t *testing.T) {
 	file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("useDb = maybe\n"))
 
 	code, stderr, ui := runWith(t, nil, "-config-dir", confDir)
-	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n" +
+	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It stays on\n" +
 		"termfb2: no book to open\n\n" + usageText
 	if code != exitUsage || stderr != want || ui.started {
 		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and %q", code, ui.started, stderr, exitUsage, want)

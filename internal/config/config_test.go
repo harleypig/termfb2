@@ -94,9 +94,9 @@ func TestReadOptions(t *testing.T) {
 			want{useDb: true, justify: true},
 		},
 		{
-			"unrecognised boolean is false",
+			"unrecognised boolean keeps the default",
 			"useDb = yes\njustify = yes\n",
-			want{useDb: false, justify: false},
+			defaults,
 		},
 		{
 			"comments, unknown keys and malformed lines are ignored",
@@ -637,20 +637,20 @@ func TestInitConfigProblems(t *testing.T) {
 			"value that is not on or off",
 			"justify = yes\nuseDb = 2\nuseDb =\n",
 			[]string{
-				`1: justify = "yes" is not on or off; use 1, on or true, or 0, off or false. It is read as off`,
-				`2: useDb = "2" is not on or off; use 1, on or true, or 0, off or false. It is read as off`,
-				`3: useDb = "" is not on or off; use 1, on or true, or 0, off or false. It is read as off`,
+				`1: justify = "yes" is not on or off; use 1, on or true, or 0, off or false. It stays off`,
+				`2: useDb = "2" is not on or off; use 1, on or true, or 0, off or false. It stays on`,
+				`3: useDb = "" is not on or off; use 1, on or true, or 0, off or false. It stays on`,
 			},
 		},
 		{
 			"value that is not a colour",
 			"textColor = purple\nbackColor = bold red+underline\nbackColor = red ++ blinking\ntextColor = +\n",
 			[]string{
-				`1: textColor: "purple" is not a colour, bold, bright, underline or reverse, so it is left out`,
+				`1: textColor: "purple" is not a colour, bold, bright, underline or reverse; textColor stays as it was`,
 				`2: backColor: "bold red" is not a colour, bold, bright, underline or reverse, so it is left out` +
 					` (only one of +, | and space separates the words of a value)`,
 				`3: backColor: "blinking" is not a colour, bold, bright, underline or reverse, so it is left out`,
-				`4: textColor = "+" names no colour; it is read as the terminal's own colour`,
+				`4: textColor = "+" names no colour; textColor stays as it was`,
 			},
 		},
 		{
@@ -685,14 +685,14 @@ func TestInitConfigProblems(t *testing.T) {
 	}
 }
 
-// A bad value is told about, and read as it was before.
+// A bad value is told about; the option keeps what it had.
 func TestInitConfigProblemsKeepTheValues(t *testing.T) {
 	dir := t.TempDir()
 	writeConfig(t, dir, "useDb = yes\njustify = 1\ntextColor = purple red\nbackColor = nothing\nnoSuchOption = 1\n")
 
 	conf := mustInitConfigIn(t, dir)
-	if conf.UseDb || !conf.Justify || conf.TextColor != (Colour{Name: ColourRed}) || conf.BackColor != (Colour{}) {
-		t.Errorf("options = useDb %v, justify %v, text %+v, back %+v; want false, true, red and the terminal's own colour",
+	if !conf.UseDb || !conf.Justify || conf.TextColor != (Colour{Name: ColourRed}) || conf.BackColor != (Colour{}) {
+		t.Errorf("options = useDb %v, justify %v, text %+v, back %+v; want true, true, red and the terminal's own colour",
 			conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor)
 	}
 	if n := len(conf.Problems()); n != 4 {
@@ -867,5 +867,53 @@ func TestInitConfigByteOrderMark(t *testing.T) {
 	writeConfig(t, dir, "justify = 1\n\ufeffuseDb = 0\n")
 	if p := mustInitConfigIn(t, dir).Problems(); len(p) != 1 || p[0].Line != 2 {
 		t.Errorf("a mark on line 2: problems %v, want one on line 2", p)
+	}
+}
+
+// A value an option does not take changes nothing: the option keeps its
+// default, or what an earlier line or -o set it to.
+func TestBadValueKeepsTheOption(t *testing.T) {
+	type want struct {
+		useDb, justify bool
+		text, back     Colour
+	}
+	defaults := want{useDb: true}
+
+	tests := []struct {
+		name    string
+		content string
+		opt     string // a bad -o after the file, if not empty
+		want    want
+	}{
+		{"useDb, default on", "useDb = yes\n", "", defaults},
+		{"justify, default off", "justify = yes\n", "", defaults},
+		{"useDb set off before", "useDb = 0\nuseDb = maybe\n", "", want{}},
+		{"justify set on before", "justify = 1\njustify = maybe\n", "", want{useDb: true, justify: true}},
+		{"colour set before", "textColor = red\ntextColor = purple\n", "",
+			want{useDb: true, text: Colour{Name: ColourRed}}},
+		{"colour set before, value without a word", "backColor = blue\nbackColor = +\n", "",
+			want{useDb: true, back: Colour{Name: ColourBlue}}},
+		{"a known word is used, the others left out", "textColor = red\ntextColor = purple bold\n", "",
+			want{useDb: true, text: Colour{Bold: true}}},
+		{"-o with a bad value", "justify = 1\nuseDb = 0\n", "justify=maybe", want{justify: true}},
+		{"-o with a bad colour", "textColor = red\n", "textColor=purple", want{useDb: true, text: Colour{Name: ColourRed}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, tt.content)
+			conf := mustInitConfigIn(t, dir)
+			if tt.opt != "" {
+				if err := conf.SetOption(tt.opt); err == nil {
+					t.Errorf("SetOption(%q) = nil, want an error", tt.opt)
+				}
+			}
+
+			got := want{conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor}
+			if got != tt.want {
+				t.Errorf("got %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

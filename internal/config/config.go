@@ -415,13 +415,13 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 
 	switch {
 	case strings.EqualFold(name, "useDb"):
-		conf.UseDb = readBool(report, "useDb", value, fromFile)
+		conf.UseDb = readBool(report, "useDb", value, conf.UseDb, fromFile)
 	case strings.EqualFold(name, "justify"):
-		conf.Justify = readBool(report, "justify", value, fromFile)
+		conf.Justify = readBool(report, "justify", value, conf.Justify, fromFile)
 	case strings.EqualFold(name, "textColor"):
-		conf.TextColor = readColour(report, "textColor", value, fromFile)
+		conf.TextColor = readColour(report, "textColor", value, conf.TextColor, fromFile)
 	case strings.EqualFold(name, "backColor"):
-		conf.BackColor = readColour(report, "backColor", value, fromFile)
+		conf.BackColor = readColour(report, "backColor", value, conf.BackColor, fromFile)
 	default:
 		report("unknown option %q; the options are useDb, textColor, backColor and justify", name)
 	}
@@ -429,38 +429,57 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 }
 
 // readBool reads the value of an option that is on or off, and reports a
-// value that is neither; see setOption for fromFile.
-func readBool(report func(string, ...any), name, value string, fromFile bool) bool {
+// value that is neither. Such a value changes nothing: old, what the option
+// was, is returned. See setOption for fromFile.
+func readBool(report func(string, ...any), name, value string, old, fromFile bool) bool {
 	on, ok := parseBool(value)
-	if !ok {
-		readAs := ""
-		if fromFile {
-			readAs = ". It is read as off"
-		}
-		report("%s = %q is not on or off; use 1, on or true, or 0, off or false%s", name, value, readAs)
+	if ok {
+		return on
 	}
-	return on
+
+	stays := ""
+	if fromFile {
+		stays = ". It stays off"
+		if old {
+			stays = ". It stays on"
+		}
+	}
+	report("%s = %q is not on or off; use 1, on or true, or 0, off or false%s", name, value, stays)
+	return old
 }
 
 // readColour reads the value of a colour option, and reports each word of
-// it that is left out, or a value that names nothing; see setOption for
-// fromFile.
-func readColour(report func(string, ...any), name, value string, fromFile bool) Colour {
-	leftOut, readAs := "", ""
+// it that is left out, or a value that names nothing. A value without a word
+// it knows changes nothing: old, what the option was, is returned. See
+// setOption for fromFile.
+func readColour(report func(string, ...any), name, value string, old Colour, fromFile bool) Colour {
+	colour, unknown, known := parseColourWords(value)
+
+	leftOut, stays := "", ""
 	if fromFile {
-		leftOut, readAs = ", so it is left out", "; it is read as the terminal's own colour"
+		leftOut, stays = ", so it is left out", "; "+name+" stays as it was"
+		if !known {
+			leftOut = ""
+		}
 	}
 
-	colour, unknown, known := parseColourWords(value)
 	for _, word := range unknown {
 		hint := ""
 		if strings.ContainsAny(word, " |+") {
 			hint = " (only one of +, | and space separates the words of a value)"
 		}
-		report("%s: %q is not a colour, bold, bright, underline or reverse%s%s", name, word, leftOut, hint)
+		tail := ""
+		if !known {
+			tail = stays
+		}
+		report("%s: %q is not a colour, bold, bright, underline or reverse%s%s%s", name, word, leftOut, hint, tail)
 	}
 	if !known && len(unknown) == 0 {
-		report("%s = %q names no colour%s", name, value, readAs)
+		report("%s = %q names no colour%s", name, value, stays)
+	}
+
+	if !known {
+		return old
 	}
 	return colour
 }

@@ -301,8 +301,8 @@ func letters(s string) string {
 // the output" since the kind of a line is held beside its text (#89), and it
 // holds as well for a text that holds such brackets itself.
 //
-// Not asserted yet: no formatted line is wider than the width. That is false
-// today (#49) and is to be added with the new formatter planned there.
+// No formatted row is wider than the width, counted in terminal cells (#49,
+// the property #54 waited for).
 func FuzzFormatBook(f *testing.F) {
 	for _, content := range fuzzBooks(f) {
 		path := filepath.Join(f.TempDir(), "book.fb2")
@@ -358,16 +358,17 @@ func FuzzFormatBook(f *testing.F) {
 		if shown := letters(strings.Join(got, "")); shown != letters(want.String()) {
 			t.Fatalf("width %d, justify %v: shown is\n%q\nwant all of\n%q", width, justify, shown, letters(want.String()))
 		}
+		for i, row := range got {
+			if cells := cellsOf(row, terminalCells); cells > width {
+				t.Fatalf("width %d, justify %v: row %d %q takes %d cells", width, justify, i+1, row, cells)
+			}
+		}
 	})
 }
 
 // Justify keeps the words of a string in their order and adds nothing but
-// spaces. A string of printable ASCII that is shorter than the width and
-// has a space between two words comes out exactly as wide as the width.
-//
-// The width is checked for ASCII only: today it is counted in characters,
-// and the new formatter planned on #49 counts it in cells, so for other text
-// the two differ and the check is to follow with that formatter.
+// spaces. A string that takes fewer cells than the width and has a space
+// comes out exactly as wide as the width, in cells.
 func FuzzJustify(f *testing.F) {
 	// From TestJustify.
 	for _, seed := range []struct {
@@ -402,10 +403,7 @@ func FuzzJustify(f *testing.F) {
 		if letters(got) != letters(s) {
 			t.Fatalf("Justify(%q, %d) = %q: more than spaces added", s, width, got)
 		}
-		// Two spaces in a row are left out: Justify then stops short of the
-		// width, a failure the fuzzer found (TestJustifyFuzzFindings).
-		if isPrintableASCII(s) && len(s) < width && strings.Contains(strings.TrimSpace(s), " ") &&
-			!strings.Contains(s, "  ") {
+		if cellsOf(s, terminalCells) < width && strings.Contains(s, " ") {
 			checkJustifiedWidth(t, s, width, got)
 		}
 	})
@@ -413,27 +411,26 @@ func FuzzJustify(f *testing.F) {
 
 func checkJustifiedWidth(t *testing.T, s string, width int, got string) {
 	t.Helper()
-	if len(got) != width {
-		t.Fatalf("Justify(%q, %d) = %q, %d characters wide", s, width, got, len(got))
+	if cells := cellsOf(got, terminalCells); cells != width {
+		t.Fatalf("Justify(%q, %d) = %q, %d cells wide", s, width, got, cells)
 	}
 }
 
-// Inputs the fuzzer found that fail today, kept here and skipped so that
-// the seeds of FuzzJustify stay green. Each is to be fixed in the formatter,
-// not here (#54 found them; the fix is a matter for its own issue).
+// Inputs the fuzzer found that failed (#54), kept as tests.
 func TestJustifyFuzzFindings(t *testing.T) {
 	tests := []struct {
 		name  string
 		s     string
 		width int
 	}{
-		// Each space after the first of a run counts as a gap that has
-		// already had its share, so the spaces left over are never added.
+		// Each space after the first of a run counted as a gap that had
+		// already had its share, so the spaces left over were never added.
 		{"two spaces in a row", "0  0", 9},
+		{"a space at each end", " a b ", 9},
+		{"wide characters", "中 文  字", 12},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Skip("fails today: Justify stops short of the width when two spaces are in a row")
 			checkJustifiedWidth(t, tt.s, tt.width, Justify(tt.s, tt.width))
 		})
 	}
@@ -451,15 +448,6 @@ func equalWords(a, b string) bool {
 	}
 	for i := range wa {
 		if wa[i] != wb[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func isPrintableASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] < ' ' || s[i] > '~' {
 			return false
 		}
 	}

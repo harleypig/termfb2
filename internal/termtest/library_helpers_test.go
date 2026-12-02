@@ -207,8 +207,9 @@ func (lib *library) RecordFiles() string {
 }
 
 // libraryFB2 generates a small FB2 book: a title page and libBookParagraphs
-// short paragraphs, each of which fits on one line of the terminal, so that
-// the book has libBookLines lines.
+// short paragraphs, each of which fits on one line of the terminal together
+// with its indent, also in the smallest terminal, so that the book has
+// libBookLines lines.
 func libraryFB2(b libBook) string {
 	var sb strings.Builder
 	sb.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -225,7 +226,7 @@ func libraryFB2(b libBook) string {
 	sb.WriteString("    </title-info>\n  </description>\n  <body>\n")
 	fmt.Fprintf(&sb, "    <title><p>%s %s</p><p>%s</p></title>\n    <section>\n", b.First, b.Last, b.Title)
 	for i := 1; i <= libBookParagraphs; i++ {
-		fmt.Fprintf(&sb, "      <p>%s, paragraph %d.</p>\n", b.Title, i)
+		fmt.Fprintf(&sb, "      <p>%s, part %d.</p>\n", b.Title, i)
 	}
 	sb.WriteString("    </section>\n  </body>\n</FictionBook>\n")
 	return sb.String()
