@@ -57,10 +57,10 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 	// the author is cut to the 16 characters of its column; Foundation's time
 	// was saved with an offset, and shows as the same time saved in UTC would.
 	// Foundation is open, and its book gives it the number 1 in its series,
-	// which its record gets; "Trantor #1" is cut to the 9 characters of the
-	// column.
+	// which its record gets: "Trantor #1" is whole in the 17 characters of
+	// the column (#36).
 	want := [][]string{
-		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), cut("Trantor #1", 9), "sf", shownTime("2023-03-03T10:00:00Z"), "", lib.Path("found.fb2")},
+		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor #1", "sf", shownTime("2023-03-03T10:00:00Z"), "", lib.Path("found.fb2")},
 		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", shownTime("2020-04-04T10:00:00Z"), shownTime("2020-06-06T10:00:00Z"), lib.Path("zzz.fb2")},
 		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", shownTime("2022-02-02T10:00:00Z"), "", lib.Path("bleak.fb2")},
 		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", shownTime("2024-01-01T10:00:00Z"), shownTime("2019-09-09T10:00:00Z"), lib.Path("anna.fb2")},
@@ -107,7 +107,7 @@ func TestLibraryListsTheOpenBookOnTheFirstRun(t *testing.T) {
 	if len(v.Rows) != 1 || !reflect.DeepEqual(v.Rows[0][:len(want)], want) {
 		t.Errorf("the library of a first run = %q, want one row beginning with %q", v.Rows, want)
 	}
-	if got := strings.Join(v.Header, " "); !strings.HasPrefix(got, "# Author Title Done Sequence Genre Added") {
+	if got := strings.Join(v.Header, " "); got != "# Author Title Done Sequence Genre" {
 		t.Errorf("the header = %q", got)
 	}
 	s.WaitLibrarySelected("1", "Shelley, Mary")
@@ -296,7 +296,7 @@ func TestLibraryPagesThroughALongList(t *testing.T) {
 	for i := range books {
 		n := i + 1
 		books[i] = libBook{File: fmt.Sprintf("b%02d.fb2", n), First: "Ann", Last: fmt.Sprintf("Writer%02d", n),
-			Title: fmt.Sprintf("Book %02d", n), NoFile: n > 1}
+			Title: fmt.Sprintf("Book %02d", n)}
 	}
 	lib := newLibrary(t, books...)
 	s := lib.Start("b01.fb2", Options{})
@@ -335,13 +335,17 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 	lib, s := startStandardLibrary(t, Options{})
 
 	v := s.WaitLibrary("open", nil)
-	if got := strings.Join(v.Header, " "); got != "# Author Title Done Sequence Genre Added" {
+	if got := strings.Join(v.Header, " "); got != "# Author Title Done Sequence Genre" {
 		t.Fatalf("the header in 80 columns = %q", got)
 	}
 
-	// Added is half visible: its full text is in the bottom line
+	// Added is not on the screen: the table moves by a column to show it,
+	// and its full text is in the bottom line
 	s.Press("Right", "Right", "Right", "Right", "Right")
-	s.WaitLibraryStatus(shownTime("2023-03-03T10:00:00Z"))
+	v = s.WaitLibraryStatus(shownTime("2023-03-03T10:00:00Z"))
+	if got := strings.Join(v.Header, " "); got != "# Title Done Sequence Genre Added" {
+		t.Errorf("the header with Added selected = %q", got)
+	}
 
 	// Completed: select a book that has one
 	s.Press("Down", "Right")
@@ -366,7 +370,7 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 
 	s.Press("Left", "Left", "Left", "Left", "Left", "Left", "Left")
 	v = s.WaitLibraryStatus("Bronte, Charlotte")
-	if got := strings.Join(v.Header, " "); got != "# Author Title Done Sequence Genre Added" {
+	if got := strings.Join(v.Header, " "); got != "# Author Title Done Sequence Genre" {
 		t.Errorf("the header after going back to the first column = %q", got)
 	}
 }
@@ -477,8 +481,12 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	if v.Titles() != libraryStandardOrder+", Vanished" {
 		t.Fatalf("the library shows %q", v.Titles())
 	}
+	// the row of the book is marked, and the bottom line says why (#37)
 	s.Press("PageDown", "Right")
-	s.WaitLibraryStatus("Vanished")
+	v = s.WaitLibraryStatus(libStatusGone + "Vanished")
+	if got := strings.Join(v.Column(libColNumber), " "); got != "1 2 3 4 5 "+libMarkGone+"6" {
+		t.Errorf("the rows are numbered %q, want the last one marked", got)
+	}
 
 	s.Press("Enter")
 	// The bottom line has 78 characters. The reason comes first and is whole,
@@ -501,7 +509,7 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	if v.Titles() != libraryStandardOrder+", Vanished" {
 		t.Errorf("the list changed: %q", v.Titles())
 	}
-	s.WaitLibrarySelected("6", "Vanished")
+	s.WaitLibrarySelected(libMarkGone+"6", "Vanished")
 
 	// in a window that is wide enough the whole name is there
 	s.Resize(250, 24)
@@ -509,7 +517,7 @@ func TestLibraryEnterOnAVanishedBook(t *testing.T) {
 	s.Press("Enter")
 	s.WaitLibraryStatus(start + lib.Path("gone.fb2") + ")")
 	s.Resize(80, 24)
-	s.WaitLibrarySelected("6", "Vanished")
+	s.WaitLibrarySelected(libMarkGone+"6", "Vanished")
 
 	// the dialog still works: another book can be chosen, or none
 	s.Press("Escape")

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/harleypig/termfb2/internal/common"
@@ -52,6 +53,10 @@ type LibraryColumn struct {
 	// Text returns what the column shows for a book. A time is shown in
 	// zone.
 	Text func(book common.BookRecord, zone *time.Location) string
+	// End returns the end of Text that a cell too narrow for the whole text
+	// still shows: the beginning is cut instead. It is nil for a column
+	// whose text is cut at its end, and may return "" for a book.
+	End func(book common.BookRecord) string
 }
 
 // libraryColumns are the columns of the library, in their order.
@@ -71,8 +76,13 @@ var libraryColumns = []LibraryColumn{
 		},
 	},
 	{
-		Title: "Sequence", Field: common.FIELD_SEQUENCE, Width: 9, Align: AlignLeft,
+		// Wide enough for a usual name of a series and its number (issue #36):
+		// the 8 cells Added and Completed gave up. In 80 columns Genre is
+		// still whole after it while the list has fewer than 10 books.
+		Title: "Sequence", Field: common.FIELD_SEQUENCE, Width: 17, Align: AlignLeft,
 		Text: func(book common.BookRecord, _ *time.Location) string { return book.SequenceText() },
+		// the number, which is what tells the books of a series apart
+		End: func(book common.BookRecord) string { return strings.TrimPrefix(book.SequenceText(), book.Sequence) },
 	},
 	{
 		Title: "Genre", Field: common.FIELD_GENRE, Width: 8, Align: AlignLeft,
@@ -108,6 +118,18 @@ func GetBookColumnText(book common.BookRecord, col int, zone *time.Location) str
 	}
 
 	return libraryColumns[col].Text(book, zone)
+}
+
+// GetBookColumnEnd returns the end of what a column of the library shows for
+// a book that is kept when the cell is too narrow for the whole text (see
+// LibraryColumn.End). It is empty for a column that has none, and for a
+// column the library does not have.
+func GetBookColumnEnd(book common.BookRecord, col int) string {
+	if col < 0 || col >= len(libraryColumns) || libraryColumns[col].End == nil {
+		return ""
+	}
+
+	return libraryColumns[col].End(book)
 }
 
 // shortTimeLayout is how the library shows a time: 16 characters, which is

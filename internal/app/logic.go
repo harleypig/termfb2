@@ -98,7 +98,9 @@ func (s *Session) restorePosition(fileName string) {
 func (s *Session) prepareLibraryBook(b common.BookRecord, width int) (int, error) {
 	fileName := BookOpenPath(&s.conf, b.FilePath)
 
-	if err := s.openBook(fileName, width); err != nil {
+	err := s.openBook(fileName, width)
+	s.bookOpened(b.FilePath, err)
+	if err != nil {
 		return 0, err
 	}
 	s.length = len(s.lines)

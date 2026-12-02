@@ -105,18 +105,22 @@ func TestLibrarySelectionFollowsTheKeys(t *testing.T) {
 // wider than the window.
 func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	s := openLibrary(t, standardLibrary())
-	const first = "# Author Title Done Sequence Genre Added"
+	// Genre is the last column that has room
+	const first = "# Author Title Done Sequence Genre"
 	if got := strings.Join(s.header(), " "); got != first {
 		t.Fatalf("the names of the columns in 80 columns are %q, want %q", got, first)
 	}
 
-	// Added is on the screen with its first half: the table stays, and the
-	// line under it has the whole text. Foundation's time was saved with an
-	// offset; it shows as the same time saved in UTC would.
+	// Added is not on the screen: the table moves by one column, so that it
+	// is there in full, and the line under it has the whole text.
+	// Foundation's time was saved with an offset; it shows as the same time
+	// saved in UTC would.
 	s.press("Right", "Right", "Right", "Right", "Right")
-	if got := strings.Join(s.header(), " "); got != first || s.status() != shownTime(t, "2023-03-03T10:00:00Z") {
-		t.Errorf("with Added selected the columns are %q and the line is %q", got, s.status())
+	added := shownTime(t, "2023-03-03T10:00:00Z")
+	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence Genre Added" {
+		t.Errorf("with Added selected the columns are %q", got)
 	}
+	s.wantSelected("1", added, added)
 
 	s.press("Down", "Right")
 	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != shownTime(t, "2020-06-06T10:00:00Z") {
@@ -361,6 +365,36 @@ func TestLibrarySequenceNumber(t *testing.T) {
 	}
 }
 
+// The Sequence column is wide enough for a usual name of a series with its
+// number, in 80 columns. A name that is too long is cut, not the number:
+// the end of the name gives way to "…". A number that is too long for the
+// column shows as much of its end as fits (#36).
+func TestLibrarySequenceNumberIsSeen(t *testing.T) {
+	record := func(file, title, sequence, number string) common.BookRecord {
+		return common.BookRecord{FilePath: file, FirstName: "Anna", LastName: "Scribe", Title: title,
+			Sequence: sequence, SequenceNumber: number, LineTotal: 2}
+	}
+	s := openLibrary(t, bookOptions{
+		first: "Anna", last: "Scribe", title: "Alone", paragraphs: []string{"One."},
+		records: []common.BookRecord{
+			record("book.fb2", "Alone", "", ""),
+			record("found.fb2", "Foundation and Empire", "Foundation", "2"),
+			record("long.fb2", "Many", "Saga", "123456789012345"),
+			record("narnia.fb2", "Prince Caspian", "Chronicles of Narnia", "4"),
+			record("wheel.fb2", "The Shadow Rising", "The Wheel of Time", "14"),
+		},
+	})
+	const sequence = 4 // the column of the rows
+
+	want := ", Foundation #2, #123456789012345, Chronicles of… #4, The Wheel of… #14"
+	if got := s.column(sequence); got != want {
+		t.Errorf("the Sequence column is %q, want %q", got, want)
+	}
+	// the line under the table has the whole text
+	s.press("Down", "Down", "Down", "Right", "Right", "Right")
+	s.wantSelected("4", "Chronicles of… #4", "Chronicles of Narnia #4")
+}
+
 // Enter opens the book of the selected row in the reader, at the line it
 // was left at, and closes the library. The book that was open is saved
 // first. Enter on the book that is open only closes the library.
@@ -403,7 +437,9 @@ func TestLibraryEnterOpensTheBook(t *testing.T) {
 // table says why, with the reason first and as much of the name of the file
 // as the line holds. The reader keeps its book.
 func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
-	s := openLibrary(t, standardLibrary())
+	o := standardLibrary()
+	o.gone = []string{"zzz.fb2"}
+	s := openLibrary(t, o)
 	before := s.display.book
 
 	s.press("Down", "Enter")
@@ -414,7 +450,7 @@ func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
 	if !strings.HasPrefix(status, "cannot open book: ") || !strings.HasSuffix(status, "zzz.fb2)") || len([]rune(status)) > 78 {
 		t.Errorf("the line under the table is %q, want the reason and the end of the name of the file in 78 characters", status)
 	}
-	s.wantSelected("2", "Bronte, Charlott", status)
+	s.wantSelected("!2", "Bronte, Charlott", status)
 
 	// The message stays while nothing is selected anew, also in a terminal
 	// of another size, and gives way to the next selected cell.
@@ -424,7 +460,7 @@ func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
 		t.Errorf("the line under the table is %q, want the message still", got)
 	}
 	s.press("Right")
-	s.wantSelected("2", "Villette", "Villette")
+	s.wantSelected("!2", "Villette", "[file not found] Villette")
 
 	// in a line that is wide enough the whole name is there
 	gone := s.file("zzz.fb2")
@@ -433,6 +469,68 @@ func TestLibraryEnterOnABookThatIsGone(t *testing.T) {
 	if got := s.status(); !strings.HasSuffix(got, " ("+gone+")") {
 		t.Errorf("in %d columns the line under the table is %q, want the whole name of the file", s.display.width, got)
 	}
+}
+
+// A book whose file is gone is marked in the list and stays in it: "!" in
+// front of the number of its row, and the line under the table says so for
+// every cell of the row. The mark is a character of the screen, not a
+// colour. The other rows have no mark, and the numbers have a cell for it
+// only while a book of the library is gone (#37).
+func TestLibraryMarksBooksThatAreGone(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	if got := s.numbers(); got != "1, 2, 3, 4, 5" {
+		t.Errorf("with every file there the numbers are %q", got)
+	}
+	if got := s.text()[2]; !strings.HasPrefix(got, "1│Asimov") {
+		t.Errorf("with every file there the first row is %q", got)
+	}
+
+	o := standardLibrary()
+	o.gone = []string{"zzz.fb2", "peace.fb2"}
+	s = openLibrary(t, o)
+	if got := s.numbers(); got != "1, !2, 3, 4, !5" {
+		t.Errorf("the numbers are %q, want the books that are gone marked", got)
+	}
+	for row, want := range map[int]string{2: " 1│Asimov", 3: "!2│Bronte", 4: " 3│Dickens"} {
+		if got := s.text()[row]; !strings.HasPrefix(got, want) {
+			t.Errorf("row %d of the screen is %q, want it to begin with %q", row, got, want)
+		}
+	}
+	if got := s.titles(); got != standardOrder {
+		t.Errorf("the books are %q, want all of them", got)
+	}
+
+	for _, step := range []struct{ key, row, cell, status string }{
+		{"Down", "!2", "Bronte, Charlott", "[file not found] Bronte, Charlotte"},
+		{"Right", "!2", "Villette", "[file not found] Villette"},
+		{"Down", "3", "Bleak House", "Bleak House"},
+	} {
+		s.press(step.key)
+		s.wantSelected(step.row, step.cell, step.status)
+	}
+}
+
+// A file that is removed while the program runs is marked when its book
+// fails to open from the list: the numbers get the cell for the mark then.
+func TestLibraryMarksABookWhenItFailsToOpen(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	if err := os.Remove(s.file("zzz.fb2")); err != nil {
+		t.Fatal(err)
+	}
+	s.press("Down")
+	if got := s.numbers(); got != "1, 2, 3, 4, 5" {
+		t.Errorf("before the book is opened the numbers are %q", got)
+	}
+
+	s.press("Enter")
+	if got := s.status(); !strings.HasPrefix(got, "cannot open book: ") {
+		t.Errorf("the line under the table is %q, want the reason", got)
+	}
+	if got := s.numbers(); got != "1, !2, 3, 4, 5" {
+		t.Errorf("after the book failed to open the numbers are %q", got)
+	}
+	s.press("Right")
+	s.wantSelected("!2", "Villette", "[file not found] Villette")
 }
 
 // Delete on the book that is open: no question, and the line under the
