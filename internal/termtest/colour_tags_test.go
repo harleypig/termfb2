@@ -123,8 +123,8 @@ func tagReader(t *testing.T, book tagBook, opts readerOptions) *readerView {
 	r := &readerView{t: t, Path: book.write(t, dir, "tags.fb2"), Width: opts.Cols - 2, Height: opts.Rows - 2}
 	r.Info, r.Lines = readerFormat(t, r.Path, r.Width, opts.Justify)
 	for i, line := range r.Lines {
-		if utf8.RuneCountInString(line) > r.Width {
-			t.Fatalf("the book has a line wider than %d characters (line %d, %q; see #49)", r.Width, i+1, line)
+		if cellWidth(line) > r.Width {
+			t.Fatalf("the book has a line wider than %d cells (line %d, %q), which the formatter does not make since #49", r.Width, i+1, line)
 		}
 	}
 	r.Session = Start(t, Options{Cols: opts.Cols, Rows: opts.Rows, Dir: dir}, r.Path)

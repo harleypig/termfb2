@@ -64,19 +64,54 @@ func TestLineBuilderEmphasis(t *testing.T) {
 	})
 
 	t.Run("still open at the end of the line", func(t *testing.T) {
-		// The XML decoder makes every emphasis end before the paragraph
-		// around it, so ParseBook cannot get here. The line keeps what was
-		// emphasised all the same. Goes red if the open emphasis is
-		// dropped.
-		var b lineBuilder
-		b.reset(Paragraph)
-		b.add("a ")
-		b.emphasisOn()
-		b.add("b ")
-
-		want := Line{Kind: Paragraph, Text: "a b", Emphasis: []Span{{Start: 2, End: 3}}}
-		if got := b.line(); !reflect.DeepEqual(got, want) {
-			t.Errorf("line() = %+v, want %+v", got, want)
+		// An end tag that ends a line while emphasis is open: <sequence/>
+		// starts no line, so the emphasis around it was opened after the
+		// line began, and its end tag ends the line. The line keeps what
+		// was emphasised. Goes red if the open emphasis is dropped.
+		const fb2 = `<FictionBook><body><section>` +
+			`<p>a <emphasis>b<sequence/>c</emphasis> d</p>` +
+			`</section></body></FictionBook>`
+		_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(fb2)), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Line{
+			{Kind: SectionStart},
+			{Kind: Paragraph, Text: "a b", Emphasis: []Span{{Start: 2, End: 3}}},
+			{Kind: Paragraph, Text: "c d"},
+		}
+		if !reflect.DeepEqual(lines, want) {
+			t.Errorf("lines = %+v, want %+v", lines, want)
 		}
 	})
+}
+
+// A path is inside a section when the section is the tag around it, or
+// around the paragraphs and emphasis it is in. A tag at the root of the
+// file has an empty path, and is inside nothing.
+func TestIsInside(t *testing.T) {
+	tests := []struct {
+		path []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{}, false},
+		{[]string{"epigraph"}, true},
+		{[]string{"epigraph", "p", "emphasis"}, true},
+		{[]string{"epigraph", "cite"}, false},
+		{[]string{"section"}, false},
+	}
+	for _, tt := range tests {
+		if got := isInside(tt.path, "epigraph"); got != tt.want {
+			t.Errorf("isInside(%q, \"epigraph\") = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+
+	// ParseBook asks it with an empty path for a tag at the root.
+	for _, fb2 := range []string{`<p>x</p>`, `<text-author>x</text-author>`} {
+		_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(fb2)), true)
+		if err != nil || len(lines) != 0 {
+			t.Errorf("%s: lines %+v, error %v; want none", fb2, lines, err)
+		}
+	}
 }

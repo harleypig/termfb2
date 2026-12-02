@@ -10,7 +10,7 @@ import (
 // wrapped returns the rows wrap makes of text, as text.
 func wrapped(text string, first, rest int) []string {
 	var out []string
-	for _, sp := range wrap(text, first, rest, terminalCells) {
+	for _, sp := range wrap(text, first, rest, TerminalCells) {
 		out = append(out, text[sp.Start:sp.End])
 	}
 	return out
@@ -71,7 +71,7 @@ func TestWrapProperties(t *testing.T) {
 		first, rest := 2+rng.IntN(15), 2+rng.IntN(15)
 
 		t.Run(fmt.Sprintf("%d", run), func(t *testing.T) {
-			checkWrap(t, text, first, rest, wrap(text, first, rest, terminalCells))
+			checkWrap(t, text, first, rest, wrap(text, first, rest, TerminalCells))
 		})
 	}
 }
@@ -94,14 +94,14 @@ func checkWrap(t *testing.T, text string, first, rest int, spans []Span) {
 		if strings.HasPrefix(row, " ") || strings.HasSuffix(row, " ") {
 			t.Fatalf("wrap(%q, %d, %d): row %d is %q", text, first, rest, k, row)
 		}
-		if w := cellsOf(row, terminalCells); w > room {
+		if w := cellsOf(row, TerminalCells); w > room {
 			t.Fatalf("wrap(%q, %d, %d): row %d %q takes %d cells, room %d", text, first, rest, k, row, w, room)
 		}
 		// the row ends where a character of its word ends
 		wordStart := strings.LastIndexByte(text[:sp.End], ' ') + 1
 		end := wordStart
 		for end < sp.End {
-			size, _ := terminalCells(text[end : strings.IndexByte(text[end:]+" ", ' ')+end])
+			size, _ := TerminalCells(text[end : strings.IndexByte(text[end:]+" ", ' ')+end])
 			end += size
 		}
 		if end != sp.End {

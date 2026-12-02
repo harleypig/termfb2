@@ -1,6 +1,8 @@
 package fb2text
 
 import (
+	"os"
+	"strconv"
 	"unicode"
 	"unicode/utf8"
 
@@ -14,11 +16,33 @@ import (
 // text it returns 0, 0.
 type measure func(text string) (size, cells int)
 
-// terminalCells is the measure the formatter uses: the clusters and widths
-// of displaywidth, which the display counts with as well, except that a
-// control character takes one cell, because the display draws a space for
-// it.
-func terminalCells(text string) (size, cells int) {
+// TerminalCells tells how text begins on a terminal: the number of bytes of
+// its first character as the terminal draws it, and the cells that
+// character takes (see measure). It is the measure the formatter uses, and
+// the one to count with wherever text has to fit the rows the formatter
+// makes. Characters and widths are those of displaywidth, which the display
+// counts with as well, except that a control character takes one cell,
+// because the display draws a space for it.
+func TerminalCells(text string) (size, cells int) {
+	return measureWith(cellOptions, text)
+}
+
+// cellOptions are the widths TerminalCells counts with. A character of
+// ambiguous width (Cyrillic, Greek, many symbols) takes two cells where the
+// environment variable RUNEWIDTH_EASTASIAN says so, because the display
+// then counts it so.
+var cellOptions = displaywidth.Options{EastAsianWidth: ambiguousIsWide(os.Getenv("RUNEWIDTH_EASTASIAN"))}
+
+// ambiguousIsWide reads a value of RUNEWIDTH_EASTASIAN the way the display's
+// library (github.com/charmbracelet/x/ansi) reads it: what strconv.ParseBool
+// takes as true is on, anything else is off.
+func ambiguousIsWide(value string) bool {
+	wide, _ := strconv.ParseBool(value)
+	return wide
+}
+
+// measureWith is TerminalCells with the widths of options.
+func measureWith(options displaywidth.Options, text string) (size, cells int) {
 	if text == "" {
 		return 0, 0
 	}
@@ -29,7 +53,7 @@ func terminalCells(text string) (size, cells int) {
 		return 1, 1
 	}
 
-	g := displaywidth.StringGraphemes(text)
+	g := options.StringGraphemes(text)
 	g.Next()
 	cluster := g.Value()
 	if r, _ := utf8.DecodeRuneInString(cluster); unicode.IsControl(r) {

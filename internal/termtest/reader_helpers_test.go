@@ -122,8 +122,8 @@ func openReader(t *testing.T, name string, opts readerOptions) *readerView {
 	}
 	r.Info, r.Lines = readerFormat(t, r.Path, r.Width, opts.Justify)
 	for i, line := range r.Lines {
-		if utf8.RuneCountInString(line) > r.Width {
-			t.Fatalf("%s has a line wider than %d characters (line %d, %q; see #49): use another terminal size for this test",
+		if cellWidth(line) > r.Width {
+			t.Fatalf("%s has a line wider than %d cells (line %d, %q), which the formatter does not make since #49",
 				name, r.Width, i+1, line)
 		}
 	}

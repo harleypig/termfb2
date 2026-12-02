@@ -2,14 +2,17 @@ package tui
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termfb2/internal/common"
 	"github.com/harleypig/termfb2/internal/confirm"
+	"github.com/harleypig/termfb2/internal/fb2text"
 )
 
 // askAbout opens the standard library in a terminal of this size and asks
@@ -197,10 +200,33 @@ func TestQuestionWithALongTitle(t *testing.T) {
 		return s
 	}
 
-	// The layout counts characters and not cells (issue #49), so a line
-	// with characters of two cells can be longer than the window has room
-	// for. It is cut there: the frame is whole.
-	ask("The Life and Opinions of Tristram Shandy, Gentleman, in 宽字符宽字符宽字符宽字符 Volumes")
+	// The layout counts cells (issue #49): a line with characters of two
+	// cells, or with combining marks, is shown whole, and the frame of the
+	// window is right after it, where the layout puts it.
+	for _, title := range []string{
+		"The Life and Opinions of Tristram Shandy, Gentleman, in 宽字符宽字符宽字符宽字符 Volumes",
+		strings.Repeat("宽字符", 12),
+		"Cafe\u0301 nai\u0308ve o\u0302 and Cafe\u0301 nai\u0308ve o\u0302 again",
+	} {
+		s := ask(title)
+		layout := confirm.RemoveBook(title, 40, 20)
+		buf := s.laidOut()
+		for i, line := range layout.Lines {
+			y := layout.Y + 2 + i
+			var row strings.Builder
+			for x := layout.X + 2; x < layout.X+layout.Width-2; x++ {
+				if cell := buf.CellAt(x, y); cell != nil {
+					row.WriteString(cell.Content)
+				}
+			}
+			if got, want := strings.TrimRight(row.String(), " "), confirm.LineText(line); got != want {
+				t.Errorf("%q: row %d of the question is %q, want %q", title, i, got, want)
+			}
+			if cell := buf.CellAt(layout.X+layout.Width-1, y); cell == nil || cell.Content != frameVertical {
+				t.Errorf("%q: row %d of the question does not end with the frame at cell %d", title, i, layout.X+layout.Width-1)
+			}
+		}
+	}
 
 	s := ask("The <c:red>Life\u009b2J and Opinions of Tristram Shandy, Gentleman, in Nine Volumes")
 
@@ -540,5 +566,47 @@ func TestQuestionIgnoresPastedText(t *testing.T) {
 	s.press("Escape")
 	if got := s.title(); got != "Book list []" || len(s.records()) != 5 {
 		t.Errorf("after the question the title is %q and the library has %d records", got, len(s.records()))
+	}
+}
+
+// The rows of a book and the lines of the confirmation are counted with
+// fb2text.TerminalCells, and the display lays them out with its library's
+// count. The two agree, also where RUNEWIDTH_EASTASIAN makes a character of
+// ambiguous width (Cyrillic, Greek, many symbols) take two cells: the
+// library reads that variable once, when the program starts, so the test
+// runs itself again with it set.
+func TestCellsAgreeWithTheDisplay(t *testing.T) {
+	texts := []string{
+		"Bleak House",
+		"Война и мир",
+		"Ὀδύσσεια",
+		"± § ° ½ ×",
+		"紅樓夢",
+		"Cafe\u0301 nai\u0308ve",
+	}
+	for _, text := range texts {
+		cells := 0
+		for rest := text; rest != ""; {
+			size, w := fb2text.TerminalCells(rest)
+			cells += w
+			rest = rest[size:]
+		}
+		for name, method := range map[string]ansi.Method{"WcWidth": ansi.WcWidth, "GraphemeWidth": ansi.GraphemeWidth} {
+			if want := method.StringWidth(text); cells != want {
+				t.Errorf("RUNEWIDTH_EASTASIAN=%q: %q is %d cells, the display counts %d (%s)",
+					os.Getenv("RUNEWIDTH_EASTASIAN"), text, cells, want, name)
+			}
+		}
+	}
+	if os.Getenv("TERMFB2_CELLS_AGAIN") != "" {
+		return
+	}
+
+	for _, value := range []string{"1", "true", "0", "yes"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestCellsAgreeWithTheDisplay$", "-test.count=1")
+		cmd.Env = append(os.Environ(), "TERMFB2_CELLS_AGAIN=1", "RUNEWIDTH_EASTASIAN="+value)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("with RUNEWIDTH_EASTASIAN=%s: %v\n%s", value, err, out)
+		}
 	}
 }

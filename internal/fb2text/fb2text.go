@@ -161,7 +161,7 @@ func extension(name string) string {
 //	Justify("a b c d", 8) == "a b c  d"
 //	Justify("abcde", 10)  == "abcde"
 func Justify(s string, maxWidth int) string {
-	extra := maxWidth - cellsOf(s, terminalCells)
+	extra := maxWidth - cellsOf(s, TerminalCells)
 	gaps := strings.Count(s, " ")
 	if extra <= 0 || gaps == 0 {
 		return s
@@ -225,6 +225,7 @@ func isInline(tag string) bool {
 
 func isInside(path []string, sectionName string) bool {
 	n := len(path) - 1
+	// A tag at the root of the file; the loop below would say the same.
 	if n < 0 {
 		return false
 	}
@@ -523,8 +524,9 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 			}
 			tags = append(tags, se.Name.Local)
 		case xml.EndElement:
-			// The decoder reports an end tag that does not match; this
-			// keeps the bookkeeping safe if it ever does not.
+			// No input reaches this: the strict decoder refuses an end tag
+			// that does not match first. It keeps tags safe if it ever
+			// does not.
 			if len(tags) == 0 || tags[len(tags)-1] != se.Name.Local {
 				return binfo, lines, &DamagedError{Err: fmt.Errorf("unexpected end tag </%s>", se.Name.Local)}
 			}
@@ -600,7 +602,7 @@ func epiMaxWidth(parsed []Line, lineStart int) int {
 			break
 		}
 
-		if w := cellsOf(line.Text, terminalCells); w > maxWidth {
+		if w := cellsOf(line.Text, TerminalCells); w > maxWidth {
 			maxWidth = w
 		}
 
@@ -613,7 +615,7 @@ func epiMaxWidth(parsed []Line, lineStart int) int {
 // center puts s in the middle of width terminal cells. If the spaces
 // cannot be split evenly, the extra one goes to the right.
 func center(s string, width int) string {
-	remains := width - cellsOf(s, terminalCells)
+	remains := width - cellsOf(s, TerminalCells)
 	if remains <= 0 {
 		return s
 	}
@@ -659,7 +661,7 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 		case Title:
 			inEpi = false
 			s := line.Text
-			if cellsOf(s, terminalCells) <= maxWidth {
+			if cellsOf(s, TerminalCells) <= maxWidth {
 				formatted = append(formatted, center(s, maxWidth))
 			} else {
 				formatted = append(formatted, rows(s, maxWidth, maxWidth, false)...)
