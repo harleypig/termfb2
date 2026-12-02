@@ -24,6 +24,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Reader: two pages side by side, like an open book, when the text is at least 160 columns wide. The text runs down the left page and on at the top of the right one. A page key moves by both pages, a click on the left page turns back and on the right page turns on, `c` copies both pages, and the place in the book is the same with one page and with two
 - [+] Setting `readerPages = auto | one | two` (or `-o readerPages=…`). `auto`, the default, shows two pages from 160 columns of text; `one` always shows one page; `two` shows two wherever both fit
 - [*] In a terminal too small to show the book, the reader no longer counts the hidden text as read: the title no longer reaches 100% because of it, and closing there no longer marks the book as read to its end or completed
+- [+] Setting `readerMaxWidth = <columns>` (or `-o readerMaxWidth=…`) caps the width of a page in the reader: a page that would be wider is set in the middle of the window, and two pages are set there together with the gap between them as before; a click in a margin is a click on the page next to it. `0` or no value means no limit (the default); a value below 20, or one that is not a number, is reported and changes nothing. With two pages in an odd width, a click in the one spare column right of the right page now turns the page on; before, it did nothing
 
 ## 0.8.0 (2026-12-02)
 

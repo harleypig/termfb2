@@ -24,7 +24,7 @@ func TestTwoPagesKeepAPlaceInsideAParagraph(t *testing.T) {
 				book := unevenBook(t)
 
 				s, view := startAt(t, confDir, book, useDb, w[0])
-				if pages, _ := PageLayout(s.conf.Pages, w[0]); view.Pages != pages {
+				if pages, _ := PageLayout(s.conf.Pages, w[0], s.conf.MaxPageWidth); view.Pages != pages {
 					t.Fatalf("at %d: %d pages, want %d", w[0], view.Pages, pages)
 				}
 				// line 10 is in the long first paragraph at 98 and at 100
