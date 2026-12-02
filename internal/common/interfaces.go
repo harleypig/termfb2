@@ -60,20 +60,9 @@ type BookDb interface {
 	FilteredBooks() []BookRecord
 	Books() []BookRecord
 	DeleteBookByIndex(index int) error
-	UpdateBookInDb(bookPath string, position, length int, atEnd bool, bookInfo *BookRecord) error
+	SaveBookPlace(bookPath string, position, length int, lastShown, completed bool, bookInfo *BookRecord) error
 	SetSortMode(field string, asc bool)
 	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)
 	MergeBooks(paths []string, newPath string) error
-}
-
-// PlaceSaver is a BookDb that tells apart, when it saves the place of a book,
-// that its last line is on the screen (lastShown) and that it is completed.
-// A book that fits the reader shows its last line as soon as it is opened,
-// but it is completed only once a key has moved or tried to move in it.
-//
-// TODO: fold SaveBookPlace into BookDb, in place of UpdateBookInDb, once the
-// tests that implement and call BookDb can be changed with it (issue #112).
-type PlaceSaver interface {
-	SaveBookPlace(bookPath string, position, length int, lastShown, completed bool, bookInfo *BookRecord) error
 }

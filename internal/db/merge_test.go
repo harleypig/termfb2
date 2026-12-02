@@ -45,8 +45,8 @@ func TestMergeBooksMovesOneRecord(t *testing.T) {
 	checkTitles(t, "after", d.FilteredBooks(), "Dandelion Wine", "Childhood's End", "Foundation")
 
 	// a later update goes to the record under its new path
-	if err := d.UpdateBookInDb(newPath, 60, 100, false, nil); err != nil {
-		t.Fatalf("UpdateBookInDb: %v", err)
+	if err := d.SaveBookPlace(newPath, 60, 100, false, false, nil); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
 	}
 	if got, _ := openDb(t, dir).BookByFilePath(newPath); got.LineLast != 60 || got.Id != before.Id {
 		t.Errorf("record after the update = %+v, want line 60 and ID %s", got, before.Id)

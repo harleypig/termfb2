@@ -121,12 +121,6 @@ func (db *FileDb) ReadDatabase() error {
 	return nil
 }
 
-// UpdateBookInDb saves the reading position of a book, as SaveBookPlace
-// does, for a book that is completed when it is at its end (atEnd).
-func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, atEnd bool, bookInfo *common.BookRecord) error {
-	return db.SaveBookPlace(bookPath, pos, length, atEnd, atEnd, bookInfo)
-}
-
 // SaveBookPlace saves the reading position of a book, adding the book to the
 // library, with the details from bookInfo, if it is not there yet. Of a book
 // that is already in the library, only the number of the book in its series
