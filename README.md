@@ -57,6 +57,8 @@ go test -run '^$' -fuzz '^FuzzParseBook$' -fuzztime 60s -fuzzminimizetime 0 ./in
 
 `-fuzzminimizetime 0` keeps the fuzzer from spending its time making each new input smaller. An input that fails is written to `testdata/fuzz/<test name>/` in the package.
 
+To run the tests as CI does, use `go test -race -shuffle=on ./...`; the terminal tests need tmux and run with `go test -tags terminal ./internal/termtest`. `scripts/ci/clean-run.sh` runs the tests so that one that writes outside its temporary directories (into the home directory or next to the test binary) fails, and `GOARCH=386 go vet ./...` checks that the tests build for 32 bits. The `Test` job of a pull request shows the coverage of each package beside that of the default branch and marks a package whose coverage went down; that does not fail the check. A helper that the tests of more than one package use lives in `internal/testsupport`, and `scripts/ci/duplicate-helpers.sh` finds one that is defined twice.
+
 # Application arguments
 ```
 termfb2 [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
