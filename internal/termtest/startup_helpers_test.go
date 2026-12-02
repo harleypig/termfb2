@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Helpers of the tests for start-up, exit and what is saved.
@@ -133,7 +133,7 @@ type shell struct {
 	Dir string
 }
 
-// StartProgram runs a termfb2 binary, which need not be the one under test
+// StartProgram runs a termreader binary, which need not be the one under test
 // in its usual place, with the given arguments in a ShellSession.
 func StartProgram(t *testing.T, opts ShellOptions, program string, args ...string) *ShellSession {
 	t.Helper()
@@ -255,7 +255,7 @@ func (s *ShellSession) ExpectCleanFailure(wantCode int, wantInStderr ...string) 
 		s.t.Errorf("exit code = %d, want %d", code, wantCode)
 	}
 	stderr := s.Stderr()
-	if !strings.HasPrefix(stderr, "termfb2: ") {
+	if !strings.HasPrefix(stderr, "termreader: ") {
 		s.t.Errorf("standard error = %q, want a message that starts with the name of the program", stderr)
 	}
 	for _, want := range wantInStderr {
@@ -359,7 +359,7 @@ func CopyBinary(t *testing.T, dir string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "termfb2")
+	path := filepath.Join(dir, "termreader")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

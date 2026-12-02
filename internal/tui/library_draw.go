@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // How the library is drawn: the table, cell for cell, and the line under it.

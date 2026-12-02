@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The output for whole books is checked against golden files in

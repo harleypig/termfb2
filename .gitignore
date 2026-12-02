@@ -13,10 +13,10 @@
 # Project-local glide cache, RE: https://github.com/Masterminds/glide/issues/736
 .glide/
 last
-termfb2.conf
+termreader.conf
 
 # Built binary (non-Windows)
-/termfb2
+/termreader
 
 # Coverage reports
 coverage.out

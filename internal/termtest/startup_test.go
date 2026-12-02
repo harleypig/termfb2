@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // How the reader starts: which book it opens, what it says when it cannot,
@@ -145,7 +145,7 @@ func TestStartupWithoutArgumentReopensLastBook(t *testing.T) {
 func TestStartupWithoutArgumentAndNothingSaved(t *testing.T) {
 	s := StartProgram(t, ShellOptions{}, binary)
 
-	s.ExpectCleanFailure(2, "termfb2: no book to open", "Usage: termfb2 [-config-dir DIR] [-o NAME=VALUE]... [BOOK]")
+	s.ExpectCleanFailure(2, "termreader: no book to open", "Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]")
 	expectNothingSaved(t, s.ConfDir)
 	s.ExpectTerminalGivenBack()
 }
@@ -218,7 +218,7 @@ func TestStartupFileThatCannotBeOpened(t *testing.T) {
 			path := test.make(t, dir)
 			s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, path)
 
-			s.ExpectCleanFailure(1, "termfb2: cannot open book "+path+": "+test.reason)
+			s.ExpectCleanFailure(1, "termreader: cannot open book "+path+": "+test.reason)
 			if lines := strings.Count(s.Stderr(), "\n"); lines != 1 {
 				t.Errorf("the message has %d lines, want one:\n%s", lines, s.Stderr())
 			}
@@ -295,7 +295,7 @@ func TestStartupFileThatIsNotABook(t *testing.T) {
 
 			// Since #50 the book is read before the UI starts, so the
 			// terminal is not touched at all; the screen is clean.
-			s.ExpectCleanFailure(1, "termfb2: cannot open book "+path+": "+test.reason)
+			s.ExpectCleanFailure(1, "termreader: cannot open book "+path+": "+test.reason)
 			if lines := strings.Count(s.Stderr(), "\n"); lines != 1 {
 				t.Errorf("the message has %d lines, want one:\n%s", lines, s.Stderr())
 			}
@@ -416,13 +416,13 @@ func expectSavedIn(t *testing.T, confDir, storedName string) {
 }
 
 func TestStartupConfigDir(t *testing.T) {
-	t.Run("TERMFB2_CONFIG_DIR", func(t *testing.T) {
+	t.Run("TERMREADER_CONFIG_DIR", func(t *testing.T) {
 		dir := t.TempDir()
 		home := filepath.Join(dir, "home")
 		envDir := filepath.Join(dir, "from-env")
 		book := Book(t, dir, "english.fb2")
 
-		// Start sets TERMFB2_CONFIG_DIR to ConfDir.
+		// Start sets TERMREADER_CONFIG_DIR to ConfDir.
 		s := Start(t, Options{Dir: dir, ConfDir: envDir, Env: []string{"HOME=" + home}}, book)
 		readAndQuit(t, s)
 
@@ -430,7 +430,7 @@ func TestStartupConfigDir(t *testing.T) {
 		expectNoDir(t, filepath.Join(home, ".rionnag"))
 	})
 
-	t.Run("-config-dir wins over TERMFB2_CONFIG_DIR", func(t *testing.T) {
+	t.Run("-config-dir wins over TERMREADER_CONFIG_DIR", func(t *testing.T) {
 		dir := t.TempDir()
 		home := filepath.Join(dir, "home")
 		envDir := filepath.Join(dir, "from-env")
@@ -451,7 +451,7 @@ func TestStartupConfigDir(t *testing.T) {
 		home := filepath.Join(dir, "home")
 		book := Book(t, dir, "english.fb2")
 
-		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, Env: []string{"HOME=" + home, "TERMFB2_CONFIG_DIR="}}},
+		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, Env: []string{"HOME=" + home, "TERMREADER_CONFIG_DIR="}}},
 			"cd "+quote(dir)+" && "+shellLine(binary, "-config-dir", "settings/here", "english.fb2"))
 		readAndQuit(t, s.Session)
 
@@ -468,9 +468,9 @@ func TestStartupConfigDir(t *testing.T) {
 		}
 		book := Book(t, dir, "english.fb2")
 
-		// An empty TERMFB2_CONFIG_DIR is the same as none. (On Windows the
+		// An empty TERMREADER_CONFIG_DIR is the same as none. (On Windows the
 		// home directory is USERPROFILE.)
-		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "USERPROFILE=" + home, "TERMFB2_CONFIG_DIR="}}, book)
+		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "USERPROFILE=" + home, "TERMREADER_CONFIG_DIR="}}, book)
 		readAndQuit(t, s)
 
 		expectSavedIn(t, oldDir, book)
@@ -483,16 +483,16 @@ func TestStartupConfigDir(t *testing.T) {
 		system := filepath.Join(dir, "system")
 		book := Book(t, dir, "english.fb2")
 
-		env := []string{"HOME=" + home, "USERPROFILE=" + home, "TERMFB2_CONFIG_DIR="}
+		env := []string{"HOME=" + home, "USERPROFILE=" + home, "TERMREADER_CONFIG_DIR="}
 		for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
 			env = append(env, name+"="+filepath.Join(system, name))
 		}
-		dataDir := filepath.Join(system, "XDG_DATA_HOME", "termfb2")
+		dataDir := filepath.Join(system, "XDG_DATA_HOME", "termreader")
 		switch runtime.GOOS {
 		case "windows":
-			dataDir = filepath.Join(system, "LocalAppData", "termfb2")
+			dataDir = filepath.Join(system, "LocalAppData", "termreader")
 		case "darwin":
-			dataDir = filepath.Join(home, "Library", "Application Support", "termfb2")
+			dataDir = filepath.Join(home, "Library", "Application Support", "termreader")
 		}
 
 		s := Start(t, Options{Dir: dir, Env: env}, book)
@@ -503,12 +503,42 @@ func TestStartupConfigDir(t *testing.T) {
 		expectNoDir(t, s.ConfDir)
 	})
 
+	t.Run("neither, an installation from before the rename: termfb2 in the system's directory for data", func(t *testing.T) {
+		dir := t.TempDir()
+		home := filepath.Join(dir, "home")
+		system := filepath.Join(dir, "system")
+		book := Book(t, dir, "english.fb2")
+
+		env := []string{"HOME=" + home, "USERPROFILE=" + home, "TERMREADER_CONFIG_DIR="}
+		for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+			env = append(env, name+"="+filepath.Join(system, name))
+		}
+		dataBase := filepath.Join(system, "XDG_DATA_HOME")
+		switch runtime.GOOS {
+		case "windows":
+			dataBase = filepath.Join(system, "LocalAppData")
+		case "darwin":
+			dataBase = filepath.Join(home, "Library", "Application Support")
+		}
+		oldDir := filepath.Join(dataBase, "termfb2")
+		if err := os.MkdirAll(oldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		s := Start(t, Options{Dir: dir, Env: env}, book)
+		readAndQuit(t, s)
+
+		expectSavedIn(t, oldDir, book)
+		expectNoDir(t, filepath.Join(dataBase, "termreader"))
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
+	})
+
 	t.Run("the settings are read from it", func(t *testing.T) {
 		dir := t.TempDir()
 		optionDir := filepath.Join(dir, "from-option")
 		book := Book(t, dir, "english.fb2")
 		// justify = 1 spreads the words of a full line over the whole width
-		testsupport.WriteFile(t, filepath.Join(optionDir, "termfb2.conf"), []byte("justify = 1\n"))
+		testsupport.WriteFile(t, filepath.Join(optionDir, "termreader.conf"), []byte("justify = 1\n"))
 
 		justified := Start(t, Options{Dir: dir}, "-config-dir", optionDir, book)
 		justified.WaitTitle("The Golden Sample")
@@ -534,10 +564,10 @@ func TestStartupPortableMode(t *testing.T) {
 		dir = filepath.Join(top, "portable")
 		home = filepath.Join(top, "home")
 		program = CopyBinary(t, dir)
-		testsupport.WriteFile(t, filepath.Join(dir, "termfb2.conf"), []byte("# kept next to the program\n"))
+		testsupport.WriteFile(t, filepath.Join(dir, "termreader.conf"), []byte("# kept next to the program\n"))
 		opts = ShellOptions{Options: Options{
 			Dir: dir, ConfDir: dir,
-			Env: []string{"TERMFB2_CONFIG_DIR=", "HOME=" + home},
+			Env: []string{"TERMREADER_CONFIG_DIR=", "HOME=" + home},
 		}}
 		return dir, program, home, opts
 	}
@@ -593,7 +623,7 @@ func TestStartupPortableMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		opts.Dir, opts.ConfDir = moved, moved
-		s = StartProgram(t, opts, filepath.Join(moved, "termfb2"))
+		s = StartProgram(t, opts, filepath.Join(moved, "termreader"))
 		s.WaitTitle(goldenTitle(3))
 		if code := s.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
@@ -629,7 +659,7 @@ func TestStartupPortableMode(t *testing.T) {
 
 	t.Run("without the configuration file it is not portable", func(t *testing.T) {
 		dir, program, home, opts := portable(t)
-		if err := os.Remove(filepath.Join(dir, "termfb2.conf")); err != nil {
+		if err := os.Remove(filepath.Join(dir, "termreader.conf")); err != nil {
 			t.Fatal(err)
 		}
 		// an earlier installation in the home directory, so that what is

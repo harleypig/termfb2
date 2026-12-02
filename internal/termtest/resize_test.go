@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // Resizing the terminal while the program runs.

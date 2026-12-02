@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // The list of the library: what its columns are and what order it is in.

@@ -2,8 +2,8 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/harleypig/termfb2/internal/app"
-	"github.com/harleypig/termfb2/internal/confirm"
+	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/confirm"
 )
 
 // The question whether to remove a book from the library: a window over the

@@ -15,10 +15,10 @@
 ## earlier line set it to.
 ##
 ## To change an option for one start only, give it on the command line:
-## termfb2 -o useDb=0 -o "textColor=bold white" book.fb2
+## termreader -o useDb=0 -o "textColor=bold white" book.fb2
 ##
 ## Where this file is decides whether the reader is portable, not what
-## is in it: a termfb2.conf next to the executable makes it portable.
+## is in it: a termreader.conf next to the executable makes it portable.
 ## Uncommented, the options below turn the library off, justify the text
 ## and show white text on a black background.
 

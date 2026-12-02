@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 type manifestItem struct {

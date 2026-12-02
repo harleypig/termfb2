@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // Tests reopen the database (InitDb on the same directory) before checking

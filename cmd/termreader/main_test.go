@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/app"
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/db"
+	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/db"
 )
 
 func TestReportErrorNoBook(t *testing.T) {
@@ -25,10 +25,10 @@ func TestReportErrorNoBook(t *testing.T) {
 	if code != exitUsage {
 		t.Errorf("exit code = %d, want %d", code, exitUsage)
 	}
-	if got, want := out.String(), "termfb2: no book to open\n\n"+usageText; got != want {
+	if got, want := out.String(), "termreader: no book to open\n\n"+usageText; got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
-	if !strings.Contains(usageText, "Usage: termfb2") {
+	if !strings.Contains(usageText, "Usage: termreader") {
 		t.Errorf("usage text %q does not show how to start the application", usageText)
 	}
 	// the usage line names every option (-o was missing from it)
@@ -76,7 +76,7 @@ func TestReportErrorBadFile(t *testing.T) {
 			t.Errorf("%s: exit code = %d, want %d", path, code, exitError)
 		}
 		got := out.String()
-		if !strings.HasPrefix(got, "termfb2: cannot open book "+path+": ") || !strings.HasSuffix(got, "\n") ||
+		if !strings.HasPrefix(got, "termreader: cannot open book "+path+": ") || !strings.HasSuffix(got, "\n") ||
 			strings.Count(got, "\n") != 1 {
 			t.Errorf("%s: output = %q, want one line that names the book", path, got)
 		}
@@ -106,7 +106,7 @@ func TestLibraryWarning(t *testing.T) {
 	if code := reportError(&out, fatal); code != exitError {
 		t.Errorf("exit code = %d, want %d", code, exitError)
 	}
-	if got, want := out.String(), "termfb2: cannot read the library: access denied\n"; got != want {
+	if got, want := out.String(), "termreader: cannot read the library: access denied\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
 }
@@ -135,7 +135,7 @@ func TestShowOldHomeNoticeOnce(t *testing.T) {
 
 	var out strings.Builder
 	showOldHomeNotice(&out, mustInitConfigIn(t, ""))
-	if !strings.HasPrefix(out.String(), "termfb2: note: ") || !strings.Contains(out.String(), oldHome) {
+	if !strings.HasPrefix(out.String(), "termreader: note: ") || !strings.Contains(out.String(), oldHome) {
 		t.Errorf("note = %q", out.String())
 	}
 

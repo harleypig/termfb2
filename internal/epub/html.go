@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 const noBreakSpace = 0xa0

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A book whose file ends in the middle of its text is shown up to there, and
@@ -36,7 +36,7 @@ func TestDamagedBookSaysSo(t *testing.T) {
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	want := "termfb2: the book " + book + " is damaged and its text ends early: XML syntax error on line 43: unexpected EOF\n"
+	want := "termreader: the book " + book + " is damaged and its text ends early: XML syntax error on line 43: unexpected EOF\n"
 	if got := s.Stderr(); got != want {
 		t.Errorf("standard error = %q, want %q", got, want)
 	}

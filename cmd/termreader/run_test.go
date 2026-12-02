@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/app"
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/db"
+	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/db"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // How the program starts and ends: run with a fake UI, so that no terminal
@@ -40,7 +40,7 @@ func (ui *fakeUI) run(conf *cf.Config, _ *app.Session, book *app.Book) error {
 }
 
 // runWith runs the program with args and a fake UI that returns uiErr. A
-// test that does not give -config-dir clears TERMFB2_CONFIG_DIR first.
+// test that does not give -config-dir clears TERMREADER_CONFIG_DIR first.
 func runWith(t *testing.T, uiErr error, args ...string) (code int, stderr string, ui *fakeUI) {
 	t.Helper()
 	ui = &fakeUI{err: uiErr}
@@ -90,11 +90,11 @@ func TestRunUsage(t *testing.T) {
 		{"-config-dir without a value", []string{"-config-dir"}, exitUsage,
 			"flag needs an argument: -config-dir\n" + usageText},
 		{"too many arguments", []string{"a.fb2", "b.fb2"}, exitUsage,
-			"termfb2: too many arguments: only one book can be opened\n\n" + usageText},
+			"termreader: too many arguments: only one book can be opened\n\n" + usageText},
 		{"a flag after the book", []string{"a.fb2", "-config-dir", "dir"}, exitUsage,
-			"termfb2: too many arguments: only one book can be opened\n\n" + usageText},
+			"termreader: too many arguments: only one book can be opened\n\n" + usageText},
 		{"no argument and no last book", []string{"-config-dir", "@empty"}, exitUsage,
-			"termfb2: no book to open\n\n" + usageText},
+			"termreader: no book to open\n\n" + usageText},
 	}
 
 	for _, test := range tests {
@@ -177,7 +177,7 @@ func TestRunBookCannotBeRead(t *testing.T) {
 				path := testsupport.WriteFile(t, filepath.Join(dir, "paper.pdf"), []byte("%PDF-1.7\n"))
 				return path, path
 			},
-			reason: func(*testing.T, string) string { return "it is a PDF document; termfb2 reads FB2 and EPUB books" },
+			reason: func(*testing.T, string) string { return "it is a PDF document; termreader reads FB2 and EPUB books" },
 		},
 		{
 			name: "archive without a book",
@@ -240,7 +240,7 @@ func TestRunBookCannotBeRead(t *testing.T) {
 			if code != exitError {
 				t.Errorf("exit code = %d, want %d", code, exitError)
 			}
-			want := "termfb2: cannot open book " + book + ": " + test.reason(t, book)
+			want := "termreader: cannot open book " + book + ": " + test.reason(t, book)
 			if test.startOnly {
 				if !strings.HasPrefix(stderr, want) || strings.Count(stderr, "\n") != 1 || !strings.HasSuffix(stderr, "\n") {
 					t.Errorf("standard error = %q, want one line that starts with %q", stderr, want)
@@ -315,8 +315,8 @@ func TestRunConfigDir(t *testing.T) {
 		want   string // "option" or "env"
 	}{
 		{"-config-dir", true, false, "option"},
-		{"TERMFB2_CONFIG_DIR", false, true, "env"},
-		{"-config-dir wins over TERMFB2_CONFIG_DIR", true, true, "option"},
+		{"TERMREADER_CONFIG_DIR", false, true, "env"},
+		{"-config-dir wins over TERMREADER_CONFIG_DIR", true, true, "option"},
 	}
 
 	for _, test := range tests {
@@ -357,7 +357,7 @@ func TestRunConfigDirCannotBeFound(t *testing.T) {
 	if code != exitError {
 		t.Errorf("exit code = %d, want %d", code, exitError)
 	}
-	want := fmt.Sprintf("termfb2: cannot find a directory for the settings: no home directory (%v) "+
+	want := fmt.Sprintf("termreader: cannot find a directory for the settings: no home directory (%v) "+
 		"and no current directory (%v); use -config-dir or %s\n", homeErr, cwdErr, cf.ConfigDirEnv)
 	if stderr != want {
 		t.Errorf("standard error = %q, want %q", stderr, want)
@@ -382,7 +382,7 @@ func TestRunLibraryCannotBeRead(t *testing.T) {
 		t.Errorf("exit code = %d, want %d", code, exitError)
 	}
 	libDir := filepath.Join(confDir, "book.db", "books")
-	if !strings.HasPrefix(stderr, "termfb2: cannot read the library: ") || !strings.Contains(stderr, libDir) ||
+	if !strings.HasPrefix(stderr, "termreader: cannot read the library: ") || !strings.Contains(stderr, libDir) ||
 		strings.Count(stderr, "\n") != 1 || !strings.HasSuffix(stderr, "\n") {
 		t.Errorf("standard error = %q, want one line about the library in %s", stderr, libDir)
 	}
@@ -397,7 +397,7 @@ func TestRunEnd(t *testing.T) {
 	// A damaged book was shown: that is told, and is no failure (issue #117).
 	damagedBook := &app.DamagedBookError{FileName: "cut.fb2", Err: errors.New("unexpected EOF")}
 	otherBook := &app.DamagedBookError{FileName: "other.fb2", Err: errors.New("unexpected EOF")}
-	damagedMsg := "termfb2: the book cut.fb2 is damaged and its text ends early: unexpected EOF\n"
+	damagedMsg := "termreader: the book cut.fb2 is damaged and its text ends early: unexpected EOF\n"
 
 	tests := []struct {
 		name     string
@@ -408,18 +408,18 @@ func TestRunEnd(t *testing.T) {
 		startsUI bool
 	}{
 		{"closed", nil, false, 0, "", true},
-		{"save error", saveErr, false, exitError, "termfb2: cannot save the last file: disk full\n", true},
+		{"save error", saveErr, false, exitError, "termreader: cannot save the last file: disk full\n", true},
 		{"no terminal", noTerminal, false, exitError,
-			"termfb2: cannot start the terminal UI: no terminal to draw on\n", true},
+			"termreader: cannot start the terminal UI: no terminal to draw on\n", true},
 		{"skipped library records", nil, true, 0, "@warning", true},
 		{"skipped library records and a save error", saveErr, true, exitError,
-			"@warning" + "termfb2: cannot save the last file: disk full\n", true},
+			"@warning" + "termreader: cannot save the last file: disk full\n", true},
 		{"damaged book", damagedBook, false, 0, damagedMsg, true},
 		{"two damaged books", app.JoinErrors(damagedBook, otherBook), false, 0,
-			"termfb2: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
+			"termreader: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
 				"the book other.fb2 is damaged and its text ends early: unexpected EOF\n", true},
 		{"damaged book and a save error", app.JoinErrors(damagedBook, saveErr), false, exitError,
-			"termfb2: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
+			"termreader: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
 				"cannot save the last file: disk full\n", true},
 	}
 
@@ -441,7 +441,7 @@ func TestRunEnd(t *testing.T) {
 				t.Errorf("exit code = %d, want %d", code, test.code)
 			}
 			warning := (&db.SkippedRecordsError{Dir: libDir, Files: []string{"corrupt.json"}}).Error()
-			want := strings.ReplaceAll(test.stderr, "@warning", "termfb2: warning: "+warning+"\n")
+			want := strings.ReplaceAll(test.stderr, "@warning", "termreader: warning: "+warning+"\n")
 			if stderr != want {
 				t.Errorf("standard error = %q, want %q", stderr, want)
 			}
@@ -474,8 +474,8 @@ func TestRunOldHomeNotice(t *testing.T) {
 		t.Errorf("exit code %d, UI started %v; want %d and the UI", code, ui.started, exitError)
 	}
 	lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], "termfb2: note: ") || !strings.Contains(lines[0], oldHome) ||
-		lines[1] != "termfb2: cannot save" {
+	if len(lines) != 2 || !strings.HasPrefix(lines[0], "termreader: note: ") || !strings.Contains(lines[0], oldHome) ||
+		lines[1] != "termreader: cannot save" {
 		t.Errorf("standard error = %q, want the note and then the error", stderr)
 	}
 
@@ -504,13 +504,13 @@ func TestRunConfigProblems(t *testing.T) {
 		{"clean configuration", "useDb = 0\njustify = 1\n", nil, 0, ""},
 		{
 			"problems", "textColour = red\njustify = yes\n", nil, 0,
-			"termfb2: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor and justify\n" +
-				"termfb2: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It stays off\n",
+			"termreader: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor and justify\n" +
+				"termreader: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It stays off\n",
 		},
 		{
 			"problems and an error of the UI", "backColor = purple\n", saveErr, exitError,
-			"termfb2: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse; backColor stays as it was\n" +
-				"termfb2: cannot save the last file: disk full\n",
+			"termreader: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse; backColor stays as it was\n" +
+				"termreader: cannot save the last file: disk full\n",
 		},
 	}
 
@@ -522,7 +522,7 @@ func TestRunConfigProblems(t *testing.T) {
 			if err := os.MkdirAll(confDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			file := testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte(test.config))
+			file := testsupport.WriteFile(t, filepath.Join(confDir, "termreader.conf"), []byte(test.config))
 
 			var out bytes.Buffer
 			atStart := "@not started"
@@ -549,11 +549,11 @@ func TestRunConfigProblems(t *testing.T) {
 // before the UI, before the error.
 func TestRunConfigProblemsBeforeAnError(t *testing.T) {
 	confDir := t.TempDir()
-	file := testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("useDb = maybe\n"))
+	file := testsupport.WriteFile(t, filepath.Join(confDir, "termreader.conf"), []byte("useDb = maybe\n"))
 
 	code, stderr, ui := runWith(t, nil, "-config-dir", confDir)
-	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It stays on\n" +
-		"termfb2: no book to open\n\n" + usageText
+	want := "termreader: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It stays on\n" +
+		"termreader: no book to open\n\n" + usageText
 	if code != exitUsage || stderr != want || ui.started {
 		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and %q", code, ui.started, stderr, exitUsage, want)
 	}
@@ -575,11 +575,11 @@ func TestRunOptionFlag(t *testing.T) {
 			true, cf.Colour{Name: cf.ColourGreen}, 0, ""},
 		{"the last one wins", []string{"-o", "justify=1", "-o", "justify=0"}, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
 		{"unknown option", []string{"-o", "justfy=1"}, false, cf.Colour{}, exitUsage,
-			"termfb2: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor and justify\n\n" + usageText},
+			"termreader: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor and justify\n\n" + usageText},
 		{"bad value", []string{"-o", "justify=1", "-o", "useDb=no"}, false, cf.Colour{}, exitUsage,
-			"termfb2: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false\n\n" + usageText},
+			"termreader: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false\n\n" + usageText},
 		{"not an option", []string{"-o", "justify"}, false, cf.Colour{}, exitUsage,
-			"termfb2: -o justify: \"justify\" is not an option: an option is name=value\n\n" + usageText},
+			"termreader: -o justify: \"justify\" is not an option: an option is name=value\n\n" + usageText},
 		{"no value", []string{"-o"}, false, cf.Colour{}, exitUsage, "flag needs an argument: -o\n" + usageText},
 	}
 
@@ -591,7 +591,7 @@ func TestRunOptionFlag(t *testing.T) {
 			if err := os.MkdirAll(confDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("justify = 0\ntextColor = red\n"))
+			testsupport.WriteFile(t, filepath.Join(confDir, "termreader.conf"), []byte("justify = 0\ntextColor = red\n"))
 
 			args := append([]string{"-config-dir", confDir}, test.opts...)
 			if test.name != "no value" {

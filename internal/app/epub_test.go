@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/epub"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/epub"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Which parser reads a file is decided by what is in the file, in ReadBook.
@@ -258,12 +258,12 @@ func TestReadBookOtherFormats(t *testing.T) {
 		message string
 	}{
 		{"PDF", testsupport.TempFile(t, "paper.pdf", []byte("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n")), "a PDF document",
-			": it is a PDF document; termfb2 reads FB2 and EPUB books"},
+			": it is a PDF document; termreader reads FB2 and EPUB books"},
 		{"PDF called .fb2", testsupport.TempFile(t, "paper.fb2", []byte("%PDF-1.4")), "a PDF document", ""},
 		{"DjVu", testsupport.TempFile(t, "scan.djvu", []byte("AT&TFORM\x00\x00\x10\x00DJVMDIRM")), "a DjVu document",
-			": it is a DjVu document; termfb2 reads FB2 and EPUB books"},
+			": it is a DjVu document; termreader reads FB2 and EPUB books"},
 		{"MOBI", testsupport.TempFile(t, "book.mobi", mobi), "a Kindle book (MOBI or AZW)",
-			": it is a Kindle book (MOBI or AZW); termfb2 reads FB2 and EPUB books"},
+			": it is a Kindle book (MOBI or AZW); termreader reads FB2 and EPUB books"},
 		{"AZW3 called .epub", testsupport.TempFile(t, "book.epub", mobi), "a Kindle book (MOBI or AZW)", ""},
 	}
 	for _, tt := range tests {

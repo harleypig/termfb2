@@ -194,13 +194,13 @@ func TestUIImportsFindsThem(t *testing.T) {
 	write("internal/confirm/layout.go", "package confirm\n\nimport . \"github.com/charmbracelet/x/ansi\"\n")
 	write("internal/termtest/screen_test.go", "//go:build terminal\n\npackage termtest\n\nimport `github.com/charmbracelet/x/vt`\n")
 	write("internal/app/draw_windows.go", "package app\n\nimport _ \"github.com/charmbracelet/x/windows\"\n")
-	write("cmd/termfb2/display.go", "package main\n\nimport _ \"charm.land/bubbles/v2/table\"\n")
+	write("cmd/termreader/display.go", "package main\n\nimport _ \"charm.land/bubbles/v2/table\"\n")
 	write("internal/tuiother/other.go", "package tuiother\n\nimport _ \"github.com/charmbracelet/colorprofile\"\n")
 	// not allowed: the libraries that are gone, the display included
 	write("internal/app/logic.go", "package app\n\nimport term \"github.com/nsf/termbox-go\"\n")
 	write("internal/app/logic_test.go", "package app\n\nimport ui \"github.com/VladimirMarkelov/clui\"\n")
 	write("internal/termtest/keys_test.go", "//go:build terminal\n\npackage termtest\n\nimport `github.com/nsf/termbox-go`\n")
-	write("cmd/termfb2/main.go", "package main\n\nimport _ \"github.com/VladimirMarkelov/clui/sub\"\n")
+	write("cmd/termreader/main.go", "package main\n\nimport _ \"github.com/VladimirMarkelov/clui/sub\"\n")
 	write("internal/tui/clui.go", "package tui\n\nimport _ \"github.com/VladimirMarkelov/clui\"\n")
 	write("internal/tui/term_test.go", "package tui\n\nimport _ \"github.com/nsf/termbox-go\"\n")
 	// nothing wrong: other packages, the name in a comment or in a string,
@@ -218,8 +218,8 @@ func TestUIImportsFindsThem(t *testing.T) {
 	write("README.md", "import \"github.com/nsf/termbox-go\"\nimport \"charm.land/bubbletea/v2\"\n")
 
 	want := []string{
-		"cmd/termfb2/display.go: imports charm.land/bubbles/v2/table",
-		"cmd/termfb2/main.go: imports github.com/VladimirMarkelov/clui/sub",
+		"cmd/termreader/display.go: imports charm.land/bubbles/v2/table",
+		"cmd/termreader/main.go: imports github.com/VladimirMarkelov/clui/sub",
 		"internal/app/draw_windows.go: imports github.com/charmbracelet/x/windows",
 		"internal/app/logic.go: imports github.com/nsf/termbox-go",
 		"internal/app/logic_test.go: imports github.com/VladimirMarkelov/clui",

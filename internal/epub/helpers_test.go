@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/fb2text"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The books of the tests are built here, in the code: what is in a test book

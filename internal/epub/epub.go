@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/net/html/charset"
 
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // The errors for a file that cannot be read as an EPUB at all.

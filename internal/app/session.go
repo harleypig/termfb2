@@ -4,9 +4,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/db"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/db"
 )
 
 // Session is the program while it runs, apart from its display: the book

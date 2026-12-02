@@ -1,4 +1,4 @@
-module github.com/harleypig/termfb2
+module github.com/harleypig/termreader
 
 go 1.26.0
 

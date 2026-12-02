@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/harleypig/termfb2/internal/app"
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // The whole screen of the library in a terminal of 60x17: the frame with the

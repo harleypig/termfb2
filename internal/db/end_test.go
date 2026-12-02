@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // A book saved with its last line on the screen of the reader is at its end

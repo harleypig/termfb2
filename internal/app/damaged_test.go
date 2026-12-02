@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A book that is read only in part says so: below its last line in the

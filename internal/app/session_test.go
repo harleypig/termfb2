@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/db"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/db"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
 // Tests for the session: what the display calls, one call for each thing the

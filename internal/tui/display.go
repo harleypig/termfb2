@@ -5,8 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/harleypig/termfb2/internal/app"
-	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // display is what the program shows and what it does with a key or with the

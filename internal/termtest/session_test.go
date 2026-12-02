@@ -22,7 +22,7 @@ const (
 	pollInterval = 40 * time.Millisecond
 )
 
-// binary is the termfb2 program under test, set by TestMain.
+// binary is the termreader program under test, set by TestMain.
 var binary string
 
 func TestMain(m *testing.M) {
@@ -42,19 +42,19 @@ func runTests(m *testing.M) int {
 	}
 	defer cleanup()
 
-	binary = os.Getenv("TERMFB2_BIN")
+	binary = os.Getenv("TERMREADER_BIN")
 	if binary == "" {
-		dir, err := os.MkdirTemp("", "termfb2-bin-")
+		dir, err := os.MkdirTemp("", "termreader-bin-")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 		defer os.RemoveAll(dir)
 
-		binary = filepath.Join(dir, "termfb2"+exeSuffix)
-		build := exec.Command("go", "build", "-o", binary, "../../cmd/termfb2")
+		binary = filepath.Join(dir, "termreader"+exeSuffix)
+		build := exec.Command("go", "build", "-o", binary, "../../cmd/termreader")
 		if out, err := build.CombinedOutput(); err != nil {
-			fmt.Fprintf(os.Stderr, "cannot build termfb2: %v\n%s", err, out)
+			fmt.Fprintf(os.Stderr, "cannot build termreader: %v\n%s", err, out)
 			return 1
 		}
 	}
@@ -63,7 +63,7 @@ func runTests(m *testing.M) int {
 	// installation in the system's directories: these, in place of the ones
 	// of the user who runs the tests. Set after the build, which reads the
 	// go command's own settings from there.
-	system, err := os.MkdirTemp("", "termfb2-system-")
+	system, err := os.MkdirTemp("", "termreader-system-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -76,7 +76,7 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// Session is one run of termfb2 in a terminal of its own.
+// Session is one run of termreader in a terminal of its own.
 type Session struct {
 	t *testing.T
 	// term is the terminal the program runs in.
@@ -100,12 +100,12 @@ type Options struct {
 	Env []string
 	// Wrap are words put before the program on its command line, to change
 	// what the program itself sees: tmux sets TERM for everything it starts,
-	// so a test of another terminal type runs "env TERM=linux termfb2 ...".
+	// so a test of another terminal type runs "env TERM=linux termreader ...".
 	// The words are for a POSIX system; the Windows console has no "env".
 	Wrap []string
 }
 
-// Start runs termfb2 with the given arguments in a new terminal.
+// Start runs termreader with the given arguments in a new terminal.
 func Start(t *testing.T, opts Options, args ...string) *Session {
 	t.Helper()
 
@@ -156,7 +156,7 @@ func Start(t *testing.T, opts Options, args ...string) *Session {
 // sessionEnv is the environment of the program in a session: the one of the
 // tests, the directory for the settings, and what the test adds.
 func sessionEnv(confDir string, extra []string) []string {
-	env := append(os.Environ(), "TERMFB2_CONFIG_DIR="+confDir)
+	env := append(os.Environ(), "TERMREADER_CONFIG_DIR="+confDir)
 	return append(env, extra...)
 }
 

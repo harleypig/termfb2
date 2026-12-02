@@ -4,10 +4,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/harleypig/termfb2/internal/app"
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/db"
-	"github.com/harleypig/termfb2/internal/tui"
+	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/db"
+	"github.com/harleypig/termreader/internal/tui"
 	"io"
 	"os"
 )
@@ -17,7 +17,7 @@ const (
 	exitUsage = 2
 )
 
-const usageText = `Usage: termfb2 [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
+const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
 
 Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
 or gzip, or book.epub. What a file is is told from its content, not from
@@ -25,7 +25,7 @@ its name. Without an argument the last opened book is opened again.
 
   -config-dir DIR
         keep the settings, the last opened book and the library in DIR.
-        The environment variable TERMFB2_CONFIG_DIR does the same; the
+        The environment variable TERMREADER_CONFIG_DIR does the same; the
         option wins if both are given.
   -o NAME=VALUE
         set an option of the settings file for this start, over what the
@@ -42,7 +42,7 @@ func showOldHomeNotice(w io.Writer, conf *cf.Config) {
 		return
 	}
 
-	fmt.Fprintln(w, "termfb2: note:", notice)
+	fmt.Fprintln(w, "termreader: note:", notice)
 	conf.OldHomeNoticeShown()
 }
 
@@ -51,7 +51,7 @@ func showOldHomeNotice(w io.Writer, conf *cf.Config) {
 // read.
 func showConfigProblems(w io.Writer, conf *cf.Config) {
 	for _, problem := range conf.Problems() {
-		fmt.Fprintf(w, "termfb2: %v\n", problem)
+		fmt.Fprintf(w, "termreader: %v\n", problem)
 	}
 }
 
@@ -60,11 +60,11 @@ func showConfigProblems(w io.Writer, conf *cf.Config) {
 // error itself otherwise.
 func reportError(w io.Writer, err error) int {
 	if errors.Is(err, app.ErrNoBook) {
-		fmt.Fprint(w, "termfb2: no book to open\n\n", usageText)
+		fmt.Fprint(w, "termreader: no book to open\n\n", usageText)
 		return exitUsage
 	}
 
-	fmt.Fprintf(w, "termfb2: %v\n", err)
+	fmt.Fprintf(w, "termreader: %v\n", err)
 	return exitError
 }
 
@@ -77,7 +77,7 @@ func main() {
 // to stderr. startUI shows the book; it is tui.Run, and something else in a
 // test, which has no terminal.
 func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session, *app.Book) error) int {
-	flags := flag.NewFlagSet("termfb2", flag.ContinueOnError)
+	flags := flag.NewFlagSet("termreader", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
 		fmt.Fprint(stderr, usageText)
@@ -103,7 +103,7 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	}
 
 	if flags.NArg() > 1 {
-		fmt.Fprint(stderr, "termfb2: too many arguments: only one book can be opened\n\n", usageText)
+		fmt.Fprint(stderr, "termreader: too many arguments: only one book can be opened\n\n", usageText)
 		return exitUsage
 	}
 
@@ -115,7 +115,7 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	for _, opt := range options {
 		if err := conf.SetOption(opt); err != nil {
 			showConfigProblems(stderr, conf)
-			fmt.Fprintf(stderr, "termfb2: -o %s: %v\n\n%s", opt, err, usageText)
+			fmt.Fprintf(stderr, "termreader: -o %s: %v\n\n%s", opt, err, usageText)
 			return exitUsage
 		}
 	}
@@ -152,7 +152,7 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	// shown after the UI has closed, so that the UI does not draw over it
 	showConfigProblems(stderr, conf)
 	if warning != nil {
-		fmt.Fprintf(stderr, "termfb2: warning: %v\n", warning)
+		fmt.Fprintf(stderr, "termreader: warning: %v\n", warning)
 	}
 	showOldHomeNotice(stderr, conf)
 	if err != nil {

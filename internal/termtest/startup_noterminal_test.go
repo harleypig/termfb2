@@ -28,7 +28,7 @@ func runWithoutTerminal(t *testing.T, confDir string, args ...string) (code int,
 
 	var out, errOut bytes.Buffer
 	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Env = append(os.Environ(), "TERMFB2_CONFIG_DIR="+confDir)
+	cmd.Env = append(os.Environ(), "TERMREADER_CONFIG_DIR="+confDir)
 	cmd.Stdin = nil // the null device
 	cmd.Stdout = &out
 	cmd.Stderr = &errOut
@@ -59,7 +59,7 @@ func TestStartupWithoutATerminal(t *testing.T) {
 	if code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
-	const want = "termfb2: cannot start the terminal UI: no terminal to draw on (cannot open /dev/tty)\n"
+	const want = "termreader: cannot start the terminal UI: no terminal to draw on (cannot open /dev/tty)\n"
 	if stderr != want {
 		t.Errorf("standard error = %q, want %q", stderr, want)
 	}
@@ -88,13 +88,13 @@ func TestStartupWithoutATerminalOtherErrorsComeFirst(t *testing.T) {
 	confDir := filepath.Join(dir, "conf")
 
 	code, _, stderr := runWithoutTerminal(t, confDir)
-	if code != 2 || !strings.Contains(stderr, "termfb2: no book to open") || !strings.Contains(stderr, "Usage: termfb2") {
+	if code != 2 || !strings.Contains(stderr, "termreader: no book to open") || !strings.Contains(stderr, "Usage: termreader") {
 		t.Errorf("without a book: exit code %d, standard error %q; want 2 and the usage text", code, stderr)
 	}
 
 	missing := filepath.Join(dir, "no-such-book.fb2")
 	code, _, stderr = runWithoutTerminal(t, confDir, missing)
-	if want := "termfb2: cannot open book " + missing + ": no such file or directory\n"; code != 1 || stderr != want {
+	if want := "termreader: cannot open book " + missing + ": no such file or directory\n"; code != 1 || stderr != want {
 		t.Errorf("with a missing book: exit code %d, standard error %q; want 1 and %q", code, stderr, want)
 	}
 }

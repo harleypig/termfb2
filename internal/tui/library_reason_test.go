@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // A reason that is longer than the line under the table is shortened or left
@@ -17,7 +17,7 @@ func TestLibraryEnterOnABookWithALongReason(t *testing.T) {
 		cols int
 		want string
 	}{
-		{80, "cannot open book: it is a PDF document; termfb2 reads FB2 and... (paper.pdf)"},
+		{80, "cannot open book: it is a PDF document; termreader reads FB2... (paper.pdf)"},
 		{40, "cannot open book (paper.pdf)"},
 	}
 	for _, tt := range tests {

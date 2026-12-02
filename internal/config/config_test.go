@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // systemDirs gives the test a directory of the executable and a home
@@ -212,7 +212,7 @@ func ptr(s string) *string { return &s }
 
 func TestInitConfigUsesHomeDirectory(t *testing.T) {
 	_, home := systemDirs(t)
-	confDir := filepath.Join(home, common.VENDOR, common.APPNAME)
+	confDir := filepath.Join(home, common.VENDOR, common.OLDAPPNAME)
 	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")
 
 	conf := mustInitConfigIn(t, "")
@@ -231,7 +231,7 @@ func TestInitConfigUsesHomeDirectory(t *testing.T) {
 
 func TestInitConfigRestoresLastFile(t *testing.T) {
 	_, home := systemDirs(t)
-	confDir := filepath.Join(home, common.VENDOR, common.APPNAME)
+	confDir := filepath.Join(home, common.VENDOR, common.OLDAPPNAME)
 	saved := &Config{confPath: confDir}
 	saved.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 5, Length: 50})
 
@@ -246,7 +246,7 @@ func TestInitConfigRestoresLastFile(t *testing.T) {
 // through the configuration of InitConfigIn and the order must not matter.
 func TestInitConfigRestoresLastFileWithOptions(t *testing.T) {
 	_, home := systemDirs(t)
-	confDir := filepath.Join(home, common.VENDOR, common.APPNAME)
+	confDir := filepath.Join(home, common.VENDOR, common.OLDAPPNAME)
 	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")
 	saved := &Config{confPath: confDir}
 	saved.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 5, Length: 50})
@@ -449,10 +449,10 @@ func TestInitConfigGivenDirectoryWinsOverPortable(t *testing.T) {
 
 func TestOldHomeConfigDir(t *testing.T) {
 	userHome := t.TempDir()
-	confPath := filepath.Join(userHome, common.VENDOR, common.APPNAME)
+	confPath := filepath.Join(userHome, common.VENDOR, common.OLDAPPNAME)
 
 	otherHome := t.TempDir()
-	oldPath := filepath.Join(otherHome, common.VENDOR, common.APPNAME)
+	oldPath := filepath.Join(otherHome, common.VENDOR, common.OLDAPPNAME)
 	if err := os.MkdirAll(oldPath, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +461,7 @@ func TestOldHomeConfigDir(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(fileHome, common.VENDOR), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(fileHome, common.VENDOR, common.APPNAME), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(fileHome, common.VENDOR, common.OLDAPPNAME), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -491,8 +491,8 @@ func TestOldHomeConfigDir(t *testing.T) {
 
 func TestOldHomeNoticeIsShownOnce(t *testing.T) {
 	// the configuration directory does not exist yet, as on a first run
-	confDir := filepath.Join(t.TempDir(), common.VENDOR, common.APPNAME)
-	oldDir := filepath.Join(t.TempDir(), common.VENDOR, common.APPNAME)
+	confDir := filepath.Join(t.TempDir(), common.VENDOR, common.OLDAPPNAME)
+	oldDir := filepath.Join(t.TempDir(), common.VENDOR, common.OLDAPPNAME)
 
 	conf := &Config{confPath: confDir}
 	if got := conf.OldHomeNotice(); got != "" {
@@ -547,7 +547,7 @@ func TestInitConfigDetectsOldHomeOnWindows(t *testing.T) {
 		t.Skip("HOME differs from the home directory only on Windows")
 	}
 	oldHome := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(oldHome, common.VENDOR, common.APPNAME), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(oldHome, common.VENDOR, common.OLDAPPNAME), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	profile := t.TempDir()
@@ -556,13 +556,13 @@ func TestInitConfigDetectsOldHomeOnWindows(t *testing.T) {
 	t.Setenv(ConfigDirEnv, "")
 	// an installation below USERPROFILE, so that the system's directories
 	// of a new one are not looked at
-	if err := os.MkdirAll(filepath.Join(profile, common.VENDOR, common.APPNAME), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(profile, common.VENDOR, common.OLDAPPNAME), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	conf := mustInitConfigIn(t, "")
 
-	if want := filepath.Join(profile, common.VENDOR, common.APPNAME); conf.confPath != want {
+	if want := filepath.Join(profile, common.VENDOR, common.OLDAPPNAME); conf.confPath != want {
 		t.Errorf("confPath = %q, want %q below USERPROFILE", conf.confPath, want)
 	}
 	if !strings.Contains(conf.OldHomeNotice(), oldHome) {
@@ -670,7 +670,7 @@ func TestInitConfigProblemsKeepTheValues(t *testing.T) {
 // The example configuration that comes with the program has no problems,
 // as it is and with every option in it switched on.
 func TestInitConfigExampleFileHasNoProblems(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "termfb2.conf.example"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "termreader.conf.example"))
 	if err != nil {
 		t.Fatal(err)
 	}

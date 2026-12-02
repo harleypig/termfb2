@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // EPUB books in the real program (issue #84). How an EPUB becomes text is
@@ -314,17 +314,17 @@ func TestEPUBAndOtherFormatsThatCannotBeRead(t *testing.T) {
 		{
 			name:   "PDF",
 			make:   write("paper.pdf", []byte("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")),
-			reason: "it is a PDF document; termfb2 reads FB2 and EPUB books",
+			reason: "it is a PDF document; termreader reads FB2 and EPUB books",
 		},
 		{
 			name:   "DjVu",
 			make:   write("scan.djvu", []byte("AT&TFORM\x00\x00\x00\x20DJVUINFO")),
-			reason: "it is a DjVu document; termfb2 reads FB2 and EPUB books",
+			reason: "it is a DjVu document; termreader reads FB2 and EPUB books",
 		},
 		{
 			name:   "Kindle",
 			make:   write("book.azw3", append(bytes.Repeat([]byte{0}, 60), "BOOKMOBI\x00\x00\x00\x00"...)),
-			reason: "it is a Kindle book (MOBI or AZW); termfb2 reads FB2 and EPUB books",
+			reason: "it is a Kindle book (MOBI or AZW); termreader reads FB2 and EPUB books",
 		},
 	}
 
@@ -337,7 +337,7 @@ func TestEPUBAndOtherFormatsThatCannotBeRead(t *testing.T) {
 			if code := s.WaitExit(); code != 1 {
 				t.Errorf("exit code = %d, want 1", code)
 			}
-			if got, want := s.Stderr(), "termfb2: cannot open book "+path+": "+test.reason+"\n"; got != want {
+			if got, want := s.Stderr(), "termreader: cannot open book "+path+": "+test.reason+"\n"; got != want {
 				t.Errorf("standard error = %q, want %q", got, want)
 			}
 			if screen := strings.Join(s.Screen(), "\n"); strings.ContainsAny(screen, "╔║╚") {

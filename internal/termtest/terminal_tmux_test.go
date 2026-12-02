@@ -48,7 +48,7 @@ type tmuxTerminal struct {
 }
 
 func startTerminal(c command) (terminal, error) {
-	run, err := os.MkdirTemp("", "termfb2-run-")
+	run, err := os.MkdirTemp("", "termreader-run-")
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func startTerminal(c command) (terminal, error) {
 // write the exit code of what it runs to exitFile, and must not end.
 func startTmux(cols, rows int, env []string, script, exitFile string) (*tmuxTerminal, error) {
 	t := &tmuxTerminal{
-		socket:   fmt.Sprintf("termfb2-test-%d-%d", os.Getpid(), tmuxCounter.Add(1)),
+		socket:   fmt.Sprintf("termreader-test-%d-%d", os.Getpid(), tmuxCounter.Add(1)),
 		exitFile: exitFile,
 	}
 	cmd := exec.Command("tmux", "-L", t.socket, "-f", "/dev/null",

@@ -6,8 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/harleypig/termfb2/internal/common"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/common"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
 // This file holds the steps of what the program does with a book and with

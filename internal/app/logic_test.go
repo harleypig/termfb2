@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
 func TestRestorePosition(t *testing.T) {

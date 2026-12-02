@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files with the current output")

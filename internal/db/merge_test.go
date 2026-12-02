@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // MergeBooks with one path moves a record to another path, on disk and in

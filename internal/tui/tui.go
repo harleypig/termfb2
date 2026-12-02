@@ -23,8 +23,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/harleypig/termfb2/internal/app"
-	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // openTerminal opens the terminal the display is shown in (see terminal). It

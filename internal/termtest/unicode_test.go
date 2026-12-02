@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // Text outside ASCII: Russian in UTF-8 and in windows-1251, East Asian wide

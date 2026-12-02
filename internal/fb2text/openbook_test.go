@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 func TestOpenBookZipMemberCannotBeOpened(t *testing.T) {

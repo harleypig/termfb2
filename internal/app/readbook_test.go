@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	cf "github.com/harleypig/termfb2/internal/config"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	cf "github.com/harleypig/termreader/internal/config"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // ReadBook is what runs before the terminal UI starts, so everything that is

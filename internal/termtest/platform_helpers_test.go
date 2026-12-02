@@ -11,7 +11,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // Helpers of the tests for window sizes, resizing, text outside ASCII and
@@ -21,9 +21,9 @@ import (
 // knownBugsEnv makes the tests that are skipped for a known bug run anyway,
 // to see whether the bug is still there:
 //
-//	TERMFB2_KNOWN_BUGS=1 go test -tags terminal ./internal/termtest
-//	TERMFB2_KNOWN_BUGS=1 scripts/terminal-tests.sh
-const knownBugsEnv = "TERMFB2_KNOWN_BUGS"
+//	TERMREADER_KNOWN_BUGS=1 go test -tags terminal ./internal/termtest
+//	TERMREADER_KNOWN_BUGS=1 scripts/terminal-tests.sh
+const knownBugsEnv = "TERMREADER_KNOWN_BUGS"
 
 // knownBug skips a test that describes how the program should behave but
 // does not behave today.

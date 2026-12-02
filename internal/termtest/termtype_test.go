@@ -98,7 +98,7 @@ func TestTermTypesThatCannotWork(t *testing.T) {
 			if code := s.WaitExit(); code != 1 {
 				t.Errorf("exit code = %d, want 1", code)
 			}
-			want := "termfb2: cannot start the terminal UI: no usable terminal: " + c.reason + "\n"
+			want := "termreader: cannot start the terminal UI: no usable terminal: " + c.reason + "\n"
 			if stderr := s.Stderr(); stderr != want {
 				t.Errorf("standard error = %q, want %q", stderr, want)
 			}
@@ -219,7 +219,7 @@ func TestColours(t *testing.T) {
 			if err := os.MkdirAll(confDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(confDir, "termfb2.conf"), []byte(c.conf), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(confDir, "termreader.conf"), []byte(c.conf), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			s := Start(t, Options{Dir: dir, ConfDir: confDir}, Book(t, dir, "english.fb2"))
