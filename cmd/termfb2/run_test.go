@@ -347,26 +347,11 @@ func TestRunConfigDir(t *testing.T) {
 }
 
 func TestRunConfigDirCannotBeFound(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the current directory cannot be removed on Windows")
-	}
-
-	// No home directory, and a current directory that is gone.
-	dir := filepath.Join(t.TempDir(), "gone")
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(dir)
-	if err := os.Remove(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("HOME", "")
+	// No home directory and no current directory, on every system.
+	homeErr := errors.New("$HOME is not defined")
+	cwdErr := errors.New("getwd: no such file or directory")
+	t.Cleanup(cf.SetNoHomeDir(t.TempDir(), homeErr, cwdErr))
 	t.Setenv(cf.ConfigDirEnv, "")
-	_, homeErr := os.UserHomeDir()
-	_, cwdErr := os.Getwd()
-	if homeErr == nil || cwdErr == nil {
-		t.Skipf("home directory error %v, current directory error %v; want both", homeErr, cwdErr)
-	}
 
 	code, stderr, ui := runWith(t, nil, filepath.Join(t.TempDir(), "book.fb2"))
 	if code != exitError {

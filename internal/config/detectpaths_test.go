@@ -344,3 +344,44 @@ func TestSetSystemDirs(t *testing.T) {
 		t.Errorf("userDataDir after restore = %q, %v; want %q, %v", got, err, wantData, wantErr)
 	}
 }
+
+// SetNoHomeDir takes the home and the current directory away, so that the
+// configuration cannot find a directory, and gives both back when its
+// restore function is called. Goes red if either lookup is left out of
+// either half, or if the executable is not taken from binDir.
+func TestSetNoHomeDir(t *testing.T) {
+	binDir := t.TempDir()
+	t.Setenv(ConfigDirEnv, "")
+	homeErr, cwdErr := errors.New("no home here"), errors.New("no current directory here")
+
+	restore := SetNoHomeDir(binDir, homeErr, cwdErr)
+	exe, _ := executable()
+	_, gotHomeErr := userHomeDir()
+	_, gotCwdErr := getwd()
+	conf, initErr := InitConfigIn("")
+	restore()
+
+	if want := filepath.Join(binDir, common.APPNAME); exe != want {
+		t.Errorf("executable while set = %q, want %q", exe, want)
+	}
+	if gotHomeErr != homeErr || gotCwdErr != cwdErr {
+		t.Errorf("errors while set = %v and %v, want %v and %v", gotHomeErr, gotCwdErr, homeErr, cwdErr)
+	}
+	want := fmt.Sprintf("cannot find a directory for the settings: no home directory (%v) "+
+		"and no current directory (%v); use -config-dir or %s", homeErr, cwdErr, ConfigDirEnv)
+	if conf != nil || initErr == nil || initErr.Error() != want {
+		t.Errorf("InitConfigIn while set = %v, %v; want no configuration and %q", conf, initErr, want)
+	}
+
+	// After restore the lookups are the system's again.
+	if _, err := userHomeDir(); err == homeErr {
+		t.Error("userHomeDir after restore still gives the test's error")
+	}
+	if _, err := getwd(); err == cwdErr {
+		t.Error("getwd after restore still gives the test's error")
+	}
+	realExe, _ := os.Executable()
+	if got, _ := executable(); got != realExe {
+		t.Errorf("executable after restore = %q, want %q", got, realExe)
+	}
+}
