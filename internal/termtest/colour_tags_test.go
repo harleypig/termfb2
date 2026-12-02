@@ -478,8 +478,9 @@ func TestColourTagsInACutLibraryColumn(t *testing.T) {
 		}
 		// The frame, the number of the row with the cell for the mark of a
 		// book that is gone, a line, the author and a line are in front of
-		// the title; the scroll bar and the frame after it.
-		width := cols - 23
+		// the title; the frame after it. Four books have rows, so there is
+		// no scroll bar of the rows (#113).
+		width := cols - 22
 		var want []string
 		for _, title := range []string{tagOpenTitle, tagGoneTitle, tagLongTitle, "Plain"} {
 			want = append(want, strings.TrimSpace(cut(title, min(width, 25))))
@@ -496,12 +497,9 @@ func TestColourTagsInACutLibraryColumn(t *testing.T) {
 	s.LibraryQuit()
 }
 
-// tagTableCells cuts a line of the table into its cells, as wide as they are
-// on the screen. The last character of the line belongs to the scroll bar.
+// tagTableCells cuts a line of the table (libraryLines) into its cells, as
+// wide as they are on the screen.
 func tagTableCells(line string) []string {
-	if r := []rune(line); len(r) > 0 {
-		line = string(r[:len(r)-1])
-	}
 	return strings.Split(line, "│")
 }
 
@@ -521,7 +519,7 @@ func (lib *tagLibrary) tableProblem(screen []string, added string) string {
 		{"Plain, Carl", "Plain", "1%", "", "prose", shownTime("2020-01-01T00:00:00Z"), "", lib.Path("plain.fb2")},
 	}
 
-	text := textOf(screen)
+	text := libraryLines(screen)
 	if len(text) < 2+len(records) {
 		return "there is no table on the screen"
 	}
@@ -670,9 +668,10 @@ func TestColourTagsInTheLibraryFilter(t *testing.T) {
 
 	s.Press("C-u")
 	// the title has what is left of the line after the frame, the number
-	// of the row with the mark of a book that is gone, the author, the lines
-	// and the scroll bar
-	s.WaitLibraryFilter("", strings.Join([]string{cut(tagOpenTitle, cols-23), cut(tagGoneTitle, cols-23), cut(tagLongTitle, cols-23), "Plain"}, ", "))
+	// of the row with the mark of a book that is gone, the author and the
+	// lines; the four books have rows, so there is no scroll bar of the rows
+	// (#113)
+	s.WaitLibraryFilter("", strings.Join([]string{cut(tagOpenTitle, cols-22), cut(tagGoneTitle, cols-22), cut(tagLongTitle, cols-22), "Plain"}, ", "))
 	s.LibraryQuit()
 }
 

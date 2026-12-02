@@ -138,7 +138,7 @@ A few things the list does not say:
 * F4 sorts every column by its own value: Sequence by the name of the series and then by the number of the book in it (2 before 10), FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. A marker in the column header shows the order. If sorting is off, the default order is used: by author, title and sequence
 * Pasted text goes into the filter of the library as well
 * Delete removes only the information about the book from the library; the file itself is not deleted. The book that is open in the reader cannot be removed. In the question, **Cancel** is chosen at first
-* In the library a click on a scroll bar moves the selection
+* In the library a click on a scroll bar moves the selection. A scroll bar is shown only while there is something to scroll: the one at the right while some books have no row on the screen, the one at the bottom while some columns are not on the screen in full
 
 # Troubleshooting
 * A line marked `***` where the text ends - the book is damaged, or larger than 256 MiB. Of an FB2 book the reader shows the text up to the damage; of an EPUB book it shows every part it can read, so the missing part may be anywhere. The line says why, and the same message is printed when the reader closes

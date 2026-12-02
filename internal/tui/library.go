@@ -27,6 +27,11 @@ import (
 //	║Bronte, Charlotte                             ║  the selected cell, in full
 //	╚══════════════════════════════════════════════╝
 //
+// A scroll bar is there only while there is something to scroll: the one of
+// the rows while not every book has a row on the screen, the one of the
+// columns while not every column is on it in full (tableLayout). Without a
+// bar the table has its row or its column for itself.
+//
 // The table is drawn here and not with a table of a library: it is the
 // table the program always had, cell for cell, and the terminal tests hold
 // it to that.
@@ -65,20 +70,75 @@ type library struct {
 	marks bool
 }
 
-// The rows of the table that never show a book: the names of the columns,
-// the line under them, and the scroll bar at the bottom.
-const tableFixedRows = 3
+// The rows at the top of the table that never show a book: the names of the
+// columns and the line under them.
+const tableHeaderRows = 2
+
+// tableLayout is the size of the table and the scroll bars it has.
+type tableLayout struct {
+	// width and height are the size of the table, with its scroll bars.
+	width, height int
+	// rowsBar tells whether the table has the scroll bar of the rows, in its
+	// last column, and colsBar whether it has the one of the columns, in its
+	// last row.
+	rowsBar, colsBar bool
+}
+
+// columnsWidth returns the number of cells of the table from its left edge
+// that are not the scroll bar of the rows: the room of the numbers of the
+// rows and the columns, and the length of the scroll bar of the columns.
+func (t tableLayout) columnsWidth() int {
+	if t.rowsBar {
+		return t.width - 1
+	}
+	return t.width
+}
+
+// rowsHeight returns the number of rows of the table that are not the scroll
+// bar of the columns: the length of the scroll bar of the rows.
+func (t tableLayout) rowsHeight() int {
+	if t.colsBar {
+		return t.height - 1
+	}
+	return t.height
+}
+
+// layout returns the size of the table and which scroll bars it needs: the
+// one of the columns if they do not all fit, the one of the rows if the
+// books do not. A bar takes room from the other direction, so the one of the
+// rows can make the columns need theirs; the one of the columns makes a page
+// shorter, which can only add to the books that need the bar of the rows.
+func (d display) layout() tableLayout {
+	t := tableLayout{width: d.tableWidth(), height: d.tableHeight()}
+	t.colsBar = !d.library.columnsFit(t.width)
+	t.rowsBar = d.library.books > d.pageWith(t.colsBar)
+	if t.rowsBar && !t.colsBar {
+		t.colsBar = !d.library.columnsFit(t.width - 1)
+	}
+	return t
+}
 
 // libraryPage returns the number of books the table shows at a time: the
-// rows of the terminal without the frame, the line under the table and the
-// rows of the table that show no book. In a terminal that is too small for
-// the program it is what the smallest one has room for.
+// rows of the terminal without the frame, the line under the table, the
+// rows of the table that show no book and the scroll bar of the columns if
+// there is one. In a terminal that is too small for the program it is what
+// the smallest one has room for.
 func (d display) libraryPage() int {
-	return max(d.height, app.MinTerminalHeight) - 2 - 1 - tableFixedRows
+	return d.pageWith(d.layout().colsBar)
+}
+
+// pageWith returns the number of books the table shows at a time with the
+// scroll bar of the columns or without it.
+func (d display) pageWith(colsBar bool) int {
+	page := max(d.height, app.MinTerminalHeight) - 2 - 1 - tableHeaderRows
+	if colsBar {
+		page--
+	}
+	return page
 }
 
 // tableWidth returns the width of the table: the terminal without the
-// frame. Its last column is the scroll bar.
+// frame.
 func (d display) tableWidth() int {
 	return d.width - 2
 }
@@ -87,6 +147,17 @@ func (d display) tableWidth() int {
 // book.
 func (d display) tableHeight() int {
 	return d.height - 2 - 1
+}
+
+// scrolledBack returns the library with its first column on the screen if
+// the table has no scroll bar of the columns: a table that was moved
+// sideways in a narrower terminal shows all of its columns in one that is
+// wide enough for them.
+func (l library) scrolledBack(t tableLayout) library {
+	if !t.colsBar {
+		l.left = 0
+	}
+	return l
 }
 
 // statusWidth returns the width of the line under the table.
@@ -166,7 +237,9 @@ func (d display) failed(err error) display {
 // other key is the session's: what is typed is the filter, Enter opens the
 // book of the selected row, Escape and F2 close the library.
 func (d display) libraryPressed(key tea.Key) display {
-	page := d.libraryPage()
+	t := d.layout()
+	d.library = d.library.scrolledBack(t)
+	page, width := d.pageWith(t.colsBar), t.columnsWidth()
 
 	if rows := libraryRowEnd(key); rows != 0 {
 		before := d.library
@@ -187,18 +260,18 @@ func (d display) libraryPressed(key tea.Key) display {
 			d.library = d.library.rowMoved(page, page)
 		case moveLeft:
 			if d.library.col > 0 {
-				d.library = d.library.colMoved(d.library.col-1, d.tableWidth())
+				d.library = d.library.colMoved(d.library.col-1, width)
 			}
 		case moveRight:
 			if d.library.col < len(libraryColumns)-1 {
-				d.library = d.library.colMoved(d.library.col+1, d.tableWidth())
+				d.library = d.library.colMoved(d.library.col+1, width)
 			}
 		case moveHome:
 			// all the way back, also if the first column is selected already
 			d.library.left = 0
-			d.library = d.library.colMoved(0, d.tableWidth())
+			d.library = d.library.colMoved(0, width)
 		case moveEnd:
-			d.library = d.library.colMoved(len(libraryColumns)-1, d.tableWidth())
+			d.library = d.library.colMoved(len(libraryColumns)-1, width)
 		}
 		return d.selectionMoved(before)
 	}
@@ -334,8 +407,8 @@ func (l library) rowMoved(rows, page int) library {
 }
 
 // colMoved returns the library with the cell of column col selected, or of
-// the first or last column if there is no such column, in a table that is
-// width cells wide. The table is scrolled sideways if the column is not on
+// the first or last column if there is no such column, in a table that has
+// width cells for the numbers of the rows and the columns. The table is scrolled sideways if the column is not on
 // the screen in full, as far as it can be: the last column is wider than
 // most terminals.
 func (l library) colMoved(col, width int) library {
@@ -361,15 +434,26 @@ func (l library) colMoved(col, width int) library {
 	return l
 }
 
-// columnsRoom returns the number of cells a table that is width cells wide
-// has for its columns: without the numbers of the rows, the line after them
-// and the scroll bar.
+// columnsRoom returns the number of cells a table that has width cells for
+// the numbers of the rows and the columns has for its columns: without the
+// numbers of the rows and the line after them.
 func (l library) columnsRoom(width int) int {
-	return width - 1 - l.numberWidth() - 1
+	return width - l.numberWidth() - 1
+}
+
+// columnsFit tells whether every column is on the screen in full, with the
+// lines between them, in a table that has width cells for the numbers of
+// the rows and the columns.
+func (l library) columnsFit(width int) bool {
+	need := len(libraryColumns) - 1
+	for _, column := range libraryColumns {
+		need += column.Width
+	}
+	return need <= l.columnsRoom(width)
 }
 
 // colVisible tells whether a column is on the screen in full, in a table
-// that is width cells wide.
+// that has width cells for the numbers of the rows and the columns.
 func (l library) colVisible(col, width int) bool {
 	if col < l.left {
 		return false
@@ -392,42 +476,46 @@ func (l library) colVisible(col, width int) bool {
 // click on the name of a column sorts by it, as F4 does. In a scroll bar a
 // click on an arrow moves the selection by one, and one beside the mark of
 // the selected row moves it by a page towards the click. Everything around
-// the table - the frame, the line under it - takes no clicks.
+// the table - the frame, the line under it - takes no clicks. Where a scroll
+// bar is not drawn the table is, and a click there is one in the table.
 func (d display) libraryClicked(x, y int) display {
 	// the table is inside the frame, from its top left corner on
 	x, y = x-1, y-1
-	width, height := d.tableWidth(), d.tableHeight()
-	if x < 0 || y < 0 || x >= width || y >= height {
+	t := d.layout()
+	if x < 0 || y < 0 || x >= t.width || y >= t.height {
 		return d
 	}
 
+	d.library = d.library.scrolledBack(t)
 	l := d.library
-	page := d.libraryPage()
+	page, width := d.pageWith(t.colsBar), t.columnsWidth()
 	before := l
-	bar, bottom := width-1, height-1
+	bar, bottom := t.width-1, t.height-1
 
 	switch {
-	case x == bar && y == bottom:
+	case t.rowsBar && t.colsBar && x == bar && y == bottom:
 		// the corner between the two scroll bars: the last cell of the table
 		if l.books > 0 {
 			l = l.rowMoved(l.books, page).colMoved(len(libraryColumns)-1, width)
 		}
 
-	case y == bottom:
+	case t.colsBar && y == bottom:
 		// the scroll bar of the columns: the mark is one cell after the arrow
-		switch mark := 1 + thumbPosition(l.col, len(libraryColumns), width-1); {
-		case x == 0, x < bar-1 && x < mark:
+		length := t.columnsWidth()
+		switch mark := 1 + thumbPosition(l.col, len(libraryColumns), length); {
+		case x == 0, x < length-1 && x < mark:
 			l = l.colMoved(l.col-1, width)
-		case x == bar-1, x > mark:
+		case x == length-1, x > mark:
 			l = l.colMoved(l.col+1, width)
 		}
 
-	case x == bar:
+	case t.rowsBar && x == bar:
 		// the scroll bar of the rows
-		switch mark := 1 + thumbPosition(l.row, l.books, height-1); {
+		length := t.rowsHeight()
+		switch mark := 1 + thumbPosition(l.row, l.books, length); {
 		case y == 0:
 			l = l.rowMoved(-1, page)
-		case y == bottom-1:
+		case y == length-1:
 			l = l.rowMoved(1, page)
 		case y < mark:
 			l = l.rowMoved(-page, page)
@@ -435,14 +523,14 @@ func (d display) libraryClicked(x, y int) display {
 			l = l.rowMoved(page, page)
 		}
 
-	case y < tableFixedRows-1:
+	case y < tableHeaderRows:
 		// the names of the columns and the line under them
 		if col := l.colAt(x); col >= 0 {
 			return d.sortedBy(col)
 		}
 
 	default:
-		row := l.top + y - (tableFixedRows - 1)
+		row := l.top + y - tableHeaderRows
 		if row >= l.books {
 			break
 		}

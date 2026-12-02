@@ -154,8 +154,8 @@ func (s *shown) status() string {
 }
 
 // rows returns the cells of the rows of the table that show a book, as the
-// screen has them: the number of the row first. The last character of a row
-// belongs to the scroll bar.
+// screen has them: the number of the row first, and not the scroll bar of
+// the rows if the table has one.
 func (s *shown) rows() [][]string {
 	var rows [][]string
 	text := s.text()
@@ -163,16 +163,20 @@ func (s *shown) rows() [][]string {
 		if !strings.Contains(line, tableColumn) {
 			continue
 		}
-		rows = append(rows, tableCells(line))
+		rows = append(rows, s.tableCells(line))
 	}
 	return rows
 }
 
 // header returns the names of the columns that are on the screen, "#" first.
 // The mark of the column the list is sorted by, which is at the right end of
-// the column, follows its name here.
+// the column, follows its name here. A column of which only the line in
+// front of it is on the screen has no name here.
 func (s *shown) header() []string {
-	names := tableCells(s.text()[0])
+	names := s.tableCells(s.text()[0])
+	if last := len(names) - 1; last > 0 && names[last] == "" {
+		names = names[:last]
+	}
 	for i, name := range names {
 		for _, mark := range []string{markAscending, markDescending} {
 			if rest, marked := strings.CutSuffix(name, mark); marked {
@@ -183,8 +187,10 @@ func (s *shown) header() []string {
 	return names
 }
 
-func tableCells(line string) []string {
-	if r := []rune(line); len(r) > 0 {
+// tableCells returns the cells of a row of the table, a line of text: its
+// last character is left out if it belongs to the scroll bar of the rows.
+func (s *shown) tableCells(line string) []string {
+	if r := []rune(line); len(r) > 0 && s.display.layout().rowsBar {
 		line = string(r[:len(r)-1])
 	}
 	cells := strings.Split(line, tableColumn)
@@ -247,7 +253,7 @@ func (s *shown) wantSelected(number, cell, status string) {
 		s.t.Errorf("in reverse video: %q in the rows %v, want only the cell %q", texts, rows, cell)
 		return
 	}
-	if got := tableCells(s.text()[rows[0]-1])[0]; got != number {
+	if got := s.tableCells(s.text()[rows[0]-1])[0]; got != number {
 		s.t.Errorf("the selected cell %q is in row %q, want %q", cell, got, number)
 	}
 	if got := s.status(); got != status {

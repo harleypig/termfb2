@@ -371,3 +371,109 @@ func TestLibraryResizeWhileScrolled(t *testing.T) {
 	s.WaitTitle("A.Scribe - " + libraryTale(1))
 	s.LibraryQuit()
 }
+
+// libraryBars tells which scroll bars the library on a screen of cols x rows
+// has: the one of the rows has its arrows in the last column of the table,
+// the one of the columns in its last row. With both, the cell where they
+// meet is empty.
+func libraryBars(screen []string, cols, rows int) (rowsBar, colsBar bool) {
+	if len(screen) != rows {
+		return false, false
+	}
+	cell := func(x, y int) string {
+		if r := []rune(screen[y]); x < len(r) {
+			return string(r[x])
+		}
+		return ""
+	}
+	bar, bottom := cols-2, rows-3
+	colsBar = cell(1, bottom) == "◄"
+	switch {
+	case colsBar && cell(bar, bottom) == " ":
+		rowsBar = cell(bar, 1) == "▲" && cell(bar, bottom-1) == "▼"
+	case colsBar:
+		colsBar = cell(bar, bottom) == "►"
+	default:
+		rowsBar = cell(bar, 1) == "▲" && cell(bar, bottom) == "▼"
+	}
+	return rowsBar, colsBar
+}
+
+// A scroll bar is on the screen only while there is something to scroll
+// (#113): the one of the rows while not every book has a row, the one of the
+// columns while not every column is there in full. The terminal is
+// libWideCols wide for every column, 80 for fewer; the standard library has
+// five books, the long one twenty, one more than 24 rows hold without the
+// bar of the columns. Where a bar is not, the table is.
+func TestLibraryScrollBarsOnlyWhereNeeded(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		books            int // 0 for the standard library
+		cols             int
+		rowsBar, colsBar bool
+	}{
+		{"everything fits", 0, libWideCols, false, false},
+		{"the columns do not fit", 0, 80, false, true},
+		{"the rows do not fit", 20, libWideCols, true, false},
+		{"neither fits", 20, 80, true, true},
+		// 19 books have rows without the bar of the columns, the last one
+		// in the row where that bar would be
+		{"the last row of the table shows a book", 19, libWideCols, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			opts := Options{Cols: c.cols, Rows: 24}
+			var s *Session
+			if c.books == 0 {
+				_, s = startStandardLibrary(t, opts)
+			} else {
+				lib := newLibrary(t, libraryLongBooks(c.books)...)
+				s = lib.Start("tale-01.fb2", opts)
+				s.OpenLibrary()
+			}
+			screen := s.waitFor(fmt.Sprintf("the bar of the rows: %v, of the columns: %v", c.rowsBar, c.colsBar), func(screen []string) bool {
+				rowsBar, colsBar := libraryBars(screen, c.cols, 24)
+				return rowsBar == c.rowsBar && colsBar == c.colsBar
+			})
+
+			bottom := screen[24-3]
+			if !c.colsBar && strings.ContainsAny(bottom, "◄►░■") {
+				t.Errorf("the last row of the table has a part of the bar of the columns: %q", bottom)
+			}
+			if c.books == 19 && !strings.Contains(bottom, libraryTale(19)) {
+				t.Errorf("the last row of the table is %q, want the last book", bottom)
+			}
+			v, _ := parseLibrary(screen)
+			if !c.colsBar && v.Header[len(v.Header)-1] != "FilePath" {
+				t.Errorf("the names of the columns are %q, want all of them", v.Header)
+			}
+			s.LibraryQuit()
+		})
+	}
+}
+
+// A click where a scroll bar would be, while it is not drawn, does nothing a
+// bar does (#113): where the arrow up would be is the name of the last
+// column, which sorts the list, and where the arrow left would be is below
+// the last book, which takes no click.
+func TestLibraryNoBarTakesNoClick(t *testing.T) {
+	_, s := startStandardLibrary(t, Options{Cols: libWideCols, Rows: 24})
+	s.Press("Down")
+	s.WaitLibrarySelected("2", "Bronte, Charlott")
+
+	before := s.Screen()
+	readerMouse(s, 0, 2, 22)
+	s.LibraryUnchanged(before)
+
+	// the mark of the order is at the right end of the wide column
+	readerMouse(s, 0, libWideCols-1, 2)
+	s.WaitLibrary("the list sorted by FilePath", func(v libraryView) bool {
+		if len(v.Header) <= libColFilePath {
+			return false
+		}
+		name := v.Header[libColFilePath]
+		return strings.HasPrefix(name, "FilePath") && strings.HasSuffix(name, libMarkAscending)
+	})
+	// the second row is still selected: an arrow up would have moved it
+	s.WaitLibrarySelected("2", "Dickens, Charles")
+	s.LibraryQuit()
+}

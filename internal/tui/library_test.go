@@ -13,9 +13,10 @@ import (
 )
 
 // The whole screen of the library in a terminal of 60x17: the frame with the
-// title, the names of the columns with the scroll bar of the rows after
-// them, the books with their numbers, the scroll bar of the columns, and the
-// selected cell in full under the table.
+// title, the names of the columns, the books with their numbers, the scroll
+// bar of the columns, and the selected cell in full under the table. All
+// five books have a row, so there is no scroll bar of the rows, and the last
+// column has its cell (#113).
 func TestLibraryScreen(t *testing.T) {
 	o := standardLibrary()
 	o.cols, o.rows = 60, 17
@@ -23,20 +24,20 @@ func TestLibraryScreen(t *testing.T) {
 
 	want := []string{
 		"╔Book list []══════════════════════════════════════════════╗",
-		"║#│Author          │Title                    │ Done│Sequen▲║",
-		"║─┼────────────────┼─────────────────────────┼─────┼──────■║",
-		"║1│Asimov, Isaac   │Foundation               │  50%│Tranto░║",
-		"║2│Bronte, Charlott│Villette                 │ 100%│      ░║",
-		"║3│Dickens, Charles│Bleak House              │   1%│Chance░║",
-		"║4│Tolstoy, Leo    │Anna Karenina            │  26%│Russia░║",
-		"║5│Tolstoy, Leo    │War and Peace            │  11%│Epics ░║",
-		"║                                                         ░║",
-		"║                                                         ░║",
-		"║                                                         ░║",
-		"║                                                         ░║",
-		"║                                                         ░║",
-		"║                                                         ▼║",
-		"║◄■░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░► ║",
+		"║#│Author          │Title                    │ Done│Sequenc║",
+		"║─┼────────────────┼─────────────────────────┼─────┼───────║",
+		"║1│Asimov, Isaac   │Foundation               │  50%│Trantor║",
+		"║2│Bronte, Charlott│Villette                 │ 100%│       ║",
+		"║3│Dickens, Charles│Bleak House              │   1%│Chancer║",
+		"║4│Tolstoy, Leo    │Anna Karenina            │  26%│Russia ║",
+		"║5│Tolstoy, Leo    │War and Peace            │  11%│Epics  ║",
+		"║                                                          ║",
+		"║                                                          ║",
+		"║                                                          ║",
+		"║                                                          ║",
+		"║                                                          ║",
+		"║                                                          ║",
+		"║◄■░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░►║",
 		"║Asimov, Isaac                                             ║",
 		"╚F1 help  Esc back═════════════════════════════════════════╝",
 	}
@@ -623,20 +624,21 @@ func TestLibraryMouse(t *testing.T) {
 		t.Errorf("a click on # changed the library")
 	}
 
-	// The scroll bar of the rows is in column 79, from row 2 to row 21, and
-	// the one of the columns in row 22, from column 2 to column 78.
+	// All five books have a row, so the table has no scroll bar of the rows
+	// (#113): the last column of the table is a column of cells, and a click
+	// where an arrow or the track of that bar would be is one in the table.
+	// The scroll bar of the columns is in row 22, from column 2 to column 79.
 	s.press("Home", "PageUp")
 	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
-	s.click(left, 79, 21) // the arrow down
-	s.wantSelected("2", "Bronte, Charlott", "Bronte, Charlotte")
-	s.click(left, 79, 2) // the arrow up
-	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
-	s.click(left, 79, 15) // below the mark: a page down
-	s.wantSelected("5", "Tolstoy, Leo", "Tolstoy, Leo")
-	s.click(left, 79, 4) // above the mark: a page up
-	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
+	for _, at := range [][2]int{{79, 21}, {79, 15}, {79, 10}} {
+		before := s.display
+		s.click(left, at[0], at[1])
+		if !reflect.DeepEqual(s.display, before) {
+			t.Errorf("a click at %d,%d, below the last book, changed the library", at[0], at[1])
+		}
+	}
 
-	s.click(left, 78, 22) // the arrow right
+	s.click(left, 79, 22) // the arrow right
 	s.wantSelected("1", "Foundation", "Foundation")
 	s.click(left, 60, 22) // right of the mark
 	s.wantSelected("1", "50%", "50%")
@@ -645,19 +647,184 @@ func TestLibraryMouse(t *testing.T) {
 	s.click(left, 3, 22) // left of the mark
 	s.wantSelected("1", "Asimov, Isaac", "Asimov, Isaac")
 
-	// the corner between the two bars: the last cell of the table
+	// With one bar there is no corner: the cell where the corner would be
+	// is the arrow right.
+	s.press("End")
 	s.click(left, 79, 22)
-	peace := s.file("peace.fb2")
-	if l := s.display.library; l.row != 4 || l.col != len(libraryColumns)-1 || s.status() != s.underTable(peace) {
+	if l := s.display.library; l.row != 0 || l.col != len(libraryColumns)-1 {
+		t.Errorf("after End and a click where the corner would be the cell %d,%d is selected", l.row, l.col)
+	}
+}
+
+// The scroll bar of the rows, in a list that is longer than the window and
+// with the scroll bar of the columns too: it is in column 79, from row 2 to
+// row 21, and the corner between the two bars is at 79,22. The arrows move
+// the selection by one, a click beside the mark by a page towards the
+// click, and the corner selects the last cell of the table.
+func TestLibraryMouseOnTheBarOfTheRows(t *testing.T) {
+	s := openLibrary(t, manyBooks(45))
+	const left = 0
+	wantRow := func(step string, row int) {
+		t.Helper()
+		if got := s.display.library.row; got != row {
+			t.Errorf("after %s the selected row is %d, want %d", step, got, row)
+		}
+	}
+
+	s.click(left, 79, 21)
+	wantRow("the arrow down", 1)
+	s.click(left, 79, 2)
+	wantRow("the arrow up", 0)
+	s.click(left, 79, 15)
+	wantRow("a click below the mark", 18)
+	s.click(left, 79, 4)
+	wantRow("a click above the mark", 0)
+
+	s.click(left, 79, 22)
+	last := s.file("tale-45.fb2")
+	if l := s.display.library; l.row != 44 || l.col != len(libraryColumns)-1 || s.status() != s.underTable(last) {
 		t.Errorf("after a click on the corner the cell %d,%d is selected, with %q under the table", l.row, l.col, s.status())
 	}
 	// In 80 columns the paths of all the books may begin with the same 78
 	// characters; in a window that holds the whole path, only this book's
 	// is right.
-	s.wideEnoughFor(peace)
-	if got := s.status(); got != peace {
-		t.Errorf("in %d columns the line under the table is %q, want %q", s.display.width, got, peace)
+	s.wideEnoughFor(last)
+	if got := s.status(); got != last {
+		t.Errorf("in %d columns the line under the table is %q, want %q", s.display.width, got, last)
 	}
+}
+
+// A scroll bar is drawn only while there is something to scroll (#113): the
+// one of the rows while not every book has a row, the one of the columns
+// while not every column is on the screen in full, with the lines between
+// them. Where a bar is not, the table is: the bottom row shows a book, the
+// last column cells of the table. With both bars the cell where they meet is
+// empty. The columns need 212 cells, 213 with two-digit numbers of rows.
+func TestLibraryScrollBarsOnlyWhereThereIsSomethingToScroll(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		books            int
+		cols, rows       int
+		rowsBar, colsBar bool
+	}{
+		// 19 rows for books without the bar of the columns, 18 with it
+		{"rows and columns fit", 19, 230, 24, false, false},
+		{"rows do not fit", 20, 230, 24, true, false},
+		{"columns do not fit", 18, 80, 24, false, true},
+		{"neither fits", 19, 80, 24, true, true},
+		// the columns fit into the 213 cells of the table, but not beside
+		// the bar of the rows
+		{"the bar of the rows takes the room of the columns", 20, 215, 24, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			o := manyBooks(c.books)
+			o.cols, o.rows = c.cols, c.rows
+			s := openLibrary(t, o)
+			screen := s.screen()
+			cell := func(x, y int) string { return string([]rune(screen[y])[x]) }
+			bar, bottom := c.cols-2, c.rows-3
+
+			rowsBar := cell(bar, 1) == scrollUp && cell(bar, bottom-1) == scrollDown
+			if !c.colsBar {
+				rowsBar = cell(bar, 1) == scrollUp && cell(bar, bottom) == scrollDown
+			}
+			colsBar := cell(1, bottom) == scrollLeft && cell(c.cols-2, bottom) == scrollRight
+			if c.rowsBar && c.colsBar {
+				colsBar = cell(1, bottom) == scrollLeft && cell(c.cols-3, bottom) == scrollRight && cell(bar, bottom) == " "
+			}
+			if rowsBar != c.rowsBar || colsBar != c.colsBar {
+				t.Errorf("the bar of the rows is there: %v, want %v; the bar of the columns: %v, want %v; the screen is\n%s",
+					rowsBar, c.rowsBar, colsBar, c.colsBar, strings.Join(screen, "\n"))
+			}
+
+			// nothing of a bar that is not drawn is on the screen
+			marks := scrollTrack + scrollMark + scrollUp + scrollDown + scrollLeft + scrollRight
+			// the bar of the columns, if there is one, ends in the last column
+			if !c.rowsBar {
+				end := bottom
+				if c.colsBar {
+					end--
+				}
+				for y := 1; y <= end; y++ {
+					if strings.Contains(marks, cell(bar, y)) {
+						t.Errorf("row %d has %q where the bar of the rows would be", y, cell(bar, y))
+					}
+				}
+			}
+			if !c.colsBar {
+				// the bar of the rows, if there is one, ends in the last row
+				if strings.ContainsAny(string([]rune(screen[bottom])[:bar]), marks) {
+					t.Errorf("the bottom row of the table is %q, with a part of a bar", screen[bottom])
+				}
+				// the row the bar would take shows the last book
+				if !strings.Contains(screen[bottom], tale(min(c.books, s.display.libraryPage()))) {
+					t.Errorf("the bottom row of the table is %q, want a book", screen[bottom])
+				}
+				if got := s.header(); got[len(got)-1] != libraryColumns[len(libraryColumns)-1].Title {
+					t.Errorf("the names of the columns are %q, want all of them", got)
+				}
+			}
+			s.checkLaidOutFrame()
+		})
+	}
+}
+
+// A click where a scroll bar would be, while it is not drawn, is a click in
+// the table: no arrow moves the selection by one, no track by a page, and
+// there is no corner (#113).
+func TestLibraryNoBarTakesNoClicks(t *testing.T) {
+	o := manyBooks(19)
+	o.cols, o.rows = 230, 24
+	s := openLibrary(t, o)
+	const left = 0
+	last := len(libraryColumns) - 1
+
+	// Where the arrow up of the bar of the rows would be is the name of the
+	// last column: the list is sorted by it, and the selected row does not
+	// move up.
+	s.press("Down", "Down", "Down", "Down", "Down")
+	s.click(left, 229, 2)
+	if l := s.display.library; l.row != 5 || l.sortColumn != last {
+		t.Errorf("after a click where the arrow up would be the row %d is selected and the list is sorted by column %d", l.row, l.sortColumn)
+	}
+	// Where the track would be below the mark is a cell of the table, not a
+	// page down.
+	s.click(left, 229, 15)
+	if l := s.display.library; l.row != 11 || l.col != last {
+		t.Errorf("after a click where the track would be the cell %d,%d is selected", l.row, l.col)
+	}
+
+	// Where the arrow left of the bar of the columns would be is the number
+	// of the last row: it selects that row and keeps the column.
+	s.click(left, 2, 22)
+	if l := s.display.library; l.row != 18 || l.col != last {
+		t.Errorf("after a click where the arrow left would be the cell %d,%d is selected", l.row, l.col)
+	}
+	// Where the corner would be is the last cell of the last row, and only
+	// because the table is there.
+	s.press("Home", "PageUp")
+	s.click(left, 229, 22)
+	if l := s.display.library; l.row != 18 || l.col != last {
+		t.Errorf("after a click where the corner would be the cell %d,%d is selected", l.row, l.col)
+	}
+}
+
+// A table that was moved sideways in a narrow window shows all of its
+// columns from the first one in a window that is wide enough for them: with
+// no scroll bar of the columns there would be no way back to them by mouse.
+func TestLibraryWideEnoughShowsTheFirstColumn(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	s.press("End")
+	if got := s.header(); got[1] == "Author" {
+		t.Fatalf("after End in 80 columns the names of the columns are %q", got)
+	}
+
+	s.resize(230, 24)
+	want := "# Author Title Done Sequence Genre Added Completed FilePath"
+	if got := strings.Join(s.header(), " "); got != want {
+		t.Errorf("in 230 columns the names of the columns are %q, want %q", got, want)
+	}
+	s.wantSelected("1", s.file("book.fb2"), s.file("book.fb2"))
 }
 
 // The table shows as many rows as the terminal has room for, and keeps the
