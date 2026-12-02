@@ -398,6 +398,8 @@ func TestRunEnd(t *testing.T) {
 	damagedBook := &app.DamagedBookError{FileName: "cut.fb2", Err: errors.New("unexpected EOF")}
 	otherBook := &app.DamagedBookError{FileName: "other.fb2", Err: errors.New("unexpected EOF")}
 	damagedMsg := "termreader: the book cut.fb2 is damaged and its text ends early: unexpected EOF\n"
+	notMoved := &app.TidyLibraryError{Err: errors.New("cannot move the library record of old.fb2 to /books/old.fb2: read-only")}
+	notMovedMsg := "termreader: cannot move the library record of old.fb2 to /books/old.fb2: read-only"
 
 	tests := []struct {
 		name     string
@@ -421,6 +423,12 @@ func TestRunEnd(t *testing.T) {
 		{"damaged book and a save error", app.JoinErrors(damagedBook, saveErr), false, exitError,
 			"termreader: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
 				"cannot save the last file: disk full\n", true},
+		// A record left under its old name is told, and is no failure either.
+		{"record left under its old name", notMoved, false, 0, notMovedMsg + "\n", true},
+		{"record left under its old name and a damaged book", app.JoinErrors(notMoved, damagedBook), false, 0,
+			notMovedMsg + "; the book cut.fb2 is damaged and its text ends early: unexpected EOF\n", true},
+		{"record left under its old name and a save error", app.JoinErrors(notMoved, saveErr), false, exitError,
+			notMovedMsg + "; cannot save the last file: disk full\n", true},
 	}
 
 	for _, test := range tests {

@@ -832,8 +832,26 @@ func TestTidyLibrary(t *testing.T) {
 		mergeErr := errors.New("library is read-only")
 		db := &fakeDb{books: library, mergeErr: mergeErr}
 		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
-		if err := s.tidyLibrary(); !errors.Is(err, mergeErr) || len(db.merged) != 3 {
+		err := s.tidyLibrary()
+		if !errors.Is(err, mergeErr) || len(db.merged) != 3 {
 			t.Errorf("tidyLibrary: %v after %d merges; want %v after 3", err, len(db.merged), mergeErr)
+		}
+		// each failure is one that does not fail the run, the record kept
+		// under its old name: with the failure to save the book the same
+		// failure of the record of the book is told once (JoinErrors). The
+		// three failures here have one message, which is told once.
+		parts := []error{err}
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			parts = joined.Unwrap()
+		}
+		for _, part := range parts {
+			var tidy *TidyLibraryError
+			if !errors.As(part, &tidy) {
+				t.Errorf("a failure of tidyLibrary is %T, want a *TidyLibraryError", part)
+			}
+		}
+		if again := JoinErrors(err, errors.Unwrap(parts[0])); again.Error() != err.Error() {
+			t.Errorf("joined with one of its parts the error is %q, want %q", again, err)
 		}
 	})
 }
