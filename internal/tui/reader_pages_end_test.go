@@ -144,3 +144,62 @@ func TestTwoPagesShortBooks(t *testing.T) {
 		})
 	}
 }
+
+// An odd width of text: 199 characters in a terminal of 201 columns. The
+// pages are 97 wide each with the four columns of the gap between them, and
+// the one column left over is right of the right page, so the gap is four
+// columns at every width (issue #121). The text at 199 is the same however
+// that width was reached: opened there, resized to it from a wider terminal
+// (where the book is formatted again, 197 to 97: one line a paragraph to
+// two), and from a narrower one (where both are 97 and it is not). The book
+// is formatted at 197 first so that a place worked out by proportion rather
+// than from the paragraph and offset goes red; at 98 the line count is the
+// same as at 97 and would not tell.
+//
+// The columns are counted here rather than read from pageLeft, as the
+// helpers of reader_pages_test.go do, so a layout that gives the spare
+// column to the gap, or puts it left of the left page, goes red. Justified
+// text fills each page to its last column, which is what makes the spare
+// column visible at all.
+func TestTwoPagesOddWidth(t *testing.T) {
+	const cols = 201
+	paragraph := "The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width, wide or narrow."
+	var paragraphs []string
+	for range 40 {
+		paragraphs = append(paragraphs, paragraph)
+	}
+	s := openBook(t, bookOptions{cols: cols, rows: wideRows, conf: "justify = 1\n", paragraphs: paragraphs})
+	if s.display.book.pages != 2 || s.display.book.pageWidth != 97 {
+		t.Fatalf("at %d columns: %d pages of %d, want 2 of 97", cols, s.display.book.pages, s.display.book.pageWidth)
+	}
+	s.checkFrame(cols, wideRows)
+
+	// columns of the text, from 0: left page 0-96, gap 97-100, right page
+	// 101-197, spare 198
+	leftEnd, rightBegin, rightEnd := false, false, false
+	for i, row := range s.text() {
+		runes := []rune(row)
+		if len(runes) > 198 {
+			t.Errorf("row %d has text in the spare column 198: %q", i, row)
+		}
+		if len(runes) > 97 && strings.TrimSpace(string(runes[97:min(101, len(runes))])) != "" {
+			t.Errorf("row %d has text in the gap, columns 97-100: %q", i, row)
+		}
+		leftEnd = leftEnd || len(runes) > 96 && runes[96] != ' '
+		rightBegin = rightBegin || len(runes) > 101 && runes[101] != ' '
+		rightEnd = rightEnd || len(runes) > 197 && runes[197] != ' '
+	}
+	if !leftEnd || !rightBegin || !rightEnd {
+		t.Errorf("no row reaches column 96 (%v), begins the right page in 101 (%v) or reaches 197 (%v)", leftEnd, rightBegin, rightEnd)
+	}
+
+	s.press("Down", "Down", "Down", "Down", "Down")
+	want := s.text()
+	for _, other := range []int{cols + 200, cols - 1} {
+		s.resize(other, wideRows)
+		s.resize(cols, wideRows)
+		if got := s.text(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("at %d columns again after %d the text is not what it was:\n%s\nwant:\n%s", cols, other, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
