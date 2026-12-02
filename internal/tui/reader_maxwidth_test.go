@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -226,5 +227,151 @@ func TestMaxWidthEnd(t *testing.T) {
 	}
 	if title := s.title(); !strings.HasPrefix(title, "[100%]") {
 		t.Errorf("title = %q, want 100%%", title)
+	}
+}
+
+// clickResult says what a click did: -1 turned back, +1 turned on, 0 did
+// nothing.
+//
+// — agent-authored
+func clickResult(d display, x, y int) int {
+	switch top := d.readerClicked(x, y).book.top; {
+	case top < d.book.top:
+		return -1
+	case top > d.book.top:
+		return 1
+	}
+	return 0
+}
+
+// Every column of the terminal, frame included, clicked from the same place
+// in the book, with two pages and no setting: the result is the click as it
+// was before issue #163 — written out here from the old pageAt, not read
+// from pageLeft — except at one column. At an odd width the spare column
+// right of the right page used to do nothing and now turns on, and that is
+// the only column that changed; at an even width none did. Then the same
+// for a terminal through the program's mouse input at that column, so the
+// change is seen through the entry point and not only through the method.
+//
+// Goes red if the spare column does nothing again (the change undone), if
+// it turns back, or if any other column — the frame, the gap, either edge
+// of either page — changed what it does.
+//
+// — agent-authored
+func TestTwoPagesEveryColumnWithoutACap(t *testing.T) {
+	for _, cols := range []int{162, 163, 200, 201} {
+		s := openBook(t, bookOptions{cols: cols, rows: wideRows})
+		s.press("PageDown")
+		d := s.display
+		pageWidth := (cols - 2 - 4) / 2
+		if d.book.pages != 2 || d.book.pageWidth != pageWidth {
+			t.Fatalf("at %d: %d pages of %d, want 2 of %d", cols, d.book.pages, d.book.pageWidth, pageWidth)
+		}
+
+		// the old rule: page p from terminal column 1+p*(pageWidth+4),
+		// pageWidth wide; anything else inside the frame did nothing
+		old := func(x int) int {
+			for p, turn := range []int{-1, 1} {
+				if left := 1 + p*(pageWidth+4); x >= left && x < left+pageWidth {
+					return turn
+				}
+			}
+			return 0
+		}
+		spare := -1
+		if (cols-2-4)%2 == 1 {
+			spare = cols - 2
+		}
+
+		var changed []int
+		for x := range cols {
+			got, want := clickResult(d, x, 10), old(x)
+			if got != want {
+				changed = append(changed, x)
+			}
+			if x == spare && got != 1 {
+				t.Errorf("at %d the spare column %d gives %d, want 1 (on)", cols, x, got)
+			}
+		}
+		wantChanged := []int{}
+		if spare >= 0 {
+			wantChanged = []int{spare}
+		}
+		if fmt.Sprint(changed) != fmt.Sprint(wantChanged) {
+			t.Errorf("at %d the columns whose click changed are %v, want %v", cols, changed, wantChanged)
+		}
+
+		if spare >= 0 {
+			top := s.display.book.top
+			s.click(0, spare+1, 10) // the mouse counts columns from 1
+			if s.display.book.top <= top {
+				t.Errorf("at %d a click in the spare column through the mouse input left the reader at %d, from %d", cols, s.display.book.top, top)
+			}
+		}
+	}
+}
+
+// Every column of the terminal with the cap: one page and two, at an even
+// and an odd width, at a cap that leaves margins. The expectation is
+// counted here from the widths, not read from pageLeft: the frame does
+// nothing; with one page every column inside it turns, back above the
+// middle row and on below; with two, everything left of the gap turns back
+// (the left margin and the left page), the four gap columns do nothing,
+// and everything right of it turns on (the right page, the right margin,
+// the spare column). With readerMouse = select no column does anything.
+//
+// Goes red if a margin column does nothing or belongs to the other page,
+// if the gap moves or widens with the centring, or if the frame turns.
+//
+// — agent-authored
+func TestMaxWidthEveryColumn(t *testing.T) {
+	const pageCap = 80
+	for _, tt := range []struct {
+		cols  int
+		conf  string
+		pages int
+	}{
+		{200, "readerPages = one\n", 1},
+		{201, "readerPages = one\n", 1},
+		{200, "", 2},
+		{201, "", 2},
+	} {
+		s := openBook(t, bookOptions{cols: tt.cols, rows: wideRows, conf: tt.conf + "readerMaxWidth = 80\n"})
+		s.press("PageDown")
+		d := s.display
+		if d.book.pages != tt.pages || d.book.pageWidth != pageCap {
+			t.Fatalf("at %d %q: %d pages of %d, want %d of %d", tt.cols, tt.conf, d.book.pages, d.book.pageWidth, tt.pages, pageCap)
+		}
+		inner := tt.cols - 2
+		margin := (inner - (tt.pages*pageCap + (tt.pages-1)*4)) / 2
+		gapFrom := 1 + margin + pageCap // terminal column, from 0
+
+		for x := range tt.cols {
+			for _, y := range []int{2, 10, wideRows - 2} {
+				want := 0
+				switch {
+				case x == 0 || x == tt.cols-1:
+				case tt.pages == 1 && y-1 < wideRowsOfText/2:
+					want = -1
+				case tt.pages == 1:
+					want = 1
+				case x < gapFrom:
+					want = -1
+				case x >= gapFrom+4:
+					want = 1
+				}
+				if got := clickResult(d, x, y); got != want {
+					t.Errorf("at %d %q column %d row %d: the click gives %d, want %d", tt.cols, tt.conf, x, y, got, want)
+				}
+			}
+		}
+
+		sel := openBook(t, bookOptions{cols: tt.cols, rows: wideRows, conf: tt.conf + "readerMaxWidth = 80\nreaderMouse = select\n"})
+		sel.press("PageDown")
+		for x := range tt.cols {
+			if got := clickResult(sel.display, x, 10); got != 0 {
+				t.Errorf("readerMouse = select at %d %q: column %d gives %d", tt.cols, tt.conf, x, got)
+			}
+		}
 	}
 }
