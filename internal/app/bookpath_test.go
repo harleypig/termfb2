@@ -835,3 +835,31 @@ func TestTidyLibrary(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveBookPath(t *testing.T) {
+	// A name on the command line is relative to the current directory,
+	// wherever the executable is (issue #7).
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	absBook := filepath.Join(cwd, "books", "a.fb2")
+
+	tests := []struct {
+		name     string
+		fileName string
+		want     string
+	}{
+		{"no file", "", ""},
+		{"absolute path is kept", absBook, absBook},
+		{"absolute path is cleaned", rawPath(cwd, "other", "..", "books", ".", "a.fb2"), absBook},
+		{"relative path is made absolute", filepath.Join("books", "a.fb2"), absBook},
+		{"relative path is cleaned", rawPath(".", "books", "..", "books", "a.fb2"), absBook},
+		{"relative path above the current directory", rawPath("..", "a.fb2"), filepath.Join(filepath.Dir(cwd), "a.fb2")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ResolveBookPath(tt.fileName); got != tt.want {
+				t.Errorf("ResolveBookPath(%q) = %q, want %q", tt.fileName, got, tt.want)
+			}
+		})
+	}
+}

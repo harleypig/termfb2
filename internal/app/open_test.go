@@ -9,9 +9,10 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
-
 	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
@@ -251,4 +252,50 @@ func TestBookLine(t *testing.T) {
 	if got := (&Session{}).BookLine(0); got != "" {
 		t.Errorf("BookLine without a book = %q, want empty", got)
 	}
+}
+
+func TestOpenBook(t *testing.T) {
+	s := &Session{}
+	if err := s.openBook(sampleBook, 40); err != nil {
+		t.Fatalf("openBook: %v", err)
+	}
+	checkSampleInfo(t, s.book.Info)
+	if len(s.lines) == 0 {
+		t.Fatal("openBook produced no lines")
+	}
+	for i, line := range s.lines {
+		if n := utf8.RuneCountInString(line); n > 40 {
+			t.Errorf("line %d is %d runes wide, want at most 40", i, n)
+		}
+	}
+	plain := s.lines
+
+	// The justify option is passed on to the formatter.
+	s = &Session{conf: cf.Config{Justify: true}}
+	if err := s.openBook(sampleBook, 40); err != nil {
+		t.Fatalf("openBook: %v", err)
+	}
+	if reflect.DeepEqual(s.lines, plain) {
+		t.Error("justified text is identical to plain text")
+	}
+
+	// A narrower reader needs more lines.
+	s = &Session{}
+	if err := s.openBook(sampleBook, 25); err != nil {
+		t.Fatalf("openBook: %v", err)
+	}
+	if len(s.lines) <= len(plain) {
+		t.Errorf("width 25 gives %d lines, width 40 gives %d; want more for the narrower width",
+			len(s.lines), len(plain))
+	}
+
+	// A book that cannot be read is an error and the previous book stays.
+	narrow := s.lines
+	if err := s.openBook(filepath.Join(t.TempDir(), "missing.fb2"), 40); err == nil {
+		t.Error("openBook of a missing book returned no error")
+	}
+	if !reflect.DeepEqual(s.lines, narrow) {
+		t.Errorf("missing book changed the lines of the current book")
+	}
+	checkSampleInfo(t, s.book.Info)
 }

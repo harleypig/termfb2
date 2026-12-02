@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -245,5 +246,41 @@ func TestStoreAbsentWithOtherStatErrors(t *testing.T) {
 				t.Errorf("absent = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// The same for the last step of a write, putting the temporary file in the
+// place of the record, and the reason stays in the chain of the error.
+func TestStoreWriteErrorNamesTheDirectory(t *testing.T) {
+	s := &jsonStore{dir: filepath.Join(t.TempDir(), "books")}
+	// A directory that is not empty in the place of the record: the
+	// temporary file is written but cannot replace it.
+	if err := os.MkdirAll(filepath.Join(s.dir, "id.json", "in the way"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	err := s.write("id", struct{}{})
+	if err == nil {
+		t.Fatal("write over a directory returned no error")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, ".tmp") || strings.Contains(msg, "id.json") || strings.Contains(msg, "rename") {
+		t.Errorf("error %q names the files or the system call of the write", msg)
+	}
+	if want := "cannot write to " + s.dir + ": "; !strings.HasPrefix(msg, want) {
+		t.Errorf("error = %q, want it to begin with %q", msg, want)
+	}
+
+	var pathErr *os.PathError
+	var linkErr *os.LinkError
+	if errors.As(err, &pathErr) || errors.As(err, &linkErr) {
+		t.Errorf("error %q still carries the path of the temporary file", msg)
+	}
+	if errors.Unwrap(err) == nil {
+		t.Errorf("error %q has no reason in its chain", msg)
+	}
+	// the temporary file is not left behind (issue #37)
+	if _, statErr := os.Lstat(filepath.Join(s.dir, "id.json.tmp")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("the temporary file is still there after the failed write: %v", statErr)
 	}
 }

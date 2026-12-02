@@ -945,3 +945,64 @@ func TestOpenLibraryTidiesOldRecords(t *testing.T) {
 		t.Errorf("Finish error = %v, want one that names %s", err, third)
 	}
 }
+
+func TestChooseBook(t *testing.T) {
+	check := func(t *testing.T, s *Session, argFile, wantFile, wantLastConf, wantStored string) {
+		t.Helper()
+		fileName := s.ChooseBook(argFile)
+		if fileName != wantFile || s.saved.File != wantLastConf || s.file != wantStored {
+			t.Errorf("got file %q, last %q, s.file %q; want %q, %q, %q",
+				fileName, s.saved.File, s.file, wantFile, wantLastConf, wantStored)
+		}
+	}
+
+	t.Run("no argument and no last book", func(t *testing.T) {
+		check(t, &Session{}, "", "", "", "")
+		check(t, &Session{conf: cf.Config{Portable: true, BinPath: t.TempDir()}}, "", "", "", "")
+	})
+
+	// A relative last book was written by an earlier version while running
+	// from the directory of the executable. It is opened from there whatever
+	// the current directory is now, and its stored name becomes canonical.
+	t.Run("relative last book is opened from the executable directory", func(t *testing.T) {
+		binPath := t.TempDir()
+		t.Chdir(t.TempDir())
+		last := filepath.Join(binPath, "last.fb2")
+		check(t, &Session{saved: cf.LastFileInfo{File: "last.fb2"}, conf: cf.Config{BinPath: binPath}}, "", last, "last.fb2", last)
+	})
+
+	t.Run("relative last book stays relative in portable mode", func(t *testing.T) {
+		binPath := t.TempDir()
+		t.Chdir(t.TempDir())
+		s := &Session{saved: cf.LastFileInfo{File: "books/last.fb2"}, conf: cf.Config{BinPath: binPath, Portable: true}}
+		check(t, s, "", filepath.Join(binPath, "books", "last.fb2"), "books/last.fb2", "books/last.fb2")
+	})
+
+	t.Run("absolute last book is opened as it is", func(t *testing.T) {
+		last := filepath.Join(t.TempDir(), "last.fb2")
+		check(t, &Session{saved: cf.LastFileInfo{File: last}, conf: cf.Config{BinPath: t.TempDir()}}, "", last, last, last)
+		check(t, &Session{saved: cf.LastFileInfo{File: last}, conf: cf.Config{BinPath: t.TempDir(), Portable: true}}, "", last, last, last)
+	})
+
+	t.Run("argument replaces the last book", func(t *testing.T) {
+		binPath := t.TempDir()
+		newBook := filepath.Join(t.TempDir(), "new.fb2")
+		check(t, &Session{saved: cf.LastFileInfo{File: "last.fb2"}, conf: cf.Config{BinPath: binPath}}, newBook, newBook, "last.fb2", newBook)
+	})
+
+	// Before issue #7 a relative argument was kept relative when the
+	// application was started from the directory of the executable.
+	t.Run("argument from the executable directory", func(t *testing.T) {
+		binPath := t.TempDir()
+		t.Chdir(binPath)
+		book := filepath.Join(binPath, "books", "new.fb2")
+		arg := ResolveBookPath(filepath.Join("books", "new.fb2"))
+		check(t, &Session{conf: cf.Config{BinPath: binPath}}, arg, book, "", book)
+		check(t, &Session{conf: cf.Config{BinPath: binPath, Portable: true}}, arg, book, "", "books/new.fb2")
+	})
+
+	t.Run("argument outside the executable directory in portable mode", func(t *testing.T) {
+		newBook := filepath.Join(t.TempDir(), "new.fb2")
+		check(t, &Session{conf: cf.Config{BinPath: t.TempDir(), Portable: true}}, newBook, newBook, "", newBook)
+	})
+}
