@@ -375,6 +375,8 @@ func (db *FileDb) compareByField(b1, b2 *common.BookRecord, field string) int {
 	switch field {
 	case common.FIELD_GENRE:
 		return db.collator.CompareString(b1.Genre, b2.Genre)
+	case common.FIELD_LANGUAGE:
+		return db.collator.CompareString(b1.Language, b2.Language)
 	case common.FIELD_TITLE:
 		return db.collator.CompareString(b1.Title, b2.Title)
 	case common.FIELD_ADDED:

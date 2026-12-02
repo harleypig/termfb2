@@ -51,7 +51,7 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 	lib, s := startStandardLibrary(t, Options{Cols: 200, Rows: 24})
 	v := s.WaitLibrary("open", nil)
 
-	wantHeader := []string{"#", "Author", "Title", "Done", "Sequence", "Genre", "Added", "Completed", "FilePath"}
+	wantHeader := []string{"#", "Author", "Title", "Done", "Sequence", "Genre", "Lang", "Added", "Completed", "FilePath"}
 	if !reflect.DeepEqual(v.Header, wantHeader) {
 		t.Errorf("the header = %q, want %q", v.Header, wantHeader)
 	}
@@ -60,15 +60,17 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 	// was saved with an offset, and shows as the same time saved in UTC would.
 	// Foundation is open, and its book gives it the number 1 in its series,
 	// which its record gets: "Trantor #1" is whole in the 17 characters of
-	// the column (#36). The path is cut where the table ends.
+	// the column (#36). The language is cut to the 5 characters of its
+	// column, and War and Peace, which gives none, has an empty cell (#161).
+	// The path is cut where the table ends.
 	screen := s.Screen()
 	path := func(file string) string { return libraryPathCell(screen, libColFilePath, lib.Path(file)) }
 	want := [][]string{
-		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor #1", "sf", testsupport.ShownTime("2023-03-03T10:00:00Z"), "", path("found.fb2")},
-		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", testsupport.ShownTime("2020-04-04T10:00:00Z"), testsupport.ShownTime("2020-06-06T10:00:00Z"), path("zzz.fb2")},
-		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", testsupport.ShownTime("2022-02-02T10:00:00Z"), "", path("bleak.fb2")},
-		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", testsupport.ShownTime("2024-01-01T10:00:00Z"), testsupport.ShownTime("2019-09-09T10:00:00Z"), path("anna.fb2")},
-		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", testsupport.ShownTime("2021-05-05T10:00:00Z"), "", path("peace.fb2")},
+		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor #1", "sf", "en", testsupport.ShownTime("2023-03-03T10:00:00Z"), "", path("found.fb2")},
+		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", "fr", testsupport.ShownTime("2020-04-04T10:00:00Z"), testsupport.ShownTime("2020-06-06T10:00:00Z"), path("zzz.fb2")},
+		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", "en-GB", testsupport.ShownTime("2022-02-02T10:00:00Z"), "", path("bleak.fb2")},
+		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", "ru", testsupport.ShownTime("2024-01-01T10:00:00Z"), testsupport.ShownTime("2019-09-09T10:00:00Z"), path("anna.fb2")},
+		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", "", testsupport.ShownTime("2021-05-05T10:00:00Z"), "", path("peace.fb2")},
 	}
 	if !reflect.DeepEqual(v.Rows, want) {
 		t.Errorf("the rows are\n%q\nwant\n%q", v.Rows, want)
@@ -344,11 +346,27 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 		t.Fatalf("the header in 80 columns = %q", got)
 	}
 
-	// Added is not on the screen: the table moves by a column to show it,
-	// and its full text is in the bottom line
+	// Lang is not on the screen: the table moves by a column to show it
 	s.Press("Right", "Right", "Right", "Right", "Right")
+	v = s.WaitLibraryStatus("en")
+	if got := strings.Join(v.Header, " "); got != "# Title Done Sequence Genre Lang Added" {
+		t.Errorf("the header with Lang selected = %q", got)
+	}
+	s.WaitLibrarySelected("1", "en")
+
+	// a language longer than the cell is whole in the bottom line (#161),
+	// and a book that gives none has an empty cell and an empty line
+	s.Press("Down", "Down")
+	s.WaitLibraryStatus("en-GB-oxendict")
+	s.WaitLibrarySelected("3", "en-GB")
+	s.Press("Down", "Down")
+	s.WaitLibraryStatus("")
+	s.WaitLibrarySelected("5", "")
+
+	// Added: its full text is in the bottom line
+	s.Press("Up", "Up", "Up", "Up", "Right")
 	v = s.WaitLibraryStatus(testsupport.ShownTime("2023-03-03T10:00:00Z"))
-	if got := strings.Join(v.Header, " "); got != "# Title Done Sequence Genre Added" {
+	if got := strings.Join(v.Header, " "); !strings.HasPrefix(got, "# Done Sequence Genre Lang Added") {
 		t.Errorf("the header with Added selected = %q", got)
 	}
 
@@ -377,7 +395,7 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 	s.Press("Right")
 	s.LibraryUnchanged(before)
 
-	s.Press("Left", "Left", "Left", "Left", "Left", "Left", "Left")
+	s.Press("Left", "Left", "Left", "Left", "Left", "Left", "Left", "Left")
 	v = s.WaitLibraryStatus("Bronte, Charlotte")
 	if got := strings.Join(v.Header, " "); got != "# Author Title Done Sequence Genre" {
 		t.Errorf("the header after going back to the first column = %q", got)
