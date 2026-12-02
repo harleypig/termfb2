@@ -1,18 +1,35 @@
-# The application never changes this configuration file
-# so everything you add to the file is preserved.
-# A line that starts with # or / is a comment. Remove the # in front
-# of an option to use it; every option left out keeps its default.
-# Where this file is decides whether the reader is portable, not what
-# is in it: a termfb2.conf next to the executable makes it portable.
-# Uncommented, the options below turn the library off, justify the text
-# and show white text on a black background.
+## The application never changes this configuration file
+## so everything you add to the file is preserved.
+##
+## Each option is one line, name = value. Spaces around the name and the
+## value do not matter, and the name can be written in any letter case.
+## A line whose first character other than spaces or tabs is # or / is a
+## comment; there are no comments at the end of a line. Remove the # in
+## front of an option to use it; every option left out keeps its default.
+##
+## A line that is not used as written - an option that does not exist, a
+## value the option does not take, a line that is neither an option nor a
+## comment - is told about on standard error, with its line number, after
+## the reader closes. The reader starts all the same. A value an option
+## does not take changes nothing: the option keeps its default, or what an
+## earlier line set it to.
+##
+## To change an option for one start only, give it on the command line:
+## termfb2 -o useDb=0 -o "textColor=bold white" book.fb2
+##
+## Where this file is decides whether the reader is portable, not what
+## is in it: a termfb2.conf next to the executable makes it portable.
+## Uncommented, the options below turn the library off, justify the text
+## and show white text on a black background.
 
 ## save information about all books to the library
-## The default is on; 0 turns it off (1, on or true turn it on)
+## The default is on; 1, on or true turn it on, 0, off or false turn it off
 #useDb = 0
 
-## color of the text for reader
-## Set color to 'default', or leave the option out, to use the
+## color of the text for reader: black, red, green, yellow, blue,
+## magenta, cyan or white, with bold or bright for a lighter color, and
+## underline or reverse if you like; separate the words with spaces, +
+## or |. Set color to 'default', or leave the option out, to use the
 ## default text color of the terminal
 #textColor = white
 
