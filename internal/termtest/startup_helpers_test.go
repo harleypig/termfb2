@@ -119,11 +119,13 @@ func StartShell(t *testing.T, opts ShellOptions, line string) *ShellSession {
 }
 
 // shell is what startShell starts: a shell command line in a terminal, with
-// every byte that is written to that terminal recorded in a file. When the
-// command line has ended, startupEndMarker is written to the terminal and an
-// interactive shell with the prompt shellPrompt takes over.
+// every byte that is written to that terminal recorded in a file (in tmux;
+// on Windows what the console host wrote is kept by the terminal itself).
+// When the command line has ended, startupEndMarker is written to the
+// terminal and an interactive shell with the prompt shellPrompt takes over.
 type shell struct {
-	// Line is the command line, for a POSIX shell.
+	// Line is the command line, for the shell of the terminal: a POSIX shell
+	// in tmux, cmd.exe on Windows.
 	Line string
 	// Cols and Rows are the size of the terminal.
 	Cols, Rows int
