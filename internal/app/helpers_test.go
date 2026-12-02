@@ -198,6 +198,7 @@ func rowsOf(lines ...string) []fbutils.Row {
 // begins at, as it is saved for that line.
 func placeOf(s *Session, line int) *common.Place {
 	place := s.rowPlace(line)
+	place.Mark = placeMark(s.book.parsed, place.Paragraph)
 	return &place
 }
 

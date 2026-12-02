@@ -93,9 +93,12 @@ func (s *Session) restorePosition(fileName string) {
 // place that was saved, and the place it holds.
 //
 // A saved place (common.Place) is found exactly, at any width
-// (fbutils.RowOf), and stays the place. A place that is not in the book any
+// (fbutils.RowOf), and stays the place. A place with a mark is first moved
+// to the text the mark is of, if the file of the book has changed and that
+// text is elsewhere now (followMark). A place that is not in the book any
 // more - its file has changed since - is the nearest that is, and the place
-// of the line found takes its place then.
+// of the line found takes its place then. The place returned has no mark:
+// the mark is made again when the place is saved (savedPlace).
 //
 // Without a place - the last file and the records of earlier versions have
 // none - the line is found by proportion from the saved line and number of
@@ -106,11 +109,13 @@ func (s *Session) findPlace(place *common.Place, position, total int) (int, comm
 		return line, s.rowPlace(line)
 	}
 
-	line := fbutils.RowOf(s.lines, place.Paragraph, place.Offset)
-	if !s.inBook(*place) || s.lines[line].Line != place.Paragraph {
+	found, _ := followMark(s.book.parsed, *place)
+	found.Mark = ""
+	line := fbutils.RowOf(s.lines, found.Paragraph, found.Offset)
+	if !s.inBook(found) || s.lines[line].Line != found.Paragraph {
 		return line, s.rowPlace(line)
 	}
-	return line, *place
+	return line, found
 }
 
 // inBook tells whether a place is one of the open book: a character of one
@@ -129,6 +134,14 @@ func (s *Session) currentPlace() common.Place {
 		return s.place
 	}
 	return s.rowPlace(s.position)
+}
+
+// savedPlace returns the place the book is read at as it is saved:
+// currentPlace with its mark.
+func (s *Session) savedPlace() common.Place {
+	place := s.currentPlace()
+	place.Mark = placeMark(s.book.parsed, place.Paragraph)
+	return place
 }
 
 // rowPlace returns the place a line of the formatted book begins at; the

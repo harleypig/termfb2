@@ -158,7 +158,10 @@ func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, place common.P
 		completeNow := completed && book.Completed == ""
 		newNumber := bookInfo != nil && bookInfo.Sequence == book.Sequence &&
 			bookInfo.SequenceNumber != book.SequenceNumber
-		samePlace := book.Place == nil || *book.Place == place
+		// A place saved before marks were kept is the same without one, so
+		// that opening its book does not write the record only for the mark.
+		samePlace := book.Place == nil || *book.Place == place ||
+			book.Place.Mark == "" && book.Place.Paragraph == place.Paragraph && book.Place.Offset == place.Offset
 		if book.LineLast == pos && book.LineTotal == length && samePlace && book.AtEnd == atEnd && !completeNow && !newNumber {
 			return nil
 		}

@@ -514,11 +514,12 @@ func (s *Session) SaveIfDue() {
 
 // LastFileInfo returns what the session saves as the last opened book: the
 // stored name of its book, the line it is read at, its number of lines, and
-// the place it is read at; no place while no book is shown.
+// the place it is read at, with its mark (savedPlace); no place while no
+// book is shown.
 func (s *Session) LastFileInfo() cf.LastFileInfo {
 	last := cf.LastFileInfo{File: s.file, Position: s.position, Length: s.length}
 	if s.length > 0 {
-		place := s.currentPlace()
+		place := s.savedPlace()
 		last.Place = &place
 	}
 	return last

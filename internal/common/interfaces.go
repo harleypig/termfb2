@@ -41,9 +41,16 @@ type BookRecord struct {
 // characters (runes) from 0. LineLast and LineTotal of a record, and the
 // line and the number of lines of the last file, say where a book was read
 // only at the width it was read at.
+//
+// Mark is a fingerprint of the text the place is in and of its neighbours,
+// which keeps the place on that text when the file of the book is made
+// again with more or other text; empty in a place saved before marks were
+// kept, and while the place is not saved. It is not written when it is
+// empty.
 type Place struct {
 	Paragraph int
 	Offset    int
+	Mark      string `json:",omitempty"`
 }
 
 // SequenceText returns the series of the book as the library shows it: the
