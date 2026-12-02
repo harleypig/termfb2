@@ -98,6 +98,10 @@ func TestPageCounter(t *testing.T) {
 		{"two pages, the first screen", 0, 100, 40, "1/3"},
 		{"two pages, a middle screen", 39, 100, 40, "2/3"},
 		{"two pages, the last screen", 78, 100, 40, "3/3"},
+		// 120 lines: 80 to go at 39 a press is 3 presses, at 40 it would be 2
+		{"two pages, a press keeps a line", 0, 120, 40, "1/4"},
+		{"two pages, before the last", 78, 120, 40, "3/4"},
+		{"two pages, the last line just shown", 80, 120, 40, "4/4"},
 		{"a book that fits", 0, 10, 20, "1/1"},
 		{"one row", 3, 5, 1, "4/5"},
 		{"no book", 0, 0, 20, "0/0"},

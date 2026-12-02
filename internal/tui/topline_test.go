@@ -3,6 +3,12 @@ package tui
 import (
 	"strings"
 	"testing"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // The line at the top of the reader as the setting has it (readerTopLine,
@@ -31,20 +37,27 @@ func TestTopLineCutToTheWindow(t *testing.T) {
 }
 
 // A control character in a book's title or author does not reach the
-// terminal through a pattern: the line is made plain as the default is. An
-// FB2 file cannot hold ESC, but it can hold the one-character CSI, U+009B,
-// which a terminal reads as ESC [.
+// terminal through a pattern: the line is made plain as the default is. The
+// book's description is given as it is, since the reader of an FB2 file
+// already leaves most such characters out, and so would hide the check.
 func TestTopLinePatternKeepsControlCharacters(t *testing.T) {
-	s := openBook(t, bookOptions{
-		cols: 60, rows: 17, first: "Ann", last: "B\u009b31mee", title: "C\u009b2J\u0085x",
-		paragraphs: []string{"One.", "Two."},
-		conf:       "readerTopLine = <%{title}> %(by %{author}%)\n",
-	})
-	content := s.display.View().Content
-	if strings.ContainsAny(content, "\u009b\u0085") {
-		t.Errorf("a control character of the book reaches the terminal: %q", s.screen()[0])
+	conf := &cf.Config{}
+	if err := conf.SetOption("readerTopLine=<%{title}> %(by %{author}%)"); err != nil {
+		t.Fatal(err)
 	}
-	if top := s.screen()[0]; !strings.HasPrefix(top, "╔<C") || !strings.Contains(top, "by A.B") {
-		t.Errorf("the top line is %q, want the title and the author in the pattern", top)
+	info := fb2text.BookInfo{FirstName: "Ann", LastName: "B\x1b[31mee", Title: "C\x07\u009b2J\tx"}
+	title := app.ReaderTopLine(conf.TopLine, 0, 10, 20, info)
+	if !strings.Contains(title, "\x1b") {
+		t.Fatalf("the line %q lost the escape before it was drawn; the test checks nothing", title)
+	}
+
+	screen := newCanvas(60, 3, ansi.WcWidth, nil)
+	screen.window(0, 0, 60, 3, title, frameOnTop, false)
+	top, _, _ := strings.Cut(screen.String(), "\n")
+	if strings.ContainsFunc(top, unicode.IsControl) {
+		t.Errorf("a control character of the book reaches the terminal: %q", top)
+	}
+	if want := "╔<C  2J x> by A.B [31mee"; !strings.HasPrefix(top, want) {
+		t.Errorf("the top line is %q, want it to begin %q", top, want)
 	}
 }
