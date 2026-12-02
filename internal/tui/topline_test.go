@@ -178,3 +178,26 @@ func TestTopLinePageCounterAfterResize(t *testing.T) {
 		})
 	}
 }
+
+// A pattern whose line is too long for the window, with wide characters
+// where it is cut: the line keeps the width of the window, no wide character
+// is cut in half, and the cell a wide character could not fill is frame.
+// At 30 columns the title has 28 cells, 25 before the dots: "ab" and eleven
+// two-cell characters are 24, and a twelfth would be 26. Goes red if the cut
+// counts characters instead of cells, or lets the line run past the frame.
+//
+// — agent-authored
+func TestTopLineCutAtWideCharacters(t *testing.T) {
+	s := openBook(t, bookOptions{
+		cols: 30, rows: 17, title: strings.Repeat("書", 20),
+		paragraphs: []string{"One.", "Two."},
+		conf:       "readerTopLine = ab%{title}\n",
+	})
+	top := s.screen()[0]
+	if want := "╔ab" + strings.Repeat("書", 11) + "...═╗"; top != want {
+		t.Errorf("the top line is %q, want %q", top, want)
+	}
+	if width := ansi.StringWidth(top); width != 30 {
+		t.Errorf("the top line is %d cells wide, want 30", width)
+	}
+}
