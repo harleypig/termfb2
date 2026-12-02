@@ -8,8 +8,8 @@
 ## front of an option to use it; every option left out keeps its default.
 ##
 ## In this file a line of explanation starts with ## and an option that is
-## commented out with a single #, so that removing one # from every line
-## that has it, and an =, turns on all the options and nothing else.
+## commented out starts with a single #, so that removing one # from every
+## line that has it, and an =, turns on all the options and nothing else.
 ##
 ## A line that is not used as written - an option that does not exist, a
 ## value the option does not take, a line that is neither an option nor a
