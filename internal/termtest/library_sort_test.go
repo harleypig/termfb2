@@ -97,6 +97,8 @@ func TestLibrarySortByEveryColumn(t *testing.T) {
 		{"Sequence", libColSequence, "Villette, Bleak House, War and Peace, Anna Karenina, Foundation"},
 		// drama, history, prose, romance, sf
 		{"Genre", libColGenre, "Anna Karenina, War and Peace, Bleak House, Villette, Foundation"},
+		// none, en, en-GB-oxendict, fr, ru
+		{"Lang", libColLanguage, "War and Peace, Foundation, Bleak House, Villette, Anna Karenina"},
 		// 2020, 2021, 2022, 2023, 2024
 		{"Added", libColAdded, "Villette, War and Peace, Bleak House, Foundation, Anna Karenina"},
 		// the three unfinished books in the default order, then 2019, 2020

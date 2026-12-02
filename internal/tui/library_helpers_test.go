@@ -18,12 +18,12 @@ import (
 // column puts them in an order of its own. In the order the list has without
 // sorting (author, title):
 //
-//	# Author            Title          Sequence  Genre    line  Added  file
-//	1 Asimov, Isaac     Foundation     Trantor   sf       31    2023   book.fb2
-//	2 Bronte, Charlotte Villette                 romance  62    2020   zzz.fb2
-//	3 Dickens, Charles  Bleak House    Chancery  prose    0     2022   bleak.fb2
-//	4 Tolstoy, Leo      Anna Karenina  Russia    drama    16    2024   anna.fb2
-//	5 Tolstoy, Leo      War and Peace  Epics     history  6     2021   peace.fb2
+//	# Author            Title          Sequence  Genre    Lang            line  Added  file
+//	1 Asimov, Isaac     Foundation     Trantor   sf       en              31    2023   book.fb2
+//	2 Bronte, Charlotte Villette                 romance  en-GB-oxendict  62    2020   zzz.fb2
+//	3 Dickens, Charles  Bleak House    Chancery  prose    de              0     2022   bleak.fb2
+//	4 Tolstoy, Leo      Anna Karenina  Russia    drama    ru              16    2024   anna.fb2
+//	5 Tolstoy, Leo      War and Peace  Epics     history  be              6     2021   peace.fb2
 //
 // Bleak House has a book file, and so has the open book; the files of the
 // others are there but empty, so they cannot be opened. A test that wants a
@@ -41,15 +41,15 @@ func standardLibrary() bookOptions {
 		first: "Isaac", last: "Asimov", title: "Foundation", paragraphs: paragraphs("Foundation"),
 		records: []common.BookRecord{
 			{FilePath: "peace.fb2", FirstName: "Leo", LastName: "Tolstoy", Title: "War and Peace", Sequence: "Epics", Genre: "history",
-				LineLast: 6, Added: "2021-05-05T10:00:00Z"},
+				Language: "be", LineLast: 6, Added: "2021-05-05T10:00:00Z"},
 			{FilePath: "book.fb2", FirstName: "Isaac", LastName: "Asimov", Title: "Foundation", Sequence: "Trantor", Genre: "sf",
 				LineLast: 31, Added: "2023-03-03T03:00:00-07:00"},
 			{FilePath: "bleak.fb2", FirstName: "Charles", LastName: "Dickens", Title: "Bleak House", Sequence: "Chancery", Genre: "prose",
-				LineLast: 0, Added: "2022-02-02T10:00:00Z"},
+				Language: "de", LineLast: 0, Added: "2022-02-02T10:00:00Z"},
 			{FilePath: "zzz.fb2", FirstName: "Charlotte", LastName: "Bronte", Title: "Villette", Genre: "romance",
-				LineLast: 62, Added: "2020-04-04T10:00:00Z", Completed: "2020-06-06T10:00:00Z"},
+				Language: "en-GB-oxendict", LineLast: 62, Added: "2020-04-04T10:00:00Z", Completed: "2020-06-06T10:00:00Z"},
 			{FilePath: "anna.fb2", FirstName: "Leo", LastName: "Tolstoy", Title: "Anna Karenina", Sequence: "Russia", Genre: "drama",
-				LineLast: 16, Added: "2024-01-01T10:00:00Z", Completed: "2019-09-09T10:00:00Z"},
+				Language: "ru", LineLast: 16, Added: "2024-01-01T10:00:00Z", Completed: "2019-09-09T10:00:00Z"},
 		},
 		others: []bookOptions{
 			{file: "bleak.fb2", first: "Charles", last: "Dickens", title: "Bleak House", paragraphs: paragraphs("Bleak House")},

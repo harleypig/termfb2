@@ -22,6 +22,7 @@ const (
 	FIELD_ADDED     = "added"
 	FIELD_COMPLETED = "completed"
 	FIELD_GENRE     = "genre"
+	FIELD_LANGUAGE  = "language"
 	FIELD_PERCENT   = "percent"
 	FIELD_SEQUENCE  = "sequence"
 	FIELD_FILEPATH  = "filepath"

@@ -24,6 +24,7 @@ func TestLibraryColumns(t *testing.T) {
 		{"Done", common.FIELD_PERCENT, 5, AlignRight},
 		{"Sequence", common.FIELD_SEQUENCE, 17, AlignLeft},
 		{"Genre", common.FIELD_GENRE, 8, AlignLeft},
+		{"Lang", common.FIELD_LANGUAGE, 5, AlignLeft},
 		{"Added", common.FIELD_ADDED, 16, AlignLeft},
 		{"Completed", common.FIELD_COMPLETED, 16, AlignLeft},
 		{"FilePath", common.FIELD_FILEPATH, 100, AlignLeft},
@@ -190,6 +191,21 @@ func TestLibrarySequenceColumn(t *testing.T) {
 	}
 }
 
+// The Lang column shows the language as the book gives it, a long one
+// whole, and nothing for a record without one (#161).
+func TestLibraryLanguageColumn(t *testing.T) {
+	col := slices.IndexFunc(LibraryColumns(), func(c LibraryColumn) bool { return c.Field == common.FIELD_LANGUAGE })
+	if col < 0 {
+		t.Fatal("the library has no column for the language")
+	}
+	for _, language := range []string{"en", "ru", "de-DE", "sr-Latn-RS", ""} {
+		book := common.BookRecord{Title: "Book", Genre: "sf", Language: language}
+		if got := GetBookColumnText(book, col, time.UTC); got != language {
+			t.Errorf("Lang of %q = %q", language, got)
+		}
+	}
+}
+
 // Only the Sequence column keeps the end of its text in a cell that is too
 // narrow; the others, and a column the library does not have, keep none.
 func TestLibraryColumnEnd(t *testing.T) {
@@ -228,15 +244,17 @@ func TestApplySort(t *testing.T) {
 		{"title", 1, SortAsc, []sortCall{{common.FIELD_TITLE, true}}},
 		{"percent descending", 2, SortDesc, []sortCall{{common.FIELD_PERCENT, false}}},
 		{"genre", 4, SortAsc, []sortCall{{common.FIELD_GENRE, true}}},
-		{"added descending", 5, SortDesc, []sortCall{{common.FIELD_ADDED, false}}},
-		{"completed", 6, SortAsc, []sortCall{{common.FIELD_COMPLETED, true}}},
+		{"language ascending", 5, SortAsc, []sortCall{{common.FIELD_LANGUAGE, true}}},
+		{"language descending", 5, SortDesc, []sortCall{{common.FIELD_LANGUAGE, false}}},
+		{"added descending", 6, SortDesc, []sortCall{{common.FIELD_ADDED, false}}},
+		{"completed", 7, SortAsc, []sortCall{{common.FIELD_COMPLETED, true}}},
 		{"sorting switched off returns to the default", 1, SortNone, []sortCall{{author, true}}},
 		{"sequence ascending", 3, SortAsc, []sortCall{{common.FIELD_SEQUENCE, true}}},
 		{"sequence descending", 3, SortDesc, []sortCall{{common.FIELD_SEQUENCE, false}}},
-		{"file path ascending", 7, SortAsc, []sortCall{{common.FIELD_FILEPATH, true}}},
-		{"file path descending", 7, SortDesc, []sortCall{{common.FIELD_FILEPATH, false}}},
-		{"file path switched off returns to the default", 7, SortNone, []sortCall{{author, true}}},
-		{"column outside the table returns to the default", 8, SortDesc, []sortCall{{author, true}}},
+		{"file path ascending", 8, SortAsc, []sortCall{{common.FIELD_FILEPATH, true}}},
+		{"file path descending", 8, SortDesc, []sortCall{{common.FIELD_FILEPATH, false}}},
+		{"file path switched off returns to the default", 8, SortNone, []sortCall{{author, true}}},
+		{"column outside the table returns to the default", 9, SortDesc, []sortCall{{author, true}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -252,7 +270,7 @@ func TestApplySort(t *testing.T) {
 // LibrarySortMark is the reverse of ApplySort: whatever F4 did to a column,
 // a table that is created afterwards marks the same column the same way.
 func TestLibrarySortMark(t *testing.T) {
-	for col := 0; col < 8; col++ {
+	for col := range LibraryColumns() {
 		for _, sort := range []SortOrder{SortAsc, SortDesc, SortNone} {
 			db := &fakeDb{}
 			ApplySort(db, col, sort)

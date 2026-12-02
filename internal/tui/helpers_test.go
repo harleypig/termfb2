@@ -123,8 +123,8 @@ func writeBook(t *testing.T, dir string, o bookOptions) string {
 
 // writeRecords writes the records of a library into the directory of the
 // settings, as the library keeps them: a file for every book. A record gets
-// what the tests do not care to set: an ID, the day it was added, and the 63
-// lines of a book that is neither long nor short.
+// what the tests do not care to set: an ID, the day it was added, the
+// language en, and the 63 lines of a book that is neither long nor short.
 func writeRecords(t *testing.T, dir, confDir string, records []common.BookRecord) {
 	t.Helper()
 	if len(records) == 0 {
@@ -137,7 +137,9 @@ func writeRecords(t *testing.T, dir, confDir string, records []common.BookRecord
 	for i, record := range records {
 		record.Id = fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
 		record.FilePath = filepath.Join(dir, record.FilePath)
-		record.Language = "en"
+		if record.Language == "" {
+			record.Language = "en"
+		}
 		if record.Added == "" {
 			record.Added = "2020-01-01T00:00:00Z"
 		}

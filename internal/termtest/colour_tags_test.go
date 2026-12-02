@@ -356,6 +356,8 @@ const (
 	tagGoneTitle    = "<c:red>A title that begins with a tag"
 	tagGoneSequence = "<t:green>Sequence"
 	tagGoneGenre    = "<b:blue>"
+	// wider than its column, which cuts it inside the tag
+	tagGoneLanguage = "<t:red>de"
 )
 
 // tagLongTitle is wider than any terminal of these tests.
@@ -365,7 +367,7 @@ func newTagLibrary(t *testing.T) *tagLibrary {
 	t.Helper()
 	lib := newLibrary(t,
 		libBook{File: filepath.Join("<c:red>", "gone.fb2"), First: "<b:blue>Ann", Last: "<c:red>Lee",
-			Title: tagGoneTitle, Sequence: tagGoneSequence, Genre: tagGoneGenre, NoFile: true},
+			Title: tagGoneTitle, Sequence: tagGoneSequence, Genre: tagGoneGenre, Language: tagGoneLanguage, NoFile: true},
 		libBook{File: "long.fb2", First: "Bob", Last: "Long", Title: tagLongTitle, Genre: "prose", NoFile: true},
 		libBook{File: "plain.fb2", First: "Carl", Last: "Plain", Title: "Plain", Genre: "prose"},
 	)
@@ -411,13 +413,13 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 	}
 	for i, want := range [][]string{
 		// the open book fits the window: 100%, as in its title (issue #112)
-		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "100%", tagOpenSequenceShown, tagOpenGenre},
+		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "100%", tagOpenSequenceShown, tagOpenGenre, "en"},
 		// the books of rows 2 and 3 have no file; on Windows the name of
 		// the file of row 2 is one the system rejects, which is gone too
 		// (#152)
-		{libMarkGone + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
-		{libMarkGone + "3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
-		{"4", "Plain, Carl", "Plain", "1%", "", "prose"},
+		{libMarkGone + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre, cut(tagGoneLanguage, 5)},
+		{libMarkGone + "3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose", "en"},
+		{"4", "Plain, Carl", "Plain", "1%", "", "prose", "en"},
 	} {
 		row := v.Rows[i]
 		if len(row) <= libColFilePath {
@@ -492,12 +494,12 @@ func tagTableCells(line string) []string {
 // was added to the library.
 func (lib *tagLibrary) tableProblem(screen []string, added string) string {
 	const colDone, colSequence = 2, 3
-	names := []string{"Author", "Title", "Done", "Sequence", "Genre", "Added", "Completed", "FilePath"}
+	names := []string{"Author", "Title", "Done", "Sequence", "Genre", "Lang", "Added", "Completed", "FilePath"}
 	records := [][]string{
-		{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, testsupport.ShownTime(added), "", lib.Open},
-		{tagGoneAuthor, tagGoneTitle, "1%", tagGoneSequence, tagGoneGenre, testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Gone},
-		{"Long, Bob", tagLongTitle, "1%", "", "prose", testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Path("long.fb2")},
-		{"Plain, Carl", "Plain", "1%", "", "prose", testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Path("plain.fb2")},
+		{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, "en", testsupport.ShownTime(added), "", lib.Open},
+		{tagGoneAuthor, tagGoneTitle, "1%", tagGoneSequence, tagGoneGenre, tagGoneLanguage, testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Gone},
+		{"Long, Bob", tagLongTitle, "1%", "", "prose", "en", testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Path("long.fb2")},
+		{"Plain, Carl", "Plain", "1%", "", "prose", "en", testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Path("plain.fb2")},
 	}
 
 	text := libraryLines(screen)
@@ -564,7 +566,7 @@ func TestColourTagsInAScrolledLibraryTable(t *testing.T) {
 	if added == "" {
 		t.Fatal("the book that is open has no record")
 	}
-	selected := []string{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, testsupport.ShownTime(added), "", lib.Open}
+	selected := []string{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, "en", testsupport.ShownTime(added), "", lib.Open}
 
 	col := 0
 	check := func(cols int) {
@@ -691,6 +693,8 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	status(libStatusGone + tagGoneSequence)
 	s.Press("Right")
 	status(libStatusGone + tagGoneGenre)
+	s.Press("Right")
+	status(libStatusGone + tagGoneLanguage)
 	// a path is as long as the temporary directory makes it: the line
 	// leaves out as many of its directories as it takes for its 78
 	// characters
