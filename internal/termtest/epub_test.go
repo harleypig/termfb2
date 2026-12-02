@@ -3,7 +3,6 @@
 package termtest
 
 import (
-	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -11,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // EPUB books in the real program (issue #84). How an EPUB becomes text is
@@ -85,26 +86,7 @@ func epubFiles() []string {
 // turn, into the directory and returns its path.
 func epubWrite(t *testing.T, dir, name string, files ...string) string {
 	t.Helper()
-	var packed bytes.Buffer
-	w := zip.NewWriter(&packed)
-	for i := 0; i+1 < len(files); i += 2 {
-		f, err := w.Create(files[i])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.Write([]byte(files[i+1])); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, packed.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return testsupport.WriteFile(t, filepath.Join(dir, name), testsupport.Zip(t, files...))
 }
 
 // epubRecord is what a record of the library says about a book.

@@ -15,6 +15,8 @@ import (
 	"github.com/harleypig/termfb2/internal/app"
 	cf "github.com/harleypig/termfb2/internal/config"
 	"github.com/harleypig/termfb2/internal/db"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // How the program starts and ends: run with a fake UI, so that no terminal
@@ -50,7 +52,7 @@ func runWith(t *testing.T, uiErr error, args ...string) (code int, stderr string
 // sampleBook copies a book into dir and returns its path.
 func sampleBook(t *testing.T, dir string) string {
 	t.Helper()
-	return putFile(t, filepath.Join(dir, "sample.fb2"), readSample(t))
+	return testsupport.WriteFile(t, filepath.Join(dir, "sample.fb2"), readSample(t))
 }
 
 func readSample(t *testing.T) []byte {
@@ -60,14 +62,6 @@ func readSample(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return data
-}
-
-func putFile(t *testing.T, path string, data []byte) string {
-	t.Helper()
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 // osReason is the text the operating system gives for path, as it is shown
@@ -172,7 +166,7 @@ func TestRunBookCannotBeRead(t *testing.T) {
 		{
 			name: "text file",
 			make: func(t *testing.T, dir, _ string) (string, string) {
-				path := putFile(t, filepath.Join(dir, "notes.txt"), []byte("Just some notes.\nNot a book.\n"))
+				path := testsupport.WriteFile(t, filepath.Join(dir, "notes.txt"), []byte("Just some notes.\nNot a book.\n"))
 				return path, path
 			},
 			reason: func(*testing.T, string) string { return "no FB2 text found" },
@@ -180,7 +174,7 @@ func TestRunBookCannotBeRead(t *testing.T) {
 		{
 			name: "PDF document",
 			make: func(t *testing.T, dir, _ string) (string, string) {
-				path := putFile(t, filepath.Join(dir, "paper.pdf"), []byte("%PDF-1.7\n"))
+				path := testsupport.WriteFile(t, filepath.Join(dir, "paper.pdf"), []byte("%PDF-1.7\n"))
 				return path, path
 			},
 			reason: func(*testing.T, string) string { return "it is a PDF document; termfb2 reads FB2 and EPUB books" },
@@ -200,7 +194,7 @@ func TestRunBookCannotBeRead(t *testing.T) {
 				if err := w.Close(); err != nil {
 					t.Fatal(err)
 				}
-				path := putFile(t, filepath.Join(dir, "papers.zip"), packed.Bytes())
+				path := testsupport.WriteFile(t, filepath.Join(dir, "papers.zip"), packed.Bytes())
 				return path, path
 			},
 			reason: func(*testing.T, string) string {
@@ -212,7 +206,7 @@ func TestRunBookCannotBeRead(t *testing.T) {
 			make: func(t *testing.T, dir, _ string) (string, string) {
 				// cut off inside the description, before any text
 				book := string(readSample(t))
-				path := putFile(t, filepath.Join(dir, "damaged.fb2"), []byte(book[:strings.Index(book, "</book-title>")]))
+				path := testsupport.WriteFile(t, filepath.Join(dir, "damaged.fb2"), []byte(book[:strings.Index(book, "</book-title>")]))
 				return path, path
 			},
 			reason:    func(*testing.T, string) string { return "the book is damaged: " },
@@ -396,7 +390,7 @@ func TestRunLibraryCannotBeRead(t *testing.T) {
 	if err := os.MkdirAll(confDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	putFile(t, filepath.Join(confDir, "book.db"), []byte("not a directory"))
+	testsupport.WriteFile(t, filepath.Join(confDir, "book.db"), []byte("not a directory"))
 
 	code, stderr, ui := runWith(t, nil, "-config-dir", confDir, book)
 	if code != exitError {
@@ -454,7 +448,7 @@ func TestRunEnd(t *testing.T) {
 				if err := os.MkdirAll(libDir, 0o755); err != nil {
 					t.Fatal(err)
 				}
-				putFile(t, filepath.Join(libDir, "corrupt.json"), []byte("{not json"))
+				testsupport.WriteFile(t, filepath.Join(libDir, "corrupt.json"), []byte("{not json"))
 			}
 
 			code, stderr, ui := runWith(t, test.uiErr, "-config-dir", confDir, book)
@@ -543,7 +537,7 @@ func TestRunConfigProblems(t *testing.T) {
 			if err := os.MkdirAll(confDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte(test.config))
+			file := testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte(test.config))
 
 			var out bytes.Buffer
 			atStart := "@not started"
@@ -570,7 +564,7 @@ func TestRunConfigProblems(t *testing.T) {
 // before the UI, before the error.
 func TestRunConfigProblemsBeforeAnError(t *testing.T) {
 	confDir := t.TempDir()
-	file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("useDb = maybe\n"))
+	file := testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("useDb = maybe\n"))
 
 	code, stderr, ui := runWith(t, nil, "-config-dir", confDir)
 	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It stays on\n" +
@@ -612,7 +606,7 @@ func TestRunOptionFlag(t *testing.T) {
 			if err := os.MkdirAll(confDir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("justify = 0\ntextColor = red\n"))
+			testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("justify = 0\ntextColor = red\n"))
 
 			args := append([]string{"-config-dir", confDir}, test.opts...)
 			if test.name != "no value" {
@@ -655,7 +649,7 @@ func TestRunOptionFlagUseDb(t *testing.T) {
 // or not, with the exit code of a failure (issue #117 changes nothing here).
 func TestRunDamagedBookWithoutText(t *testing.T) {
 	dir := t.TempDir()
-	book := putFile(t, filepath.Join(dir, "early.fb2"), []byte(`<FictionBook><description><title-info><book-title>Brok`))
+	book := testsupport.WriteFile(t, filepath.Join(dir, "early.fb2"), []byte(`<FictionBook><description><title-info><book-title>Brok`))
 	code, stderr, ui := runWith(t, nil, "-config-dir", filepath.Join(dir, "conf"), book)
 	if code != exitError || ui.started || !strings.Contains(stderr, "the book is damaged") {
 		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and the damage", code, ui.started, stderr, exitError)

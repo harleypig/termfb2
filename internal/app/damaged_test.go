@@ -1,7 +1,6 @@
 package app
 
 import (
-	"archive/zip"
 	"bytes"
 	"errors"
 	"os"
@@ -10,6 +9,8 @@ import (
 	"testing"
 
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // A book that is read only in part says so: below its last line in the
@@ -31,21 +32,7 @@ func storedEPUB(t *testing.T) []byte {
 		"OEBPS/ch1.xhtml", epubPage(epubChapter1),
 		"OEBPS/ch2.xhtml", epubPage(epubChapter2),
 	}
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for i := 0; i < len(files); i += 2 {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: files[i], Method: zip.Store})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte(files[i+1])); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
+	return testsupport.StoredZip(t, files...)
 }
 
 func TestReadBookDamaged(t *testing.T) {
@@ -65,7 +52,7 @@ func TestReadBookDamaged(t *testing.T) {
 	}{
 		{
 			name:    "FB2 cut in the middle",
-			path:    writeFile(t, "cut.fb2", []byte(cutFB2)),
+			path:    testsupport.TempFile(t, "cut.fb2", []byte(cutFB2)),
 			notice:  "The book is damaged and its text ends here: XML syntax error on line 1: unexpected EOF",
 			message: " is damaged and its text ends early: XML syntax error on line 1: unexpected EOF",
 			in:      "Second paragraph.",
@@ -82,7 +69,7 @@ func TestReadBookDamaged(t *testing.T) {
 		},
 		{
 			name:    "EPUB with a document that cannot be unpacked",
-			path:    writeFile(t, "bad.epub", badChapter),
+			path:    testsupport.TempFile(t, "bad.epub", badChapter),
 			notice:  "The book is damaged and a part of its text is missing: OEBPS/ch1.xhtml: zip: checksum error",
 			message: " is damaged and a part of its text is missing: OEBPS/ch1.xhtml: zip: checksum error",
 			in:      "Chapter Two",
@@ -182,8 +169,8 @@ func TestReadBookWholeHasNoNotice(t *testing.T) {
 func TestReadBookDamagedWithoutText(t *testing.T) {
 	whole := storedEPUB(t)
 	tests := map[string]string{
-		"FB2 cut in its description": writeFile(t, "early.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`)),
-		"EPUB cut in half":           writeFile(t, "half.epub", whole[:len(whole)/2]),
+		"FB2 cut in its description": testsupport.TempFile(t, "early.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`)),
+		"EPUB cut in half":           testsupport.TempFile(t, "half.epub", whole[:len(whole)/2]),
 	}
 	for name, path := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -1,13 +1,14 @@
 package epub
 
 import (
-	"archive/zip"
 	"bytes"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/harleypig/termfb2/internal/fb2text"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // The books of the tests are built here, in the code: what is in a test book
@@ -21,21 +22,17 @@ type entry struct {
 // zipOf returns a zip archive with the given files, in the given order.
 func zipOf(t testing.TB, entries ...entry) []byte {
 	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
+	return testsupport.Zip(t, pairs(entries)...)
+}
+
+// pairs returns the names and contents of entries in turn, as testsupport
+// takes them.
+func pairs(entries []entry) []string {
+	var files []string
 	for _, e := range entries {
-		w, err := zw.Create(e.name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte(e.content)); err != nil {
-			t.Fatal(err)
-		}
+		files = append(files, e.name, e.content)
 	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
+	return files
 }
 
 const mimetype = "application/epub+zip"

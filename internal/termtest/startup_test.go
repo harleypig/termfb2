@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // How the reader starts: which book it opens, what it says when it cannot,
@@ -234,21 +236,21 @@ func TestStartupFileThatIsNotABook(t *testing.T) {
 		{
 			name: "text file",
 			make: func(t *testing.T, dir string) string {
-				return PutFile(t, filepath.Join(dir, "notes.txt"), []byte("Just some notes.\nNot a book.\n"))
+				return testsupport.WriteFile(t, filepath.Join(dir, "notes.txt"), []byte("Just some notes.\nNot a book.\n"))
 			},
 			reason: "no FB2 text found",
 		},
 		{
 			name: "empty file",
 			make: func(t *testing.T, dir string) string {
-				return PutFile(t, filepath.Join(dir, "empty.fb2"), nil)
+				return testsupport.WriteFile(t, filepath.Join(dir, "empty.fb2"), nil)
 			},
 			reason: "no FB2 text found",
 		},
 		{
 			name: "other XML",
 			make: func(t *testing.T, dir string) string {
-				return PutFile(t, filepath.Join(dir, "page.fb2"),
+				return testsupport.WriteFile(t, filepath.Join(dir, "page.fb2"),
 					[]byte(`<?xml version="1.0"?><html><body><p>A web page.</p></body></html>`))
 			},
 			reason: "no FB2 text found",
@@ -266,7 +268,7 @@ func TestStartupFileThatIsNotABook(t *testing.T) {
 			make: func(t *testing.T, dir string) string {
 				// cut off inside the description, before any text
 				book := TestdataText(t, "english.fb2")
-				return PutFile(t, filepath.Join(dir, "damaged.fb2"),
+				return testsupport.WriteFile(t, filepath.Join(dir, "damaged.fb2"),
 					[]byte(book[:strings.Index(book, "</book-title>")]))
 			},
 			reason: "the book is damaged",
@@ -279,7 +281,7 @@ func TestStartupFileThatIsNotABook(t *testing.T) {
 					t.Fatal(err)
 				}
 				// only the header of the gzip file and a few bytes
-				return PutFile(t, filepath.Join(dir, "cut.fb2.gz"), whole[:20])
+				return testsupport.WriteFile(t, filepath.Join(dir, "cut.fb2.gz"), whole[:20])
 			},
 			reason: "the book is damaged",
 		},
@@ -317,7 +319,7 @@ func TestStartupFileThatIsNotABookKeepsWhatWasSaved(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 
-	notes := PutFile(t, filepath.Join(dir, "notes.txt"), []byte("Not a book.\n"))
+	notes := testsupport.WriteFile(t, filepath.Join(dir, "notes.txt"), []byte("Not a book.\n"))
 	second := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: first.ConfDir}}, binary, notes)
 	second.ExpectCleanFailure(1, "cannot open book "+notes)
 
@@ -506,7 +508,7 @@ func TestStartupConfigDir(t *testing.T) {
 		optionDir := filepath.Join(dir, "from-option")
 		book := Book(t, dir, "english.fb2")
 		// justify = 1 spreads the words of a full line over the whole width
-		PutFile(t, filepath.Join(optionDir, "termfb2.conf"), []byte("justify = 1\n"))
+		testsupport.WriteFile(t, filepath.Join(optionDir, "termfb2.conf"), []byte("justify = 1\n"))
 
 		justified := Start(t, Options{Dir: dir}, "-config-dir", optionDir, book)
 		justified.WaitTitle("The Golden Sample")
@@ -532,7 +534,7 @@ func TestStartupPortableMode(t *testing.T) {
 		dir = filepath.Join(top, "portable")
 		home = filepath.Join(top, "home")
 		program = CopyBinary(t, dir)
-		PutFile(t, filepath.Join(dir, "termfb2.conf"), []byte("# kept next to the program\n"))
+		testsupport.WriteFile(t, filepath.Join(dir, "termfb2.conf"), []byte("# kept next to the program\n"))
 		opts = ShellOptions{Options: Options{
 			Dir: dir, ConfDir: dir,
 			Env: []string{"TERMFB2_CONFIG_DIR=", "HOME=" + home},
@@ -668,7 +670,7 @@ func TestStartupRedirectedInATerminal(t *testing.T) {
 			dir := t.TempDir()
 			book := Book(t, dir, "english.fb2")
 			out := filepath.Join(dir, "output")
-			PutFile(t, out+".in", []byte("jjjj\n"))
+			testsupport.WriteFile(t, out+".in", []byte("jjjj\n"))
 
 			s := StartShell(t, ShellOptions{Options: Options{Dir: dir}}, shellLine(binary, book)+test.redirect(out))
 			s.WaitTitle(sampleTitle)

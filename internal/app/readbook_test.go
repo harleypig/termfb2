@@ -11,6 +11,8 @@ import (
 
 	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // ReadBook is what runs before the terminal UI starts, so everything that is
@@ -67,15 +69,15 @@ func TestReadBookErrors(t *testing.T) {
 		want string
 	}{
 		{"directory", t.TempDir(), ": it is a directory"},
-		{"empty file", writeFile(t, "empty.fb2", nil), ": no FB2 text found"},
-		{"plain text", writeFile(t, "notes.txt", []byte("Just some notes.\n")), ": no FB2 text found"},
-		{"other XML", writeFile(t, "page.fb2", []byte(`<html><p>Not a book</p></html>`)), ": no FB2 text found"},
-		{"description only", writeFile(t, "blank.fb2", []byte(
+		{"empty file", testsupport.TempFile(t, "empty.fb2", nil), ": no FB2 text found"},
+		{"plain text", testsupport.TempFile(t, "notes.txt", []byte("Just some notes.\n")), ": no FB2 text found"},
+		{"other XML", testsupport.TempFile(t, "page.fb2", []byte(`<html><p>Not a book</p></html>`)), ": no FB2 text found"},
+		{"description only", testsupport.TempFile(t, "blank.fb2", []byte(
 			`<FictionBook><description><title-info><book-title>Blank</book-title></title-info></description><body></body></FictionBook>`)),
 			": no FB2 text found"},
 		{"zip without a book", writeZip(t, "notes.zip", "notes.txt", []byte("no book here")), ": the archive holds no .fb2 file and is not an EPUB book"},
-		{"broken zip", writeFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive")), ": zip: not a valid zip file"},
-		{"damaged before any text", writeFile(t, "cut.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`)), ""},
+		{"broken zip", testsupport.TempFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive")), ": zip: not a valid zip file"},
+		{"damaged before any text", testsupport.TempFile(t, "cut.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`)), ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -93,7 +95,7 @@ func TestReadBookErrors(t *testing.T) {
 	}
 
 	// Damage after some text: the book is read with what there is.
-	cut := writeFile(t, "cut-late.fb2", []byte(
+	cut := testsupport.TempFile(t, "cut-late.fb2", []byte(
 		`<FictionBook><description><title-info><book-title>Cut</book-title></title-info></description>`+
 			`<body><section><p>First paragraph.</p><p>The text stops in the mid`))
 	book, err := ReadBook(cut)
@@ -144,7 +146,7 @@ func TestSetBookDoesNotReadTheFileAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := writeFile(t, "gone.fb2", sample)
+	path := testsupport.TempFile(t, "gone.fb2", sample)
 	book, err := ReadBook(path)
 	if err != nil {
 		t.Fatal(err)

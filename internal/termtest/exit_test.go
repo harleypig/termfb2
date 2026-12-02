@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // How the reader stops, and in what state it leaves the terminal.
@@ -218,7 +220,7 @@ func TestExitWarningAboutSkippedRecordsComesAfterTheUI(t *testing.T) {
 	confDir := filepath.Join(dir, "conf")
 	books := filepath.Join(confDir, "book.db", "books")
 	book := Book(t, dir, "english.fb2")
-	PutFile(t, filepath.Join(books, "damaged.json"), []byte("this is not a library record"))
+	testsupport.WriteFile(t, filepath.Join(books, "damaged.json"), []byte("this is not a library record"))
 
 	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}, StderrOnScreen: true}, binary, book)
 	s.WaitTitle(sampleTitle)
