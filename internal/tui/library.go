@@ -422,12 +422,13 @@ func (l library) colMoved(col, width int) library {
 	}
 
 	// The selected column becomes the last one on the screen: as many
-	// columns before it as fit are shown with it.
+	// columns before it as fit are shown with it, each with the line after
+	// it.
 	room := l.columnsRoom(width) - libraryColumns[l.col].Width
 	first := l.col
-	for first > 0 && libraryColumns[first-1].Width <= room {
+	for first > 0 && libraryColumns[first-1].Width+1 <= room {
 		first--
-		room -= libraryColumns[first].Width
+		room -= libraryColumns[first].Width + 1
 	}
 	l.left = first
 
@@ -453,7 +454,9 @@ func (l library) columnsFit(width int) bool {
 }
 
 // colVisible tells whether a column is on the screen in full, in a table
-// that has width cells for the numbers of the rows and the columns.
+// that has width cells for the numbers of the rows and the columns: the
+// columns before it on the screen, and the line after each, leave room for
+// it.
 func (l library) colVisible(col, width int) bool {
 	if col < l.left {
 		return false
@@ -464,7 +467,7 @@ func (l library) colVisible(col, width int) bool {
 		if i == col {
 			return libraryColumns[i].Width <= room
 		}
-		room -= libraryColumns[i].Width
+		room -= libraryColumns[i].Width + 1
 	}
 	return false
 }

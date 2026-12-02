@@ -158,6 +158,28 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	}
 }
 
+// A column the arrows select is on the screen in full: the lines between
+// the columns count for the room they take. In 51 columns the table has 47
+// cells for its columns: Author and Title with the line after each leave 4
+// for Done, which is 5 wide, so the table moves by one column.
+func TestLibrarySelectedColumnInFull(t *testing.T) {
+	o := standardLibrary()
+	o.cols, o.rows = 51, 24
+	s := openLibrary(t, o)
+	s.press("Right", "Right")
+	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence" {
+		t.Errorf("with Done selected in 51 columns the names are %q", got)
+	}
+	s.wantSelected("1", "50%", "50%")
+	s.checkLaidOutFrame()
+
+	// and back to the first column, the table with it
+	s.press("Left", "Left")
+	if got := strings.Join(s.header(), " "); !strings.HasPrefix(got, "# Author Title") {
+		t.Errorf("with Author selected again the names are %q", got)
+	}
+}
+
 // A path that is longer than the line under the table keeps the name of its
 // file there: its directories are left out from the front, as many as it
 // takes, the mark of a book whose file is gone staying in front of it.
