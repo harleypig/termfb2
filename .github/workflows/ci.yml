@@ -57,6 +57,10 @@ jobs:
       - name: Staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
+      # a helper of the tests is defined once, in internal/testsupport
+      - name: Helpers of the tests
+        run: scripts/ci/duplicate-helpers.sh
+
       # -race: Bubble Tea runs the program on goroutines of its own.
       # -shuffle=on: a test that passes only in one order fails here. The log
       # has the seed of each package ("-test.shuffle N"); go test -shuffle=N
