@@ -128,6 +128,28 @@ func TestFilterBySequenceNumber(t *testing.T) {
 	}
 }
 
+// The filter folds letter case fully, as Unicode does: ß matches SS and ss,
+// and the final sigma matches a capital one.
+func TestFilterFoldsCase(t *testing.T) {
+	d := openDb(t, t.TempDir())
+	addToSeries(d, "/books/a.epub", "Die Straße", "", "")
+	addToSeries(d, "/books/b.epub", "STRASSENBAHN", "", "")
+	addToSeries(d, "/books/c.epub", "Οδυσσεύς", "", "")
+
+	tests := []struct {
+		filter string
+		want   []string
+	}{
+		{"STRASSE", []string{"Die Straße", "STRASSENBAHN"}},
+		{"straße", []string{"Die Straße", "STRASSENBAHN"}},
+		{"ΟΔΥΣΣΕΎΣ", []string{"Οδυσσεύς"}},
+	}
+	for _, test := range tests {
+		d.SetFilter(test.filter)
+		checkTitles(t, "filter "+test.filter, d.FilteredBooks(), test.want...)
+	}
+}
+
 // Books lists every record, also those the filter hides, and hands out
 // copies.
 func TestBooksIgnoresTheFilter(t *testing.T) {
