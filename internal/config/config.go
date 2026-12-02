@@ -106,6 +106,9 @@ type Config struct {
 	// MaxPageWidth is the greatest width of a page of the reader, in
 	// characters (readerMaxWidth, issue #163); 0 for no limit.
 	MaxPageWidth int
+	// TopLine is what the line at the top of the reader shows
+	// (readerTopLine, issue #165); the zero value is the default line.
+	TopLine TopLine
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -462,6 +465,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.MouseSelects = false
 	conf.Pages = PagesAuto
 	conf.MaxPageWidth = 0
+	conf.TopLine = TopLine{}
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -537,8 +541,10 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.Pages = readPages(report, value, conf.Pages, fromFile)
 	case strings.EqualFold(name, "readerMaxWidth"):
 		conf.MaxPageWidth = readMaxWidth(report, value, conf.MaxPageWidth, fromFile)
+	case strings.EqualFold(name, "readerTopLine"):
+		conf.TopLine = readTopLine(report, value, conf.TopLine, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages and readerMaxWidth", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth and readerTopLine", name)
 	}
 	return true
 }
