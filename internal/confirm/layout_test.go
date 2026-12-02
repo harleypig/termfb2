@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/harleypig/termfb2/internal/app"
@@ -408,12 +409,36 @@ func TestRemoveBookLayout(t *testing.T) {
 			}},
 		},
 		{
-			// a character that takes two cells is one character (issue #49)
+			// a character that takes two cells counts two (issue #49): the
+			// first line has 33 cells, "will" would make it 38
 			name: "a Chinese title", title: "紅樓夢", width: 40, height: 20,
 			want: markedLayout{X: 1, Y: 4, Width: 37, Height: 11, TextWidth: 33, Lines: []string{
-				"Information about book «'紅樓夢'» will",
-				"be removed from the library.",
+				"Information about book «'紅樓夢'»",
+				"will be removed from the library.",
 				"Continue?",
+			}},
+		},
+		{
+			// a combining mark takes no cell: the first line has the 34 cells
+			// there is room for, and 36 characters
+			name: "a title with combining marks", title: "Cafe\u0301 nai\u0308ve o\u0302", width: 40, height: 20,
+			want: markedLayout{X: 1, Y: 4, Width: 38, Height: 11, TextWidth: 34, Lines: []string{
+				"Information about book «'Cafe\u0301 nai\u0308ve»",
+				"«o\u0302'» will be removed from the",
+				"library. Continue?",
+			}},
+		},
+		{
+			// a word of wide characters that is longer than a line is cut
+			// between two of them, where the next one would not fit: 33
+			// cells, of 34
+			name: "a long word of wide characters", title: strings.Repeat("宽字符", 12), width: 40, height: 20,
+			want: markedLayout{X: 1, Y: 3, Width: 38, Height: 13, TextWidth: 34, Lines: []string{
+				"Information about book",
+				"«'宽字符宽字符宽字符宽字符宽字符宽»",
+				"«字符宽字符宽字符宽字符宽字符宽字符»",
+				"«宽字符'» will be removed from the",
+				"library. Continue?",
 			}},
 		},
 		{
@@ -509,7 +534,7 @@ func checkconfirmLayout(t *testing.T, title string, width, height int) {
 			layout.TextWidth, len(layout.Lines))
 	}
 	if layout.TextWidth < MinTextWidth || layout.TextWidth > MaxTextWidth {
-		fail("the text is %d characters wide, want %d to %d", layout.TextWidth, MinTextWidth, MaxTextWidth)
+		fail("the text is %d cells wide, want %d to %d", layout.TextWidth, MinTextWidth, MaxTextWidth)
 	}
 
 	// The lines: none longer than the text is wide, one of them that long
@@ -519,12 +544,19 @@ func checkconfirmLayout(t *testing.T, title string, width, height int) {
 	longest := 0
 	for i, line := range layout.Lines {
 		lineText, lineInTitle := drawnConfirmLine(t, line)
-		length := utf8.RuneCountInString(lineText)
+		length := cells(lineText)
 		if length == 0 || length > layout.TextWidth {
-			fail("line %d is %d characters long, the text is %d wide", i, length, layout.TextWidth)
+			fail("line %d is %d cells long, the text is %d wide", i, length, layout.TextWidth)
 		}
 		if strings.Join(strings.Fields(lineText), " ") != lineText {
 			fail("line %d has spaces at an end or two in a row: %q", i, lineText)
+		}
+		prev := ' '
+		for _, r := range lineText {
+			if unicode.Is(unicode.Mn, r) && !unicode.IsLetter(prev) {
+				fail("line %d has a combining mark split from its letter: %q", i, lineText)
+			}
+			prev = r
 		}
 		longest = max(longest, length)
 		if i > 0 {
@@ -535,7 +567,7 @@ func checkconfirmLayout(t *testing.T, title string, width, height int) {
 		inTitle = append(inTitle, lineInTitle...)
 	}
 	if longest != layout.TextWidth && layout.TextWidth != MinTextWidth {
-		fail("the longest line is %d characters long, the text is %d wide", longest, layout.TextWidth)
+		fail("the longest line is %d cells long, the text is %d wide", longest, layout.TextWidth)
 	}
 
 	// The question: the words around the title are whole, and the title is
@@ -557,7 +589,7 @@ func checkconfirmLayout(t *testing.T, title string, width, height int) {
 	// are the words of the title.
 	longestWord := 0
 	for _, word := range strings.Fields(whole) {
-		longestWord = max(longestWord, utf8.RuneCountInString(word))
+		longestWord = max(longestWord, cells(word))
 	}
 	if longestWord+2 <= MinTextWidth && shownAs != whole && !isShortened(shownAs, whole) {
 		fail("the title is shown as %q: a word is cut", shownAs)
@@ -607,6 +639,9 @@ var confirmTitles = []string{
 	"War and Peace",
 	"Война и мир: роман в четырёх томах",
 	"紅樓夢 and かな",
+	"Cafe\u0301 nai\u0308ve o\u0302",
+	strings.Repeat("e\u0301", 120),
+	strings.Repeat("宽", 60),
 	"Dots... in the title",
 	"a <c:red> b < c <b:blue>d<",
 	longTitle,

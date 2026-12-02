@@ -359,7 +359,7 @@ func FuzzFormatBook(f *testing.F) {
 			t.Fatalf("width %d, justify %v: shown is\n%q\nwant all of\n%q", width, justify, shown, letters(want.String()))
 		}
 		for i, row := range got {
-			if cells := cellsOf(row, terminalCells); cells > width {
+			if cells := cellsOf(row, TerminalCells); cells > width {
 				t.Fatalf("width %d, justify %v: row %d %q takes %d cells", width, justify, i+1, row, cells)
 			}
 		}
@@ -403,7 +403,7 @@ func FuzzJustify(f *testing.F) {
 		if letters(got) != letters(s) {
 			t.Fatalf("Justify(%q, %d) = %q: more than spaces added", s, width, got)
 		}
-		if cellsOf(s, terminalCells) < width && strings.Contains(s, " ") {
+		if cellsOf(s, TerminalCells) < width && strings.Contains(s, " ") {
 			checkJustifiedWidth(t, s, width, got)
 		}
 	})
@@ -411,7 +411,7 @@ func FuzzJustify(f *testing.F) {
 
 func checkJustifiedWidth(t *testing.T, s string, width int, got string) {
 	t.Helper()
-	if cells := cellsOf(got, terminalCells); cells != width {
+	if cells := cellsOf(got, TerminalCells); cells != width {
 		t.Fatalf("Justify(%q, %d) = %q, %d cells wide", s, width, got, cells)
 	}
 }

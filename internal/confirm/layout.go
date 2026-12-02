@@ -31,8 +31,9 @@
 //	║                      ║
 //	╚══════════════════════╝
 //
-// Widths are counted in characters: a character that takes two cells of the
-// terminal is one (issue #49).
+// Widths are counted in cells of the terminal, the way the rows of a book
+// are (fb2text.TerminalCells): a Chinese character takes two, a combining
+// mark none, and a character and its marks are never split (issue #49).
 package confirm
 
 import (
@@ -41,6 +42,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termfb2/internal/fb2text"
 )
 
 const (
@@ -107,7 +109,7 @@ func RemoveBook(title string, termWidth, termHeight int) Layout {
 //
 // The window is in the middle of the terminal and leaves a cell free at
 // every edge. The question is broken into lines between words, of at most 60
-// characters; only a word that is longer than a line is cut. The window is as
+// cells; only a word that is longer than a line is cut. The window is as
 // wide as the longest line needs and as the buttons need, and as high as the
 // question needs. A title that makes the question too long for the terminal
 // is shortened in the middle, with three dots between its beginning and its
@@ -144,17 +146,43 @@ type Word struct {
 }
 
 // titleLength returns the number of characters of the title in a question,
+// counted as the terminal draws them (see characters),
 // between the quotation marks around it: of the first piece that is a title.
 // It is -1 for a question that has no title, or one without anything around
 // it.
 func titleLength(question []app.TextPart) int {
 	for _, part := range question {
 		if part.Title {
-			return utf8.RuneCountInString(oneSpaced(part.Text)) - 2
+			return len(characters(oneSpaced(part.Text))) - 2
 		}
 	}
 
 	return -1
+}
+
+// characters returns text as the characters a terminal draws: a letter
+// with its combining marks is one.
+func characters(text string) []string {
+	var chars []string
+	for text != "" {
+		size, _ := fb2text.TerminalCells(text)
+		chars = append(chars, text[:size])
+		text = text[size:]
+	}
+
+	return chars
+}
+
+// cells returns the number of cells text takes on the terminal.
+func cells(text string) int {
+	n := 0
+	for text != "" {
+		size, w := fb2text.TerminalCells(text)
+		n += w
+		text = text[size:]
+	}
+
+	return n
 }
 
 // oneSpaced returns a text as its words with one space between them: for
@@ -163,7 +191,7 @@ func oneSpaced(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-// questionLines returns the question in lines of at most width characters. If
+// questionLines returns the question in lines of at most width cells. If
 // these are more than maxLines lines, the title is shortened until they are
 // not, if need be to its three dots: from the smallest terminal on that is
 // enough.
@@ -171,8 +199,9 @@ func questionLines(question []app.TextPart, width, maxLines int) [][]Word {
 	length := titleLength(question)
 	lines := wrapWords(questionWords(question, length), width)
 
-	// The lines cannot hold more of the title than they have cells, and the
-	// three dots must stand for more characters than they are.
+	// The lines cannot hold more characters of the title than they have
+	// cells, and the three dots must stand for more characters than they
+	// are.
 	for keep := min(length-4, width*maxLines); len(lines) > maxLines && keep >= 0; keep-- {
 		lines = wrapWords(questionWords(question, keep), width)
 	}
@@ -219,7 +248,7 @@ func questionWords(question []app.TextPart, keep int) []Word {
 
 		shorten := part.Title && firstTitle
 		firstTitle = firstTitle && !part.Title
-		title := []rune(oneSpaced(part.Text))
+		title := characters(oneSpaced(part.Text))
 		if !shorten || keep >= len(title)-2 {
 			add(part.Text, part.Title, glued)
 			continue
@@ -227,17 +256,17 @@ func questionWords(question []app.TextPart, keep int) []Word {
 
 		// the quotation marks and keep characters between them: the larger
 		// half at the beginning
-		head := strings.TrimRight(string(title[:1+(keep+1)/2]), " ")
-		tail := strings.TrimLeft(string(title[len(title)-1-keep/2:]), " ")
+		head := strings.TrimRight(strings.Join(title[:1+(keep+1)/2], ""), " ")
+		tail := strings.TrimLeft(strings.Join(title[len(title)-1-keep/2:], ""), " ")
 		// a quote is never left alone
 		dots := "..."
-		headAlone := utf8.RuneCountInString(head) == 1
+		headAlone := head == title[0]
 		if headAlone {
 			dots = head + dots
 		} else {
 			add(head, true, glued)
 		}
-		tailAlone := utf8.RuneCountInString(tail) == 1
+		tailAlone := tail == title[len(title)-1]
 		if tailAlone {
 			dots += tail
 		}
@@ -250,36 +279,37 @@ func questionWords(question []app.TextPart, keep int) []Word {
 	return words
 }
 
-// wrapWords breaks words into lines of at most width characters, with
-// one space between the words of a line unless a word is glued to the one
-// before it. A word that is longer than a line starts on a line of its own
-// and is cut into pieces of width characters.
+// wrapWords breaks words into lines of at most width cells, with one space
+// between the words of a line unless a word is glued to the one before it.
+// A word that is longer than a line starts on a line of its own and is cut
+// into pieces of at most width cells, between two characters.
 func wrapWords(words []Word, width int) [][]Word {
 	var lines [][]Word
 	var line []Word
 	used := 0
 
 	for _, word := range words {
-		runes := []rune(word.Text)
+		text, w := word.Text, cells(word.Text)
 		space := 1
 		if word.Glued {
 			space = 0
 		}
-		if used > 0 && used+space+len(runes) <= width {
+		if used > 0 && used+space+w <= width {
 			line = append(line, word)
-			used += space + len(runes)
+			used += space + w
 			continue
 		}
 
 		if used > 0 {
 			lines = append(lines, line)
 		}
-		for len(runes) > width {
-			lines = append(lines, []Word{{Text: string(runes[:width]), Title: word.Title}})
-			runes = runes[width:]
+		for w > width {
+			piece, pieceCells := cutCells(text, width)
+			lines = append(lines, []Word{{Text: piece, Title: word.Title}})
+			text, w = text[len(piece):], w-pieceCells
 		}
-		line = []Word{{Text: string(runes), Title: word.Title}}
-		used = len(runes)
+		line = []Word{{Text: text, Title: word.Title}}
+		used = w
 	}
 	if used > 0 {
 		lines = append(lines, line)
@@ -288,14 +318,32 @@ func wrapWords(words []Word, width int) [][]Word {
 	return lines
 }
 
-// LineLength returns the number of characters of a line.
+// cutCells returns the longest beginning of text that takes no more than
+// width cells and does not split a character, and its cells. It is at least
+// one character, so that a line of text that is too long always gets
+// shorter.
+func cutCells(text string, width int) (string, int) {
+	end, used := 0, 0
+	for end < len(text) {
+		size, w := fb2text.TerminalCells(text[end:])
+		if end > 0 && used+w > width {
+			break
+		}
+		end += size
+		used += w
+	}
+
+	return text[:end], used
+}
+
+// LineLength returns the number of cells of a line.
 func LineLength(line []Word) int {
 	length := 0
 	for i, word := range line {
 		if i > 0 && !word.Glued {
 			length++
 		}
-		length += len([]rune(word.Text))
+		length += cells(word.Text)
 	}
 
 	return length
