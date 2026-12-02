@@ -147,13 +147,12 @@ func TestParseColourReadsWhatWasAlwaysRead(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	lines := strings.Split(strings.TrimRight(string(data), "\r\n"), "\n")
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	if len(lines) < 8000 {
 		t.Fatalf("testdata/colours.txt has %d lines, want the values that were written out", len(lines))
 	}
 	for i, line := range lines {
-		// a checkout on Windows may have given the lines its line ends
-		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		fields := strings.Split(line, "\t")
 		if len(fields) != 3 {
 			t.Fatalf("line %d has %d fields, want 3: %q", i+1, len(fields), line)
 		}
