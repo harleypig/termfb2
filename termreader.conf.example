@@ -25,7 +25,8 @@
 ## is in it: a termreader.conf next to the executable makes it portable.
 ## Uncommented, the options below turn the library off, justify the text,
 ## show white text on a black background, leave the mouse of the reader
-## to the terminal and keep the reader to one page.
+## to the terminal, keep the reader to one page and put the page counter
+## in the line at the top in place of the line counter.
 
 ## save information about all books to the library
 ## The default is on; 1, on or true turn it on, 0, off or false turn it off
@@ -62,3 +63,18 @@
 ## 0 (the default) for no limit. A narrower page is set in the middle of
 ## the window, and two pages together
 #readerMaxWidth = 80
+
+## what the line at the top of the reader shows: a list of percent, lines,
+## pages, author and title in the order you want them, separated by spaces
+## or commas. The default is: percent lines author title
+## and shows [35%] [56/160] J.Doe - The Golden Sample. pages is the screen
+## you are on out of all screens at this size, [5/12]
+##
+## For more, write a pattern as the status line of vim is written: %{title}
+## is a value, %% a percent sign, and %( %) a group that is left out when
+## every value in it is empty; other text is shown as it is. For example
+##   %(%{author}: %)%{title} - page %{pages} (%{percent}%%)
+## shows J.Doe: The Golden Sample - page 5/12 (35%), and leaves out
+## "J.Doe: " for a book without an author. On the command line, quote it:
+##   termreader -o 'readerTopLine=%{title} [%{percent}%%]' book.fb2
+#readerTopLine = percent pages author title

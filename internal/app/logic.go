@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
@@ -166,25 +167,13 @@ func ReaderTitle(topLine, totalLines int, info fbutils.BookInfo) string {
 	return ReaderPageTitle(topLine, totalLines, 0, info)
 }
 
-// ReaderPageTitle generates the reader window title: percent read, the
-// current line out of the total, and a short book description. topLine
+// ReaderPageTitle generates the default reader window title (ReaderTopLine
+// without the setting): percent read, the current line out of the total,
+// and a short book description, "[35%] [56/160] J.Doe - Sample". topLine
 // starts from 0, and rows is the number of rows of text the reader shows.
 // Without a book (no lines) the position is shown as 0 of 0.
-//
-// The percent is 100 when the last line is on the screen
-// (common.LastLineShown), and else common.PercentRead of the top line, the
-// same as in the library. The line shown is the top line in both cases.
 func ReaderPageTitle(topLine, totalLines, rows int, info fbutils.BookInfo) string {
-	if totalLines <= 0 {
-		return fmt.Sprintf("[0%%] [0/0] %s", TitleForBook(info))
-	}
-
-	percent := common.PercentRead(topLine, totalLines)
-	if common.LastLineShown(topLine, totalLines, rows) {
-		percent = 100
-	}
-
-	return fmt.Sprintf("[%v%%] [%v/%v] %s", percent, topLine+1, totalLines, TitleForBook(info))
+	return ReaderTopLine(cf.TopLine{}, topLine, totalLines, rows, info)
 }
 
 // LibraryTitle generates the library dialog title that shows the filter.
