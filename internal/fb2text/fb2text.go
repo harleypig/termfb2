@@ -225,6 +225,7 @@ func isInline(tag string) bool {
 
 func isInside(path []string, sectionName string) bool {
 	n := len(path) - 1
+	// A tag at the root of the file; the loop below would say the same.
 	if n < 0 {
 		return false
 	}
@@ -523,8 +524,9 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 			}
 			tags = append(tags, se.Name.Local)
 		case xml.EndElement:
-			// The decoder reports an end tag that does not match; this
-			// keeps the bookkeeping safe if it ever does not.
+			// No input reaches this: the strict decoder refuses an end tag
+			// that does not match first. It keeps tags safe if it ever
+			// does not.
 			if len(tags) == 0 || tags[len(tags)-1] != se.Name.Local {
 				return binfo, lines, &DamagedError{Err: fmt.Errorf("unexpected end tag </%s>", se.Name.Local)}
 			}
