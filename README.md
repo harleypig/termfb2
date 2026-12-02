@@ -61,6 +61,8 @@ go test -run '^$' -fuzz '^FuzzParseBook$' -fuzztime 60s -fuzzminimizetime 0 ./in
 
 To run the tests as CI does, use `go test -race -shuffle=on ./...`; the terminal tests need tmux and run with `go test -tags terminal ./internal/termtest`. `scripts/ci/clean-run.sh` runs the tests so that one that writes outside its temporary directories (into the home directory or next to the test binary) fails, and `GOARCH=386 go vet ./...` checks that the tests build for 32 bits. The `Test` job of a pull request shows the coverage of each package beside that of the default branch and marks a package whose coverage went down; that does not fail the check. A helper that the tests of more than one package use lives in `internal/testsupport`, and `scripts/ci/duplicate-helpers.sh` finds one that is defined twice.
 
+To run the cheap checks of CI on each commit (gofmt, `go vet`, `go mod tidy -diff`, the helpers check, conflict markers, large files and YAML), install [pre-commit](https://pre-commit.com/) and run `pre-commit install` once in your clone; `pre-commit run --all-files` runs them by hand. Besides pre-commit, they need only Go. The tests, staticcheck, govulncheck and the terminal tests are left to CI.
+
 # Application arguments
 ```
 termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]

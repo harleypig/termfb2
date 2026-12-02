@@ -1,0 +1,61 @@
+# Checks run before a commit: the cheap ones CI runs, called the way
+# .github/workflows/ci.yml calls them. Nothing here changes a file.
+#
+#   pre-commit install            # once per clone, to run them on commit
+#   pre-commit run --all-files    # to run them by hand
+#
+# Left to CI, because they are slow or need tools a contributor may not
+# have: the tests, staticcheck, govulncheck and the terminal tests.
+
+# Golden files and test data are read byte for byte by the tests, and the
+# image is binary: no hook reads them.
+exclude: '(^|/)testdata/|\.golden$|^images/'
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # also outside a merge: a rebase or a stash leaves the same markers
+      - id: check-merge-conflict
+        args: [--assume-in-merge]
+      - id: check-added-large-files
+      - id: check-yaml
+
+  # The Go toolchain on the machine, as CI's setup-go provides it there.
+  - repo: local
+    hooks:
+      # CI: Test / Format
+      - id: gofmt
+        name: gofmt
+        language: system
+        entry: >-
+          bash -c 'unformatted=$(gofmt -l .);
+          if [ -n "$unformatted" ]; then
+          echo "These files need gofmt:"; echo "$unformatted"; exit 1;
+          fi'
+        types: [go]
+        pass_filenames: false
+
+      # CI: Test / Vet
+      - id: go-vet
+        name: go vet
+        language: system
+        entry: go vet ./...
+        types: [go]
+        pass_filenames: false
+
+      # CI: go.mod is tidy / Check go.mod and go.sum
+      - id: go-mod-tidy
+        name: go mod tidy -diff
+        language: system
+        entry: go mod tidy -diff
+        files: '(\.go|^go\.(mod|sum))$'
+        pass_filenames: false
+
+      # CI: Test / Helpers of the tests
+      - id: duplicate-helpers
+        name: helpers of the tests defined once
+        language: system
+        entry: scripts/ci/duplicate-helpers.sh
+        files: '(\.go|^scripts/ci/duplicate-helpers\.(sh|allow))$'
+        pass_filenames: false
