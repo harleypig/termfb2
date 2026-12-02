@@ -248,7 +248,7 @@ func TestReaderKey(t *testing.T) {
 // The row of the open book shows where the reader is when the library is
 // opened, not where the book was opened (issue #37): F2 saves the place.
 func TestReaderKeyLibraryShowsTheOpenBookWhereItIsRead(t *testing.T) {
-	const doneCol, completedCol = 2, 6
+	const doneCol, completedCol = 2, 7
 	bookPath := sampleBookPath(t)
 	s, view := startSession(t, t.TempDir(), bookPath, true)
 	last := view.Lines - 1
@@ -685,11 +685,11 @@ func TestSessionLibraryList(t *testing.T) {
 	// the times are shown in the zone of the session
 	s.zone = time.FixedZone("UTC+3", 3*60*60)
 	fake.books[0].Added = "2026-11-30T18:14:45Z"
-	if text, _ := s.LibraryCell(0, 5); text != "2026-11-30 21:14" {
-		t.Errorf("LibraryCell(0, 5) in UTC+3 = %q, want 2026-11-30 21:14", text)
+	if text, _ := s.LibraryCell(0, 6); text != "2026-11-30 21:14" {
+		t.Errorf("LibraryCell(0, 6) in UTC+3 = %q, want 2026-11-30 21:14", text)
 	}
-	if got := s.LibraryStatus(0, 5); got != "2026-11-30 21:14" {
-		t.Errorf("LibraryStatus(0, 5) in UTC+3 = %q, want 2026-11-30 21:14", got)
+	if got := s.LibraryStatus(0, 6); got != "2026-11-30 21:14" {
+		t.Errorf("LibraryStatus(0, 6) in UTC+3 = %q, want 2026-11-30 21:14", got)
 	}
 
 	// sorting: the library is told, and the list comes back with the mark

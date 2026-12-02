@@ -33,6 +33,10 @@ type libBook struct {
 
 	// What the FB2 file says about the book, and the record too.
 	First, Last, Title, Sequence, Genre string
+	// Language is the language of the book file and of the record; en if
+	// empty. NoLanguage leaves it out of both: a book that gives none.
+	Language   string
+	NoLanguage bool
 	// SeqNumber is the number of the book in its series; 1 if zero. It is in
 	// the book file, and in the record only if NumberInRecord is set: without
 	// it the record is one of a version that did not keep the number, and
@@ -89,6 +93,7 @@ func newLibrary(t *testing.T, books ...libBook) *library {
 		if b.Added == "" {
 			b.Added = "2020-01-01T00:00:00Z"
 		}
+		b.Language = b.language()
 		if !b.NoFile {
 			lib.AddFile(b)
 		}
@@ -99,7 +104,7 @@ func newLibrary(t *testing.T, books ...libBook) *library {
 			Added: b.Added, Completed: b.Completed,
 			LineLast: b.LineLast, LineTotal: b.LineTotal,
 			FirstName: b.First, LastName: b.Last, Title: b.Title,
-			Sequence: b.Sequence, Language: "en", Genre: b.Genre,
+			Sequence: b.Sequence, Language: b.Language, Genre: b.Genre,
 		}
 		if b.NumberInRecord && b.Sequence != "" {
 			record.SequenceNumber = fmt.Sprint(max(b.SeqNumber, 1))
@@ -116,6 +121,17 @@ func newLibrary(t *testing.T, books ...libBook) *library {
 		}
 	}
 	return lib
+}
+
+// language returns the language the book gives (see libBook.Language).
+func (b libBook) language() string {
+	if b.NoLanguage {
+		return ""
+	}
+	if b.Language == "" {
+		return "en"
+	}
+	return b.Language
 }
 
 func (lib *library) recordsDir() string {
@@ -229,7 +245,10 @@ func libraryFB2(b libBook) string {
 `)
 	fmt.Fprintf(&sb, "      <genre>%s</genre>\n", b.Genre)
 	fmt.Fprintf(&sb, "      <author><first-name>%s</first-name><last-name>%s</last-name></author>\n", b.First, b.Last)
-	fmt.Fprintf(&sb, "      <book-title>%s</book-title>\n      <lang>en</lang>\n", b.Title)
+	fmt.Fprintf(&sb, "      <book-title>%s</book-title>\n", b.Title)
+	if language := b.language(); language != "" {
+		fmt.Fprintf(&sb, "      <lang>%s</lang>\n", language)
+	}
 	if b.Sequence != "" {
 		fmt.Fprintf(&sb, "      <sequence name=\"%s\" number=\"%d\"/>\n", b.Sequence, max(b.SeqNumber, 1))
 	}
@@ -259,6 +278,7 @@ const (
 	libColDone
 	libColSequence
 	libColGenre
+	libColLanguage
 	libColAdded
 	libColCompleted
 	libColFilePath
@@ -267,7 +287,7 @@ const (
 // libWideCols is a terminal wide enough for every column of the table in
 // full, whichever is selected: their widths and the lines between them, the
 // numbers of the rows, the scroll bar of the rows and the frame.
-const libWideCols = 220
+const libWideCols = 226
 
 // libSequenceCell returns what a cell of the Sequence column that is width
 // characters wide shows of a text: the text if it fits; if not, the
@@ -688,27 +708,27 @@ func (s *Session) LibraryQuit() {
 //
 // In the default order (author, title, sequence):
 //
-//	# Author            Title          Sequence  Genre    line  Added  Completed  file
-//	1 Asimov, Isaac     Foundation     Trantor   sf       31    2023              found.fb2
-//	2 Bronte, Charlotte Villette                 romance  62    2020   2020       zzz.fb2
-//	3 Dickens, Charles  Bleak House    Chancery  prose    0     2022              bleak.fb2
-//	4 Tolstoy, Leo      Anna Karenina  Russia    drama    16    2024   2019       anna.fb2
-//	5 Tolstoy, Leo      War and Peace  Epics     history  6     2021              peace.fb2
+//	# Author            Title          Sequence  Genre    Lang            line  Added  Completed  file
+//	1 Asimov, Isaac     Foundation     Trantor   sf       en              31    2023              found.fb2
+//	2 Bronte, Charlotte Villette                 romance  fr              62    2020   2020       zzz.fb2
+//	3 Dickens, Charles  Bleak House    Chancery  prose    en-GB-oxendict  0     2022              bleak.fb2
+//	4 Tolstoy, Leo      Anna Karenina  Russia    drama    ru              16    2024   2019       anna.fb2
+//	5 Tolstoy, Leo      War and Peace  Epics     history                  6     2021              peace.fb2
 //
 // Foundation was added by an earlier version, which saved the time with the
-// local offset; the others have it in UTC.
+// local offset; the others have it in UTC. War and Peace gives no language.
 func libraryStandardBooks() []libBook {
 	return []libBook{
 		{File: "peace.fb2", First: "Leo", Last: "Tolstoy", Title: "War and Peace", Sequence: "Epics", Genre: "history",
-			LineLast: 6, Added: "2021-05-05T10:00:00Z"},
+			NoLanguage: true, LineLast: 6, Added: "2021-05-05T10:00:00Z"},
 		{File: "found.fb2", First: "Isaac", Last: "Asimov", Title: "Foundation", Sequence: "Trantor", Genre: "sf",
 			LineLast: 31, Added: "2023-03-03T03:00:00-07:00"},
 		{File: "bleak.fb2", First: "Charles", Last: "Dickens", Title: "Bleak House", Sequence: "Chancery", Genre: "prose",
-			LineLast: 0, Added: "2022-02-02T10:00:00Z"},
+			Language: "en-GB-oxendict", LineLast: 0, Added: "2022-02-02T10:00:00Z"},
 		{File: "zzz.fb2", First: "Charlotte", Last: "Bronte", Title: "Villette", Sequence: "", Genre: "romance",
-			LineLast: libBookLines - 1, Added: "2020-04-04T10:00:00Z", Completed: "2020-06-06T10:00:00Z"},
+			Language: "fr", LineLast: libBookLines - 1, Added: "2020-04-04T10:00:00Z", Completed: "2020-06-06T10:00:00Z"},
 		{File: "anna.fb2", First: "Leo", Last: "Tolstoy", Title: "Anna Karenina", Sequence: "Russia", Genre: "drama",
-			LineLast: 16, Added: "2024-01-01T10:00:00Z", Completed: "2019-09-09T10:00:00Z"},
+			Language: "ru", LineLast: 16, Added: "2024-01-01T10:00:00Z", Completed: "2019-09-09T10:00:00Z"},
 	}
 }
 

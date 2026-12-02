@@ -128,6 +128,23 @@ func TestFilterBySequenceNumber(t *testing.T) {
 	}
 }
 
+// The filter does not look in the language: a code of two letters would
+// match half of the titles and paths (#161).
+func TestFilterIgnoresTheLanguage(t *testing.T) {
+	dir := t.TempDir()
+	writeRecord(t, dir, common.BookRecord{
+		Id:       "00000000-0000-4000-8000-000000000001",
+		FilePath: "/books/one.fb2", Title: "One", LastName: "Doe",
+		Language: "xq", Added: "2020-01-01T00:00:00Z", LineTotal: 100,
+	})
+	d := openDb(t, dir)
+
+	d.SetFilter("xq")
+	checkTitles(t, "filter by the language", d.FilteredBooks())
+	d.SetFilter("one")
+	checkTitles(t, "filter by the title", d.FilteredBooks(), "One")
+}
+
 // The filter folds letter case fully, as Unicode does: ß matches SS and ss,
 // and the final sigma matches a capital one.
 func TestFilterFoldsCase(t *testing.T) {

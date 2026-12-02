@@ -755,7 +755,7 @@ func TestLibraryCellText(t *testing.T) {
 
 	// a time is shown in the zone that is given
 	db.books[1].Added = "2026-11-30T18:14:45Z"
-	if got, _ := LibraryCellText(db, 1, 5, time.FixedZone("UTC-7", -7*60*60)); got != "2026-11-30 11:14" {
+	if got, _ := LibraryCellText(db, 1, 6, time.FixedZone("UTC-7", -7*60*60)); got != "2026-11-30 11:14" {
 		t.Errorf("Added in UTC-7 = %q, want %q", got, "2026-11-30 11:14")
 	}
 }
@@ -775,7 +775,7 @@ func TestLibraryStatusText(t *testing.T) {
 		{"second row", 1, 1, "War and Peace"},
 		{"sequence", 1, 3, "Epics"},
 		{"empty cell", 0, 3, ""},
-		{"file path", 1, 7, "peace.fb2"},
+		{"file path", 1, 8, "peace.fb2"},
 		{"no row selected", -1, 0, ""},
 		{"no column selected", 0, -1, ""},
 		{"nothing selected", -1, -1, ""},
@@ -796,7 +796,7 @@ func TestLibraryStatusText(t *testing.T) {
 	}
 	// a time is shown in the zone that is given
 	db.books[0].Completed = "2026-11-30T11:14:45-07:00"
-	if got := LibraryStatusText(db, 0, 6, time.FixedZone("UTC+1", 60*60)); got != "2026-11-30 19:14" {
+	if got := LibraryStatusText(db, 0, 7, time.FixedZone("UTC+1", 60*60)); got != "2026-11-30 19:14" {
 		t.Errorf("Completed in UTC+1 = %q, want %q", got, "2026-11-30 19:14")
 	}
 	db.books = nil

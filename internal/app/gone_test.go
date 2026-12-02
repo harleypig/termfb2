@@ -71,7 +71,7 @@ func TestLibraryGone(t *testing.T) {
 		{1, 1, "[file not found] B"},
 		{1, 4, "[file not found] prose"},
 		// a cell without a text says it all the same
-		{1, 6, "[file not found]"},
+		{1, 5, "[file not found]"},
 		{1, -1, ""},
 		{2, 1, "C"},
 	}

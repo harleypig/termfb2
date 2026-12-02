@@ -150,6 +150,20 @@ func TestLibraryFilterMovesTheSelectionToTheLastRow(t *testing.T) {
 	s.LibraryQuit()
 }
 
+// The filter does not look in the language: a code of two letters would
+// match half of the titles and paths (#161).
+func TestLibraryFilterDoesNotLookInTheLanguage(t *testing.T) {
+	_, s := startStandardLibrary(t, Options{})
+
+	s.Type("oxendict")
+	if v := s.WaitLibraryFilter("oxendict", ""); len(v.Rows) != 0 {
+		t.Errorf("the language of Bleak House is matched: %q", v.Rows)
+	}
+	s.Press("C-u")
+	s.WaitLibraryFilter("", libraryStandardOrder)
+	s.LibraryQuit()
+}
+
 // A filter that matches nothing shows an empty list, and clearing it brings
 // every book back in the same order.
 func TestLibraryFilterThatMatchesNothing(t *testing.T) {

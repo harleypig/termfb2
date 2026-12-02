@@ -89,6 +89,10 @@ var libraryColumns = []LibraryColumn{
 		Text: func(book common.BookRecord, _ *time.Location) string { return book.Genre },
 	},
 	{
+		Title: "Lang", Field: common.FIELD_LANGUAGE, Width: 5, Align: AlignLeft,
+		Text: func(book common.BookRecord, _ *time.Location) string { return book.Language },
+	},
+	{
 		Title: "Added", Field: common.FIELD_ADDED, Width: 16, Align: AlignLeft,
 		Text: func(book common.BookRecord, zone *time.Location) string { return shortTime(book.Added, zone) },
 	},
