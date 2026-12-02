@@ -129,3 +129,69 @@ func TestReaderTwoPagesThenOne(t *testing.T) {
 		t.Errorf("exit code of the second run = %d, want 0", code)
 	}
 }
+
+// A very large terminal with the default setting: 300x80 shows two pages
+// of 147 columns and 78 rows. TestVeryLargeTerminal starts with
+// readerPages=one, as its subject is the text of one page across the whole
+// width; this one keeps for the default what that test checks beside it:
+// nothing of the title line is cut, the whole of a short book is on the
+// screen (100% from the start, and a page key goes to its last line), the
+// library over the reader reaches the last column, and the reader is two
+// pages again after it.
+//
+// Goes red if the default in a terminal this large is one page (the book
+// is then 26 lines formatted for 298, not 27 for 147), or if the library or
+// the frame does not fit the terminal over two pages. The sample fits one
+// page of 78 rows, so the title would say 100% with one page counted as
+// well: TestReaderTwoPages and the unit tests pin the rows of both.
+func TestVeryLargeTerminalTwoPages(t *testing.T) {
+	const cols, rows = 300, 80
+	const pageWidth, pageRows = (cols - 2 - app.PageGap) / 2, rows - 2
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	_, lines := readerFormat(t, book, pageWidth, false)
+	if len(lines) > 2*pageRows {
+		t.Fatalf("the sample has %d lines at %d, more than two pages of %d", len(lines), pageWidth, pageRows)
+	}
+	s := Start(t, Options{Dir: dir, Cols: cols, Rows: rows}, book)
+
+	screen := s.waitFrame(positionIn(0, len(lines), 2*pageRows)+" J.Doe - The Golden Sample", cols, rows)
+	left, right := pagesAt(textOf(screen), cols)
+	for i := range pageRows {
+		want := ""
+		if i < len(lines) {
+			want = strings.TrimRight(lines[i], " ")
+		}
+		if left[i] != want && !strings.Contains(left[i], "THE END") {
+			t.Errorf("row %d of the left page = %q, want %q", i, left[i], want)
+		}
+		want = ""
+		if pageRows+i < len(lines) {
+			want = strings.TrimRight(lines[pageRows+i], " ")
+		}
+		if right[i] != want && !strings.Contains(right[i], "THE END") {
+			t.Errorf("row %d of the right page = %q, want %q", i, right[i], want)
+		}
+	}
+
+	s.Press("PageDown")
+	s.waitFrame(fmt.Sprintf("[100%%] [%d/%d]", len(lines), len(lines)), cols, rows)
+
+	s.Press("F2")
+	screen = s.waitFrame("Book list []", cols, rows)
+	if !strings.Contains(screen[1], "│FilePath") {
+		t.Errorf("the last column of the library is not on the screen: %q", strings.TrimRight(screen[1], " ║▲"))
+	}
+	s.Press("Escape")
+	screen = s.waitFrame(fmt.Sprintf("[%d/%d]", len(lines), len(lines)), cols, rows)
+	if left, _ := pagesAt(textOf(screen), cols); left[0] != strings.TrimRight(lines[len(lines)-1], " ") {
+		t.Errorf("after the library the left page begins with %q, want the last line %q", left[0], lines[len(lines)-1])
+	}
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if _, line, total := s.LastFile(); line != len(lines)-1 || total != len(lines) {
+		t.Errorf("last file = line %d of %d, want %d of %d", line, total, len(lines)-1, len(lines))
+	}
+}
