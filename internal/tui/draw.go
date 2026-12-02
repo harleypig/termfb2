@@ -5,7 +5,7 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // What every view draws with: the frame of a window with its title, text

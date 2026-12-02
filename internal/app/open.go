@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/harleypig/termfb2/internal/epub"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/epub"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
 // ErrNoBook is returned when there is nothing to open: no file was given on
@@ -148,7 +148,7 @@ type UnsupportedFormatError struct {
 }
 
 func (e *UnsupportedFormatError) Error() string {
-	return "it is " + e.Format + "; termfb2 reads FB2 and EPUB books"
+	return "it is " + e.Format + "; termreader reads FB2 and EPUB books"
 }
 
 // sniff reads the beginning of a file and tells what can be told from it:

@@ -2,7 +2,7 @@ package tui
 
 import (
 	"github.com/charmbracelet/x/ansi"
-	cf "github.com/harleypig/termfb2/internal/config"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // The colours of the settings as the display draws with them.

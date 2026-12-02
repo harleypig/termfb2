@@ -8,7 +8,7 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // Helpers for the tests of the library and of the question about a book.

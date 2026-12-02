@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,7 +14,11 @@ import (
 
 // ConfigDirEnv is the environment variable that names the directory of the
 // settings, the last opened book and the library.
-const ConfigDirEnv = "TERMFB2_CONFIG_DIR"
+const ConfigDirEnv = "TERMREADER_CONFIG_DIR"
+
+// OldConfigDirEnv is the name ConfigDirEnv had before the program was
+// renamed from termfb2. It is read only when ConfigDirEnv is not set at all.
+const OldConfigDirEnv = "TERMFB2_CONFIG_DIR"
 
 // oldHomeNoticeFile marks, in the configuration directory, that the notice
 // about data in another home directory has been shown.
@@ -126,16 +130,21 @@ func InitConfigIn(configDir string) (*Config, error) {
 // last opened book and the library. The first of these that applies wins:
 //
 //  1. configDir, the -config-dir option, and then the directory named by
-//     the environment variable TERMFB2_CONFIG_DIR: all in that directory.
-//  2. Portable mode: a termfb2.conf beside the executable. All in the
-//     directory of the executable.
+//     the environment variable TERMREADER_CONFIG_DIR, or by
+//     TERMFB2_CONFIG_DIR if that one is not set: all in that directory.
+//  2. Portable mode: a termreader.conf or a termfb2.conf beside the
+//     executable. All in the directory of the executable.
 //  3. An installation of an earlier version: .rionnag/termfb2 in the home
 //     directory exists. It is used for all, as before; nothing is moved.
-//  4. A new installation: the settings in termfb2 in the user's directory
-//     for settings (os.UserConfigDir), the rest in termfb2 in the user's
+//  4. A new installation: the settings in termreader in the user's directory
+//     for settings (os.UserConfigDir), the rest in termreader in the user's
 //     directory for data (see systemDataDir).
 //
-// Without a home directory .rionnag/termfb2 in the current directory is
+// Wherever a directory named termreader is looked for, one named termfb2
+// that an earlier version made is used in its place when only that one is
+// there (see renamedDir); nothing is moved or copied.
+//
+// Without a home directory .rionnag/termreader in the current directory is
 // used for all, and so it is where the system has no directory for
 // settings or for data.
 func (conf *Config) detectPaths(configDir string) error {
@@ -147,7 +156,11 @@ func (conf *Config) detectPaths(configDir string) error {
 	}
 
 	if configDir == "" {
-		configDir = os.Getenv(ConfigDirEnv)
+		env, set := os.LookupEnv(ConfigDirEnv)
+		if !set {
+			env = os.Getenv(OldConfigDirEnv)
+		}
+		configDir = env
 	}
 	if configDir != "" {
 		// A directory that is asked for wins over portable mode, and book
@@ -159,7 +172,8 @@ func (conf *Config) detectPaths(configDir string) error {
 		return nil
 	}
 
-	if conf.BinPath != "" && exists(filepath.Join(conf.BinPath, common.CONFIGFILE)) {
+	if conf.BinPath != "" && (exists(filepath.Join(conf.BinPath, common.CONFIGFILE)) ||
+		exists(filepath.Join(conf.BinPath, common.OLDCONFIGFILE))) {
 		conf.setDir(conf.BinPath)
 		conf.Portable = true
 		return nil
@@ -174,7 +188,7 @@ func (conf *Config) detectPaths(configDir string) error {
 				homeerr, cwderr, ConfigDirEnv)
 		}
 	}
-	oldDir := filepath.Join(hd, common.VENDOR, common.APPNAME)
+	oldDir := renamedDir(filepath.Join(hd, common.VENDOR))
 	conf.oldHomePath = oldHomeConfigDir(runtime.GOOS, os.Getenv("HOME"), oldDir)
 	conf.setDir(oldDir)
 	if homeerr != nil || exists(oldDir) {
@@ -189,10 +203,26 @@ func (conf *Config) detectPaths(configDir string) error {
 	if err != nil {
 		return nil
 	}
-	conf.settingsPath = filepath.Join(settingsBase, common.APPNAME)
-	conf.confPath = filepath.Join(dataBase, common.APPNAME)
+	conf.settingsPath = renamedDir(settingsBase)
+	conf.confPath = renamedDir(dataBase)
 
 	return nil
+}
+
+// renamedDir returns the program's directory in base: termreader, or the
+// termfb2 that a version from before the rename made, if only that one
+// exists.
+func renamedDir(base string) string {
+	return renamed(base, common.APPNAME, common.OLDAPPNAME)
+}
+
+// renamed returns base/name, or base/oldName if only that one exists.
+func renamed(base, name, oldName string) string {
+	path := filepath.Join(base, name)
+	if oldPath := filepath.Join(base, oldName); !exists(path) && exists(oldPath) {
+		return oldPath
+	}
+	return path
 }
 
 // setDir puts the settings, the last opened book and the library in dir.
@@ -248,7 +278,7 @@ func oldHomeConfigDir(goos, homeEnv, confPath string) string {
 		return ""
 	}
 
-	oldPath := filepath.Join(homeEnv, common.VENDOR, common.APPNAME)
+	oldPath := filepath.Join(homeEnv, common.VENDOR, common.OLDAPPNAME)
 	if absPath, err := filepath.Abs(oldPath); err == nil {
 		oldPath = absPath
 	}
@@ -392,7 +422,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.TextColor = Colour{}
 	conf.UseDb = true
 
-	path := filepath.Join(conf.settingsPath, common.CONFIGFILE)
+	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
 	file, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return nil

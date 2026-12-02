@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // infoOf returns the description a package file with this metadata gives.

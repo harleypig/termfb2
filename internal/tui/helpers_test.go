@@ -15,10 +15,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/harleypig/termfb2/internal/app"
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // The display is tested without a terminal: its Update is given the messages
@@ -164,7 +164,7 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 		t.Fatal(err)
 	}
 	if o.conf != "" {
-		if err := os.WriteFile(filepath.Join(confDir, "termfb2.conf"), []byte(o.conf), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(confDir, "termreader.conf"), []byte(o.conf), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

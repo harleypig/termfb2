@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/app"
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // screenBuffer takes what is written to the terminal of a test. Bubble Tea

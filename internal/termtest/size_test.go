@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // Window sizes: the smallest terminal the reader and the library dialog can

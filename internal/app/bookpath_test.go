@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
-	"github.com/harleypig/termfb2/internal/db"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/db"
 )
 
 // rawPath joins path elements with the separator of the operating system

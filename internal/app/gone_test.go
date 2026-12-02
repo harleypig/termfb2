@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // goneLibrary writes a library with a record for each of these files of

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/db"
+	"github.com/harleypig/termreader/internal/db"
 )
 
 // End shows the last page (issue #112), and the last line on the screen is

@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // A book has two names.

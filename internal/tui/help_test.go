@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/harleypig/termfb2/internal/app"
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // The keys on the screen (#112): every key the help lists does what the help

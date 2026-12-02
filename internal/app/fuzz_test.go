@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	cf "github.com/harleypig/termfb2/internal/config"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // For any integers, the position ScalePosition gives is a line of the book:

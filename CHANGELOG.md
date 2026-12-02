@@ -4,6 +4,8 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+- [*] The program is called termreader, not termfb2: the command, the Go module `github.com/harleypig/termreader`, the settings file termreader.conf, the directories `termreader` in the system's directories for settings and for data, and the environment variable `TERMREADER_CONFIG_DIR`. The files of termfb2 are still found where there is nothing under the new name, and nothing is moved, copied or deleted: `TERMFB2_CONFIG_DIR` when `TERMREADER_CONFIG_DIR` is not set, a termfb2.conf beside the executable for portable mode, termfb2.conf in the directory of the settings, and the directories `termfb2` in the system's directories; `.rionnag/termfb2` in the home directory is used as before
+
 ## 0.8.0 (2026-12-02)
 
 - [*] The program builds with a current Go release as a Go module; `go install` works from this fork

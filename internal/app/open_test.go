@@ -11,9 +11,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	cf "github.com/harleypig/termfb2/internal/config"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
-	"github.com/harleypig/termfb2/internal/testsupport"
+	cf "github.com/harleypig/termreader/internal/config"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // writeZip creates a zip archive with one member and returns its path.

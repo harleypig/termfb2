@@ -33,7 +33,7 @@ table=$(
           | [$all[] | select(.Action == "output" and .Package == $s.Package and .Test == $s.Test)
               | .Output | select(test("^\\s*(=== |--- )") | not) | gsub("^\\s+|\\s+$"; "")]
           | join(" ") | gsub("\\|"; "\\|") as $why
-          | "| \($s.Package | sub("^github.com/harleypig/termfb2/"; "")) | \($s.Test) | \($why) |")
+          | "| \($s.Package | sub("^github.com/harleypig/termreader/"; "")) | \($s.Test) | \($why) |")
       end' "$json"
 )
 

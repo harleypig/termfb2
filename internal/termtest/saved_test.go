@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // What the reader leaves on disk: the last file and the library.
@@ -88,7 +88,7 @@ func TestSavedWithTheLibraryOff(t *testing.T) {
 	dir := t.TempDir()
 	confDir := filepath.Join(dir, "conf")
 	book := Book(t, dir, "english.fb2")
-	testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("# no library\nuseDb = 0\n"))
+	testsupport.WriteFile(t, filepath.Join(confDir, "termreader.conf"), []byte("# no library\nuseDb = 0\n"))
 
 	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
 	s.WaitTitle(sampleTitle)
@@ -138,7 +138,7 @@ func TestSavedWithTheLibraryOffKeepsAnOldLibrary(t *testing.T) {
 	}
 	before := OnlySavedRecord(t, first.ConfDir)
 
-	testsupport.WriteFile(t, filepath.Join(first.ConfDir, "termfb2.conf"), []byte("useDb = 0\n"))
+	testsupport.WriteFile(t, filepath.Join(first.ConfDir, "termreader.conf"), []byte("useDb = 0\n"))
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
 	second.WaitTitle(goldenPosition(1))
 	second.Press("Down", "Down")
@@ -420,7 +420,7 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 		t.Errorf("exit code = %d, want 1: the progress was not saved to the library", code)
 	}
 	stderr := s.Stderr()
-	if !strings.HasPrefix(stderr, "termfb2: cannot add "+book+" to the library: ") ||
+	if !strings.HasPrefix(stderr, "termreader: cannot add "+book+" to the library: ") ||
 		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("standard error = %q, want one line that says that %s could not be added to the library, and why", stderr, book)
 	}
@@ -463,7 +463,7 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 		t.Errorf("exit code = %d, want 1: the last book was not saved", code)
 	}
 	stderr := s.Stderr()
-	if !strings.HasPrefix(stderr, "termfb2: cannot save the last opened book: ") ||
+	if !strings.HasPrefix(stderr, "termreader: cannot save the last opened book: ") ||
 		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("standard error = %q, want one line that says that the last opened book could not be saved, and why", stderr)
 	}

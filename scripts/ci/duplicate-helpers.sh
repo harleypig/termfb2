@@ -36,7 +36,7 @@ if [[ -n $twice ]]; then
 fi
 
 importers=$(go list -f '{{.ImportPath}}: {{join .Imports " "}}' ./... |
-  grep -E ' github.com/harleypig/termfb2/internal/testsupport( |$)' || true)
+  grep -E ' github.com/harleypig/termreader/internal/testsupport( |$)' || true)
 
 if [[ -n $importers ]]; then
   echo "Only tests may import internal/testsupport:"

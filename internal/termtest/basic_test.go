@@ -104,7 +104,7 @@ func TestMissingBookNeverStartsTheUI(t *testing.T) {
 	if code := s.WaitExit(); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
-	if stderr := s.Stderr(); !strings.Contains(stderr, "termfb2: cannot open book") || !strings.Contains(stderr, "no-such-book.fb2") {
+	if stderr := s.Stderr(); !strings.Contains(stderr, "termreader: cannot open book") || !strings.Contains(stderr, "no-such-book.fb2") {
 		t.Errorf("standard error = %q, want the reason and the file name", stderr)
 	}
 	if screen := strings.Join(s.Screen(), "\n"); strings.ContainsAny(screen, "╔║╚") {
@@ -118,7 +118,7 @@ func TestNoBookShowsUsage(t *testing.T) {
 	if code := s.WaitExit(); code != 2 {
 		t.Errorf("exit code = %d, want 2", code)
 	}
-	if stderr := s.Stderr(); !strings.Contains(stderr, "no book to open") || !strings.Contains(stderr, "Usage: termfb2") {
+	if stderr := s.Stderr(); !strings.Contains(stderr, "no book to open") || !strings.Contains(stderr, "Usage: termreader") {
 		t.Errorf("standard error = %q, want the usage text", stderr)
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // fakeDb is an in-memory common.BookDb that records how it was called.
@@ -137,15 +137,15 @@ func newTestSession(t *testing.T) (*Session, string) {
 	t.Helper()
 	_, home := systemDirs(t)
 	// an earlier installation, so that all files are in one directory
-	if err := os.MkdirAll(filepath.Join(home, common.VENDOR, common.APPNAME), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, common.VENDOR, common.OLDAPPNAME), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	s := mustNewSession(t)
 	if s.conf.Portable {
-		t.Fatal("test configuration is portable: a termfb2.conf sits next to the executable")
+		t.Fatal("test configuration is portable: a termreader.conf sits next to the executable")
 	}
-	return s, filepath.Join(home, common.VENDOR, common.APPNAME)
+	return s, filepath.Join(home, common.VENDOR, common.OLDAPPNAME)
 }
 
 // systemDirs gives the test a directory of the executable and a home

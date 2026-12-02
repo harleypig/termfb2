@@ -217,7 +217,7 @@ func TestLibraryKeysInAnEmptyList(t *testing.T) {
 		t.Errorf("exit code = %d, want 1: the book could not be added to the library", code)
 	}
 	stderr := s.Stderr()
-	if !strings.HasPrefix(stderr, "termfb2: cannot add "+book+" to the library: ") ||
+	if !strings.HasPrefix(stderr, "termreader: cannot add "+book+" to the library: ") ||
 		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("standard error = %q, want one line that says that %s could not be added to the library, and why", stderr, book)
 	}

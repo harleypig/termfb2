@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/harleypig/termfb2/internal/confirm"
+	"github.com/harleypig/termreader/internal/confirm"
 )
 
 // The size and the place of the "Remove book" confirmation. Issue #83: it

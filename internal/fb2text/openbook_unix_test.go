@@ -13,7 +13,7 @@ import (
 const pipedBook = `<FictionBook><body><section><p>Text.</p></section></body></FictionBook>`
 
 func TestOpenBookFromAPipe(t *testing.T) {
-	// A book read from a pipe, as with "termfb2 <(zcat book.fb2.gz)", cannot
+	// A book read from a pipe, as with "termreader <(zcat book.fb2.gz)", cannot
 	// be rewound after its first bytes are looked at. ParseBook says so
 	// instead of reading the book without its first bytes. Goes red if the
 	// failed seek is not noticed. Only where named pipes exist: Windows has

@@ -158,8 +158,8 @@ func TestStatusTextOfABookThatCannotBeOpened(t *testing.T) {
 		{
 			"a reason with a punctuation mark of its own",
 			bookError("/books/paper.pdf", &UnsupportedFormatError{Format: "a PDF document"}),
-			91,
-			"cannot open book: it is a PDF document; termfb2 reads FB2 and EPUB books (/books/paper.pdf)",
+			94,
+			"cannot open book: it is a PDF document; termreader reads FB2 and EPUB books (/books/paper.pdf)",
 		},
 	}
 	for _, tt := range tests {
@@ -210,11 +210,11 @@ func TestStatusTextOfAMissingFile(t *testing.T) {
 func TestStatusTextOfOtherErrors(t *testing.T) {
 	denied := errors.New("Access is denied.")
 	progress := fmt.Errorf(`cannot save the progress of %s: %w`, `C:\Users\reader\Books\Novels\War and Peace.fb2`,
-		fmt.Errorf(`cannot write to %s: %w`, `C:\Users\reader\AppData\Roaming\termfb2\book.db\books`, denied))
+		fmt.Errorf(`cannot write to %s: %w`, `C:\Users\reader\AppData\Roaming\termreader\book.db\books`, denied))
 	last := fmt.Errorf("cannot save the last opened book: %w",
-		&fs.PathError{Op: "open", Path: "/home/reader/.config/termfb2/last.tmp", Err: fs.ErrPermission})
+		&fs.PathError{Op: "open", Path: "/home/reader/.config/termreader/last.tmp", Err: fs.ErrPermission})
 	remove := fmt.Errorf("cannot remove '%s' from the library: %w", "Villette",
-		&fs.PathError{Op: "remove", Path: `C:\Users\reader\AppData\Roaming\termfb2\book.db\books\0123456789abcdef.json`, Err: denied})
+		&fs.PathError{Op: "remove", Path: `C:\Users\reader\AppData\Roaming\termreader\book.db\books\0123456789abcdef.json`, Err: denied})
 
 	tests := []struct {
 		name  string
@@ -233,13 +233,13 @@ func TestStatusTextOfOtherErrors(t *testing.T) {
 			"a failed save that fits",
 			progress,
 			200,
-			`cannot save the progress of C:\Users\reader\Books\Novels\War and Peace.fb2: cannot write to C:\Users\reader\AppData\Roaming\termfb2\book.db\books: Access is denied.`,
+			`cannot save the progress of C:\Users\reader\Books\Novels\War and Peace.fb2: cannot write to C:\Users\reader\AppData\Roaming\termreader\book.db\books: Access is denied.`,
 		},
 		{
 			"a failed save: the name with more directories loses more",
 			progress,
-			140,
-			`cannot save the progress of ...\reader\Books\Novels\War and Peace.fb2: cannot write to ...\Roaming\termfb2\book.db\books: Access is denied.`,
+			138,
+			`cannot save the progress of ...\reader\Books\Novels\War and Peace.fb2: cannot write to ...\termreader\book.db\books: Access is denied.`,
 		},
 		{
 			"a failed save: one name keeps a directory",
@@ -256,8 +256,8 @@ func TestStatusTextOfOtherErrors(t *testing.T) {
 		{
 			"the last opened book",
 			last,
-			80,
-			"cannot save the last opened book: open .../termfb2/last.tmp: permission denied",
+			83,
+			"cannot save the last opened book: open .../termreader/last.tmp: permission denied",
 		},
 		{
 			"a failed delete",
@@ -268,14 +268,14 @@ func TestStatusTextOfOtherErrors(t *testing.T) {
 		{
 			"two failures in one line",
 			JoinErrors(last, progress),
-			190,
-			`cannot save the last opened book: open .../termfb2/last.tmp: permission denied; cannot save the progress of ...\Novels\War and Peace.fb2: cannot write to ...\book.db\books: Access is denied.`,
+			193,
+			`cannot save the last opened book: open .../termreader/last.tmp: permission denied; cannot save the progress of ...\Novels\War and Peace.fb2: cannot write to ...\book.db\books: Access is denied.`,
 		},
 		{
 			"a book that cannot be opened, joined with another failure",
 			JoinErrors(bookError("/books/gone.fb2", fs.ErrNotExist), last),
 			200,
-			"cannot open book: file does not exist (/books/gone.fb2); cannot save the last opened book: open /home/reader/.config/termfb2/last.tmp: permission denied",
+			"cannot open book: file does not exist (/books/gone.fb2); cannot save the last opened book: open /home/reader/.config/termreader/last.tmp: permission denied",
 		},
 	}
 	for _, tt := range tests {
@@ -349,7 +349,7 @@ func TestShortenPaths(t *testing.T) {
 // Shortening stops as soon as the text fits: a wider line never shows less
 // of a file name than a narrower one.
 func TestShortenPathsKeepsWhatFits(t *testing.T) {
-	const text = `cannot save the progress of C:\Users\reader\Books\Novels\War and Peace.fb2: cannot write to C:\Users\reader\AppData\Roaming\termfb2\book.db\books: Access is denied.`
+	const text = `cannot save the progress of C:\Users\reader\Books\Novels\War and Peace.fb2: cannot write to C:\Users\reader\AppData\Roaming\termreader\book.db\books: Access is denied.`
 	previous := ""
 	for width := 0; width <= utf8.RuneCountInString(text)+1; width++ {
 		got := shortenPaths(text, width)

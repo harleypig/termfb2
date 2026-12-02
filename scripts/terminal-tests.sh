@@ -22,9 +22,9 @@
 # An environment variable of the tests (see internal/termtest/doc.go) is
 # handed on to the tests wherever they run, the Linux subsystem included:
 #
-#   TERMFB2_KNOWN_BUGS=1  run the tests that are skipped for a known bug too
+#   TERMREADER_KNOWN_BUGS=1  run the tests that are skipped for a known bug too
 #
-#   TERMFB2_KNOWN_BUGS=1 scripts/terminal-tests.sh both
+#   TERMREADER_KNOWN_BUGS=1 scripts/terminal-tests.sh both
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -40,7 +40,7 @@ esac
 run_wsl() {
   local out=internal/termtest/.wsl
   mkdir -p "$out"
-  GOOS=linux GOARCH=amd64 go build -o "$out/termfb2" ./cmd/termfb2
+  GOOS=linux GOARCH=amd64 go build -o "$out/termreader" ./cmd/termreader
   GOOS=linux GOARCH=amd64 go test -c -tags terminal -o "$out/termtest.test" ./internal/termtest
 
   # C:/Users/... as the Linux subsystem sees it: /mnt/c/Users/...
@@ -59,8 +59,8 @@ run_wsl() {
 
   # WSLENV names the variables of Windows that the Linux subsystem is given;
   # one that is not set here is not set there.
-  WSLENV="${WSLENV:+$WSLENV:}TERMFB2_KNOWN_BUGS" MSYS_NO_PATHCONV=1 \
-    wsl.exe --cd "$pkg" -e env "TERMFB2_BIN=$pkg/.wsl/termfb2" \
+  WSLENV="${WSLENV:+$WSLENV:}TERMREADER_KNOWN_BUGS" MSYS_NO_PATHCONV=1 \
+    wsl.exe --cd "$pkg" -e env "TERMREADER_BIN=$pkg/.wsl/termreader" \
     ./.wsl/termtest.test -test.v "${flags[@]}"
 }
 

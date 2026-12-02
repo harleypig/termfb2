@@ -1,8 +1,8 @@
 package app
 
 import (
-	"github.com/harleypig/termfb2/internal/common"
-	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/common"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 	"strings"
 	"unicode/utf8"
 )

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/common"
-	cf "github.com/harleypig/termfb2/internal/config"
+	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // The place in the book is saved while reading, saveInterval after the first

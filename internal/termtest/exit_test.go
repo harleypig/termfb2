@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/testsupport"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // How the reader stops, and in what state it leaves the terminal.
@@ -193,14 +193,14 @@ func expectAfterUI(t *testing.T, s *ShellSession, beginning, end string) {
 		t.Fatalf("the alternate screen was not left; the end of what was written to the terminal:\n%q",
 			raw[max(0, len(raw)-200):])
 	}
-	if strings.Contains(raw[:left], "termfb2:") {
+	if strings.Contains(raw[:left], "termreader:") {
 		t.Errorf("a message was written while the UI was shown")
 	}
 	// What follows the last escape sequence is the message; a terminal
 	// turns its line end into "\r\n".
 	after := raw[left:]
 	after = after[strings.LastIndex(after, "\x1b"):]
-	message := after[max(0, strings.Index(after, "termfb2:")):]
+	message := after[max(0, strings.Index(after, "termreader:")):]
 	if !strings.HasPrefix(message, beginning) || !strings.HasSuffix(message, end+"\r\n") ||
 		strings.Count(message, "\n") != 1 {
 		t.Errorf("after the UI was closed %q was written, want one line %q ... %q", after, beginning, end)
@@ -232,7 +232,7 @@ func TestExitWarningAboutSkippedRecordsComesAfterTheUI(t *testing.T) {
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	expectAfterUI(t, s, "termfb2: warning: skipped 1 damaged library record(s) in "+books+": ", "damaged.json")
+	expectAfterUI(t, s, "termreader: warning: skipped 1 damaged library record(s) in "+books+": ", "damaged.json")
 	s.ExpectTerminalGivenBack()
 
 	// The damaged file is left alone, and the book got its record.
@@ -264,6 +264,6 @@ func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
 	if code := s.Quit(); code != 1 {
 		t.Errorf("exit code = %d, want 1: the progress was not saved", code)
 	}
-	expectAfterUI(t, s, "termfb2: cannot add "+book+" to the library: ", "permission denied")
+	expectAfterUI(t, s, "termreader: cannot add "+book+" to the library: ", "permission denied")
 	s.ExpectTerminalGivenBack()
 }

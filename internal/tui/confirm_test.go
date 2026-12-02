@@ -10,9 +10,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/harleypig/termfb2/internal/common"
-	"github.com/harleypig/termfb2/internal/confirm"
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/confirm"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // askAbout opens the standard library in a terminal of this size and asks
@@ -598,13 +598,13 @@ func TestCellsAgreeWithTheDisplay(t *testing.T) {
 			}
 		}
 	}
-	if os.Getenv("TERMFB2_CELLS_AGAIN") != "" {
+	if os.Getenv("TERMREADER_CELLS_AGAIN") != "" {
 		return
 	}
 
 	for _, value := range []string{"1", "true", "0", "yes"} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestCellsAgreeWithTheDisplay$", "-test.count=1")
-		cmd.Env = append(os.Environ(), "TERMFB2_CELLS_AGAIN=1", "RUNEWIDTH_EASTASIAN="+value)
+		cmd.Env = append(os.Environ(), "TERMREADER_CELLS_AGAIN=1", "RUNEWIDTH_EASTASIAN="+value)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("with RUNEWIDTH_EASTASIAN=%s: %v\n%s", value, err, out)
 		}

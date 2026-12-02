@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // A book is at its end when its last line is on the screen (issue #112):

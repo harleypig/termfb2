@@ -82,7 +82,7 @@ jobs:
 
       - name: Coverage
         run: |
-          go tool cover -func=coverage.out | sed "s#github.com/harleypig/termfb2/##" > coverage.txt
+          go tool cover -func=coverage.out | sed "s#github.com/harleypig/termreader/##" > coverage.txt
           tail -1 coverage.txt
           {
             echo '### Test coverage'

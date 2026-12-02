@@ -41,8 +41,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/harleypig/termfb2/internal/app"
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 const (

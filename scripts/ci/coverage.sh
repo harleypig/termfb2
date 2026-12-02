@@ -32,7 +32,7 @@ percentages() {
 
   jq -r 'select(.Action == "output" and .Test == null)
     | .Output | capture("^ok\\s+(?<pkg>\\S+)\\s.*coverage: (?<pct>[0-9.]+)% of statements")
-    | "\(.pkg | sub("^github.com/harleypig/termfb2/"; "")) \(.pct)"' "$1"
+    | "\(.pkg | sub("^github.com/harleypig/termreader/"; "")) \(.pct)"' "$1"
 }
 
 declare -A base

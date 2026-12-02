@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/harleypig/termfb2/internal/app"
-	"github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // Helpers for the tests of the reading view (reader_*_test.go).
@@ -64,7 +64,7 @@ func readerConf(t *testing.T, dir, text string) {
 	if err := os.MkdirAll(conf, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(conf, "termfb2.conf"), []byte(text), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(conf, "termreader.conf"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

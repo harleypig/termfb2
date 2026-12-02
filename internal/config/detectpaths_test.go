@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termfb2/internal/common"
+	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The tests in this file swap the package variables executable, userHomeDir,
@@ -31,7 +32,7 @@ func noPortableExecutable(t *testing.T) string {
 	t.Helper()
 	binDir := t.TempDir()
 	swap(t, &executable, func() (string, error) {
-		return filepath.Join(binDir, "termfb2"), nil
+		return filepath.Join(binDir, "termreader"), nil
 	})
 	return binDir
 }
@@ -90,7 +91,7 @@ func TestInitConfigWithoutExecutablePath(t *testing.T) {
 		t.Errorf("BinPath = %q, Portable = %v; want no executable directory and no portable mode",
 			conf.BinPath, conf.Portable)
 	}
-	if want := filepath.Join(home, common.VENDOR, common.APPNAME); conf.Dir() != want {
+	if want := filepath.Join(home, common.VENDOR, common.OLDAPPNAME); conf.Dir() != want {
 		t.Errorf("Dir() = %q, want %q in the home directory", conf.Dir(), want)
 	}
 	if conf.Justify {
@@ -146,7 +147,7 @@ func TestSaveLastFileInfoKeepsTheOldFileWhenTheNewOneCannotBeWritten(t *testing.
 // it.
 func mkOldDir(t *testing.T, home string) string {
 	t.Helper()
-	dir := filepath.Join(home, common.VENDOR, common.APPNAME)
+	dir := filepath.Join(home, common.VENDOR, common.OLDAPPNAME)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -154,26 +155,59 @@ func mkOldDir(t *testing.T, home string) string {
 }
 
 // Each branch of the order in which detectPaths looks for the directories,
-// in a home directory of its own.
+// in a home directory of its own, with the names from before the rename
+// (termfb2) beside the current ones.
 func TestDetectPathsOrder(t *testing.T) {
 	failing := errors.New("no such directory here")
 
 	tests := []struct {
 		name string
-		// what is there before the start
-		given, env, portable, oldDir bool
-		configErr, dataErr           error
-		// where the settings and the rest are: "given", "env", "bin", "old",
-		// or "new" (the system's directories)
+		// what is there before the start: given is -config-dir, env and
+		// oldEnv the two environment variables, noEnv that neither is set
+		// at all; portable and oldPortable a termreader.conf and a
+		// termfb2.conf beside the executable; oldDir .rionnag/termfb2 and
+		// fallbackDir .rionnag/termreader in the home directory; the
+		// directories named termreader and termfb2 in the system's
+		// directories for settings and for data
+		given, env, oldEnv, noEnv  bool
+		portable, oldPortable      bool
+		oldDir, fallbackDir        bool
+		newSettings, newData       bool
+		oldNewSettings, oldNewData bool
+		configErr, dataErr         error
+		// where the settings and the rest are: a key of dirs
 		settings, data string
 	}{
-		{name: "new installation", settings: "new", data: "new"},
+		{name: "new installation", settings: "newSettings", data: "newData"},
 		{name: "earlier installation", oldDir: true, settings: "old", data: "old"},
-		{name: "no directory for settings", configErr: failing, settings: "old", data: "old"},
-		{name: "no directory for data", dataErr: failing, settings: "old", data: "old"},
+		{name: "no directory for settings", configErr: failing, settings: "fallback", data: "fallback"},
+		{name: "no directory for data", dataErr: failing, settings: "fallback", data: "fallback"},
+		{name: "no directory for settings, earlier installation", configErr: failing, oldDir: true,
+			settings: "old", data: "old"},
+		{name: ".rionnag/termreader is used as .rionnag/termfb2 is", fallbackDir: true,
+			settings: "fallback", data: "fallback"},
+		{name: ".rionnag/termreader wins over .rionnag/termfb2", fallbackDir: true, oldDir: true,
+			settings: "fallback", data: "fallback"},
+		{name: "installation of 0.8.0: termfb2 in the system's directories", oldNewSettings: true, oldNewData: true,
+			settings: "oldNewSettings", data: "oldNewData"},
+		{name: "each system directory on its own: only data has termfb2", oldNewData: true,
+			settings: "newSettings", data: "oldNewData"},
+		{name: "each system directory on its own: only settings has termfb2", oldNewSettings: true,
+			settings: "oldNewSettings", data: "newData"},
+		{name: "termreader wins over termfb2 in the system's directories", newSettings: true, newData: true,
+			oldNewSettings: true, oldNewData: true, settings: "newSettings", data: "newData"},
+		{name: "an earlier installation wins over termfb2 in the system's directories", oldDir: true,
+			oldNewSettings: true, oldNewData: true, settings: "old", data: "old"},
 		{name: "portable wins over an earlier installation", portable: true, oldDir: true, settings: "bin", data: "bin"},
-		{name: "TERMFB2_CONFIG_DIR wins over portable", env: true, portable: true, oldDir: true, settings: "env", data: "env"},
-		{name: "-config-dir wins over all", given: true, env: true, portable: true, oldDir: true,
+		{name: "a termfb2.conf beside the executable is portable too", oldPortable: true, oldDir: true,
+			settings: "bin", data: "bin"},
+		{name: "TERMREADER_CONFIG_DIR wins over portable", env: true, portable: true, oldDir: true, settings: "env", data: "env"},
+		{name: "TERMFB2_CONFIG_DIR when TERMREADER_CONFIG_DIR is not set", noEnv: true, oldEnv: true, portable: true,
+			settings: "oldEnv", data: "oldEnv"},
+		{name: "TERMREADER_CONFIG_DIR wins over TERMFB2_CONFIG_DIR", env: true, oldEnv: true, settings: "env", data: "env"},
+		{name: "an empty TERMREADER_CONFIG_DIR is set: TERMFB2_CONFIG_DIR is not read", oldEnv: true,
+			settings: "newSettings", data: "newData"},
+		{name: "-config-dir wins over all", given: true, env: true, oldEnv: true, portable: true, oldDir: true,
 			settings: "given", data: "given"},
 	}
 
@@ -181,10 +215,16 @@ func TestDetectPathsOrder(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			home := t.TempDir()
 			dirs := map[string]string{
-				"given": filepath.Join(home, "given"),
-				"env":   filepath.Join(home, "env"),
-				"bin":   noPortableExecutable(t),
-				"old":   filepath.Join(home, common.VENDOR, common.APPNAME),
+				"given":          filepath.Join(home, "given"),
+				"env":            filepath.Join(home, "env"),
+				"oldEnv":         filepath.Join(home, "oldEnv"),
+				"bin":            noPortableExecutable(t),
+				"old":            filepath.Join(home, common.VENDOR, common.OLDAPPNAME),
+				"fallback":       filepath.Join(home, common.VENDOR, common.APPNAME),
+				"newSettings":    filepath.Join(home, "config", common.APPNAME),
+				"newData":        filepath.Join(home, "data", common.APPNAME),
+				"oldNewSettings": filepath.Join(home, "config", common.OLDAPPNAME),
+				"oldNewData":     filepath.Join(home, "data", common.OLDAPPNAME),
 			}
 			swap(t, &userHomeDir, func() (string, error) { return home, nil })
 			swap(t, &userConfigDir, func() (string, error) { return filepath.Join(home, "config"), tt.configErr })
@@ -194,18 +234,36 @@ func TestDetectPathsOrder(t *testing.T) {
 				}
 				return filepath.Join(home, "data"), tt.dataErr
 			})
-			newSettings := filepath.Join(home, "config", "termfb2")
-			newData := filepath.Join(home, "data", "termfb2")
 
 			t.Setenv(ConfigDirEnv, "")
+			t.Setenv(OldConfigDirEnv, "")
 			if tt.env {
 				t.Setenv(ConfigDirEnv, dirs["env"])
+			}
+			if tt.oldEnv {
+				t.Setenv(OldConfigDirEnv, dirs["oldEnv"])
+			}
+			if tt.noEnv {
+				// t.Setenv above puts the variable back after the test
+				os.Unsetenv(ConfigDirEnv)
 			}
 			if tt.portable {
 				writeConfig(t, dirs["bin"], "")
 			}
-			if tt.oldDir {
-				if err := os.MkdirAll(dirs["old"], 0o755); err != nil {
+			if tt.oldPortable {
+				testsupport.WriteFile(t, filepath.Join(dirs["bin"], common.OLDCONFIGFILE), nil)
+			}
+			made := map[string]bool{}
+			for key, there := range map[string]bool{
+				"old": tt.oldDir, "fallback": tt.fallbackDir,
+				"newSettings": tt.newSettings, "newData": tt.newData,
+				"oldNewSettings": tt.oldNewSettings, "oldNewData": tt.oldNewData,
+			} {
+				made[key] = there
+				if !there {
+					continue
+				}
+				if err := os.MkdirAll(dirs[key], 0o755); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -217,9 +275,6 @@ func TestDetectPathsOrder(t *testing.T) {
 			conf := mustInitConfigIn(t, given)
 
 			wantSettings, wantData := dirs[tt.settings], dirs[tt.data]
-			if tt.settings == "new" {
-				wantSettings, wantData = newSettings, newData
-			}
 			if conf.SettingsDir() != wantSettings || conf.Dir() != wantData {
 				t.Errorf("settings in %q, the rest in %q; want %q and %q",
 					conf.SettingsDir(), conf.Dir(), wantSettings, wantData)
@@ -227,10 +282,10 @@ func TestDetectPathsOrder(t *testing.T) {
 			if conf.Portable != (tt.settings == "bin") {
 				t.Errorf("Portable = %v", conf.Portable)
 			}
-			// nothing is made in the old place by looking
-			if !tt.oldDir {
-				if _, err := os.Stat(dirs["old"]); !os.IsNotExist(err) {
-					t.Errorf("%s is there: %v", dirs["old"], err)
+			// nothing is made, moved or removed by looking
+			for key, there := range made {
+				if _, err := os.Stat(dirs[key]); (err == nil) != there {
+					t.Errorf("%s: there before %v, stat after: %v", dirs[key], there, err)
 				}
 			}
 		})
@@ -246,8 +301,8 @@ func TestNewInstallationUsesBothDirectories(t *testing.T) {
 	swap(t, &userHomeDir, func() (string, error) { return home, nil })
 	swap(t, &userConfigDir, func() (string, error) { return filepath.Join(home, "config"), nil })
 	swap(t, &userDataDir, func(string) (string, error) { return filepath.Join(home, "data"), nil })
-	settings := filepath.Join(home, "config", "termfb2")
-	data := filepath.Join(home, "data", "termfb2")
+	settings := filepath.Join(home, "config", "termreader")
+	data := filepath.Join(home, "data", "termreader")
 	writeConfig(t, settings, "justify = 1\nnoSuchOption = 1\n")
 
 	conf := mustInitConfigIn(t, "")
@@ -265,6 +320,56 @@ func TestNewInstallationUsesBothDirectories(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(settings, common.LASTFILE)); !os.IsNotExist(err) {
 		t.Errorf("the last file is in the directory for settings: %v", err)
+	}
+}
+
+// A termfb2.conf, the settings file of a version from before the rename, is
+// read where there is no termreader.conf, in a directory that is asked for
+// as in the system's directory for settings; where both are there the new
+// one is read and the old one is left alone. Goes red if the old file is not
+// read, or wins over the new one.
+func TestOldSettingsFileIsRead(t *testing.T) {
+	systemDirs(t)
+
+	for _, tt := range []struct {
+		name          string
+		newFile, old  bool
+		wantJustify   bool
+		wantProblemIn string
+	}{
+		{name: "only termfb2.conf", old: true, wantJustify: true, wantProblemIn: common.OLDCONFIGFILE},
+		{name: "both: termreader.conf wins", newFile: true, old: true, wantJustify: false, wantProblemIn: common.CONFIGFILE},
+		{name: "neither", wantJustify: false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			oldFile := filepath.Join(dir, common.OLDCONFIGFILE)
+			if tt.old {
+				testsupport.WriteFile(t, oldFile, []byte("justify = 1\nfromOld = 1\n"))
+			}
+			if tt.newFile {
+				writeConfig(t, dir, "justify = 0\nfromNew = 1\n")
+			}
+
+			conf := mustInitConfigIn(t, dir)
+
+			if conf.Justify != tt.wantJustify {
+				t.Errorf("Justify = %v, want %v", conf.Justify, tt.wantJustify)
+			}
+			p := conf.Problems()
+			if tt.wantProblemIn == "" {
+				if len(p) != 0 {
+					t.Errorf("problems %v, want none", p)
+				}
+			} else if len(p) != 1 || p[0].File != filepath.Join(dir, tt.wantProblemIn) {
+				t.Errorf("problems %v, want one in %s", p, filepath.Join(dir, tt.wantProblemIn))
+			}
+			if tt.old {
+				if data, err := os.ReadFile(oldFile); err != nil || string(data) != "justify = 1\nfromOld = 1\n" {
+					t.Errorf("%s after the start: %q, %v; want it as it was", oldFile, data, err)
+				}
+			}
+		})
 	}
 }
 
