@@ -50,6 +50,34 @@ repos:
         types: [go]
         pass_filenames: false
 
+      # CI: Test / Vet for 32 bits. env, because pre-commit runs the entry
+      # without a shell.
+      - id: go-vet-386
+        name: go vet for 32 bits
+        language: system
+        entry: env GOARCH=386 go vet ./...
+        types: [go]
+        pass_filenames: false
+
+      # CI: Terminal tests / Vet and lint the tests. go vet ./... leaves out
+      # the files behind the terminal build tag.
+      - id: go-vet-terminal
+        name: go vet -tags terminal ./internal/termtest
+        language: system
+        entry: go vet -tags terminal ./internal/termtest
+        types: [go]
+        pass_filenames: false
+
+      # CI: Test / Verify dependencies. It checks that the modules in the
+      # local cache are unchanged since they were downloaded; a commit
+      # changes which modules those are only through go.mod or go.sum.
+      - id: go-mod-verify
+        name: go mod verify
+        language: system
+        entry: go mod verify
+        files: '^go\.(mod|sum)$'
+        pass_filenames: false
+
       # CI: go.mod is tidy / Check go.mod and go.sum
       - id: go-mod-tidy
         name: go mod tidy -diff
