@@ -20,8 +20,8 @@ const (
 
 	// the mark of the order after the name of the column the list is sorted
 	// by
-	markAscending  = "▼"
-	markDescending = "▲"
+	markAscending  = "▲"
+	markDescending = "▼"
 
 	// a scroll bar: its track, the mark of the selected item, and the arrows
 	// at the ends of the bar of the rows and of the bar of the columns

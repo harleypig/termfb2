@@ -294,8 +294,8 @@ const (
 
 // The marks the table draws at the right end of the header of a sorted column.
 const (
-	libMarkAscending  = "▼"
-	libMarkDescending = "▲"
+	libMarkAscending  = "▲"
+	libMarkDescending = "▼"
 )
 
 // libraryView is the library dialog as it is on the screen.
@@ -320,7 +320,7 @@ type libraryView struct {
 // The bar, if it is there, is the last character of every line of the
 // table; under the names of the columns it is the track or the mark, where a
 // table without it has its line. The names alone do not tell: the mark of a
-// column sorted in descending order looks like the arrow of the bar.
+// column sorted in ascending order looks like the arrow of the bar.
 func libraryLines(screen []string) []string {
 	if len(screen) < 3 {
 		return nil

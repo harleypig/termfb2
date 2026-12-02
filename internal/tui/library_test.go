@@ -270,7 +270,8 @@ func TestLibraryFilter(t *testing.T) {
 
 // F4 sorts by the selected column: ascending, the second time descending,
 // the third time back to the order without sorting. The name of the column
-// shows the direction, and the selected row has the book that is in it now.
+// shows the direction, ▲ for ascending and ▼ for descending as most programs
+// draw it, and the selected row has the book that is in it now.
 func TestLibrarySort(t *testing.T) {
 	s := openLibrary(t, standardLibrary())
 	marks := func() string {
@@ -285,8 +286,8 @@ func TestLibrarySort(t *testing.T) {
 
 	s.press("Right")
 	for i, step := range []struct{ key, mark, titles string }{
-		{"F4", "Title" + markAscending, "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
-		{"F4", "Title" + markDescending, "War and Peace, Villette, Foundation, Bleak House, Anna Karenina"},
+		{"F4", "Title▲", "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
+		{"F4", "Title▼", "War and Peace, Villette, Foundation, Bleak House, Anna Karenina"},
 		{"F4", "", standardOrder},
 		{"F4", "Title" + markAscending, "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
 	} {
