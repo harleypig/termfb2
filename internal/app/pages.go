@@ -20,28 +20,28 @@ const (
 // the width of each page. mode is the setting (readerPages). Two pages fit
 // when each is as wide as the text of the narrowest terminal the program
 // runs in; where they do not, there is one page, whatever the setting.
-func PageLayout(mode cf.Pages, width int) (pages, pageWidth int) {
-	two := (width - PageGap) / 2
-	if two < MinTerminalWidth-2 {
-		return 1, width
+//
+// maxWidth is the greatest width of a page (readerMaxWidth, issue #163), 0
+// for no limit. It narrows the pages and not the room: how many pages there
+// are is counted from width, and the display centres narrower pages in it.
+func PageLayout(mode cf.Pages, width, maxWidth int) (pages, pageWidth int) {
+	pages, pageWidth = 1, width
+	if two := (width - PageGap) / 2; two >= MinTerminalWidth-2 &&
+		(mode == cf.PagesTwo || mode == cf.PagesAuto && width >= TwoPagesWidth) {
+		pages, pageWidth = 2, two
 	}
 
-	switch mode {
-	case cf.PagesTwo:
-		return 2, two
-	case cf.PagesAuto:
-		if width >= TwoPagesWidth {
-			return 2, two
-		}
+	if maxWidth > 0 {
+		pageWidth = min(pageWidth, maxWidth)
 	}
-	return 1, width
+	return pages, pageWidth
 }
 
 // layout sets the number of pages for text width characters wide in all
 // (PageLayout), and returns the width of a page: the width the book is
 // formatted for.
 func (s *Session) layout(width int) int {
-	pages, pageWidth := PageLayout(s.conf.Pages, width)
+	pages, pageWidth := PageLayout(s.conf.Pages, width, s.conf.MaxPageWidth)
 	s.pages = pages
 	return pageWidth
 }

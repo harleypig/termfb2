@@ -179,7 +179,9 @@ func (d display) readerWheeled(button tea.MouseButton) display {
 // With one page a click on the text turns the page: in the upper half of the
 // text one page back, in the lower half one page on. With two pages a click
 // on the left page turns back and one on the right page turns on, as in an
-// open book; the columns between the pages are no page. A click on the frame
+// open book; the columns between the pages are no page. Where the pages are
+// narrower than the text (readerMaxWidth, issue #163), the empty margin at
+// each side belongs to the page next to it (pageAt). A click on the frame
 // does nothing, and so does every click in a reader that leaves the mouse to
 // the terminal: such a terminal sends none, and one that still does is
 // selecting.
@@ -210,20 +212,31 @@ func (d display) readerClicked(x, y int) display {
 }
 
 // pageLeft returns the column of the terminal a page of the reader begins
-// in, counted from 0 for the left page.
+// in, counted from 0 for the left page. The pages and the gaps between them
+// are centred in the text (issue #163); where the room left over is odd, the
+// spare column is right of the last page, as it is where the pages fill the
+// text but for one column.
 func (d display) pageLeft(page int) int {
-	return 1 + page*(d.book.pageWidth+app.PageGap)
+	pages := d.book.pages
+	used := pages*d.book.pageWidth + (pages-1)*app.PageGap
+	margin := max(d.width-2-used, 0) / 2
+	return 1 + margin + page*(d.book.pageWidth+app.PageGap)
 }
 
 // pageAt returns the page of the reader column x of the terminal is on, and
-// false for a column between the pages or right of the last one.
+// false for a column between the pages. A column of the margin left of the
+// first page or right of the last, the spare column included, is on that
+// page.
 func (d display) pageAt(x int) (int, bool) {
 	for page := range d.book.pages {
-		if left := d.pageLeft(page); x >= left && x < left+d.book.pageWidth {
+		if x < d.pageLeft(page) {
+			return 0, page == 0
+		}
+		if x < d.pageLeft(page)+d.book.pageWidth {
 			return page, true
 		}
 	}
-	return 0, false
+	return d.book.pages - 1, true
 }
 
 // screenText returns the text the copy key copies: the lines of the book on
