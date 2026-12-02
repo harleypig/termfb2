@@ -7,6 +7,11 @@
 # Left to CI, because they are slow or need tools a contributor may not
 # have: the tests, staticcheck, govulncheck and the terminal tests.
 
+# gofmt and the helpers check read only the files git tracks. go vet, go mod
+# tidy -diff and the import half of the helpers check read whole package
+# directories, untracked files included: an untracked Go file can refuse a
+# commit that CI would pass. Add it, or move it out of the tree.
+
 # Golden files and test data are read byte for byte by the tests, and the
 # image is binary: no hook reads them.
 exclude: '(^|/)testdata/|\.golden$|^images/'
@@ -24,12 +29,13 @@ repos:
   # The Go toolchain on the machine, as CI's setup-go provides it there.
   - repo: local
     hooks:
-      # CI: Test / Format
+      # CI: Test / Format. CI's gofmt -l . on the files git tracks only, so
+      # an untracked Go file cannot refuse a commit that CI would pass.
       - id: gofmt
         name: gofmt
         language: system
         entry: >-
-          bash -c 'unformatted=$(gofmt -l .);
+          bash -c 'unformatted=$(git ls-files -z -- "*.go" | xargs -0 -r gofmt -l);
           if [ -n "$unformatted" ]; then
           echo "These files need gofmt:"; echo "$unformatted"; exit 1;
           fi'
