@@ -157,9 +157,9 @@ func (r *readerView) Page() int {
 }
 
 // TitleAt returns the title line the window must have when the line (from 0)
-// is at the top of the reader.
+// is at the top of the reader: 100% when the last line is on the screen.
 func (r *readerView) TitleAt(line int) string {
-	return app.ReaderTitle(line, len(r.Lines), r.Info)
+	return app.ReaderPageTitle(line, len(r.Lines), r.Height, r.Info)
 }
 
 // RowsAt returns the rows the reader must show when the line (from 0) is at

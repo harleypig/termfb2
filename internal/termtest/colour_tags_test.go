@@ -248,7 +248,7 @@ func TestColourTagsInTheReaderTitle(t *testing.T) {
 	r := tagReader(t, tagTitleBook(), readerOptions{})
 	rows := r.WaitAt(0)
 
-	if got, want := r.Title(), fmt.Sprintf("[%d%%] [1/%d] ", 100/len(r.Lines), len(r.Lines))+tagTitleBookTitle; got != want {
+	if got, want := r.Title(), positionIn(0, len(r.Lines), r.Height)+" "+tagTitleBookTitle; got != want {
 		t.Errorf("title = %q, want %q", got, want)
 	}
 	if got, want := strings.TrimSpace(rows[0]), "Jane <c:red>Doe"; got != want {
@@ -275,7 +275,7 @@ func TestColourTagsInALongReaderTitle(t *testing.T) {
 	// the book stays formatted for the width it was opened at (#13), so the
 	// title is the same at every width
 	info, lines := readerFormat(t, path, 78, false)
-	title := app.ReaderTitle(0, len(lines), info)
+	title := app.ReaderPageTitle(0, len(lines), goldenRows, info)
 
 	s := Start(t, Options{Dir: dir}, path)
 	for cols := 80; cols >= 50; cols-- {

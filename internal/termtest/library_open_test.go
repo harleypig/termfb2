@@ -412,7 +412,7 @@ func TestLibraryEnterOnTheOpenBookOnlyCloses(t *testing.T) {
 	s := lib.Start("found.fb2", Options{})
 	s.WaitTitle(libraryFoundationTitle)
 	s.Press("PageDown")
-	reader := s.WaitTitle("[84%] [53/63] I.Asimov - Foundation")
+	reader := s.WaitTitle(positionIn(52, 63, goldenRows) + " I.Asimov - Foundation")
 
 	s.OpenLibrary()
 	s.Press("Right")
@@ -437,8 +437,8 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	s.WaitTitle("[53/63] I.Asimov - Foundation")
 
 	v := s.OpenLibrary()
-	if got := v.Row("Foundation")[libColDone]; got != libraryDone(52, 63) {
-		t.Errorf("Done of the open book before it is closed = %q, want the place of the reader %q", got, libraryDone(52, 63))
+	if got := v.Row("Foundation")[libColDone]; got != libraryDoneIn(52, 63, goldenRows) {
+		t.Errorf("Done of the open book before it is closed = %q, want the place of the reader %q", got, libraryDoneIn(52, 63, goldenRows))
 	}
 	s.Press("Down", "Down", "Right")
 	s.WaitLibraryStatus("Bleak House")
@@ -454,8 +454,8 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	}
 
 	v = s.OpenLibrary()
-	if got := v.Row("Foundation")[libColDone]; got != libraryDone(52, 63) {
-		t.Errorf("Done of the book that was open = %q, want %q", got, libraryDone(52, 63))
+	if got := v.Row("Foundation")[libColDone]; got != libraryDoneIn(52, 63, goldenRows) {
+		t.Errorf("Done of the book that was open = %q, want %q", got, libraryDoneIn(52, 63, goldenRows))
 	}
 	if got := v.Row("Bleak House")[libColDone]; got != "1%" {
 		t.Errorf("Done of the book that is open now = %q, want the 1%% of the reader's title", got)
@@ -465,7 +465,7 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	s.Press("Right")
 	s.WaitLibraryStatus("Foundation")
 	s.Press("Enter")
-	s.WaitTitle("[84%] [53/63] I.Asimov - Foundation")
+	s.WaitTitle(positionIn(52, 63, goldenRows) + " I.Asimov - Foundation")
 	s.LibraryQuit()
 }
 

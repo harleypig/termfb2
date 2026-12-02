@@ -58,7 +58,7 @@ func TestTermTypesThatWork(t *testing.T) {
 
 			last := text[len(text)-1]
 			s.Press("PageDown")
-			screen = s.waitFrame(position(21, goldenLines), 80, 24)
+			screen = s.waitFrame(goldenPlace(21), 80, 24)
 			if got := textOf(screen)[0]; got != last {
 				t.Errorf("after a page down the first line is %q, want the line that was last: %q", got, last)
 			}
