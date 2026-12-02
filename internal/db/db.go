@@ -129,8 +129,8 @@ func (db *FileDb) ReadDatabase() error {
 // next opened. bookInfo may be nil for such a book.
 //
 // pos is the line the book is left at, counted from 0, and length the number
-// of its lines. atEnd tells that the reader showed the last line of the book
-// below pos: the record keeps it (common.BookRecord.AtEnd). A book that is
+// of its lines. atEnd tells that the reader showed the last line of the book:
+// the record keeps it (common.BookRecord.AtEnd) when that line is below pos. A book that is
 // at its end that way, or whose position is its last line, is completed: the
 // time this is first seen is saved as Completed, whether the record is new,
 // has just reached the end, or was saved at the end earlier without the
@@ -141,6 +141,9 @@ func (db *FileDb) ReadDatabase() error {
 func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, atEnd bool, bookInfo *common.BookRecord) error {
 	now := db.now().UTC().Format(time.RFC3339)
 	completed := atEnd || common.LastLine(pos, length)
+	// A record at its last line is at its end without the field, as the
+	// records of earlier versions are, so it is not written again for it.
+	atEnd = atEnd && !common.LastLine(pos, length)
 
 	book, found := db.byPath[bookPath]
 	if found {
