@@ -58,13 +58,15 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 	// was saved with an offset, and shows as the same time saved in UTC would.
 	// Foundation is open, and its book gives it the number 1 in its series,
 	// which its record gets: "Trantor #1" is whole in the 17 characters of
-	// the column (#36).
+	// the column (#36). The path is cut where the table ends.
+	screen := s.Screen()
+	path := func(file string) string { return libraryPathCell(screen, libColFilePath, lib.Path(file)) }
 	want := [][]string{
-		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor #1", "sf", shownTime("2023-03-03T10:00:00Z"), "", lib.Path("found.fb2")},
-		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", shownTime("2020-04-04T10:00:00Z"), shownTime("2020-06-06T10:00:00Z"), lib.Path("zzz.fb2")},
-		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", shownTime("2022-02-02T10:00:00Z"), "", lib.Path("bleak.fb2")},
-		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", shownTime("2024-01-01T10:00:00Z"), shownTime("2019-09-09T10:00:00Z"), lib.Path("anna.fb2")},
-		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", shownTime("2021-05-05T10:00:00Z"), "", lib.Path("peace.fb2")},
+		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor #1", "sf", shownTime("2023-03-03T10:00:00Z"), "", path("found.fb2")},
+		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", shownTime("2020-04-04T10:00:00Z"), shownTime("2020-06-06T10:00:00Z"), path("zzz.fb2")},
+		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", shownTime("2022-02-02T10:00:00Z"), "", path("bleak.fb2")},
+		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", shownTime("2024-01-01T10:00:00Z"), shownTime("2019-09-09T10:00:00Z"), path("anna.fb2")},
+		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", shownTime("2021-05-05T10:00:00Z"), "", path("peace.fb2")},
 	}
 	if !reflect.DeepEqual(v.Rows, want) {
 		t.Errorf("the rows are\n%q\nwant\n%q", v.Rows, want)
@@ -256,7 +258,8 @@ func TestLibraryBottomLineFollowsSelection(t *testing.T) {
 		{"Down", "3", libraryDone(0, 63)},
 		{"Up", "2", libraryDone(62, 63)},
 		{"Left", "2", "Villette"},
-		{"End", "2", lib.Path("zzz.fb2")},
+		// the bottom line holds 78 characters of the path
+		{"End", "2", cut(lib.Path("zzz.fb2"), 78)},
 		{"Home", "2", "Bronte, Charlotte"},
 		{"Right", "2", "Villette"},
 		// five books are less than a page: to the last and the first book
@@ -355,11 +358,14 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 	}
 
 	s.Press("Right")
-	v = s.WaitLibraryStatus(lib.Path("zzz.fb2"))
+	// the bottom line holds 78 characters of the path
+	v = s.WaitLibraryStatus(cut(lib.Path("zzz.fb2"), 78))
 	if got := strings.Join(v.Header, " "); got != "# FilePath" {
 		t.Errorf("the header with the last column selected = %q, want only FilePath, which is wider than the window", got)
 	}
-	if len(v.Rows) != 5 || v.Rows[1][1] != lib.Path("zzz.fb2") || v.Rows[0][1] != lib.Path("found.fb2") {
+	screen := s.Screen()
+	if len(v.Rows) != 5 || v.Rows[1][1] != libraryPathCell(screen, 1, lib.Path("zzz.fb2")) ||
+		v.Rows[0][1] != libraryPathCell(screen, 1, lib.Path("found.fb2")) {
 		t.Errorf("the rows do not show the file paths: %q", v.Rows)
 	}
 

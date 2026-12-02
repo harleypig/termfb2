@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -245,9 +246,10 @@ func TestLibraryDeleteInAFilteredAndSortedList(t *testing.T) {
 	s.Press("Right", "F4", "F4")
 	s.WaitLibraryTitles("War and Peace, Villette, Foundation, Bleak House, Anna Karenina")
 	s.Type("le")
-	s.WaitLibraryFilter("le", "War and Peace, Villette, Bleak House, Anna Karenina")
+	v := s.WaitLibraryFilter("le", "War and Peace, Villette, Bleak House, Anna Karenina")
 
-	libraryAskRemove(s, 3, "Bleak House")
+	// row 3, unless the name of the temporary directory has "le" in it
+	libraryAskRemove(s, slices.Index(v.Column(libColTitle), "Bleak House")+1, "Bleak House")
 	s.Press("Tab", "Space")
 	s.WaitGone("Remove book")
 	s.WaitLibraryFilter("le", "War and Peace, Villette, Anna Karenina")

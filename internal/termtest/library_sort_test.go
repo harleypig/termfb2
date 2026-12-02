@@ -11,11 +11,11 @@ import (
 // Sorting the library dialog with F4. Issue #59, "Sorting".
 
 // librarySorted waits until the column has this sort mark in its header
-// ("" for none) and the books are in this order.
+// ("" for none) and the books are in this order (see Session.LibraryShows).
 func librarySorted(s *Session, col int, mark, titles string) libraryView {
 	s.t.Helper()
 	return s.WaitLibrary(fmt.Sprintf("column %d marked %q and the books %q", col, mark, titles), func(v libraryView) bool {
-		if col >= len(v.Header) || v.Titles() != titles {
+		if col >= len(v.Header) || !s.LibraryShows(v, titles) {
 			return false
 		}
 		marked := 0

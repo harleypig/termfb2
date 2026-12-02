@@ -59,7 +59,7 @@ func TestLibraryFilterMatchesEveryField(t *testing.T) {
 		v := s.WaitLibrary(c.field+": the filter "+c.filter, func(v libraryView) bool {
 			return v.Title == "Book list ["+c.filter+"]"
 		})
-		if v.Titles() != c.titles {
+		if !s.LibraryShows(v, c.titles) {
 			t.Errorf("%s: the filter %q shows %q, want %q", c.field, c.filter, v.Titles(), c.titles)
 		}
 		s.Press("C-u")
