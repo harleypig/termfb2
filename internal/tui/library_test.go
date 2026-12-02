@@ -874,7 +874,11 @@ func TestLibraryWideEnoughShowsTheFirstColumn(t *testing.T) {
 	if got := strings.Join(s.header(), " "); got != want {
 		t.Errorf("in 230 columns the names of the columns are %q, want %q", got, want)
 	}
-	s.wantSelected("1", s.file("book.fb2"), s.file("book.fb2"))
+	// the cell holds as much of the path as its column is wide: the
+	// temporary directory of a test has a long name on some systems (macOS)
+	file := s.file("book.fb2")
+	cell, _ := cut(file, libraryColumns[len(libraryColumns)-1].Width, s.display.cells)
+	s.wantSelected("1", cell, s.underTable(file))
 }
 
 // The table shows as many rows as the terminal has room for, and keeps the
