@@ -268,3 +268,96 @@ func TestTopLineNames(t *testing.T) {
 		}
 	}
 }
+
+// The edges of the plain form a casual user reaches by writing names the
+// way they think of them: a name twice, author not directly before title
+// (no dash then), author twice before title, a tab between names, mixed case
+// with commas, and a word that is a name with a letter more or less, which
+// is refused rather than taken for the name it starts. Goes red if the dash
+// joins anything but author directly before title, if a repeated name is
+// dropped, or if a prefix or a plural is accepted.
+//
+// — agent-authored
+func TestTopLinePlainEdges(t *testing.T) {
+	tests := []struct {
+		name, value string
+		values      map[string]string
+		want        string
+	}{
+		{"a casual title alone", "title", sampleValues, "The Golden Sample"},
+		{"a casual list with commas", "author, title, percent", sampleValues, "J.Doe - The Golden Sample [35%]"},
+		{"a name twice", "title title", sampleValues, "The Golden Sample The Golden Sample"},
+		{"author not directly before title", "author percent title", sampleValues, "J.Doe [35%] The Golden Sample"},
+		{"author not before title, no author", "author percent title", noAuthor, "[35%] The Golden Sample"},
+		{"author twice before title", "author author title", sampleValues, "J.Doe J.Doe - The Golden Sample"},
+		{"a tab between names", "author\ttitle", sampleValues, "J.Doe - The Golden Sample"},
+		{"mixed case, commas and spaces", "Author ,TITLE,, Pages", sampleValues, "J.Doe - The Golden Sample [5/12]"},
+		{"only commas", ", ,", sampleValues, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := render(t, tt.value, tt.values); got != tt.want {
+				t.Errorf("readerTopLine = %q gives %q, want %q", tt.value, got, tt.want)
+			}
+		})
+	}
+
+	names := "percent, lines, pages, author and title"
+	for value, want := range map[string]string{
+		"page":            `"page" is none of ` + names,
+		"titles":          `"titles" is none of ` + names,
+		"percentage":      `"percentage" is none of ` + names,
+		"title; percent":  `"title;" is none of ` + names,
+		"title author by": `"by" is none of ` + names,
+	} {
+		if _, got := parseTopLine(value); got != want {
+			t.Errorf("readerTopLine = %q: problem %q, want %q", value, got, want)
+		}
+	}
+}
+
+// The edges of the pattern form: text alone is a pattern and is kept, a
+// group in a group drops only the inner one when only its value is empty, a
+// percent sign at the very end and a %) first are told where they are, and
+// %{ title } with spaces is refused rather than read as title. Goes red if
+// a group's emptiness leaks to the group around it, if a pattern without a
+// value is dropped or read as a list, or if a name is trimmed.
+//
+// — agent-authored
+func TestTopLinePatternEdges(t *testing.T) {
+	tests := []struct {
+		name, value string
+		values      map[string]string
+		want        string
+	}{
+		{"text alone is kept", "Reading %%", sampleValues, "Reading %"},
+		{"only the inner group goes", "%(%{title}%( by %{author}%)!%)", noAuthor, "The Golden Sample!"},
+		{"both groups stay", "%(%{title}%( by %{author}%)!%)", sampleValues, "The Golden Sample by J.Doe!"},
+		{"an empty group in text", "a%(%)b", sampleValues, "ab"},
+		{"three deep, innermost empty", "%(<%(%(%{author}%)|%{pages}%)>%)", noAuthor, "<|5/12>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := render(t, tt.value, tt.values); got != tt.want {
+				t.Errorf("readerTopLine = %q gives %q, want %q", tt.value, got, tt.want)
+			}
+		})
+	}
+
+	if line, _ := parseTopLine("Reading %%"); line.Plain() {
+		t.Error("a pattern without a value was read as a list")
+	}
+
+	names := "percent, lines, pages, author and title"
+	for value, want := range map[string]string{
+		"%{title} %":    "at character 10, the pattern ends in a single %; write %% for a percent sign",
+		"%)%{title}":    "at character 1, %) closes no group",
+		"%{ title }":    "at character 1, %{ title } is none of " + names,
+		"%{title}%(":    "at character 9, %( is not closed with %)",
+		"%(a%)%(b%(c%)": "at character 6, %( is not closed with %)",
+	} {
+		if _, got := parseTopLine(value); got != want {
+			t.Errorf("readerTopLine = %q: problem %q, want %q", value, got, want)
+		}
+	}
+}
