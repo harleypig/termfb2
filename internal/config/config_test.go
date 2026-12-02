@@ -723,7 +723,9 @@ func TestInitConfigExampleFileHasNoProblems(t *testing.T) {
 			writeConfig(t, dir, content)
 			conf := mustInitConfigIn(t, dir)
 			if problems := conf.Problems(); len(problems) != 0 {
-				t.Errorf("problems in the example file: %v", problems)
+				t.Errorf("problems in the example file: %v\n"+
+					"A line with a single # and an = is taken for an option that is commented out; "+
+					"a line of explanation starts with ##, as the header of the file says.", problems)
 			}
 			// the options were read, so the lines were looked at
 			if name == "uncommented" && (conf.UseDb || !conf.Justify || conf.TextColor.Name != ColourWhite) {
