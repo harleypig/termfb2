@@ -63,6 +63,8 @@ To run the tests as CI does, use `go test -race -shuffle=on ./...`; the terminal
 
 To run the cheap checks of CI on each commit (gofmt, `go vet`, `go mod tidy -diff`, the helpers check, conflict markers, large files and YAML), install [pre-commit](https://pre-commit.com/) and run `pre-commit install` once in your clone; `pre-commit run --all-files` runs them by hand. Besides pre-commit, they need only Go. The tests, staticcheck, govulncheck and the terminal tests are left to CI.
 
+`.gitattributes` marks `CHANGELOG.md` with `merge=union`, so a local `git merge` or `git rebase` keeps the lines that two branches added at the same place instead of stopping at a conflict. Look at the result before you commit it: the kept lines come in the order of the two sides, yours first in a merge, which is not always the order the changes were made in, and a line that both branches edited is kept twice, once as each edited it. GitHub may not use the rule, so a pull request can still show a conflict in `CHANGELOG.md`; merge the default branch into it locally, and the rule does the rest.
+
 # Application arguments
 ```
 termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]

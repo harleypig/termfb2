@@ -7,3 +7,8 @@ go.sum text eol=lf
 scripts/*.sh text eol=lf
 *.golden text eol=lf
 **/testdata/*.txt text eol=lf
+
+# Pull requests add their line at the same place: a merge or a rebase keeps
+# both sides instead of a conflict. Check the order of the lines and that no
+# line edited on both sides is kept twice (README, Building).
+CHANGELOG.md merge=union
