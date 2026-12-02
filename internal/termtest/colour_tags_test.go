@@ -387,6 +387,26 @@ func newTagLibrary(t *testing.T) *tagLibrary {
 	}
 }
 
+// tagGoneMark and tagGoneStatus are what the table shows of the second book
+// of newTagLibrary, whose file is gone (#37): the mark in front of the number
+// of its row, and what the bottom line puts in front of the text of a cell.
+// On Windows its path has a name the system does not take, which is not a
+// file that does not exist: the program marks only a file that the system
+// says does not exist, so that row has no mark there.
+func tagGoneMark() string {
+	if onWindows {
+		return ""
+	}
+	return libMarkGone
+}
+
+func tagGoneStatus() string {
+	if onWindows {
+		return ""
+	}
+	return libStatusGone
+}
+
 // The titles of the library of newTagLibrary as a table that is wide enough
 // shows them, in its order.
 func tagLibraryTitles() string {
@@ -413,8 +433,8 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 	}
 	for i, want := range [][]string{
 		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "25%", tagOpenSequenceShown, tagOpenGenre},
-		// the books of rows 2 and 3 have no file
-		{libMarkGone + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
+		// the books of rows 2 and 3 have no file (see tagGoneMark)
+		{tagGoneMark() + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
 		{libMarkGone + "3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
 		{"4", "Plain, Carl", "Plain", "1%", "", "prose"},
 	} {
@@ -671,7 +691,7 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	status(tagOpenTitle)
 	// the books of the next two rows have no file
 	s.Press("Down")
-	status(libStatusGone + tagGoneTitle)
+	status(tagGoneStatus() + tagGoneTitle)
 
 	// a text that is wider than the line
 	s.Press("Down")
@@ -682,13 +702,13 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	}
 
 	s.Press("Up", "Left")
-	status(libStatusGone + tagGoneAuthor)
+	status(tagGoneStatus() + tagGoneAuthor)
 	s.Press("Right", "Right", "Right")
-	status(libStatusGone + tagGoneSequence)
+	status(tagGoneStatus() + tagGoneSequence)
 	s.Press("Right")
-	status(libStatusGone + tagGoneGenre)
+	status(tagGoneStatus() + tagGoneGenre)
 	s.Press("Right", "Right", "Right")
-	status(libStatusGone + lib.Gone)
+	status(tagGoneStatus() + lib.Gone)
 	s.Press("Up")
 	status(lib.Open)
 
