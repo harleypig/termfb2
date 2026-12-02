@@ -1,7 +1,7 @@
 # Termfb2
 It is a simple FB2 and EPUB reader for terminals. The reader does not support all FB2 and EPUB features, but it lets you quickly open and read any FB2 or EPUB file without running a graphical desktop - all you need is a terminal (on Linux and macOS) or cmd (on Windows).
 
-This is a maintained fork of [VladimirMarkelov/termfb2][upstream]. What changed here is listed in the [changelog](changelog).
+This is a maintained fork of [VladimirMarkelov/termfb2][upstream]. What changed here is listed in [CHANGELOG.md](CHANGELOG.md).
 
 A demo of termfb2 in action (the application is in portable mode with changed text and background colors):
 
@@ -13,22 +13,26 @@ A demo of termfb2 in action (the application is in portable mode with changed te
 * Does not need any external libraries or a GUI to open an FB2 or EPUB file
 * The application tells what a file is from its content, whatever its name is. An FB2 file can be plain, packed with zip or packed with gzip; it is unpacked automatically before reading. A zip file that is not an EPUB book is read as a packed FB2 book: the book is the first file in it whose name ends in `.fb2`. So `book.fb2.zip`, `book.zip` or any other name works, as long as the file inside is named `*.fb2`
 * An FB2 book does not have to be in UTF-8: the reader uses the encoding the first line of the file declares, for example `<?xml version="1.0" encoding="windows-1251"?>`
-* Remembers the last opened file and the position in it (this always works and does not depend on the library)
+* Remembers the last opened file and the position in it (this always works and does not depend on the library). The place is saved while you read, at most 30 seconds after you last moved, and again when the reader closes - also when the terminal window is closed under it on Linux and macOS
 * Optional (enabled by default) library - a book is added to the library as soon as it is opened. The library stores the following information about every book: author, title, sequence (the name of the series and the number of the book in it, if the book gives one; a book that was in the library before the number was kept gets it the next time it is opened), genre, language, date added, date completed (shown to the minute in the local time zone), the last saved position in the book (so you can read a few books in turns and continue every time from the line you stopped at), and the file path (in portable mode, if the book is in the directory of the executable or in one of its sub-directories, the path is relative to that directory, so the whole directory can be moved; in any other case the path is absolute)
+* A book is completed when its last line is on the screen: the title and the library show 100%, and the date is saved as Completed. A book that fits the window is completed once a key has moved, or tried to move, in it
 * The library has a simple lookup: an incremental filter. Just start typing inside the library and the book list is filtered as you type. You do not need to choose a column to filter by - the application looks for the typed text in the author's first and last name, the title, the sequence with its number (as "Foundation #2"), the genre and the file path at the same time. Upper and lower case letters are the same to the filter
-* The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termfb2.conf.example](termfb2.conf.example) as an example). The application reads it at start but never writes anything to it, so you can edit it as you wish and all changes are kept. The syntax is simple: a line that starts with `#` or `/` is a comment, every other line is in **key=value** format. Spaces around the key and the value do not matter, and a line the reader does not understand is skipped
-* The reader is not portable by default: it reads its configuration from, and writes its library to, the directory ".rionnag/termfb2" in the user home directory. To make it portable, create a file named termfb2.conf (it can be empty) in the same directory as the executable before you start the reader. Where the file is makes the reader portable, not what is in it
-* Two ways of displaying the text: with and without justification. For examples of how both modes look, please see the images in the [fb2text repository](https://github.com/VladimirMarkelov/fb2text)
+* A book whose file is gone stays in the library, marked with `!` before its row number; the line under the list starts with `[file not found]` for it. Remove it with Delete if you no longer want it
+* When the library opens, records that older versions saved under another spelling of a book's path are renamed to the current form, and two records of one book are merged into one, without asking. If the library cannot be written, the records stay as they are and the reason is printed when the reader closes
+* The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termfb2.conf.example](termfb2.conf.example) as an example, and *Files used and created by the application* below for the options). The application reads it at start but never writes anything to it, so you can edit it as you wish and all changes are kept. `-o NAME=VALUE` on the command line sets an option for one start
+* The reader is not portable by default: it keeps its files in the user's directories (see *Files used and created by the application* below). To make it portable, create a file named termfb2.conf (it can be empty) in the same directory as the executable before you start the reader. Where the file is makes the reader portable, not what is in it
+* Two ways of displaying the text: with and without justification. For examples of how both modes look, please see the images in the [fb2text repository](https://github.com/VladimirMarkelov/fb2text). The first line of a paragraph is indented by two spaces. Wide characters (Chinese, Japanese, Korean) take two columns. When the environment variable `RUNEWIDTH_EASTASIAN` is true (`1`, `t`, `true`), characters of ambiguous width, such as Cyrillic and Greek letters and many symbols, take two columns, in the text of a book as on the rest of the screen; set it only if your terminal draws them two columns wide
 * When the text is scrolled by a page up or down, the last or first visible line is kept on the screen to make reading more comfortable
 * The columns of the library show short text, but if you select a cell, the line under the list shows its full value
-* Mouse support: the mouse wheel and a click scroll the text in the reader; in the library a click selects a cell or sorts by a column (see *Hotkeys* below)
+* F1 shows the keys of the view you are in, and the bottom line of the frame says so
+* Mouse support: the mouse wheel and a click scroll the text in the reader; in the library the wheel moves the selection and a click selects a cell or sorts by a column (see *Hotkeys* below). Hold Shift while you drag to select text in the terminal
 
 ## Limitations
 * No colors (besides the text color and the background color, which can be changed in termfb2.conf). The reader understands FB2 tags like **strong** and **emphasis** but shows their text as plain text
 * Footnotes are not links. The reader reads the text of every FB2 **body** section, so the notes, which most books keep in a second body, are shown after the end of the book, and a footnote mark like [1] stays where it is in the text
 * Of an EPUB book only the text is shown: no images, styles or tables as tables, and its table of contents is not used for navigation. EPUB books with DRM cannot be read
 * Only FB2 and EPUB books are supported. A PDF, DjVu or Kindle (MOBI, AZW) file is recognised and the reader says what it is instead of opening it
-* An FB2 book of more than 256 MiB, unpacked, is read only up to that size
+* An FB2 book of more than 256 MiB, unpacked, is read only up to that size, and the reader says so (see *Troubleshooting*)
 * No search available in reading mode yet
 * Dynamic console resizing is not fully supported: the application windows use the new terminal size, but if a book is already open, its text is not reformatted for the new width. The book must be reopened to fit it to the new terminal width
 * The terminal must be at least 27 columns wide and 17 lines high. In a smaller terminal the reader shows a notice that says so instead of its windows, and goes on when the terminal is made large enough
@@ -45,7 +49,7 @@ go build ./cmd/termfb2
 
 This makes the executable `termfb2` (`termfb2.exe` on Windows) in the current directory. `go install ./cmd/termfb2` puts it in your Go bin directory instead.
 
-The fuzz tests run once a week (Monday) and can be started by hand: the `Fuzz` workflow runs seven fuzz tests of the parsers, the formatter and the position and path maths for five minutes each. The seeds of every fuzz test run with each `go test`. To run one locally, name it and its package, for example:
+The fuzz tests run once a week (Monday) and can be started by hand: the `Fuzz` workflow runs eight fuzz tests of the parsers, the formatter, the colour settings and the position and path maths for five minutes each. The seeds of every fuzz test run with each `go test`. To run one locally, name it and its package, for example:
 
 ```sh
 go test -run '^$' -fuzz '^FuzzParseBook$' -fuzztime 60s -fuzzminimizetime 0 ./internal/fb2text
@@ -55,69 +59,117 @@ go test -run '^$' -fuzz '^FuzzParseBook$' -fuzztime 60s -fuzzminimizetime 0 ./in
 
 # Application arguments
 ```
-termfb2 [-config-dir DIR] [BOOK]
+termfb2 [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
 ```
 
-The reader takes a book file name and one option, `-config-dir DIR` (see *Files used and created by the application* below); `-h` shows the usage text. Only one book can be given, and the option must come before it: a second book, or an option written after the book, shows the usage text and ends the reader with exit code 2. If you start the reader without a file name, it opens the last opened book again, where you left it; if there is no last opened book, it shows the usage text. If you give a file name, the application does the following: first it checks if it is the file that was opened last - in this case it restores the position saved with the last opened book. If it is not the last opened book, the application looks for the book in the library and takes the position from there. If both ways fail, the reader opens the book from the beginning.
+The reader takes a book file name and two options:
+
+* `-config-dir DIR` keeps the settings, the last opened book and the library in DIR (see *Files used and created by the application* below)
+* `-o NAME=VALUE` sets an option of the configuration file for this start, over what the file says: `-o useDb=0`, `-o justify=1`, `-o "textColor=bold white"`. It can be given more than once. An option that does not exist, or a value the option does not take, shows the message and the usage text and ends the reader with exit code 2
+
+`-h` shows the usage text and every key. Only one book can be given, and the options must come before it: a second book, or an option written after the book, shows the usage text and ends the reader with exit code 2. If you start the reader without a file name, it opens the last opened book again, where you left it; if there is no last opened book, it shows the usage text. If you give a file name, the application does the following: first it checks if it is the file that was opened last - in this case it restores the position saved with the last opened book. If it is not the last opened book, the application looks for the book in the library and takes the position from there. If both ways fail, the reader opens the book from the beginning.
 
 # Hotkeys
-## Global hotkeys
-* Ctrl+Q, then Ctrl+Q again - close the application. Any other key after the first Ctrl+Q takes it back; Escape takes it back and does nothing else
-* A key pressed with Alt counts as Escape followed by that key. A character typed with AltGr is typed as it is
-## Reader mode
-* Arrow Down or J - scrolls one line down
-* Arrow Up or K - scrolls one line up
-* Page Up or U - scrolls one page up
-* Space or Page Down or D - scrolls one page down
-* Home - goes to the beginning of the book
-* End - goes to the end of the book
-* Mouse wheel - scrolls three lines up or down
-* Left mouse button - scrolls one page down if the lower half of the text is clicked, one page up if the upper half is
-* F2 - opens the book library (if it is enabled). The place in the book is saved to the library first, so the book's row shows how much is read, and the book is marked completed if you are at its end
+`termfb2 -h` prints this list, and F1 shows the part of it for the view you are in; both are made from one list in the program:
 
-The letters work in upper and lower case.
-## Library dialog
-* Escape - closes the library (F2 does not close it)
-* Enter - opens the selected book
-* Arrow Up and Arrow Down - select the row above or below
-* Page Up and Page Down - move the selection one page up or down
-* Arrow Left and Arrow Right - select the column before or after
-* Home and End - select the first or the last column
-* F4 - sorts the book list by the selected column (pressing the key again changes the mode in a cycle: ascending, descending, off - a marker in the column header shows the current mode). Every column sorts by its own value: Sequence by the name of the series and then by the number of the book in it (2 before 10; the column is narrow, so select a cell to see the number in the line under the list), FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. If sorting is off, the default order is used: by author, title and sequence
-* Any printable character - incremental filter; the current filter is shown in the dialog title. Pasted text goes into the filter as well
-* Backspace - erases the last letter of the filter if the filter is not empty
-* Ctrl+U - clears the whole filter
-* Delete - asks whether to remove the information about the selected book from the library (the file itself is not deleted). The book that is currently open in the reader cannot be removed
-* Left mouse button - a click on a cell selects it; a click on a column header sorts by that column, as F4 does; a click on a scroll bar moves the selection
-## Remove book question
-* Tab, Shift+Tab, Arrow Up or Arrow Down - choose the other button. **Cancel** is chosen at first
-* Enter or Space - press the chosen button
-* Escape - cancel
-* Left mouse button - a click on a button presses it; a click on the close button at the end of the title cancels
+```
+Keys. A letter works in either case, but g and G.
+
+Reader:
+  Down, j                 one line down
+  Up, k                   one line up
+  Page Down, Space, f, Ctrl+F
+                          one page down
+  Page Up, b, Ctrl+B      one page up
+  d                       half a page down
+  u                       half a page up
+  Home, g                 the first line
+  End, G                  the last page
+  F2                      open the library
+  F1, ?, h                show the keys
+  q                       quit
+  Wheel                   three lines up or down
+  Click                   upper half: a page up; lower half: a page down
+  Shift+drag              select text in the terminal
+
+Library:
+  Up, Down                the row above, below
+  Page Up, Page Down      a page of rows up, down
+  Ctrl+Home, Ctrl+End     the first, the last row
+  Left, Right             the column before, after
+  Home, End               the first, the last column
+  Typing                  filter the list
+  Backspace               take back a character of the filter
+  Ctrl+U                  clear the filter
+  Enter                   open the book of the row
+  Delete                  remove the book from the library, after a question
+  F4                      sort by the column: up, down, off
+  F1                      show the keys
+  Esc, F2                 close the library
+  Wheel                   three rows up or down
+  Click                   select a cell; on the name of a column: sort
+
+Remove book:
+  Tab, Shift+Tab, Up, Down, Left, Right
+                          choose the other answer
+  Enter, Space            give the chosen answer
+  F1                      show the keys
+  Esc                     cancel
+  Click                   press a button; [■] cancels
+
+Help:
+  Up, Down, Page Up, Page Down, Home, End
+                          scroll the help
+  Esc, F1, q              close the help
+  Wheel                   scroll the help
+
+Everywhere:
+  Ctrl+Q Ctrl+Q           quit, from any view
+  Ctrl+L                  draw the screen again
+```
+
+A few things the list does not say:
+
+* Ctrl+Q has to be pressed twice. Any other key after the first Ctrl+Q takes it back; Escape takes it back and does nothing else
+* A key pressed with Alt counts as Escape followed by that key. A character typed with AltGr is typed as it is
+* F2 saves the place in the book to the library before the library is shown, so the book's row shows how much is read, and the book is marked completed if its last line is on the screen
+* F4 sorts every column by its own value: Sequence by the name of the series and then by the number of the book in it (2 before 10), FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. A marker in the column header shows the order. If sorting is off, the default order is used: by author, title and sequence
+* Pasted text goes into the filter of the library as well
+* Delete removes only the information about the book from the library; the file itself is not deleted. The book that is open in the reader cannot be removed. In the question, **Cancel** is chosen at first
+* In the library a click on a scroll bar moves the selection
 
 # Troubleshooting
-* The book ends too early - the FB2 file is damaged at that place (its XML is broken). The reader shows the text up to there and does not say so
+* A line marked `***` where the text ends - the book is damaged, or larger than 256 MiB. Of an FB2 book the reader shows the text up to the damage; of an EPUB book it shows every part it can read, so the missing part may be anywhere. The line says why, and the same message is printed when the reader closes
 * Book does not open - the reader says 'it is a PDF document; termfb2 reads FB2 and EPUB books' (or a DjVu document, or a Kindle book). The file is not in a format the reader supports: it opens FB2 (plain, zipped or gzipped) and EPUB without DRM
 * The reader shows only 'Terminal too small' - the terminal window is smaller than 27 columns by 17 lines, which the reader and the library dialog need. Make the window larger and the reader goes on where it was
+* Messages like `termfb2: .../termfb2.conf:4: ...` after the reader closes - that line of the configuration file is not used as written; the message says why and what the reader did instead
 
 # Files used and created by the application
-The reader keeps all its files in one directory:
+The reader looks for the place of its files in this order and takes the first that applies:
 
-* normally, the directory ".rionnag/termfb2" in the user home directory;
-* in portable mode (a termfb2.conf file next to the executable), the directory of the executable itself.
+1. `-config-dir DIR`, then the environment variable `TERMFB2_CONFIG_DIR`: all files in that directory. The option wins if both are given
+2. Portable mode, a termfb2.conf beside the executable: all files in the directory of the executable
+3. `.rionnag/termfb2` in the user home directory, if it exists (where earlier versions kept everything): all files there
+4. Otherwise the system's directories for the user. The configuration file is in `termfb2` in the directory for settings, and the last opened book and the library are in `termfb2` in the directory for data:
 
-To keep everything in a directory of your choice, start the reader with `-config-dir DIR` or set the environment variable `TERMFB2_CONFIG_DIR`. The option wins if both are given, and either one wins over portable mode. The settings, the last opened book and the library are then read from and written to that directory.
+| System | Settings (termfb2.conf) | Data (last, book.db) |
+|---|---|---|
+| Linux, BSD | `$XDG_CONFIG_HOME/termfb2`, or `~/.config/termfb2` | `$XDG_DATA_HOME/termfb2`, or `~/.local/share/termfb2` |
+| Windows | `%AppData%\termfb2` | `%LocalAppData%\termfb2` |
+| macOS | `~/Library/Application Support/termfb2` | `~/Library/Application Support/termfb2` |
+
+Nothing is moved from `.rionnag/termfb2` to the system's directories.
 
 On Windows the home directory is the one in `USERPROFILE`, whatever shell the reader is started from. Earlier versions used the `HOME` variable first, which shells like Git Bash set, so a shell with a different `HOME` had its own settings and library. If such a directory exists, the reader says so once when it closes; nothing is copied or merged automatically.
 
-The files, with their paths in the default place:
+The files:
 
-* file **~/.rionnag/termfb2/last** - the name of the last opened book and the position in it
-* sub-directory **~/.rionnag/termfb2/book.db/books/** - the library, one file per book. The directory is created only if the library is enabled (see the configuration file below)
-* file **~/.rionnag/termfb2/old-home-notice** - on Windows only: it records that the note about the old `HOME` directory has been shown, so that it is shown once
-* optional file **~/.rionnag/termfb2/termfb2.conf** - the configuration file. It does not exist by default (use termfb2.conf.example as an example). The application only reads it and never writes to it. Option names can be written in upper or lower case. At this moment there are 4 options:
-  - **useDb** - use the library to keep information about all read books. It is enabled by default; disable it with `useDb=0`. For this option and for **justify**, `1`, `on` and `true` mean on, and any other value means off
-  - **textColor** - the color of the text in the reader (the library dialog is not affected by this option). The default value is `default`, which means 'use the default text color of the terminal', so the reader looks right in a light and in a dark terminal. Everything around the text, and the library dialog, always use the default colors of the terminal. Available colors are: black, red, green, yellow, blue, magenta, cyan and white. You can make a color brighter by adding `bold` or `bright` before or after the color name, and you can add `underline`, and `reverse`, which swaps the text and the background colors. Separate the words with spaces, with `+` or with `|`. Examples of correct colors: `textColor=red`, `textColor=white bright`, `textColor=bold red`, `textColor=green+bright`
+* file **last** (data) - the name of the last opened book and the position in it
+* sub-directory **book.db/books/** (data) - the library, one file per book. The directory is created only if the library is enabled (see the configuration file below)
+* file **old-home-notice** (data) - on Windows only: it records that the note about the old `HOME` directory has been shown, so that it is shown once
+* optional file **termfb2.conf** (settings) - the configuration file. It does not exist by default (use termfb2.conf.example as an example), and it may start with a byte order mark. The application only reads it and never writes to it. Each option is a line `name = value`; spaces around the name and the value do not matter, and option names can be written in upper or lower case. A line whose first character other than spaces or tabs is `#` or `/` is a comment; there are no comments at the end of a line. A line that is not used as written - an option that does not exist, a value the option does not take, a line that is neither an option nor a comment - is reported on standard error, with its line number, after the reader closes; the reader runs with what it could read, and the exit code does not change. A value an option does not take changes nothing: the option keeps its default, or what an earlier line set it to. At this moment there are 4 options:
+  - **useDb** - use the library to keep information about all read books. It is enabled by default; disable it with `useDb=0`. For this option and for **justify**, `1`, `on` and `true` mean on, and `0`, `off` and `false` mean off
+  - **textColor** - the color of the text in the reader (the library dialog is not affected by this option). The default value is `default`, which means 'use the default text color of the terminal', so the reader looks right in a light and in a dark terminal. Everything around the text, and the library dialog, always use the default colors of the terminal. Available colors are: black, red, green, yellow, blue, magenta, cyan and white. You can make a color brighter by adding `bold` or `bright` before or after the color name, and you can add `underline`, and `reverse`, which swaps the text and the background colors. Separate the words with spaces, with `+` or with `|`. A word that is not one of these is left out. Examples of correct colors: `textColor=red`, `textColor=white bright`, `textColor=bold red`, `textColor=green+bright`
   - **backColor** - the color of the background in the reader. The default value is `default`: the default background color of the terminal. The two options are independent: if only one is set, the other color stays the terminal's. Please read the details in the **textColor** section. With `bold` or `bright` the background is the lighter variant of the color, on every system
   - **justify** - display justified or uneven lines. The default value is 0 - justification is disabled; `justify=1` enables it
 
