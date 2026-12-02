@@ -333,14 +333,14 @@ func TestShortenPaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := shortenPaths(tt.text, tt.width)
+			got := ShortenPaths(tt.text, tt.width)
 			if got != tt.want {
-				t.Errorf("shortenPaths(%q, %d) =\n%q, want\n%q", tt.text, tt.width, got, tt.want)
+				t.Errorf("ShortenPaths(%q, %d) =\n%q, want\n%q", tt.text, tt.width, got, tt.want)
 			}
 			// never longer than it was, and as wide as asked for if that is
 			// possible at all
 			if utf8.RuneCountInString(got) > utf8.RuneCountInString(tt.text) {
-				t.Errorf("shortenPaths(%q, %d) = %q, longer than the text", tt.text, tt.width, got)
+				t.Errorf("ShortenPaths(%q, %d) = %q, longer than the text", tt.text, tt.width, got)
 			}
 		})
 	}
@@ -352,7 +352,7 @@ func TestShortenPathsKeepsWhatFits(t *testing.T) {
 	const text = `cannot save the progress of C:\Users\reader\Books\Novels\War and Peace.fb2: cannot write to C:\Users\reader\AppData\Roaming\termreader\book.db\books: Access is denied.`
 	previous := ""
 	for width := 0; width <= utf8.RuneCountInString(text)+1; width++ {
-		got := shortenPaths(text, width)
+		got := ShortenPaths(text, width)
 		n := utf8.RuneCountInString(got)
 		if n < utf8.RuneCountInString(previous) {
 			t.Errorf("width %d: %q is shorter than %q at width %d", width, got, previous, width-1)

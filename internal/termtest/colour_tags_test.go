@@ -594,7 +594,9 @@ func TestColourTagsInAScrolledLibraryTable(t *testing.T) {
 			switch {
 			case !ok:
 				problem = "the library is not on the screen"
-			case v.Status != strings.TrimSpace(cut(selected[col], cols-2)):
+			case col == len(selected)-1 && v.Status != libPathStatus(selected[col], cols-2):
+				problem = fmt.Sprintf("the bottom line is %q, want the path of the first row", v.Status)
+			case col < len(selected)-1 && v.Status != strings.TrimSpace(cut(selected[col], cols-2)):
 				problem = fmt.Sprintf("the bottom line is %q, want the text of column %d of the first row", v.Status, col+1)
 			default:
 				problem = lib.tableProblem(screen, added)
@@ -706,12 +708,13 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	status(tagGoneStatus() + tagGoneSequence)
 	s.Press("Right")
 	status(tagGoneStatus() + tagGoneGenre)
-	// a path is as long as the temporary directory makes it: the line holds
-	// 78 characters of it
+	// a path is as long as the temporary directory makes it: the line
+	// leaves out as many of its directories as it takes for its 78
+	// characters
 	s.Press("Right", "Right", "Right")
-	status(cut(tagGoneStatus()+lib.Gone, 78))
+	status(libPathStatus(tagGoneStatus()+lib.Gone, 78))
 	s.Press("Up")
-	status(cut(lib.Open, 78))
+	status(libPathStatus(lib.Open, 78))
 
 	s.LibraryQuit()
 }

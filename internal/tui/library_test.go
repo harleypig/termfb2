@@ -129,8 +129,9 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	}
 	s.checkLaidOutFrame()
 
-	// the name of the file, or as much of it as the 78 cells of the line
-	// hold: the directory of a test has a long name on some systems
+	// the path of the file, without as many of its directories as it takes
+	// for the 78 cells of the line: the directory of a test has a long name
+	// on some systems
 	s.press("Right")
 	file := s.file("zzz.fb2")
 	if got := strings.Join(s.header(), " "); got != "# FilePath" || s.status() != s.underTable(file) {
@@ -154,6 +155,31 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	s.press("Home")
 	if got := strings.Join(s.header(), " "); got != first {
 		t.Errorf("after Home the columns are %q", got)
+	}
+}
+
+// A path that is longer than the line under the table keeps the name of its
+// file there: its directories are left out from the front, as many as it
+// takes, the mark of a book whose file is gone staying in front of it.
+func TestLibraryLongPathKeepsTheName(t *testing.T) {
+	deep := strings.Repeat("a-directory-with-a-long-name/", 4) + "the-name-of-the-book.fb2"
+	o := bookOptions{
+		records: []common.BookRecord{
+			{FilePath: filepath.FromSlash(deep), FirstName: "Ann", LastName: "Aaberg", Title: "Deep"},
+			{FilePath: "book.fb2", FirstName: "Jane", LastName: "Doe", Title: "The Long Sample"},
+		},
+		gone: []string{filepath.FromSlash(deep)},
+	}
+	s := openLibrary(t, o)
+	s.press("End")
+
+	sep := string(filepath.Separator)
+	got := s.status()
+	if !strings.HasPrefix(got, app.GoneStatus+"..."+sep) || !strings.HasSuffix(got, sep+"the-name-of-the-book.fb2") {
+		t.Errorf("the line under the table is %q, want the mark, %q and the name of the file", got, "..."+sep)
+	}
+	if width := s.display.cells.StringWidth(got); width > s.display.statusWidth() {
+		t.Errorf("the line under the table is %d cells wide, more than its %d", width, s.display.statusWidth())
 	}
 }
 

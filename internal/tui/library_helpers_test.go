@@ -8,6 +8,7 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
 )
 
@@ -136,6 +137,7 @@ func shownTime(t *testing.T, saved string) string {
 // path does not fit into 78 cells. cut, which the program draws the line
 // with, has a test of its own.
 func (s *shown) underTable(text string) string {
+	text = app.ShortenPaths(text, s.display.statusWidth())
 	head, _ := cut(text, s.display.statusWidth(), s.display.cells)
 	return strings.TrimRight(head, " ")
 }

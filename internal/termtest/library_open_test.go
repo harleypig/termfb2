@@ -358,8 +358,9 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 	}
 
 	s.Press("Right")
-	// the bottom line holds 78 characters of the path
-	v = s.WaitLibraryStatus(cut(lib.Path("zzz.fb2"), 78))
+	// the bottom line holds the path, without as many of its directories
+	// as it takes for 78 characters
+	v = s.WaitLibraryStatus(libPathStatus(lib.Path("zzz.fb2"), 78))
 	if got := strings.Join(v.Header, " "); got != "# FilePath" {
 		t.Errorf("the header with the last column selected = %q, want only FilePath, which is wider than the window", got)
 	}

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // Helpers for the tests of the library dialog (F2). Every test starts from a
@@ -291,6 +293,14 @@ const (
 	libMarkGone   = "!"
 	libStatusGone = "[file not found] "
 )
+
+// libPathStatus returns what the line under the table, width cells wide,
+// shows of a text with a path in it: the path without as many of its
+// directories as it takes, as the program shortens it (app.ShortenPaths),
+// and of that as much as the line holds.
+func libPathStatus(text string, width int) string {
+	return cut(app.ShortenPaths(text, width), width)
+}
 
 // The marks the table draws at the right end of the header of a sorted column.
 const (
