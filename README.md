@@ -84,8 +84,8 @@ Reader:
   Page Down, Space, f, Ctrl+F
                           one page down
   Page Up, b, Ctrl+B      one page up
-  d                       half a page down
-  u                       half a page up
+  d, Ctrl+D               half a page down
+  u, Ctrl+U               half a page up
   Home, g                 the first line
   End, G                  the last page
   F2                      open the library

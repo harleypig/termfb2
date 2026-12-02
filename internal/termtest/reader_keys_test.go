@@ -27,9 +27,10 @@ var (
 	readerLineUpKeys   = []string{"Up", "k", "K"}
 	readerPageDownKeys = []string{"PageDown", "Space", "f", "F", "C-f"}
 	readerPageUpKeys   = []string{"PageUp", "b", "B", "C-b"}
-	// d and u move by half a page, as in less and vi (#112)
-	readerHalfDownKeys = []string{"d", "D"}
-	readerHalfUpKeys   = []string{"u", "U"}
+	// d and u move by half a page, as in less and vi (#112), and so do
+	// Ctrl+D and Ctrl+U (#152)
+	readerHalfDownKeys = []string{"d", "D", "C-d"}
+	readerHalfUpKeys   = []string{"u", "U", "C-u"}
 )
 
 func TestReaderLineKeys(t *testing.T) {
@@ -301,7 +302,7 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 		"F3", "F4", "F5", "F10", "F12",
 		"l", "n", "N", "p", "x", "z",
 		"0", "1", "9", "/", ".", ",", "+", "<", ">",
-		"C-a", "C-d", "C-e", "C-n", "C-u", "C-l", "C-r",
+		"C-a", "C-e", "C-n", "C-l", "C-r",
 	}
 	for _, key := range keys {
 		t.Logf("%s", key)

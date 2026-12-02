@@ -126,7 +126,8 @@ func TestExitOtherKeysDoNotQuit(t *testing.T) {
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle(sampleTitle)
 
-	s.Press("Escape", "C-c", "C-d", "Escape", "Escape", "C-x")
+	// Ctrl+D moves half a page down (#152), and Ctrl+U back up to the top.
+	s.Press("Escape", "C-c", "C-d", "C-u", "Escape", "Escape", "C-x")
 	// The keys are handled in order, so when the line has moved they have
 	// all been handled.
 	s.Press("Down")

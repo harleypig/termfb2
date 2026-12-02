@@ -34,6 +34,28 @@ func TestKeysOfEndsWithTheKeysOfEveryView(t *testing.T) {
 	}
 }
 
+// Ctrl+D and Ctrl+U move half a page in the reader, as d and u do and as in
+// less and vi (issue #152); in the library Ctrl+U stays the key that clears
+// the filter.
+func TestKeysOfHalfAPage(t *testing.T) {
+	keysFor := func(view KeyView, what string) []string {
+		for _, line := range KeysOf(view) {
+			if line.What == what {
+				return line.Keys
+			}
+		}
+		return nil
+	}
+	for what, want := range map[string]string{"half a page down": "d, Ctrl+D", "half a page up": "u, Ctrl+U"} {
+		if got := strings.Join(keysFor(ViewReader, what), ", "); got != want {
+			t.Errorf("the reader's keys for %s are %q, want %q", what, got, want)
+		}
+	}
+	if got := strings.Join(keysFor(ViewLibrary, "clear the filter"), ", "); got != "Ctrl+U" {
+		t.Errorf("the library's keys to clear the filter are %q, want Ctrl+U", got)
+	}
+}
+
 func TestKeyHint(t *testing.T) {
 	for view, want := range map[KeyView]string{
 		ViewReader:   "F1 help  q quit",
