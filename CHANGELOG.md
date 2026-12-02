@@ -24,6 +24,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Reader: two pages side by side, like an open book, when the text is at least 160 columns wide. The text runs down the left page and on at the top of the right one. A page key moves by both pages, a click on the left page turns back and on the right page turns on, `c` copies both pages, and the place in the book is the same with one page and with two
 - [+] Setting `readerPages = auto | one | two` (or `-o readerPages=…`). `auto`, the default, shows two pages from 160 columns of text; `one` always shows one page; `two` shows two wherever both fit
 - [*] In a terminal too small to show the book, the reader no longer counts the hidden text as read: the title no longer reaches 100% because of it, and closing there no longer marks the book as read to its end or completed
+- [+] `termreader -add FILE|DIR...` adds books, and every book below a directory, to the library without opening them. A book already in the library under its file name is left as it is and not read, a file below a directory that is no book is passed over, and one line at the end says how many books were added, were in the library already and could not be read
 
 ## 0.8.0 (2026-12-02)
 
