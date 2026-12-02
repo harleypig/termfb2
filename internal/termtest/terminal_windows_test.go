@@ -6,11 +6,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 	"unicode/utf8"
 	"unsafe"
@@ -41,22 +43,18 @@ func noTerminal() string {
 	return ""
 }
 
-// setUp gives the tests a temporary directory with only digits in its name,
-// at the top of the drive. The usual one is below the home directory of the
-// user, C:\Users\name\AppData\Local\Temp, and the filter of the library
-// looks at the whole path of a book: a test of the filter that types "le"
-// would find every book of a user called Charles. (On Linux the tests rely
-// on /tmp for the same reason.)
+// setUp prepares the machine for the tests; there is nothing to do here.
+//
+// The tests use the usual temporary directory of the user, below the home
+// directory (C:\Users\name\AppData\Local\Temp), although the filter of the
+// library looks at the whole path of a book and the name of the user can
+// hold the words of a filter ("le" is in "Charles"). Session.LibraryShows
+// takes a book whose path holds the filter for one the program must show,
+// as it does on Linux for /tmp and the name of the user there. (Until issue
+// #87 the tests made a directory with only digits in its name at the top of
+// the drive and pointed TMP and TEMP at it.)
 func setUp() (cleanup func(), err error) {
-	top := filepath.VolumeName(os.TempDir()) + `\`
-	dir, err := os.MkdirTemp(top, "0-")
-	if err != nil {
-		fmt.Printf("terminal tests: no directory with a neutral name (%v); the tests of the library filter fail if their words are in %s\n", err, os.TempDir())
-		return func() {}, nil
-	}
-	os.Setenv("TMP", dir)
-	os.Setenv("TEMP", dir)
-	return func() { os.RemoveAll(dir) }, nil
+	return func() {}, nil
 }
 
 type consoleTerminal struct {
@@ -206,6 +204,11 @@ func cmdQuote(s string) (string, error) {
 
 // consoleKeys are the escape sequences a terminal sends for the keys that
 // tmux has names for. The console host turns them into key events.
+//
+// A long run of arrow keys sent without waiting once arrived in part as
+// Escape, "[" and a letter (before keyPace); with keyPace it has not since
+// (TestHarnessLongRunOfArrowKeys; issue #87 counted 0 of 24 runs of 200
+// keys, in this form and as win32-input-mode key events alike).
 var consoleKeys = map[string]string{
 	"Up":       "\x1b[A",
 	"Down":     "\x1b[B",
@@ -569,13 +572,270 @@ const noWrap = "windows: the test starts the program through a POSIX command (en
 // noSuchFile is what the system says about a file that is not there.
 const noSuchFile = "The system cannot find the file specified."
 
-// noShell says why a ShellSession cannot be started here, or is empty.
-const noShell = "windows: the test runs a POSIX shell command line in the terminal, reads the bytes the program writes to the terminal and asks tmux for the state of the terminal; a pseudo-console has no such shell, and what is read from it is written by the console host, not by the program"
+// accessDenied is what the system says about a file that may not be
+// written.
+const accessDenied = "Access is denied."
 
-func startShell(c shell) (terminal, error) {
-	return nil, fmt.Errorf("no shell sessions on the Windows console")
+// ReadOnlyDir makes a directory one that the program cannot create files
+// in, until the test ends. The permission bits of chmod do not do that on
+// Windows; an entry of the access control list of the directory that denies
+// the user who runs the tests to add a file or a directory to it (WD, AD)
+// does. The owner of a directory may change its list, so this needs no
+// administrator, and an administrator is stopped by it as well. Reading the
+// directory and writing in its subdirectories stay allowed.
+func ReadOnlyDir(t *testing.T, dir string) {
+	t.Helper()
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatalf("who runs the tests: %v", err)
+	}
+	who := "*" + user.User.Sid.String()
+	icacls := func(args ...string) error {
+		out, err := exec.Command("icacls", append([]string{dir}, args...)...).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("icacls %s %s: %v\n%s", dir, strings.Join(args, " "), err, out)
+		}
+		return nil
+	}
+	if err := icacls("/deny", who+":(WD,AD)"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := icacls("/remove:d", who); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
+// noShell says why a ShellSession cannot be started here, or is empty.
+const noShell = ""
+
+// noProgramBytes says why a test cannot read the bytes the program writes
+// to the terminal (ShellSession.RawSoFar): what comes out of a
+// pseudo-console is what the console host writes of its console, not what
+// the program wrote.
+const noProgramBytes = "the console host does not hand on the bytes the program writes, only what it makes of them for the terminal"
+
+// The shell of a ShellSession on Windows is cmd.exe, and its command lines
+// are written for it: shellWord, inDir, the redirections below.
+
+// shellWord makes a string one word of a cmd.exe command line (cmdQuote).
+// The shell runs with delayed expansion (startShell), so "!" cannot be
+// written either. A string that cannot be written is marked with NUL
+// characters around the reason, and startShell refuses the line: the test
+// that wrote it fails there, with the reason.
+func shellWord(s string) string {
+	if strings.Contains(s, "!") {
+		return "\x00cannot write " + strconv.Quote(s) + " on a cmd.exe command line with delayed expansion\x00"
+	}
+	word, err := cmdQuote(s)
+	if err != nil {
+		return "\x00" + err.Error() + "\x00"
+	}
+	return word
+}
+
+// inDir makes a command line that runs line in the directory dir.
+func inDir(dir, line string) string {
+	return "cd /d " + shellWord(dir) + " && " + line
+}
+
+// The redirections of the standard input and output in cmd.exe.
+func outputTo(path string) string  { return " >" + shellWord(path) }
+func inputFrom(path string) string { return " <" + shellWord(path) }
+func pipeTo(path string) string    { return " | sort >" + shellWord(path) }
+
+const nullDevice = "NUL"
+
+// shellPromptSpec is the prompt command's spelling of shellPrompt and the
+// space after it ($G is ">", $S a space).
+const shellPromptSpec = "termtest-shell$G$S"
+
+// shellConsole is a pseudo-console that runs a cmd.exe command line and
+// then the interactive cmd.exe that it was started in.
+type shellConsole struct {
+	*consoleTerminal
+	// exitFile is where cmd.exe writes the exit code of the command line;
+	// the command that runs in the console, cmd.exe, does not end.
+	exitFile string
+}
+
+// startShell runs a cmd.exe command line in a new pseudo-console. What a
+// pseudo-console hands the terminal is written by the console host, so
+// c.Raw is not used: ShellSession reads what the console host wrote from
+// the terminal (consoleTerminal.Raw).
+func startShell(c shell) (terminal, error) {
+	if first := strings.IndexByte(c.Line, 0); first >= 0 {
+		rest := c.Line[first+1:]
+		return nil, fmt.Errorf("%s", rest[:max(strings.IndexByte(rest, 0), 0)])
+	}
+	exitFile := filepath.Join(c.Dir, "exit")
+	exitWord, err := cmdQuote(exitFile)
+	if err != nil {
+		return nil, err
+	}
+	redirect := ""
+	if c.Stderr != "" {
+		word, err := cmdQuote(c.Stderr)
+		if err != nil {
+			return nil, err
+		}
+		redirect = " 2>" + word
+	}
+
+	// /k: cmd.exe goes on as an interactive shell after the line; /v:on:
+	// delayed expansion, so that !errorlevel! is the exit code of the line
+	// and not its value when the whole line was read; /d: no AutoRun
+	// commands; /s: the line between the outer quotes is taken as it is.
+	// The redirection of the exit code goes first: "0>file" would redirect
+	// the standard input.
+	line := fmt.Sprintf(`%s /d /v:on /s /k "(%s)%s & >%s echo !errorlevel! & echo %s & prompt %s"`,
+		cmdExe(), c.Line, redirect, exitWord, startupEndMarker, shellPromptSpec)
+	t, err := startConsole(c.Cols, c.Rows, c.Env, line)
+	if err != nil {
+		return nil, err
+	}
+	return &shellConsole{consoleTerminal: t, exitFile: exitFile}, nil
+}
+
+// Exit reads the exit code that cmd.exe wrote for the command line.
+func (t *shellConsole) Exit() (code int, ended bool, err error) {
+	data, err := os.ReadFile(t.exitFile)
+	text := strings.TrimSpace(string(data))
+	if err != nil || text == "" {
+		return 0, false, nil
+	}
+	code, err = strconv.Atoi(text)
+	if err != nil {
+		return 0, true, fmt.Errorf("exit code %q: %v", data, err)
+	}
+	return code, true, nil
+}
+
+// terminalOutput returns what the console host has written for the
+// terminal of a ShellSession until the command line ended
+// (startupEndMarker), and whether it has ended.
+func terminalOutput(s *ShellSession) (string, bool) {
+	raw := s.term.(*shellConsole).Raw()
+	if i := strings.Index(raw, startupEndMarker); i >= 0 {
+		return raw[:i], true
+	}
+	return raw, false
+}
+
+// uiFrame are the characters of the frame of a window. The console host
+// does not hand on the switch to the alternate screen, where the program
+// draws the UI, but it writes what is on that screen: a frame that was on
+// the console for one of its frames is among the bytes it wrote.
+const uiFrame = "╔║╚═╗╝"
+
+// uiStartedProblem tells, from what was written for the terminal until the
+// command line ended, why the UI was started, or returns "".
+//
+// What it does not see: a UI that was drawn and taken away again between
+// two frames of the console host, a few hundredths of a second, and a UI
+// that never drew its frame. On Linux the check is that the program wrote
+// no escape sequence at all.
+func uiStartedProblem(s *ShellSession) string {
+	raw := s.output()
+	if i := strings.IndexAny(raw, uiFrame); i >= 0 {
+		return fmt.Sprintf("the console host wrote the frame of a window for the terminal; around it:\n%q",
+			raw[max(0, i-100):min(len(raw), i+100)])
+	}
+	return ""
+}
+
+// expectUIShown checks, while the program shows a book, that what was
+// written for the terminal shows the UI: the frame of the window. It is
+// what shows that uiStartedProblem can tell a UI from none.
+func expectUIShown(s *ShellSession) {
+	s.t.Helper()
+	if raw, _ := terminalOutput(s); !strings.ContainsAny(raw, uiFrame) {
+		s.t.Errorf("the console host wrote no frame of a window while the book is shown; written:\n%q", raw)
+	}
+}
+
+// uiLeftProblem tells why the alternate screen was not left, or returns "".
+// The console host does not hand on the switch between the two screens, so
+// there is nothing to look for in what it wrote: the Windows half is the
+// screen after the program ended, which the tests check (the frame is gone,
+// and what was on the screen before is back).
+func uiLeftProblem(raw string) string {
+	return ""
+}
+
+// messageAfterUIProblem tells why the message that starts with beginning
+// was not written for the terminal after the UI was closed, or returns "".
+// raw is what the console host wrote until the command line ended.
+//
+// What the program writes while its UI is shown lands on the alternate
+// screen, and the console host draws it there before the UI is drawn over
+// it: so the message must come after the last character of the frame that
+// was written, and not before. The console host wraps the line at the width
+// of the terminal and may move the cursor inside it, so only its first
+// words are looked for, and not whether it is one line.
+func messageAfterUIProblem(raw, beginning, end string) string {
+	firstWords := beginning[:min(len(beginning), 30)]
+	last := -1
+	for _, r := range uiFrame {
+		last = max(last, strings.LastIndex(raw, string(r)))
+	}
+	if last < 0 {
+		return fmt.Sprintf("the console host never wrote the frame of a window; written:\n%q", raw)
+	}
+	if strings.Contains(raw[:last], firstWords) {
+		return "the message was written while the UI was shown"
+	}
+	if !strings.Contains(raw[last:], firstWords) {
+		return fmt.Sprintf("after the UI was closed the console host wrote %q, want the message %q ... %q",
+			raw[last:], beginning, end)
+	}
+	return ""
+}
+
+// terminalFlag returns what is known on Windows of a tmux format variable of
+// the terminal: whether the cursor is visible ("cursor_flag"), which the
+// console host hands on. The other states that the tests ask tmux for, the
+// alternate screen, mouse reporting and the keypad, it keeps to itself.
 func terminalFlag(t terminal, name string) (string, error) {
-	return "", fmt.Errorf("the Windows console has no terminal state %q", name)
+	if name != "cursor_flag" {
+		return "", fmt.Errorf("the Windows console has no terminal state %q for the tests", name)
+	}
+	c := t.(*shellConsole)
+	c.settle()
+	c.screen.Lock()
+	defer c.screen.Unlock()
+	if c.screen.CursorVisible() {
+		return "1", nil
+	}
+	return "0", nil
+}
+
+// expectShellUsable checks, after the program ended, that the terminal is
+// usable in the shell: the cursor is visible, typed text echoes, and a
+// command line runs.
+//
+// What it does not check: the input mode of the console, which a program
+// outside the console cannot read, and which cmd.exe may set for itself
+// before it reads a line (on Linux stty -a shows it); and mouse reporting and
+// the keypad, which the console host does not hand on.
+func expectShellUsable(s *ShellSession) {
+	s.t.Helper()
+	if got := s.Flag("cursor_flag"); got != "1" {
+		s.t.Errorf("the cursor is hidden after the program ended")
+	}
+
+	// cmd.exe computes the answer, so the answer on the screen is not the
+	// echo.
+	s.Type("set /a 6*7")
+	s.WaitFor(shellPrompt + " set /a 6*7")
+	s.Press("Enter")
+	s.waitFor("the answer 42 on a line of its own", func(screen []string) bool {
+		for _, line := range screen {
+			if strings.TrimSpace(line) == "42" {
+				return true
+			}
+		}
+		return false
+	})
 }

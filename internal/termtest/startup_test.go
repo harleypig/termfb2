@@ -103,12 +103,7 @@ func TestStartupBookFromCommandLine(t *testing.T) {
 
 	// The UI is on the alternate screen. This is also what shows that the
 	// tests which expect no UI at all can tell the difference.
-	if raw := s.RawSoFar(); !strings.Contains(raw, enterUI) {
-		t.Errorf("the terminal was not switched to the alternate screen; written to it:\n%q", raw)
-	}
-	if got := s.Flag("alternate_on"); got != "1" {
-		t.Errorf("alternate_on = %s while the UI is shown, want 1", got)
-	}
+	s.ExpectUIShown()
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
@@ -168,7 +163,7 @@ func TestStartupWithoutArgumentAndLastBookGone(t *testing.T) {
 	}
 
 	second := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: first.ConfDir}}, binary)
-	second.ExpectCleanFailure(1, "cannot open book "+book, "no such file or directory")
+	second.ExpectCleanFailure(1, "cannot open book "+book, noSuchFile)
 	if gotBook, line, total := second.LastFile(); gotBook != book || line != 1 || total != goldenLines {
 		t.Errorf("last file = %q %d/%d, want it unchanged: %q 1/%d", gotBook, line, total, book, goldenLines)
 	}
@@ -185,7 +180,7 @@ func TestStartupFileThatCannotBeOpened(t *testing.T) {
 			make: func(t *testing.T, dir string) string {
 				return filepath.Join(dir, "no-such-book.fb2")
 			},
-			reason: "no such file or directory",
+			reason: noSuchFile,
 		},
 		{
 			name: "directory",
@@ -452,7 +447,7 @@ func TestStartupConfigDir(t *testing.T) {
 		book := Book(t, dir, "english.fb2")
 
 		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, Env: []string{"HOME=" + home, "TERMREADER_CONFIG_DIR="}}},
-			"cd "+quote(dir)+" && "+shellLine(binary, "-config-dir", "settings/here", "english.fb2"))
+			inDir(dir, shellLine(binary, "-config-dir", "settings/here", "english.fb2")))
 		readAndQuit(t, s.Session)
 
 		expectSavedIn(t, filepath.Join(dir, "settings", "here"), book)
@@ -557,7 +552,7 @@ func TestStartupPortableMode(t *testing.T) {
 	// portable returns a directory with a copy of the program and a
 	// configuration file next to it, and the options to run that copy:
 	// nothing names a configuration directory, and the home directory is an
-	// empty one.
+	// empty one (on Windows the home directory is USERPROFILE).
 	portable := func(t *testing.T) (dir, program, home string, opts ShellOptions) {
 		t.Helper()
 		top := t.TempDir()
@@ -567,7 +562,7 @@ func TestStartupPortableMode(t *testing.T) {
 		testsupport.WriteFile(t, filepath.Join(dir, "termreader.conf"), []byte("# kept next to the program\n"))
 		opts = ShellOptions{Options: Options{
 			Dir: dir, ConfDir: dir,
-			Env: []string{"TERMREADER_CONFIG_DIR=", "HOME=" + home},
+			Env: []string{"TERMREADER_CONFIG_DIR=", "HOME=" + home, "USERPROFILE=" + home},
 		}}
 		return dir, program, home, opts
 	}
@@ -594,7 +589,7 @@ func TestStartupPortableMode(t *testing.T) {
 
 		// Started from another directory and without a book: the last book
 		// is found, although its stored name is relative.
-		s = StartShell(t, opts, "cd "+quote(elsewhere)+" && "+shellLine(program))
+		s = StartShell(t, opts, inDir(elsewhere, shellLine(program)))
 		s.WaitTitle(goldenTitle(3))
 		s.Press("Down")
 		s.WaitTitle(goldenPosition(4))
@@ -623,7 +618,7 @@ func TestStartupPortableMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		opts.Dir, opts.ConfDir = moved, moved
-		s = StartProgram(t, opts, filepath.Join(moved, "termreader"))
+		s = StartProgram(t, opts, filepath.Join(moved, filepath.Base(program)))
 		s.WaitTitle(goldenTitle(3))
 		if code := s.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
@@ -678,21 +673,79 @@ func TestStartupPortableMode(t *testing.T) {
 	})
 }
 
+// On Windows earlier versions took the home directory from HOME where it was
+// set, as Git Bash does, and from USERPROFILE otherwise; now it is always
+// USERPROFILE. With a HOME that holds settings or a library of an earlier
+// version, the program says once, after the UI, that they are not read any
+// more. On the other systems HOME is the home directory: what is there is
+// the earlier installation, which is used, and there is no note.
+func TestStartupNoteAboutAnotherHome(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	profile := filepath.Join(dir, "profile")
+	system := filepath.Join(dir, "system")
+	oldDir := filepath.Join(home, ".rionnag", "termfb2")
+	if err := os.MkdirAll(oldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	book := Book(t, dir, "english.fb2")
+	env := []string{"HOME=" + home, "USERPROFILE=" + profile, "TERMREADER_CONFIG_DIR="}
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+		env = append(env, name+"="+filepath.Join(system, name))
+	}
+
+	const note = "termreader: note: settings or a library of an earlier version are in "
+	for run, wantNote := range []bool{onWindows, false} {
+		s := Start(t, Options{Dir: dir, Env: env}, book)
+		s.WaitTitle("The Golden Sample")
+		if screen := strings.Join(s.Screen(), "\n"); strings.Contains(screen, "termreader:") {
+			t.Errorf("run %d: the note is drawn into the UI:\n%s", run+1, screen)
+		}
+		if code := s.Quit(); code != 0 {
+			t.Errorf("run %d: exit code = %d, want 0", run+1, code)
+		}
+
+		stderr := s.Stderr()
+		if !wantNote {
+			if stderr != "" {
+				t.Errorf("run %d: standard error = %q, want nothing", run+1, stderr)
+			}
+			continue
+		}
+		if !strings.HasPrefix(stderr, note+oldDir+", but this version uses ") ||
+			!strings.HasSuffix(stderr, "This note is shown once.\n") || strings.Count(stderr, "\n") != 1 {
+			t.Errorf("run %d: standard error = %q, want one line %q ... %q",
+				run+1, stderr, note+oldDir+", but this version uses ", "This note is shown once.")
+		}
+	}
+
+	if onWindows {
+		// nothing is read from or written to the old place
+		expectNothingSaved(t, oldDir)
+	} else if record := OnlySavedRecord(t, oldDir); record.FilePath != book {
+		t.Errorf("library record in %s = %+v, want the book %q", oldDir, record, book)
+	}
+}
+
 // Standard input or output that is redirected does not stop the reader as
 // long as there is a terminal: it draws on the terminal itself and reads the
 // keys from it, the way a pager does at the end of a pipe. Nothing of the UI
 // goes into the redirected output. Only without any terminal there is an
 // error; see TestStartupWithoutATerminal.
+//
+// On Windows the shell is cmd.exe, and its pipe goes to sort, which writes
+// what it reads, sorted. TestStartupRedirectedInAConsole adds the mouse and
+// a resize there.
 func TestStartupRedirectedInATerminal(t *testing.T) {
 	tests := []struct {
 		name     string
 		redirect func(out string) string
 	}{
-		{"output to a file", func(out string) string { return " >" + quote(out) }},
-		{"output to a pipe", func(out string) string { return " | cat >" + quote(out) }},
-		{"input from the null device", func(out string) string { return " </dev/null" }},
-		{"input from a file", func(out string) string { return " <" + quote(out+".in") }},
-		{"input and output", func(out string) string { return " </dev/null >" + quote(out) }},
+		{"output to a file", func(out string) string { return outputTo(out) }},
+		{"output to a pipe", func(out string) string { return pipeTo(out) }},
+		{"input from the null device", func(out string) string { return " <" + nullDevice }},
+		{"input from a file", func(out string) string { return inputFrom(out + ".in") }},
+		{"input and output", func(out string) string { return " <" + nullDevice + outputTo(out) }},
 	}
 
 	for _, test := range tests {

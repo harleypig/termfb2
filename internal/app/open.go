@@ -206,7 +206,7 @@ func ReadBook(fileName string) (*Book, error) {
 
 	isZip, other := sniff(fileName)
 	if other != "" {
-		return nil, bookError(fileName, &UnsupportedFormatError{Format: other})
+		return nil, bookError(fileName, &notBookError{&UnsupportedFormatError{Format: other}})
 	}
 
 	format := "FB2"
@@ -229,15 +229,44 @@ func ReadBook(fileName string) (*Book, error) {
 	if err != nil {
 		var damaged *fbutils.DamagedError
 		if !errors.As(err, &damaged) || len(parsed) == 0 {
-			return nil, bookError(fileName, err)
+			return nil, bookError(fileName, notBook(format, fileName, err))
 		}
 		damage = &DamagedBookError{FileName: fileName, EPUB: format == "EPUB", Err: damaged.Err}
 	}
 	if len(parsed) == 0 {
-		return nil, bookError(fileName, fmt.Errorf("no %s text found", format))
+		return nil, bookError(fileName, notBook(format, fileName, fmt.Errorf("no %s text found", format)))
 	}
 
 	return &Book{FileName: fileName, Info: info, parsed: parsed, damage: damage}, nil
+}
+
+// notBookError marks the reason a file cannot be read as a book as one that
+// says it is no book at all, rather than a book that cannot be read: adding
+// a directory (AddBooks) passes over such a file without a word. The message
+// and the chain are those of the reason.
+type notBookError struct {
+	err error
+}
+
+func (e *notBookError) Error() string {
+	return e.err.Error()
+}
+
+func (e *notBookError) Unwrap() error {
+	return e.err
+}
+
+// notBook returns err, the reason the file fileName read with the parser of
+// format gave no text, marked as a *notBookError if nothing shows the file
+// was meant to be a book. A file the EPUB parser took is one; any other
+// file is one if its content says it is an FB2 book (fbutils.IsFB2),
+// however early it is damaged. A picture, a text file, XML of another kind
+// or an archive of something else does not.
+func notBook(format, fileName string, err error) error {
+	if format == "FB2" && !fbutils.IsFB2(fileName) {
+		return &notBookError{err}
+	}
+	return err
 }
 
 // setBook formats a book for the given text width and makes it the book that

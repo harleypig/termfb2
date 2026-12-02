@@ -129,7 +129,7 @@ func openBook(fileName string) (io.Reader, func(), error) {
 					archive.Close()
 					return nil, nil, err
 				}
-				return packed, func() { packed.Close(); archive.Close() }, nil
+				return zipEntry{packed}, func() { packed.Close(); archive.Close() }, nil
 			}
 		}
 		archive.Close()
@@ -145,6 +145,42 @@ func openBook(fileName string) (io.Reader, func(), error) {
 	}
 
 	return file, func() { file.Close() }, nil
+}
+
+// zipEntry is the reader openBook returns for the .fb2 file of a zip
+// archive, so that IsFB2 knows the archive named a book.
+type zipEntry struct {
+	io.Reader
+}
+
+// IsFB2 tells whether the content of a file says it is an FB2 book, as
+// ParseBook reads it: its XML, plain or gzipped, begins with a
+// <FictionBook> element, or it is a zip archive that holds a .fb2 file.
+// Nothing after that is read, so a book damaged anywhere past its first
+// tag is one.
+func IsFB2(fileName string) bool {
+	reader, closeBook, err := openBook(fileName)
+	if err != nil {
+		return false
+	}
+	defer closeBook()
+
+	if _, packed := reader.(zipEntry); packed {
+		return true
+	}
+
+	decoder := xml.NewDecoder(reader)
+	decoder.CharsetReader = charset.NewReaderLabel
+	decoder.Entity = xml.HTMLEntity
+	for {
+		t, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		if se, ok := t.(xml.StartElement); ok {
+			return se.Name.Local == "FictionBook"
+		}
+	}
 }
 
 // extension returns the last four bytes of a file name, where ".fb2" is.
