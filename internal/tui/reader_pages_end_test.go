@@ -92,3 +92,55 @@ func TestTwoPagesMarkerNearTheBottomOfTheLeftPage(t *testing.T) {
 		})
 	}
 }
+
+// Books no longer than the two pages, opened at their first line: one that
+// ends on the left page, one that ends in its last row, and one that ends in
+// the last row of the right page. Each is all on the screen, so the title
+// says 100% from the start; the marker follows the rules above, and for the
+// book that fills both pages it is below the screen until End, which moves
+// the text up to show it in the last row of the right page.
+//
+// Goes red if a short book's marker leaves the left page, if a book ending
+// in the left page's last row loses its marker, or if End with two pages
+// works out the last screen from one page's rows (lastPageTop with
+// textRows: End would move to line 28, and the marker would be off).
+func TestTwoPagesShortBooks(t *testing.T) {
+	last := wideRowsOfText - 1
+	tests := []struct {
+		name      string
+		lines     int
+		page, row int
+		endTop    int
+	}{
+		{"shorter than a page", 5, 0, 4 + endMarkerGap + 1, 0},
+		{"ends in the last row of the left page", wideRowsOfText, 1, endMarkerGap, 0},
+		{"ends in the last row of the right page", 2 * wideRowsOfText, -1, -1, endMarkerGap + 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var paragraphs []string
+			for i := range tt.lines {
+				paragraphs = append(paragraphs, fmt.Sprintf("Paragraph %02d of the short book.", i+1))
+			}
+			s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, paragraphs: paragraphs})
+			if s.display.book.lines != tt.lines {
+				t.Fatalf("the book has %d lines, want %d", s.display.book.lines, tt.lines)
+			}
+			s.wantPages(0)
+			if page, row := s.markerAt(); page != tt.page || row != tt.row {
+				t.Errorf("the marker is in page %d row %d, want page %d row %d", page, row, tt.page, tt.row)
+			}
+			if !strings.HasPrefix(s.title(), "[100%]") {
+				t.Errorf("title = %q, want 100%%", s.title())
+			}
+
+			s.press("End")
+			s.wantPages(tt.endTop)
+			if tt.endTop > 0 {
+				if page, row := s.markerAt(); page != 1 || row != last {
+					t.Errorf("after End the marker is in page %d row %d, want the last row of the right page", page, row)
+				}
+			}
+		})
+	}
+}
