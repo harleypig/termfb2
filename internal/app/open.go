@@ -229,12 +229,12 @@ func ReadBook(fileName string) (*Book, error) {
 	if err != nil {
 		var damaged *fbutils.DamagedError
 		if !errors.As(err, &damaged) || len(parsed) == 0 {
-			return nil, bookError(fileName, notBook(format, info, err))
+			return nil, bookError(fileName, notBook(format, fileName, err))
 		}
 		damage = &DamagedBookError{FileName: fileName, EPUB: format == "EPUB", Err: damaged.Err}
 	}
 	if len(parsed) == 0 {
-		return nil, bookError(fileName, notBook(format, info, fmt.Errorf("no %s text found", format)))
+		return nil, bookError(fileName, notBook(format, fileName, fmt.Errorf("no %s text found", format)))
 	}
 
 	return &Book{FileName: fileName, Info: info, parsed: parsed, damage: damage}, nil
@@ -256,13 +256,14 @@ func (e *notBookError) Unwrap() error {
 	return e.err
 }
 
-// notBook returns err, the reason a file read with the parser of format
-// gave no text, marked as a *notBookError if nothing shows the file was
-// meant to be a book. A file the EPUB parser took is one; any other file is
-// one if the FB2 parser found any of the description of a book in it. A
-// picture, a text file or an archive of something else has none.
-func notBook(format string, info fbutils.BookInfo, err error) error {
-	if format == "FB2" && info == (fbutils.BookInfo{}) {
+// notBook returns err, the reason the file fileName read with the parser of
+// format gave no text, marked as a *notBookError if nothing shows the file
+// was meant to be a book. A file the EPUB parser took is one; any other
+// file is one if its content says it is an FB2 book (fbutils.IsFB2),
+// however early it is damaged. A picture, a text file, XML of another kind
+// or an archive of something else does not.
+func notBook(format, fileName string, err error) error {
+	if format == "FB2" && !fbutils.IsFB2(fileName) {
 		return &notBookError{err}
 	}
 	return err
