@@ -250,6 +250,170 @@ const noSuchFile = "no such file or directory"
 // noShell says why a ShellSession cannot be started here, or is empty.
 const noShell = ""
 
+// noProgramBytes says why a test cannot read the bytes the program writes
+// to the terminal, or is empty.
+const noProgramBytes = ""
+
+// The shell of a ShellSession here is a POSIX shell, and its command lines
+// are written for it: shellWord, inDir, the redirections below.
+
+// accessDenied is what the system says about a file that may not be
+// written.
+const accessDenied = "permission denied"
+
+// ReadOnlyDir makes a directory one that the program cannot create files
+// in, until the test ends: its permission bits allow no writing. The
+// administrator may write everywhere, so the test is skipped for one.
+func ReadOnlyDir(t *testing.T, dir string) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("file permissions do not stop the administrator")
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+}
+
+// quote makes a string a single word for the shell.
+func quote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// shellWord makes a string a single word for the shell.
+func shellWord(s string) string { return quote(s) }
+
+// What a terminal is sent to switch to the alternate screen, where the UI is
+// drawn, and to leave it again.
+const (
+	enterUI = "\x1b[?1049h"
+	leaveUI = "\x1b[?1049l"
+)
+
+// inDir makes a command line that runs line in the directory dir.
+func inDir(dir, line string) string {
+	return "cd " + quote(dir) + " && " + line
+}
+
+// The redirections of the standard input and output in a POSIX shell.
+func outputTo(path string) string  { return " >" + quote(path) }
+func inputFrom(path string) string { return " <" + quote(path) }
+func pipeTo(path string) string    { return " | cat >" + quote(path) }
+
+const nullDevice = "/dev/null"
+
+// terminalOutput returns every byte written to the terminal of a
+// ShellSession until the command line ended (startupEndMarker), and whether
+// it has ended.
+func terminalOutput(s *ShellSession) (string, bool) {
+	data, _ := os.ReadFile(s.rawFile)
+	raw := string(data)
+	if i := strings.Index(raw, startupEndMarker); i >= 0 {
+		return raw[:i], true
+	}
+	return raw, false
+}
+
+// uiStartedProblem tells, from the bytes the program wrote to the terminal,
+// why the UI was started, or returns "": the program must not have written
+// a single escape sequence.
+func uiStartedProblem(s *ShellSession) string {
+	if raw := s.output(); strings.Contains(raw, "\x1b") {
+		return fmt.Sprintf("the terminal was switched to the UI; written to it:\n%q", raw)
+	}
+	return ""
+}
+
+// expectUIShown checks, while the program shows a book, that the terminal
+// was switched to the alternate screen. It is what shows that
+// uiStartedProblem can tell a UI from none.
+func expectUIShown(s *ShellSession) {
+	s.t.Helper()
+	if raw := s.RawSoFar(); !strings.Contains(raw, enterUI) {
+		s.t.Errorf("the terminal was not switched to the alternate screen; written to it:\n%q", raw)
+	}
+	if got := s.Flag("alternate_on"); got != "1" {
+		s.t.Errorf("alternate_on = %s while the UI is shown, want 1", got)
+	}
+}
+
+// uiLeftProblem tells why the alternate screen was not left, from the bytes
+// written to the terminal until the command line ended, or returns "".
+func uiLeftProblem(raw string) string {
+	if !strings.Contains(raw, leaveUI) {
+		return fmt.Sprintf("the alternate screen was not left; the end of what was written to the terminal:\n%q",
+			raw[max(0, len(raw)-200):])
+	}
+	return ""
+}
+
+// messageAfterUIProblem tells why a message of the program was not written
+// after the UI was closed, as one line that starts with beginning and ends
+// with end, or returns "". raw is every byte written to the terminal until
+// the command line ended.
+func messageAfterUIProblem(raw, beginning, end string) string {
+	left := strings.Index(raw, leaveUI)
+	if left < 0 {
+		return uiLeftProblem(raw)
+	}
+	if strings.Contains(raw[:left], "termreader:") {
+		return "a message was written while the UI was shown"
+	}
+	// What follows the last escape sequence is the message; a terminal
+	// turns its line end into "\r\n".
+	after := raw[left:]
+	after = after[strings.LastIndex(after, "\x1b"):]
+	message := after[max(0, strings.Index(after, "termreader:")):]
+	if !strings.HasPrefix(message, beginning) || !strings.HasSuffix(message, end+"\r\n") ||
+		strings.Count(message, "\n") != 1 {
+		return fmt.Sprintf("after the UI was closed %q was written, want one line %q ... %q", after, beginning, end)
+	}
+	return ""
+}
+
+// expectShellUsable checks, after the program ended, that the terminal is
+// as a shell needs it: a visible cursor, no mouse reporting, the keypad and
+// the insert mode as usual, and typed text that echoes and is run, in the
+// terminal settings a shell expects.
+func expectShellUsable(s *ShellSession) {
+	s.t.Helper()
+	for flag, want := range map[string]string{
+		"alternate_on":        "0", // the normal screen
+		"cursor_flag":         "1", // the cursor is visible
+		"mouse_any_flag":      "0", // no mouse reporting
+		"mouse_standard_flag": "0",
+		"mouse_button_flag":   "0",
+		"keypad_flag":         "0", // the keypad sends its usual keys
+		"insert_flag":         "0",
+	} {
+		if got := s.Flag(flag); got != want {
+			s.t.Errorf("terminal state %s = %s after the program ended, want %s", flag, got, want)
+		}
+	}
+
+	// Typed text echoes: the terminal is out of raw mode. The shell computes
+	// the answer, so the answer on the screen is not the echo.
+	s.Type("echo typed-$((6*7))")
+	s.WaitFor(shellPrompt + " echo typed-$((6*7))")
+	s.Press("Enter")
+	s.WaitFor("typed-42")
+
+	// The terminal settings as the shell sees them.
+	s.Type("stty -a")
+	s.Press("Enter")
+	s.waitFor("the terminal settings", func(screen []string) bool {
+		return strings.Contains(strings.Join(screen, "\n"), "isig")
+	})
+	settings := " " + strings.Join(strings.FieldsFunc(strings.Join(s.Screen(), " "), func(r rune) bool {
+		return r == ' ' || r == ';'
+	}), " ") + " "
+	for _, mode := range []string{"echo", "icanon", "isig", "icrnl", "opost"} {
+		if !strings.Contains(settings, " "+mode+" ") {
+			s.t.Errorf("terminal setting %q is off after the program ended; stty -a:\n%s", mode, settings)
+		}
+	}
+}
+
 // startShell runs a shell command line in a new tmux session.
 func startShell(c shell) (terminal, error) {
 	exitFile := filepath.Join(c.Dir, "exit")

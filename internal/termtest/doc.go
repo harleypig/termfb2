@@ -35,22 +35,25 @@
 // something the program does differently on Windows, or something the
 // terminal of the tests cannot do. In particular:
 //
-//   - Tests that run a shell command line and read the bytes written to the
-//     terminal (StartShell, StartProgram) need a POSIX shell and tmux. What
-//     comes out of a pseudo-console is written by the console host, not by
-//     the program.
-//   - The Windows console knows neither TERM nor the permission bits of
-//     chmod.
+//   - Tests that read the bytes the program writes to the terminal
+//     (ShellSession.Raw, RawSoFar): what comes out of a pseudo-console is
+//     written by the console host, not by the program. The shell sessions
+//     themselves (StartShell, StartProgram) run there in cmd.exe, and their
+//     checks say what they mean on Windows (startup_helpers_test.go).
+//   - The Windows console knows no TERM, and the permission bits of chmod
+//     do not stop a program reading a file there. A directory that may not
+//     be written (ReadOnlyDir) is one whose access control list denies it.
 //   - The emulator of the tests takes every character for one cell
 //     (windowsWideOverwritten and windowsCombiningMarks in
 //     session_test.go).
 //   - The emulator keeps reverse video and bold in a way of its own;
 //     Session.Colours reports them the way the program means them (see
 //     Colours in terminal_windows_test.go).
-//   - The temporary directory of the tests is put at the top of the drive,
-//     in a directory with only digits in its name: the usual one is below
-//     the home directory, and the filter of the library would find the name
-//     of the user in the path of every book.
+//
+// The temporary directory of the tests is the usual one of the system on
+// every system, although the filter of the library looks at the whole path
+// of a book and the path can hold the words of a filter (the name of the
+// user is in it): Session.LibraryShows takes that into account.
 //
 // The two packages that make the Windows terminal
 // (github.com/UserExistsError/conpty and github.com/hinshun/vt10x) are

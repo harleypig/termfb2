@@ -22,12 +22,9 @@ const (
 	shellPrompt = "termtest-shell>"
 	// startupEndMarker is written to the terminal when the program has ended, so
 	// that what the program itself wrote can be told from what came later.
-	startupEndMarker = "[termtest: the program has ended]"
-
-	// What a terminal is sent to switch to the alternate screen, where the
-	// UI is drawn, and to leave it again.
-	enterUI = "\x1b[?1049h"
-	leaveUI = "\x1b[?1049l"
+	// It has no spaces: the console host of Windows may write a space as a
+	// move of the cursor.
+	startupEndMarker = "[termtest:the-program-has-ended]"
 )
 
 // ShellSession is a Session that runs a whole shell command line instead of
@@ -36,6 +33,14 @@ const (
 // what a Session cannot show: whether the terminal was ever switched to the
 // UI, in what state the program leaves the terminal, another binary, another
 // current directory, redirections.
+//
+// The shell is a POSIX shell in tmux, and cmd.exe in the pseudo-console of
+// Windows; a test writes its command line with shellLine, shellWord, inDir
+// and the redirections (outputTo, inputFrom, pipeTo, nullDevice), which
+// each terminal file spells for its shell. On Windows what is recorded is
+// what the console host writes for the terminal, not the bytes of the
+// program, and the checks of the UI and the terminal state say what they
+// mean there (uiStartedProblem, expectShellUsable).
 type ShellSession struct {
 	*Session
 
@@ -54,9 +59,9 @@ type ShellOptions struct {
 
 // shellLine makes a shell command line of a program and its arguments.
 func shellLine(program string, args ...string) string {
-	words := []string{quote(program)}
+	words := []string{shellWord(program)}
 	for _, arg := range args {
-		words = append(words, quote(arg))
+		words = append(words, shellWord(arg))
 	}
 	return strings.Join(words, " ")
 }
@@ -114,11 +119,13 @@ func StartShell(t *testing.T, opts ShellOptions, line string) *ShellSession {
 }
 
 // shell is what startShell starts: a shell command line in a terminal, with
-// every byte that is written to that terminal recorded in a file. When the
-// command line has ended, startupEndMarker is written to the terminal and an
-// interactive shell with the prompt shellPrompt takes over.
+// every byte that is written to that terminal recorded in a file (in tmux;
+// on Windows what the console host wrote is kept by the terminal itself).
+// When the command line has ended, startupEndMarker is written to the
+// terminal and an interactive shell with the prompt shellPrompt takes over.
 type shell struct {
-	// Line is the command line, for a POSIX shell.
+	// Line is the command line, for the shell of the terminal: a POSIX shell
+	// in tmux, cmd.exe on Windows.
 	Line string
 	// Cols and Rows are the size of the terminal.
 	Cols, Rows int
@@ -140,29 +147,42 @@ func StartProgram(t *testing.T, opts ShellOptions, program string, args ...strin
 	return StartShell(t, opts, shellLine(program, args...))
 }
 
-// RawSoFar returns every byte that was written to the terminal until now,
-// escape sequences included.
+// RawSoFar returns every byte that the program wrote to the terminal until
+// now, escape sequences included. On Windows, where the console host does
+// not hand them on, it skips the test (noProgramBytes).
 func (s *ShellSession) RawSoFar() string {
-	data, _ := os.ReadFile(s.rawFile)
-	return string(data)
+	s.t.Helper()
+	skipOnWindows(s.t, noProgramBytes)
+	raw, _ := terminalOutput(s)
+	return raw
+}
+
+// output waits for the command to end and returns what was written for the
+// terminal until then: the bytes of the program in tmux, what the console
+// host made of them on Windows.
+func (s *ShellSession) output() string {
+	s.t.Helper()
+	deadline := time.Now().Add(waitTimeout)
+	for {
+		raw, ended := terminalOutput(s)
+		if ended {
+			return raw
+		}
+		if time.Now().After(deadline) {
+			s.t.Fatalf("the command did not end; written for the terminal:\n%q", raw)
+		}
+		time.Sleep(pollInterval)
+	}
 }
 
 // Raw waits for the command to end and returns every byte that it wrote to
 // the terminal, escape sequences included. An empty string means that the
-// terminal was not touched at all.
+// terminal was not touched at all. On Windows it skips the test, as
+// RawSoFar does.
 func (s *ShellSession) Raw() string {
 	s.t.Helper()
-	deadline := time.Now().Add(waitTimeout)
-	for {
-		raw := s.RawSoFar()
-		if i := strings.Index(raw, startupEndMarker); i >= 0 {
-			return raw[:i]
-		}
-		if time.Now().After(deadline) {
-			s.t.Fatalf("the command did not end; written to the terminal:\n%q", raw)
-		}
-		time.Sleep(pollInterval)
-	}
+	skipOnWindows(s.t, noProgramBytes)
+	return s.output()
 }
 
 // WaitRaw waits until the text was written to the terminal.
@@ -179,6 +199,7 @@ func (s *ShellSession) WaitRaw(text string) {
 
 // Flag returns a tmux format variable of the terminal, like "cursor_flag"
 // (1 if the cursor is visible) or "alternate_on" (1 on the alternate screen).
+// On Windows only "cursor_flag" is known (terminalFlag).
 func (s *ShellSession) Flag(name string) string {
 	s.t.Helper()
 	flag, err := terminalFlag(s.term, name)
@@ -189,18 +210,39 @@ func (s *ShellSession) Flag(name string) string {
 }
 
 // ExpectNoUI checks, after the command has ended, that the terminal was
-// never switched to the UI: not a single escape sequence was written to it.
+// never switched to the UI (uiStartedProblem): in tmux not a single escape
+// sequence was written to it; on Windows the console host never wrote the
+// frame of a window, and none is on the screen.
 func (s *ShellSession) ExpectNoUI() {
 	s.t.Helper()
-	if raw := s.Raw(); strings.Contains(raw, "\x1b") {
-		s.t.Errorf("the terminal was switched to the UI; written to it:\n%q", raw)
+	if problem := uiStartedProblem(s); problem != "" {
+		s.t.Error(problem)
+	}
+	s.checkNoUI()
+}
+
+// ExpectUIShown checks, while the program shows a book, that the terminal
+// shows its UI, in the way ExpectNoUI looks for one: what shows that
+// ExpectNoUI can tell the difference.
+func (s *ShellSession) ExpectUIShown() {
+	s.t.Helper()
+	expectUIShown(s)
+}
+
+// ExpectUILeft checks, after the command has ended, that the program left
+// the alternate screen. On Windows there is nothing to look for
+// (uiLeftProblem): ExpectTerminalGivenBack checks the screen.
+func (s *ShellSession) ExpectUILeft() {
+	s.t.Helper()
+	if problem := uiLeftProblem(s.output()); problem != "" {
+		s.t.Error(problem)
 	}
 }
 
 // ExpectTerminalGivenBack checks, after the command has ended, that the
 // terminal is as a shell needs it: the normal screen without anything of the
-// UI on it, a visible cursor, no mouse reporting, a prompt, and typed text
-// that echoes and is run.
+// UI on it, a prompt, and what expectShellUsable checks for the terminal
+// (a visible cursor and typed text that echoes and is run, everywhere).
 func (s *ShellSession) ExpectTerminalGivenBack() {
 	s.t.Helper()
 
@@ -208,41 +250,7 @@ func (s *ShellSession) ExpectTerminalGivenBack() {
 	if strings.ContainsAny(screen, "╔║╚═") {
 		s.t.Errorf("the frame is still on the screen after the program ended:\n%s", screen)
 	}
-	for flag, want := range map[string]string{
-		"alternate_on":        "0", // the normal screen
-		"cursor_flag":         "1", // the cursor is visible
-		"mouse_any_flag":      "0", // no mouse reporting
-		"mouse_standard_flag": "0",
-		"mouse_button_flag":   "0",
-		"keypad_flag":         "0", // the keypad sends its usual keys
-		"insert_flag":         "0",
-	} {
-		if got := s.Flag(flag); got != want {
-			s.t.Errorf("terminal state %s = %s after the program ended, want %s", flag, got, want)
-		}
-	}
-
-	// Typed text echoes: the terminal is out of raw mode. The shell computes
-	// the answer, so the answer on the screen is not the echo.
-	s.Type("echo typed-$((6*7))")
-	s.WaitFor(shellPrompt + " echo typed-$((6*7))")
-	s.Press("Enter")
-	s.WaitFor("typed-42")
-
-	// The terminal settings as the shell sees them.
-	s.Type("stty -a")
-	s.Press("Enter")
-	s.waitFor("the terminal settings", func(screen []string) bool {
-		return strings.Contains(strings.Join(screen, "\n"), "isig")
-	})
-	settings := " " + strings.Join(strings.FieldsFunc(strings.Join(s.Screen(), " "), func(r rune) bool {
-		return r == ' ' || r == ';'
-	}), " ") + " "
-	for _, mode := range []string{"echo", "icanon", "isig", "icrnl", "opost"} {
-		if !strings.Contains(settings, " "+mode+" ") {
-			s.t.Errorf("terminal setting %q is off after the program ended; stty -a:\n%s", mode, settings)
-		}
-	}
+	expectShellUsable(s)
 }
 
 // ExpectCleanFailure checks that the program ended with the exit code for an
@@ -352,14 +360,14 @@ func TestdataText(t *testing.T, name string) string {
 }
 
 // CopyBinary copies the program under test into a directory and returns the
-// path of the copy.
+// path of the copy, termreader with the ending of a program (exeSuffix).
 func CopyBinary(t *testing.T, dir string) string {
 	t.Helper()
 	data, err := os.ReadFile(binary)
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "termreader")
+	path := filepath.Join(dir, "termreader"+exeSuffix)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

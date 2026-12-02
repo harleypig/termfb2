@@ -20,7 +20,7 @@ func TestExitCtrlQTwice(t *testing.T) {
 	// Something is on the screen before the reader starts, as in a shell
 	// that has been used for a while.
 	s := StartShell(t, ShellOptions{Options: Options{Dir: dir}},
-		"echo written before the reader; "+shellLine(binary, book))
+		"echo written before the reader&& "+shellLine(binary, book))
 	s.WaitTitle(sampleTitle)
 	if got := s.Flag("cursor_flag"); got != "0" {
 		t.Errorf("cursor_flag = %s while the book is shown, want 0: the reader has no cursor", got)
@@ -36,11 +36,7 @@ func TestExitCtrlQTwice(t *testing.T) {
 
 	// The terminal is usable: the prompt is back, the cursor is visible,
 	// typed text echoes.
-	raw := s.Raw()
-	if !strings.Contains(raw, leaveUI) {
-		t.Errorf("the alternate screen was not left; the end of what was written to the terminal:\n%q",
-			raw[max(0, len(raw)-200):])
-	}
+	s.ExpectUILeft()
 	screen := s.WaitFor(shellPrompt)
 	if screen[0] != "written before the reader" {
 		t.Errorf("first line of the screen = %q, want what was there before the reader started", screen[0])
@@ -184,27 +180,14 @@ func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
 // the program has ended, and that it was written after the UI was closed and
 // not while it was shown, where it would be drawn over or lost.
 //
-// The message is one line that starts with beginning and ends with end.
+// The message is one line that starts with beginning and ends with end. What
+// is looked for in what was written for the terminal differs between tmux
+// and Windows (messageAfterUIProblem).
 func expectAfterUI(t *testing.T, s *ShellSession, beginning, end string) {
 	t.Helper()
 
-	raw := s.Raw()
-	left := strings.Index(raw, leaveUI)
-	if left < 0 {
-		t.Fatalf("the alternate screen was not left; the end of what was written to the terminal:\n%q",
-			raw[max(0, len(raw)-200):])
-	}
-	if strings.Contains(raw[:left], "termreader:") {
-		t.Errorf("a message was written while the UI was shown")
-	}
-	// What follows the last escape sequence is the message; a terminal
-	// turns its line end into "\r\n".
-	after := raw[left:]
-	after = after[strings.LastIndex(after, "\x1b"):]
-	message := after[max(0, strings.Index(after, "termreader:")):]
-	if !strings.HasPrefix(message, beginning) || !strings.HasSuffix(message, end+"\r\n") ||
-		strings.Count(message, "\n") != 1 {
-		t.Errorf("after the UI was closed %q was written, want one line %q ... %q", after, beginning, end)
+	if problem := messageAfterUIProblem(s.output(), beginning, end); problem != "" {
+		t.Error(problem)
 	}
 
 	// On the screen the message is wrapped at the width of the terminal, so
@@ -246,7 +229,6 @@ func TestExitWarningAboutSkippedRecordsComesAfterTheUI(t *testing.T) {
 }
 
 func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
-	SkipIfRoot(t)
 	dir := t.TempDir()
 	confDir := filepath.Join(dir, "conf")
 	books := filepath.Join(confDir, "book.db", "books")
@@ -254,10 +236,7 @@ func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
 	if err := os.MkdirAll(books, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(books, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(books, 0o755) })
+	ReadOnlyDir(t, books)
 
 	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}, StderrOnScreen: true}, binary, book)
 	s.WaitTitle(sampleTitle)
@@ -265,6 +244,6 @@ func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
 	if code := s.Quit(); code != 1 {
 		t.Errorf("exit code = %d, want 1: the progress was not saved", code)
 	}
-	expectAfterUI(t, s, "termreader: cannot add "+book+" to the library: ", "permission denied")
+	expectAfterUI(t, s, "termreader: cannot add "+book+" to the library: ", accessDenied)
 	s.ExpectTerminalGivenBack()
 }
