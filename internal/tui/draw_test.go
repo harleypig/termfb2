@@ -312,8 +312,10 @@ func TestReaderCountsCellsAsTheTerminalDoes(t *testing.T) {
 // Nothing in a book can act as a command to the terminal: an escape or
 // another control character in its text, its title or the name of its author
 // is not on the screen, and no cell is drawn in another colour because of
-// it. Text that is shaped like a colour tag of the old UI library (issue
-// #93) is text.
+// it. The parser leaves such characters out of an FB2 book, as the EPUB
+// reader does (fb2text.Invisible); a record of the library that holds one
+// is the display's own case (TestLibraryTextIsShownAsItIs). Text that is
+// shaped like a colour tag of the old UI library (issue #93) is text.
 func TestBookTextCannotControlTheTerminal(t *testing.T) {
 	const tag = "A <c:red>tag<b:blue> and <t:green> stay."
 	s := openBook(t, bookOptions{
@@ -333,12 +335,12 @@ func TestBookTextCannotControlTheTerminal(t *testing.T) {
 	}
 
 	text := strings.Join(s.text(), "\n")
-	for _, want := range []string{"  Red  31mtext 0m and a tab here.", "  A title  0;owned  for the window.", "  " + tag} {
+	for _, want := range []string{"  Red 31mtext0m and a tab here.", "  A title 0;owned for the window.", "  " + tag} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the line %q is not on the screen:\n%s", want, text)
 		}
 	}
-	if got, want := s.title(), "[100%] [1/3] J.D oe - Bad 2JBook <c:red>"; got != want {
+	if got, want := s.title(), "[100%] [1/3] J.Doe - Bad2JBook <c:red>"; got != want {
 		t.Errorf("title = %q, want %q", got, want)
 	}
 

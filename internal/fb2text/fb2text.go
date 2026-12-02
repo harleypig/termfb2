@@ -251,9 +251,20 @@ func isInside(path []string, sectionName string) bool {
 // an empty line when the tool that made it does not use <empty-line>.
 const noBreakSpace = " "
 
+// Invisible tells whether a character is left out of the text of a book:
+// a control character (C0 and C1, and DEL), the soft hyphen, the zero-width
+// space and the byte order mark. This parser and the EPUB reader leave out
+// the same ones, so the same text is laid out alike from both formats. The
+// white space among the control characters is turned into spaces before
+// this is asked.
+func Invisible(r rune) bool {
+	return r < ' ' || (r >= 0x7f && r < 0xa0) || r == 0xad || r == 0x200b || r == 0xfeff
+}
+
 // squeezeSpaces turns line breaks and tabs into spaces and every run of
-// spaces into a single one. These four characters are all the white space
-// XML knows, and all that is white space to the parser.
+// spaces into a single one, and leaves out the characters that are
+// Invisible. The four white space characters are all the white space XML
+// knows, and all that is white space to the parser.
 func squeezeSpaces(s string) string {
 	var out strings.Builder
 	out.Grow(len(s))
@@ -262,6 +273,9 @@ func squeezeSpaces(s string) string {
 	for _, c := range s {
 		if c == '\n' || c == '\r' || c == '\t' {
 			c = ' '
+		}
+		if Invisible(c) {
+			continue
 		}
 		if c == ' ' {
 			if afterSpace {
