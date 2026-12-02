@@ -18,9 +18,11 @@ func TestDamagedBookSaysSo(t *testing.T) {
 
 	s := Start(t, Options{Dir: dir}, book)
 	s.WaitFor("Short.")
-	// The book fits the window: the notice is there before End, which is
-	// waited for so that the screen below is the one at the end.
+	// End shows the last page, with the notice above the marker of the
+	// end, which is waited for so that the screen below is the one at the
+	// end. The last line is on the screen: the title shows 100%.
 	s.Press("End")
+	s.WaitFor("--- THE END ---")
 	s.WaitTitle("[100%]")
 	screen := s.WaitFor("*** The book is damaged and its text ends here: XML syntax error on line 43:")
 	if joined := strings.Join(screen, "\n"); !strings.Contains(joined, "unexpected EOF ***") || !strings.Contains(joined, "--- THE END ---") {
