@@ -16,9 +16,10 @@ import (
 // console itself and reads the keys from it, and follows its window to
 // another size. Nothing of the UI goes into the redirected output.
 //
-// This is TestStartupRedirectedInATerminal for the Windows console. That
-// test runs a POSIX shell and is skipped here; cmd.exe redirects as well, so
-// the command line of the terminal is written here and not by Start.
+// TestStartupRedirectedInATerminal runs on the Windows console as well, in a
+// ShellSession of cmd.exe; this one adds the wheel of the mouse and a resize
+// with the redirections. Its command line is written here and not by
+// StartShell, which leaves the interactive cmd.exe behind.
 func TestStartupRedirectedInAConsole(t *testing.T) {
 	tests := []struct {
 		name     string

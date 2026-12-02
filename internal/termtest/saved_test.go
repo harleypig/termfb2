@@ -245,8 +245,8 @@ func TestSavedOtherSpellingOfThePathIsTheSameBook(t *testing.T) {
 		{"the full name", shellLine(binary, book)},
 		{"through another directory", shellLine(binary, filepath.Join(dir, "shelf")+"/../english.fb2")},
 		{"with doubled separators and dots", shellLine(binary, dir+"//.//english.fb2")},
-		{"relative to the current directory", "cd " + quote(dir) + " && " + shellLine(binary, "english.fb2")},
-		{"relative, from below", "cd " + quote(filepath.Join(dir, "shelf")) + " && " + shellLine(binary, "../english.fb2")},
+		{"relative to the current directory", inDir(dir, shellLine(binary, "english.fb2"))},
+		{"relative, from below", inDir(filepath.Join(dir, "shelf"), shellLine(binary, "../english.fb2"))},
 		{"no name at all: the last book", shellLine(binary)},
 	}
 	for i, spelling := range spellings {

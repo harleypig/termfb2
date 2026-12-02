@@ -214,11 +214,6 @@ const windowsWideOverwritten = "the screen of these tests takes every character 
 // before it.
 const windowsCombiningMarks = "the console host writes a line with combining marks with fewer cells than the terminal is wide: the border after it is out of place. What a reader sees in a terminal that knows such marks was not checked"
 
-// quote makes a string a single word for the shell.
-func quote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
 // Screen returns the lines of the terminal, without trailing spaces.
 func (s *Session) Screen() []string {
 	s.t.Helper()
@@ -357,15 +352,8 @@ func (s *Session) WaitTitle(text string) []string {
 // Press sends keys by their tmux names: "Down", "PageUp", "F2", "Enter",
 // "Escape", "BSpace", "DC" (Delete), "Space", "Tab", "C-q" (Ctrl+Q), or a
 // single character. Each key is sent on its own, as a person would press it.
-//
-// A test must not send a long row of keys without waiting for what they do
-// on the screen. Seen on the Windows console (Windows 11 23H2) with 200 arrow
-// keys sent in one go to the library dialog: in most runs the dialog was
-// closed, and in some of them its filter was "[" afterwards. An arrow key,
-// which is sent as Escape, "[" and a letter, must have arrived as these
-// three keys. It is rarer the fewer keys there are and the less the program
-// draws for each; the few keys in a row that the tests send have not shown
-// it.
+// A long run of keys can be sent without waiting for what they do on the
+// screen (TestHarnessLongRunOfArrowKeys).
 func (s *Session) Press(keys ...string) {
 	s.t.Helper()
 	for _, key := range keys {

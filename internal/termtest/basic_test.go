@@ -97,6 +97,39 @@ func TestLibraryOpensAndCloses(t *testing.T) {
 	}
 }
 
+// A long run of arrow keys sent without waiting for the screen arrives as
+// those keys, each one whole. On the Windows console such a run once arrived
+// in part as Escape, "[" and a letter (issue #87): Escape closes the library,
+// and the rest went into its filter.
+//
+// What makes it red: an arrow key that is split. Escape closes the library
+// and the "qq" typed after the keys then closes the program (q in the
+// reader); "[" and a letter go into the filter before "qq". Either way the
+// title never shows the filter "qq" alone.
+func TestHarnessLongRunOfArrowKeys(t *testing.T) {
+	_, s := startStandardLibrary(t, Options{})
+	s.Press("Down")
+	s.WaitLibraryStatus("Bronte, Charlotte")
+	s.Press("Up")
+	s.WaitLibraryStatus("Asimov, Isaac")
+
+	// Up and Down in turn, so that the selection does not run into the end
+	// of the list; the run ends where it began.
+	const keys = 200
+	run := make([]string, 0, keys)
+	for i := 0; i < keys/2; i++ {
+		run = append(run, "Down", "Up")
+	}
+	s.Press(run...)
+	// The keys are handled in order: when the filter shows, all of them have
+	// been handled.
+	s.Type("qq")
+	s.WaitTitle("Book list [qq]")
+	if !s.Running() {
+		t.Fatal("the program ended")
+	}
+}
+
 func TestMissingBookNeverStartsTheUI(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, dir+"/no-such-book.fb2")
