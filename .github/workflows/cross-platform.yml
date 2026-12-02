@@ -44,6 +44,19 @@ jobs:
         run: go vet ./...
 
       # as in ci.yml: the race detector, and the tests in shuffled order (the
-      # log of a failed package has its seed, for go test -shuffle=N)
+      # log of a failed package has its seed, for go test -shuffle=N). bash
+      # on every system, so that the scripts run on Windows too.
       - name: Test
-        run: go test -race -shuffle=on ./...
+        shell: bash
+        run: |
+          status=0
+          go test -race -shuffle=on -json ./... > test.json || status=$?
+          scripts/ci/test-output.sh test.json
+          exit "$status"
+
+      # a test that is skipped everywhere looks the same as one that passes
+      # unless it is listed
+      - name: Skipped tests
+        if: ${{ !cancelled() && hashFiles('test.json') != '' }}
+        shell: bash
+        run: scripts/ci/skipped-tests.sh "Skipped tests (${{ matrix.os }})" test.json
