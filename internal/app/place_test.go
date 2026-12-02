@@ -232,7 +232,7 @@ func TestSavedPlaceKeepsTheLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	place := placeOf(s, 17)
-	if want := fmt.Sprintf("%s\n17\n%d\n%d\n%d\n%s\n", book, view.Lines, place.Paragraph, place.Offset, place.Mark); string(data) != want {
+	if want := fmt.Sprintf("%s\n17\n%d\n%d\n%d\n%s\n%d\n%s\n", book, view.Lines, place.Paragraph, place.Offset, place.Mark, place.FileSize, place.FileTime); string(data) != want {
 		t.Errorf("last file:\n%q\nwant\n%q", data, want)
 	}
 	if b, _ := s.library.BookByFilePath(book); b.LineLast != 17 || b.LineTotal != view.Lines {

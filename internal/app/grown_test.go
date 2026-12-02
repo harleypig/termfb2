@@ -159,7 +159,8 @@ func oldForm(t *testing.T, confDir string, at time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := []string{"FilePath", "Id", "Added", "Completed", "LineLast", "LineTotal", "FirstName", "LastName", "Title", "Sequence", "Language", "Genre"}
+	// the fields of a record of v0.8.0
+	old := []string{"FilePath", "Id", "Added", "Completed", "LineLast", "LineTotal", "AtEnd", "FirstName", "LastName", "Title", "Sequence", "SequenceNumber", "Language", "Genre"}
 	for _, e := range entries {
 		path := filepath.Join(recordsDir, e.Name())
 		data, err := os.ReadFile(path)
@@ -172,7 +173,9 @@ func oldForm(t *testing.T, confDir string, at time.Time) {
 		}
 		kept := map[string]any{}
 		for _, k := range old {
-			kept[k] = record[k]
+			if v, ok := record[k]; ok {
+				kept[k] = v
+			}
 		}
 		data, err = json.MarshalIndent(kept, "", "\t")
 		if err != nil {
@@ -185,6 +188,17 @@ func oldForm(t *testing.T, confDir string, at time.Time) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// stampOf returns the size and the time of a file as a saved place has
+// them.
+func stampOf(t *testing.T, path string) (int64, string) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return common.FileStamp(info)
 }
 
 // grownCase is a book left at a place, then made again, then opened again.
@@ -221,11 +235,31 @@ const grownRows = 20
 
 // run leaves a serial of three chapters at the place of the case, makes it
 // again, opens it again, and returns the text of the line at the top when it
-// was left and when it is opened again, and the session that opened it.
-func (c grownCase) run(t *testing.T) (left, opened string, again *Session) {
+// was left and when it is opened again, the session that opened it and what
+// its reader showed first.
+func (c grownCase) run(t *testing.T) (left, opened string, again *Session, view BookView) {
 	t.Helper()
-	_, confDir := newTestSession(t)
-	path := filepath.Join(t.TempDir(), "serial."+strings.ToLower(c.format))
+	confDir, path, left := c.leave(t)
+	if c.from == "library" {
+		other := sessionIn(t, confDir, true)
+		if err := other.conf.SaveLastFileInfo(cf.LastFileInfo{File: sampleBookPath(t), Position: 1, Length: 7}); err != nil {
+			t.Fatal(err)
+		}
+		again, view = startRows(t, confDir, path, grownRows)
+	} else {
+		again, view = startRows(t, confDir, "", grownRows)
+	}
+	return left, rowText(again, again.position), again, view
+}
+
+// leave leaves a serial of three chapters at the place of the case, read
+// with the library on, and makes it again; it returns the directory of the
+// configuration, the name of the book, and the text of the line at the top
+// when it was left.
+func (c grownCase) leave(t *testing.T) (confDir, path, left string) {
+	t.Helper()
+	_, confDir = newTestSession(t)
+	path = filepath.Join(t.TempDir(), "serial."+strings.ToLower(c.format))
 	before := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
 	book := newSerial(3)
 	book.write(t, c.format, path, before)
@@ -244,18 +278,10 @@ func (c grownCase) run(t *testing.T) (left, opened string, again *Session) {
 	if c.form == "line" {
 		oldForm(t, confDir, before.Add(time.Minute))
 	}
-	changes[c.change](book).write(t, c.format, path, before.Add(time.Hour))
-
-	if c.from == "library" {
-		other := sessionIn(t, confDir, true)
-		if err := other.conf.SaveLastFileInfo(cf.LastFileInfo{File: sampleBookPath(t), Position: 1, Length: 7}); err != nil {
-			t.Fatal(err)
-		}
-		again, _ = startRows(t, confDir, path, grownRows)
-	} else {
-		again, _ = startRows(t, confDir, "", grownRows)
+	if c.change != "same" {
+		changes[c.change](book).write(t, c.format, path, before.Add(time.Hour))
 	}
-	return left, rowText(again, again.position), again
+	return confDir, path, left
 }
 
 // rowText tells where a line of the open book is in its text: the start of
@@ -281,7 +307,7 @@ func TestGrownBookOpensWhereItWasLeft(t *testing.T) {
 				for _, at := range []string{"end", "middle"} {
 					c := grownCase{format: format, form: form, from: from, at: at, change: "chapter added"}
 					t.Run(c.String(), func(t *testing.T) {
-						left, opened, _ := c.run(t)
+						left, opened, _, _ := c.run(t)
 						t.Logf("%s | left at %q | opened at %q", c, left, opened)
 						if opened != left {
 							t.Errorf("opened at %q, want %q", opened, left)
@@ -300,7 +326,7 @@ func TestPlaceFollowsItsTextWhenTheBookChangesBeforeIt(t *testing.T) {
 			for _, at := range []string{"end", "middle"} {
 				c := grownCase{format: format, form: "place", from: "last", at: at, change: change}
 				t.Run(c.String(), func(t *testing.T) {
-					left, opened, _ := c.run(t)
+					left, opened, _, _ := c.run(t)
 					t.Logf("%s | left at %q | opened at %q", c, left, opened)
 					if opened != left {
 						t.Errorf("opened at %q, want %q", opened, left)

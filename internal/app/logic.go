@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math/bits"
+	"os"
 	"time"
 	"unicode/utf8"
 
@@ -70,23 +71,67 @@ func ScalePosition(position, total, lines int) int {
 // If the book could not be loaded there is nothing to restore. The length is
 // cleared so that closing the application saves nothing and the progress
 // saved earlier for that book survives.
+//
+// The size and the time of the book's file are taken then (stampFile), to
+// be saved with its place. A last file of an earlier version, which has no
+// place, was saved when the file was last changed: a book file that is
+// newer has changed since (see restorePlace).
 func (s *Session) restorePosition(fileName string) {
 	if len(s.lines) == 0 {
 		s.length = 0
 		return
 	}
+	s.stampFile(fileName)
 
 	place, position, total := s.saved.Place, s.saved.Position, s.saved.Length
+	changed := place == nil && !s.lastSaved.IsZero() && s.fileTime.After(s.lastSaved)
 	if fileName != "" && !SameBook(&s.conf, s.saved.File, s.file) {
 		// not the book the saved position belongs to
-		place, position, total = nil, 0, 0
+		place, position, total, changed = nil, 0, 0, false
 		if b, found := s.libraryRecord(fileName); found {
 			place, position, total = b.Place, b.LineLast, b.LineTotal
+			changed = s.library.NoteBookFile(b.FilePath, s.fileSize, s.fileTime)
 		}
 	}
 
-	s.position, s.place = s.findPlace(place, position, total)
+	s.position, s.place = s.restorePlace(place, position, total, changed)
 	s.length = len(s.lines)
+}
+
+// GuessNotice is what the bottom line of the reader says when a book is
+// opened at a place that is a guess: it was saved by an earlier version as
+// a line and a number of lines only, and the book's file has changed since.
+const GuessNotice = "this book has changed since it was read: the place it opened at is a guess"
+
+// restorePlace returns the line to show first for a saved place, and the
+// place it holds, as findPlace does; changed tells that the book's file has
+// changed since the place was saved.
+//
+// A place that has only a line and a number of lines, in a book whose file
+// has changed, cannot be found exactly. Proportion (ScalePosition) is known
+// to be wrong then: a book that has grown puts the same share of its lines
+// further on, in the text that was added. The line is taken as a line of
+// the book as it is now instead, which is exact for a book that has grown
+// after the place and is read at the width it was read at; the reader is
+// told that the place is a guess (GuessNotice).
+func (s *Session) restorePlace(place *common.Place, position, total int, changed bool) (int, common.Place) {
+	s.placeNotice = ""
+	if place == nil && changed {
+		s.placeNotice = GuessNotice
+		line := ScalePosition(position, 0, len(s.lines))
+		return line, s.rowPlace(line)
+	}
+	return s.findPlace(place, position, total)
+}
+
+// stampFile takes the size and the time of the file a book was read from,
+// to be saved with its place (savedPlace); none if the file cannot be
+// looked at.
+func (s *Session) stampFile(fileName string) {
+	s.fileSize, s.fileTime = 0, time.Time{}
+	if info, err := os.Stat(fileName); err == nil {
+		s.fileSize, s.fileTime = info.Size(), info.ModTime()
+	}
 }
 
 // findPlace returns the line of the formatted book to show first for a
@@ -97,8 +142,8 @@ func (s *Session) restorePosition(fileName string) {
 // to the text the mark is of, if the file of the book has changed and that
 // text is elsewhere now (followMark). A place that is not in the book any
 // more - its file has changed since - is the nearest that is, and the place
-// of the line found takes its place then. The place returned has no mark:
-// the mark is made again when the place is saved (savedPlace).
+// of the line found takes its place then. The place returned has no mark and
+// no file: they are taken again when the place is saved (savedPlace).
 //
 // Without a place - the last file and the records of earlier versions have
 // none - the line is found by proportion from the saved line and number of
@@ -110,7 +155,7 @@ func (s *Session) findPlace(place *common.Place, position, total int) (int, comm
 	}
 
 	found, _ := followMark(s.book.parsed, *place)
-	found.Mark = ""
+	found = common.Place{Paragraph: found.Paragraph, Offset: found.Offset}
 	line := fbutils.RowOf(s.lines, found.Paragraph, found.Offset)
 	if !s.inBook(found) || s.lines[line].Line != found.Paragraph {
 		return line, s.rowPlace(line)
@@ -137,10 +182,21 @@ func (s *Session) currentPlace() common.Place {
 }
 
 // savedPlace returns the place the book is read at as it is saved:
-// currentPlace with its mark.
+// currentPlace with its mark, and the size and the time of the book's file
+// as it was read (stampFile); without them if the file could not be looked
+// at.
 func (s *Session) savedPlace() common.Place {
-	place := s.currentPlace()
+	return s.markPlace(s.currentPlace())
+}
+
+// markPlace returns a place of the open book with what is saved beside it:
+// its mark, and the size and the time of the book's file; see savedPlace.
+func (s *Session) markPlace(place common.Place) common.Place {
 	place.Mark = placeMark(s.book.parsed, place.Paragraph)
+	if !s.fileTime.IsZero() {
+		place.FileSize = s.fileSize
+		place.FileTime = s.fileTime.UTC().Format(time.RFC3339Nano)
+	}
 	return place
 }
 
@@ -169,8 +225,10 @@ func (s *Session) prepareLibraryBook(b common.BookRecord, width int) (int, commo
 	}
 	s.length = len(s.lines)
 	s.file = BookStoredPath(&s.conf, fileName)
+	s.stampFile(fileName)
 
-	position, place := s.findPlace(b.Place, b.LineLast, b.LineTotal)
+	changed := s.library != nil && s.library.NoteBookFile(b.FilePath, s.fileSize, s.fileTime)
+	position, place := s.restorePlace(b.Place, b.LineLast, b.LineTotal, changed)
 	return position, place, nil
 }
 

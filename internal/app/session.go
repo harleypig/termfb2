@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -64,6 +66,15 @@ type Session struct {
 	// tried is set when a key has moved or tried to move the reader in the
 	// book that is shown (ReaderMoved); see completed.
 	tried bool
+	// fileSize and fileTime are the size and the time of the file of the
+	// book when it was opened (stampFile), saved with its place; lastSaved
+	// is the time of the last file when the session began, which is when it
+	// was saved. placeNotice is told by the next view of the reader, once
+	// (see restorePlace).
+	fileSize    int64
+	fileTime    time.Time
+	lastSaved   time.Time
+	placeNotice string
 
 	// moved is set when the reader moves and cleared when the place is
 	// saved, and movedAt is when it was set: the place is saved while
@@ -98,7 +109,11 @@ type Session struct {
 // book and where it was left. The library shows its times in the local time
 // zone.
 func NewSession(conf *cf.Config) *Session {
-	return &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local, now: time.Now}
+	s := &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local, now: time.Now}
+	if info, err := os.Stat(filepath.Join(conf.Dir(), common.LASTFILE)); err == nil {
+		s.lastSaved = info.ModTime()
+	}
+	return s
 }
 
 // OpenLibrary opens the library and reads it, if the settings have it on;
@@ -150,6 +165,10 @@ type BookView struct {
 	// was read only in part (see DamagedBookError.Notice); empty for a
 	// book that was read to its end.
 	Notice string
+	// PlaceNotice is what the bottom line of the reader says until the next
+	// key: that the place the book opened at is a guess (GuessNotice). It is
+	// in the first view of a book only; empty in every other.
+	PlaceNotice string
 	// Pages is the number of pages the reader shows side by side, 1 or 2,
 	// and PageWidth the width of each in characters, which the lines are
 	// formatted for (PageLayout). The text runs down the first page and on
@@ -177,7 +196,10 @@ func (s *Session) view() BookView {
 		Title:     ReaderTopLine(s.conf.TopLine, s.position, s.length, s.shownRows(), s.book.Info),
 		Pages:     max(s.pages, 1),
 		PageWidth: s.width,
+		// told once
+		PlaceNotice: s.placeNotice,
 	}
+	s.placeNotice = ""
 	if s.book.damage != nil {
 		view.Notice = s.book.damage.Notice()
 	}
