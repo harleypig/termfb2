@@ -199,8 +199,8 @@ func TestManifestAndSpine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(pkg.manifest) != 2 || pkg.manifest["a"] != (manifestItem{"a.xhtml", "application/xhtml+xml"}) ||
-		pkg.manifest["b"] != (manifestItem{"b.xhtml", "text/html"}) {
+	if len(pkg.manifest) != 2 || pkg.manifest["a"] != (manifestItem{href: "a.xhtml", mediaType: "application/xhtml+xml"}) ||
+		pkg.manifest["b"] != (manifestItem{href: "b.xhtml", mediaType: "text/html", properties: "nav"}) {
 		t.Errorf("manifest = %+v", pkg.manifest)
 	}
 	want := []spineItem{{"a", true}, {"b", false}, {"c", false}, {"d", true}}

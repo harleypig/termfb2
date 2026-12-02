@@ -10,6 +10,9 @@ import (
 
 type manifestItem struct {
 	href, mediaType string
+	// properties are those of EPUB 3, in lower case: "nav" marks the
+	// navigation document.
+	properties string
 }
 
 type spineItem struct {
@@ -41,6 +44,9 @@ type opf struct {
 
 	manifest map[string]manifestItem
 	spine    []spineItem
+	// toc is the id of the NCX file the spine names; empty if it names
+	// none.
+	toc string
 }
 
 // clean removes the white space around a value and squeezes it inside.
@@ -86,9 +92,14 @@ func parsePackage(data []byte) (*opf, error) {
 			case "item":
 				if id := attrOf(e, "id"); id != "" {
 					if _, ok := p.manifest[id]; !ok {
-						p.manifest[id] = manifestItem{href: attrOf(e, "href"), mediaType: attrOf(e, "media-type")}
+						p.manifest[id] = manifestItem{
+							href: attrOf(e, "href"), mediaType: attrOf(e, "media-type"),
+							properties: strings.ToLower(attrOf(e, "properties")),
+						}
 					}
 				}
+			case "spine":
+				p.toc = strings.TrimSpace(attrOf(e, "toc"))
 			case "itemref":
 				p.spine = append(p.spine, spineItem{
 					idref:  attrOf(e, "idref"),
