@@ -385,26 +385,6 @@ func newTagLibrary(t *testing.T) *tagLibrary {
 	}
 }
 
-// tagGoneMark and tagGoneStatus are what the table shows of the second book
-// of newTagLibrary, whose file is gone (#37): the mark in front of the number
-// of its row, and what the bottom line puts in front of the text of a cell.
-// On Windows its path has a name the system does not take, which is not a
-// file that does not exist: the program marks only a file that the system
-// says does not exist, so that row has no mark there.
-func tagGoneMark() string {
-	if onWindows {
-		return ""
-	}
-	return libMarkGone
-}
-
-func tagGoneStatus() string {
-	if onWindows {
-		return ""
-	}
-	return libStatusGone
-}
-
 // The titles of the library of newTagLibrary as a table that is wide enough
 // shows them, in its order.
 func tagLibraryTitles() string {
@@ -432,8 +412,10 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 	for i, want := range [][]string{
 		// the open book fits the window: 100%, as in its title (issue #112)
 		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "100%", tagOpenSequenceShown, tagOpenGenre},
-		// the books of rows 2 and 3 have no file (see tagGoneMark)
-		{tagGoneMark() + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
+		// the books of rows 2 and 3 have no file; on Windows the name of
+		// the file of row 2 is one the system rejects, which is gone too
+		// (#152)
+		{libMarkGone + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
 		{libMarkGone + "3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
 		{"4", "Plain, Carl", "Plain", "1%", "", "prose"},
 	} {
@@ -693,7 +675,7 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	status(tagOpenTitle)
 	// the books of the next two rows have no file
 	s.Press("Down")
-	status(tagGoneStatus() + tagGoneTitle)
+	status(libStatusGone + tagGoneTitle)
 
 	// a text that is wider than the line
 	s.Press("Down")
@@ -704,16 +686,16 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	}
 
 	s.Press("Up", "Left")
-	status(tagGoneStatus() + tagGoneAuthor)
+	status(libStatusGone + tagGoneAuthor)
 	s.Press("Right", "Right", "Right")
-	status(tagGoneStatus() + tagGoneSequence)
+	status(libStatusGone + tagGoneSequence)
 	s.Press("Right")
-	status(tagGoneStatus() + tagGoneGenre)
+	status(libStatusGone + tagGoneGenre)
 	// a path is as long as the temporary directory makes it: the line
 	// leaves out as many of its directories as it takes for its 78
 	// characters
 	s.Press("Right", "Right", "Right")
-	status(libPathStatus(tagGoneStatus()+lib.Gone, 78))
+	status(libPathStatus(libStatusGone+lib.Gone, 78))
 	s.Press("Up")
 	status(libPathStatus(lib.Open, 78))
 
