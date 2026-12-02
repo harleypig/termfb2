@@ -480,12 +480,18 @@ func TestRunEndWithTheLibraryReadOnly(t *testing.T) {
 		t.Skip("a directory cannot be made read-only here")
 	}
 	for _, test := range []struct {
-		name string
-		move bool
-		code int
+		name    string
+		records int
+		move    bool
+		code    int
 	}{
-		{"book left where it was", false, 0},
-		{"book moved", true, exitError},
+		{"book left where it was", 1, false, 0},
+		{"book moved", 1, true, exitError},
+		// The two cannot be merged when the library opens, nor one of them
+		// moved when the book is saved: two messages, and no failure in
+		// either (issue #152).
+		{"two records, book left where it was", 2, false, 0},
+		{"two records, book moved", 2, true, exitError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -533,6 +539,16 @@ func TestRunEndWithTheLibraryReadOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 			testsupport.WriteFile(t, records[0], data)
+			if test.records == 2 {
+				// a second record of the file under another such name
+				rec["Id"] = "second-record"
+				rec["FilePath"] = filepath.Dir(stored) + string(filepath.Separator) + "." +
+					string(filepath.Separator) + "." + string(filepath.Separator) + filepath.Base(stored)
+				if data, err = json.Marshal(rec); err != nil {
+					t.Fatal(err)
+				}
+				testsupport.WriteFile(t, filepath.Join(libDir, "second-record.json"), data)
+			}
 
 			if err := os.Chmod(libDir, 0o555); err != nil {
 				t.Fatal(err)
@@ -546,6 +562,9 @@ func TestRunEndWithTheLibraryReadOnly(t *testing.T) {
 			}
 			if !strings.Contains(out.String(), "cannot move the library record of") {
 				t.Errorf("standard error = %q, want the record that was not moved told", out.String())
+			}
+			if test.records == 2 && !strings.Contains(out.String(), "cannot merge the library records of") {
+				t.Errorf("standard error = %q, want the records that were not merged told", out.String())
 			}
 		})
 	}

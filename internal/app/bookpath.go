@@ -192,9 +192,9 @@ func (s *Session) tidyLibrary() error {
 
 // TidyLibraryError is a record of the library that could not be moved to the
 // stored name of its book, or merged with the other records of the book,
-// when the library was opened (tidyLibrary). It is told, and is no failure
-// of the run: the record is used under its old name, and the next start
-// tries again.
+// when the library was opened (tidyLibrary) or the book saved
+// (libraryRecordKey). It is told, and is no failure of the run: the record
+// is used under its old name, and the next start tries again.
 type TidyLibraryError struct {
 	// Err is the error of db.FileDb.MergeBooks.
 	Err error
@@ -225,8 +225,8 @@ func libraryKey(goos string, conf *cf.Config, name string) string {
 // is moved to the stored name first, so that it is updated and no second
 // record for the same book appears.
 //
-// If the record cannot be moved, its old key is returned with the error, so
-// that the progress can still be saved in it.
+// If the record cannot be moved, its old key is returned with a
+// *TidyLibraryError, so that the progress can still be saved in it.
 func (s *Session) libraryRecordKey(name string) (string, error) {
 	stored := BookStoredPath(&s.conf, name)
 	b, found := s.libraryRecord(name)
@@ -235,7 +235,7 @@ func (s *Session) libraryRecordKey(name string) (string, error) {
 	}
 
 	if err := s.library.MergeBooks([]string{b.FilePath}, stored); err != nil {
-		return b.FilePath, err
+		return b.FilePath, &TidyLibraryError{Err: err}
 	}
 
 	return stored, nil

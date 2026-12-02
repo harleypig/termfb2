@@ -293,13 +293,16 @@ func TestLibraryRecord(t *testing.T) {
 	})
 
 	// A record that cannot be moved keeps its old key, which is returned
-	// with the error, so the progress is saved in it.
+	// with the error, so the progress is saved in it. The error is a
+	// *TidyLibraryError, no failure of the run, as when the library opens.
 	t.Run("record cannot be moved", func(t *testing.T) {
 		moveErr := errors.New("library is read-only")
 		db := &fakeDb{books: library, mergeErr: moveErr}
 		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
-		if key, err := s.libraryRecordKey("relative.fb2"); key != "relative.fb2" || !errors.Is(err, moveErr) {
-			t.Errorf("libraryRecordKey = %q, %v; want the old key and %v", key, err, moveErr)
+		key, err := s.libraryRecordKey("relative.fb2")
+		var tidy *TidyLibraryError
+		if key != "relative.fb2" || !errors.Is(err, moveErr) || !errors.As(err, &tidy) {
+			t.Errorf("libraryRecordKey = %q, %v; want the old key and %v as a *TidyLibraryError", key, err, moveErr)
 		}
 	})
 }
