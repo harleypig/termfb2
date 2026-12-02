@@ -8,8 +8,9 @@ import (
 )
 
 // recordBook saves the current book and its reading position (the stored
-// name, the line it is read at of its number of lines, and whether it is at
-// its end, see atEnd) to the library,
+// name, the line it is read at of its number of lines, whether its last line
+// is on the screen, and whether it is completed, see completed) to the
+// library,
 // adding the book if the library does not have it yet. It does nothing if
 // the library is off or no book is open.
 //
@@ -29,15 +30,20 @@ func (s *Session) recordBook() error {
 	brec := BookRecordFromInfo(s.book.Info)
 	key, keyErr := s.libraryRecordKey(s.file)
 
-	return JoinErrors(keyErr, s.library.UpdateBookInDb(key, s.position, s.length, s.atEnd(), &brec))
+	lastShown := common.LastLineShown(s.position, s.length, s.rows)
+	if saver, ok := s.library.(common.PlaceSaver); ok {
+		return JoinErrors(keyErr, saver.SaveBookPlace(key, s.position, s.length, lastShown, s.completed(), &brec))
+	}
+	return JoinErrors(keyErr, s.library.UpdateBookInDb(key, s.position, s.length, s.completed(), &brec))
 }
 
-// atEnd tells whether the book is at its end for the save: the reader
+// completed tells whether the book is completed for the save: the reader
 // shows its last line (common.LastLineShown). A book that fits the reader
-// shows it as soon as it is opened at its first line; it is at its end only
-// once a key has moved or tried to move in it (Session.ReaderMoved), so
-// that opening it and leaving does not complete it.
-func (s *Session) atEnd() bool {
+// shows it as soon as it is opened at its first line, and is read to its end
+// then, as the title says; it is completed only once a key has moved or
+// tried to move in it (Session.ReaderMoved), so that opening it and leaving
+// does not complete it.
+func (s *Session) completed() bool {
 	return common.LastLineShown(s.position, s.length, s.rows) && (s.position > 0 || s.tried)
 }
 

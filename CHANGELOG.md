@@ -66,6 +66,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Library: Ctrl+Home and Ctrl+End go to the first and the last row; the wheel moves the selection; F2 closes the library; Left and Right choose the answer of the remove question
 - [*] The usage line names `-o`
 - [*] The question about removing a book shows a title of Chinese or other wide characters whole; with `RUNEWIDTH_EASTASIAN=1` the text of a book is laid out as wide as the screen counts it, not cut at the frame
+- [*] Library: a book that fits the window shows 100% in "Done" as soon as it is open, as the title does; it is still completed only once a key has moved or tried to move in it
 
 ## 0.7 (2022-09-08)
 

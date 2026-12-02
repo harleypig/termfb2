@@ -118,6 +118,26 @@ func TestBeforeTheLastPage(t *testing.T) {
 	}
 }
 
+// A book longer than the window, opened at its first line and left, is not
+// at its end and not completed.
+func TestLongBookOpenedAndLeft(t *testing.T) {
+	const rows = 5
+	s, view := startRows(t, t.TempDir(), sampleBookPath(t), rows)
+	if view.Position != 0 || percentOf(view.Title) == "[100%]" {
+		t.Errorf("view = %+v, want line 0 below 100%%", view)
+	}
+	if err := s.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	b := record(t, s)
+	if b.Completed != "" || b.AtEnd || b.LineLast != 0 {
+		t.Errorf("record = %+v, want line 0, not at the end", b)
+	}
+	if got, want := GetBookColumnText(b, 2, time.UTC), percentOf(view.Title); "["+got+"]" != want {
+		t.Errorf("Done = %q, want %s as in the title", got, want)
+	}
+}
+
 // A book saved at its last page opens again at the same line at the top,
 // whether from the last file or from the library, and shows 100%.
 func TestReopenAtTheLastPage(t *testing.T) {
@@ -153,21 +173,42 @@ func TestReopenAtTheLastPage(t *testing.T) {
 }
 
 // A book that fits the window is at its end as soon as it is open: the
-// title shows 100%. It is completed only once a key has moved, or tried to
-// move, in it; opening it and leaving does not complete it.
+// title shows 100%, and so does "Done" in the library. It is completed only
+// once a key has moved, or tried to move, in it; opening it and leaving does
+// not complete it.
 func TestBookThatFitsTheWindow(t *testing.T) {
-	t.Run("opened and left", func(t *testing.T) {
-		s, view := startRows(t, t.TempDir(), sampleBookPath(t), 1000)
-		if percentOf(view.Title) != "[100%]" || view.Position != 0 {
-			t.Errorf("view = %+v, want line 0 at 100%%", view)
-		}
-		if err := s.Finish(); err != nil {
-			t.Fatal(err)
-		}
-		if b := record(t, s); b.Completed != "" || b.AtEnd {
-			t.Errorf("record = %+v, want it not completed", b)
-		}
-	})
+	untouched := []struct {
+		name string
+		// save saves the place without a key that moves
+		save func(t *testing.T, s *Session)
+	}{
+		{"opened and left", func(t *testing.T, s *Session) {
+			if err := s.Finish(); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"opened and F2", func(_ *testing.T, s *Session) {
+			if got := s.ReaderKey(KeyF2); got != ReaderKeyLibrary {
+				t.Fatalf("F2 = %v, want the library", got)
+			}
+		}},
+	}
+	for _, tt := range untouched {
+		t.Run(tt.name, func(t *testing.T) {
+			s, view := startRows(t, t.TempDir(), sampleBookPath(t), 1000)
+			if percentOf(view.Title) != "[100%]" || view.Position != 0 {
+				t.Errorf("view = %+v, want line 0 at 100%%", view)
+			}
+			tt.save(t, s)
+			b := record(t, s)
+			if b.Completed != "" || !b.AtEnd || b.LineLast != 0 {
+				t.Errorf("record = %+v, want line 0, at the end and not completed", b)
+			}
+			if got := GetBookColumnText(b, 2, time.UTC); got != "100%" {
+				t.Errorf("Done = %q, want 100%% as in the title", got)
+			}
+		})
+	}
 
 	t.Run("a key tried to move", func(t *testing.T) {
 		s, view := startRows(t, t.TempDir(), sampleBookPath(t), 1000)

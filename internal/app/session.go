@@ -51,7 +51,7 @@ type Session struct {
 	// last line is on the screen.
 	rows int
 	// tried is set when a key has moved or tried to move the reader in the
-	// book that is shown (ReaderMoved); see atEnd.
+	// book that is shown (ReaderMoved); see completed.
 	tried bool
 
 	// moved is set when the reader moves and cleared when the place is
