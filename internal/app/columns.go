@@ -137,13 +137,17 @@ func GetBookColumnEnd(book common.BookRecord, col int) string {
 const shortTimeLayout = "2006-01-02 15:04"
 
 // shortTime returns a saved time as the library shows it: the date and the
-// time to the minute, in zone. An empty time is empty. A time that cannot be
+// time to the minute, in zone; a nil zone is the local one, as a Session
+// that is a zero value has it. An empty time is empty. A time that cannot be
 // read is shown as it is saved, as the sort keeps it (see compareTimes in
 // the db package).
 func shortTime(saved string, zone *time.Location) string {
 	at, err := time.Parse(time.RFC3339, saved)
 	if err != nil {
 		return saved
+	}
+	if zone == nil {
+		zone = time.Local
 	}
 
 	return at.In(zone).Format(shortTimeLayout)
