@@ -16,12 +16,11 @@ import (
 // line that is at the top of the reader. The book is walked from its first
 // line to its last and back, one line at a time.
 func TestReaderTitleFollowsEveryLine(t *testing.T) {
-	// 82 columns: at this width english.fb2 has no line that is too wide
-	// (#49), and 33 lines as in the 80 column terminal.
+	// 82 columns: english.fb2 has 32 lines at this width.
 	r := openReader(t, "english.fb2", readerOptions{Cols: 82, Rows: 24})
 	total := len(r.Lines)
-	if total != 33 {
-		t.Fatalf("the book has %d lines, want 33", total)
+	if total != 32 {
+		t.Fatalf("the book has %d lines, want 32", total)
 	}
 
 	// The numbers are worked out here, not taken from the program: the
@@ -51,11 +50,11 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 
 	// A few of them in plain text, as a reader sees them.
 	for line, title := range map[int]string{
-		0:  "[3%] [1/33] J.Doe - The Golden Sample",
-		1:  "[6%] [2/33] J.Doe - The Golden Sample",
-		16: "[51%] [17/33] J.Doe - The Golden Sample",
-		31: "[96%] [32/33] J.Doe - The Golden Sample",
-		32: "[100%] [33/33] J.Doe - The Golden Sample",
+		0:  "[3%] [1/32] J.Doe - The Golden Sample",
+		1:  "[6%] [2/32] J.Doe - The Golden Sample",
+		16: "[53%] [17/32] J.Doe - The Golden Sample",
+		30: "[96%] [31/32] J.Doe - The Golden Sample",
+		31: "[100%] [32/32] J.Doe - The Golden Sample",
 	} {
 		if want(line) != title {
 			t.Errorf("the test expects %q for line %d, want %q", want(line), line+1, title)
@@ -66,34 +65,54 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 // The first line is [1/total]; only the last line is [100%].
 func TestReaderTitleAtTheFirstAndTheLastLine(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
+	if len(r.Lines) != longSampleLines {
+		t.Fatalf("the book has %d lines, want %d", len(r.Lines), longSampleLines)
+	}
+	const book = " J.Doe - The Long Sample"
+	last := longSampleLines - 1
 
-	r.WaitTitle("[0%] [1/121] J.Doe - The Long Sample")
+	first := position(0, longSampleLines)
+	if !strings.HasPrefix(first, "[0%] [1/") {
+		t.Fatalf("the first line is %q, want it at 0%%", first)
+	}
+	r.WaitTitle(first + book)
 
 	r.Press("End", "PageDown")
-	r.WaitTitle("[100%] [121/121] J.Doe - The Long Sample")
+	end := position(last, longSampleLines)
+	if !strings.HasPrefix(end, "[100%] ") {
+		t.Fatalf("the last line is %q, want it at 100%%", end)
+	}
+	r.WaitTitle(end + book)
 	r.WaitAt(r.Last())
 
 	// one line before the end is not the end
 	r.Press("Up")
-	r.WaitTitle("[99%] [120/121] J.Doe - The Long Sample")
+	before := position(last-1, longSampleLines)
+	if !strings.HasPrefix(before, "[99%] ") {
+		t.Fatalf("the line before the last is %q, want it at 99%%", before)
+	}
+	r.WaitTitle(before + book)
 
 	r.Press("Home")
-	r.WaitTitle("[0%] [1/121] J.Doe - The Long Sample")
+	r.WaitTitle(first + book)
 	r.WaitAt(0)
 }
 
 // The title after a page key is the one of the new first line, too.
 func TestReaderTitleAfterPageKeys(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
+	if len(r.Lines) != longSampleLines {
+		t.Fatalf("the book has %d lines, want %d", len(r.Lines), longSampleLines)
+	}
 
 	r.Press("PageDown")
-	r.WaitTitle("[18%] [22/121]")
+	r.WaitTitle(position(21, longSampleLines))
 	r.WaitAt(21)
 	r.Press("Space")
-	r.WaitTitle("[35%] [43/121]")
+	r.WaitTitle(position(42, longSampleLines))
 	r.WaitAt(42)
 	r.Press("PageUp")
-	r.WaitTitle("[18%] [22/121]")
+	r.WaitTitle(position(21, longSampleLines))
 	r.WaitAt(21)
 }
 

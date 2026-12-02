@@ -35,7 +35,7 @@ func TestSavedLastFileAndLibraryRecord(t *testing.T) {
 	s := Start(t, Options{Dir: dir}, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down", "Down")
-	s.WaitTitle("[12%] [4/33]")
+	s.WaitTitle(position(3, goldenLines))
 	if code := s.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
@@ -46,7 +46,7 @@ func TestSavedLastFileAndLibraryRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := book + "\n3\n33\n"; string(data) != want {
+	if want := fmt.Sprintf("%s\n3\n%d\n", book, goldenLines); string(data) != want {
 		t.Errorf("last file = %q, want %q", data, want)
 	}
 
@@ -54,7 +54,7 @@ func TestSavedLastFileAndLibraryRecord(t *testing.T) {
 	// book.
 	record := OnlySavedRecord(t, s.ConfDir)
 	want := SavedRecord{
-		FilePath: book, LineLast: 3, LineTotal: 33,
+		FilePath: book, LineLast: 3, LineTotal: goldenLines,
 		FirstName: "Jane", LastName: "Doe", Title: "The Golden Sample",
 		Sequence: "Samples", Language: "en", Genre: "sf_history",
 		// compared apart
@@ -94,7 +94,7 @@ func TestSavedWithTheLibraryOff(t *testing.T) {
 	// F2 does nothing: the next key still goes to the reader, and no
 	// library is on the screen.
 	s.Press("F2", "Down", "Down")
-	screen := strings.Join(s.WaitTitle("[9%] [3/33] J.Doe - The Golden Sample"), "\n")
+	screen := strings.Join(s.WaitTitle(goldenTitle(2)), "\n")
 	if strings.Contains(screen, "Book list") || strings.Contains(screen, "FilePath") {
 		t.Errorf("F2 opened the library although it is off:\n%s", screen)
 	}
@@ -105,8 +105,8 @@ func TestSavedWithTheLibraryOff(t *testing.T) {
 	if stderr := s.Stderr(); stderr != "" {
 		t.Errorf("standard error is not empty:\n%s", stderr)
 	}
-	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 2/33", gotBook, line, total, book)
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 2/%d", gotBook, line, total, book, goldenLines)
 	}
 	if records := s.LibraryRecords(); len(records) != 0 {
 		t.Errorf("library records = %v, want none: the library is off", records)
@@ -115,7 +115,7 @@ func TestSavedWithTheLibraryOff(t *testing.T) {
 
 	// The last file alone brings the reader back to the line.
 	again := Start(t, Options{Dir: dir, ConfDir: confDir})
-	again.WaitTitle("[9%] [3/33] J.Doe - The Golden Sample")
+	again.WaitTitle(goldenTitle(2))
 	if code := again.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
@@ -130,7 +130,7 @@ func TestSavedWithTheLibraryOffKeepsAnOldLibrary(t *testing.T) {
 	first := Start(t, Options{Dir: dir}, book)
 	first.WaitTitle(sampleTitle)
 	first.Press("Down")
-	first.WaitTitle("[2/33]")
+	first.WaitTitle(goldenPosition(1))
 	if code := first.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
@@ -138,9 +138,9 @@ func TestSavedWithTheLibraryOffKeepsAnOldLibrary(t *testing.T) {
 
 	PutFile(t, filepath.Join(first.ConfDir, "termfb2.conf"), []byte("useDb = 0\n"))
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
-	second.WaitTitle("[2/33]")
+	second.WaitTitle(goldenPosition(1))
 	second.Press("Down", "Down")
-	second.WaitTitle("[4/33]")
+	second.WaitTitle(goldenPosition(3))
 	if code := second.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
@@ -162,35 +162,35 @@ func TestSavedCompletedIsSetAtTheLastLine(t *testing.T) {
 	first := Start(t, Options{Dir: dir}, book)
 	first.WaitTitle(sampleTitle)
 	first.Press("PageDown")
-	first.WaitTitle("[22/33]")
+	first.WaitTitle(goldenPosition(21))
 	if code := first.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	if record := OnlySavedRecord(t, first.ConfDir); record.Completed != "" {
-		t.Errorf("Completed = %q at line 22 of 33, want it empty", record.Completed)
+		t.Errorf("Completed = %q at line 22 of %d, want it empty", record.Completed, goldenLines)
 	}
 
 	// Read to the last line.
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
-	second.WaitTitle("[22/33]")
+	second.WaitTitle(goldenPosition(21))
 	// End shows the last page (#112); Page Down puts the last line at the top
 	second.Press("End", "PageDown")
-	second.WaitTitle("[100%] [33/33] J.Doe - The Golden Sample")
+	second.WaitTitle(goldenTitle(goldenLines - 1))
 	if code := second.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	record := OnlySavedRecord(t, first.ConfDir)
-	if record.LineLast != 32 || record.LineTotal != 33 {
-		t.Errorf("library record is at %d/%d, want 32/33", record.LineLast, record.LineTotal)
+	if record.LineLast != goldenLines-1 || record.LineTotal != goldenLines {
+		t.Errorf("library record is at %d/%d, want %d/%d", record.LineLast, record.LineTotal, goldenLines-1, goldenLines)
 	}
 	expectRecentTime(t, "Completed", record.Completed, started)
 	completed := record.Completed
 
 	// Reading it again does not change when it was completed.
 	third := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
-	third.WaitTitle("[33/33]")
+	third.WaitTitle(goldenPosition(goldenLines - 1))
 	third.Press("Home")
-	third.WaitTitle("[1/33]")
+	third.WaitTitle(goldenPosition(0))
 	if code := third.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
@@ -208,14 +208,14 @@ func TestSavedCompletedIsSetOnTheFirstRun(t *testing.T) {
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle(sampleTitle)
 	s.Press("End", "PageDown")
-	s.WaitTitle("[100%] [33/33] J.Doe - The Golden Sample")
+	s.WaitTitle(goldenTitle(goldenLines - 1))
 	if code := s.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 
 	record := OnlySavedRecord(t, s.ConfDir)
-	if record.LineLast != 32 || record.LineTotal != 33 {
-		t.Errorf("library record is at %d/%d, want 32/33", record.LineLast, record.LineTotal)
+	if record.LineLast != goldenLines-1 || record.LineTotal != goldenLines {
+		t.Errorf("library record is at %d/%d, want %d/%d", record.LineLast, record.LineTotal, goldenLines-1, goldenLines)
 	}
 	expectRecentTime(t, "Completed", record.Completed, started)
 }
@@ -243,9 +243,9 @@ func TestSavedOtherSpellingOfThePathIsTheSameBook(t *testing.T) {
 	}
 	for i, spelling := range spellings {
 		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}}, spelling.line)
-		s.WaitTitle(fmt.Sprintf("[%d/33] J.Doe - The Golden Sample", i+1))
+		s.WaitTitle(goldenPosition(i) + " J.Doe - The Golden Sample")
 		s.Press("Down")
-		s.WaitTitle(fmt.Sprintf("[%d/33]", i+2))
+		s.WaitTitle(goldenPosition(i + 1))
 		if code := s.Quit(); code != 0 {
 			t.Fatalf("%s: exit code = %d, want 0", spelling.name, code)
 		}
@@ -288,27 +288,32 @@ func expectScaled(t *testing.T, s *Session, savedLine, savedTotal int) (line, to
 }
 
 func TestSavedPositionAtAnotherWidth(t *testing.T) {
+	// The place the book is left at in the 80 column terminal. Scaled to
+	// the lines of the book at 40 columns it is the same line of the book,
+	// which the test sees.
+	const savedPlace, savedText = 3, "A short epigraph."
+
 	t.Run("the last book", func(t *testing.T) {
 		dir := t.TempDir()
 		book := Book(t, dir, "english.fb2")
 
 		wide := Start(t, Options{Dir: dir}, book)
 		wide.WaitTitle(sampleTitle)
-		wide.Press("Down", "Down", "Down", "Down", "Down")
-		wide.WaitTitle("[6/33]")
-		if got := strings.TrimSpace(wide.Text()[0]); got != "Chapter One" {
-			t.Fatalf("line 6 of the book at 80 columns = %q, want \"Chapter One\"", got)
+		wide.Press("Down", "Down", "Down")
+		wide.WaitTitle(goldenPosition(savedPlace))
+		if got := strings.TrimSpace(wide.Text()[0]); got != savedText {
+			t.Fatalf("line %d of the book at 80 columns = %q, want %q", savedPlace+1, got, savedText)
 		}
 		if code := wide.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}
 
 		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24})
-		narrow.WaitTitle("/46]")
-		line, total := expectScaled(t, narrow, 5, 33)
-		// In this book the place is exactly the same heading.
-		if got := strings.TrimSpace(narrow.Text()[0]); got != "Chapter One" {
-			t.Errorf("first line of text at 40 columns = %q, want the line the book was left at, \"Chapter One\"", got)
+		narrow.WaitTitle("/44]")
+		line, total := expectScaled(t, narrow, savedPlace, goldenLines)
+		// In this book the place is exactly the same line.
+		if got := strings.TrimSpace(narrow.Text()[0]); got != savedText {
+			t.Errorf("first line of text at 40 columns = %q, want the line the book was left at, %q", got, savedText)
 		}
 
 		// What is saved now is the position in the book as it is now.
@@ -330,8 +335,8 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 
 		wide := Start(t, Options{Dir: dir}, book)
 		wide.WaitTitle(sampleTitle)
-		wide.Press("Down", "Down", "Down", "Down", "Down")
-		wide.WaitTitle("[6/33]")
+		wide.Press("Down", "Down", "Down")
+		wide.WaitTitle(goldenPosition(savedPlace))
 		if code := wide.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}
@@ -348,10 +353,10 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 		}
 
 		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24}, book)
-		narrow.WaitTitle("/46]")
-		expectScaled(t, narrow, 5, 33)
-		if got := strings.TrimSpace(narrow.Text()[0]); got != "Chapter One" {
-			t.Errorf("first line of text at 40 columns = %q, want the line the book was left at, \"Chapter One\"", got)
+		narrow.WaitTitle("/44]")
+		expectScaled(t, narrow, savedPlace, goldenLines)
+		if got := strings.TrimSpace(narrow.Text()[0]); got != savedText {
+			t.Errorf("first line of text at 40 columns = %q, want the line the book was left at, %q", got, savedText)
 		}
 		if code := narrow.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
@@ -365,13 +370,13 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 		wide := Start(t, Options{Dir: dir}, book)
 		wide.WaitTitle(sampleTitle)
 		wide.Press("End", "PageDown")
-		wide.WaitTitle("[33/33]")
+		wide.WaitTitle(goldenPosition(goldenLines - 1))
 		if code := wide.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}
 
 		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24})
-		narrow.WaitTitle("[100%] [46/46]")
+		narrow.WaitTitle("[100%] [44/44]")
 		if code := narrow.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}
@@ -397,11 +402,11 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down")
-	s.WaitTitle("[3/33]")
+	s.WaitTitle(goldenPosition(2))
 	s.Press("F2")
 	s.WaitTitle("Book list []")
 	s.Press("Escape")
-	s.WaitTitle("[3/33] J.Doe - The Golden Sample")
+	s.WaitTitle(goldenPosition(2) + " J.Doe - The Golden Sample")
 
 	// The failed save is reported at exit.
 	if code := s.Quit(); code != 1 {
@@ -417,11 +422,11 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 	}
 
 	// What could be saved was saved: the last file brings the reader back.
-	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 2/33", gotBook, line, total, book)
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 2 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 2/%d", gotBook, line, total, book, goldenLines)
 	}
 	again := Start(t, Options{Dir: dir, ConfDir: confDir})
-	again.WaitTitle("[3/33] J.Doe - The Golden Sample")
+	again.WaitTitle(goldenPosition(2) + " J.Doe - The Golden Sample")
 	if code := again.Quit(); code != 1 {
 		t.Errorf("exit code of the second run = %d, want 1: the library still cannot be written", code)
 	}
@@ -445,7 +450,7 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down")
-	s.WaitTitle("[3/33]")
+	s.WaitTitle(goldenPosition(2))
 
 	if code := s.Quit(); code != 1 {
 		t.Errorf("exit code = %d, want 1: the last book was not saved", code)
@@ -460,7 +465,7 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 	}
 
 	// What could be saved was saved: the library has the position.
-	if record := OnlySavedRecord(t, confDir); record.FilePath != book || record.LineLast != 2 || record.LineTotal != 33 {
-		t.Errorf("library record = %q %d/%d, want %q 2/33", record.FilePath, record.LineLast, record.LineTotal, book)
+	if record := OnlySavedRecord(t, confDir); record.FilePath != book || record.LineLast != 2 || record.LineTotal != goldenLines {
+		t.Errorf("library record = %q %d/%d, want %q 2/%d", record.FilePath, record.LineLast, record.LineTotal, book, goldenLines)
 	}
 }

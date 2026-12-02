@@ -47,11 +47,11 @@ type bookOptions struct {
 }
 
 // The book most tests read: longBookParagraphs paragraphs that fit into one
-// line at any width, after the empty line every section starts with. A place
-// in it is easy to see and several pages fit.
+// line at any width. Its section begins the book, so no empty line is shown
+// for it. A place in it is easy to see and several pages fit.
 const (
 	longBookParagraphs = 120
-	longBookLines      = longBookParagraphs + 1
+	longBookLines      = longBookParagraphs
 )
 
 // shown is a display that shows a book, as Run starts it, together with what

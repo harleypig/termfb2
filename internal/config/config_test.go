@@ -24,6 +24,11 @@ func TestMain(m *testing.M) {
 	testHome = dir
 	os.Setenv("HOME", dir)
 	os.Setenv("USERPROFILE", dir)
+	// a new installation goes to the system's directories: these, not the
+	// ones of the user who runs the tests
+	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+		os.Setenv(name, filepath.Join(dir, "system", name))
+	}
 
 	code := m.Run()
 	os.RemoveAll(dir)
@@ -41,7 +46,7 @@ func writeConfig(t *testing.T, dir, content string) {
 }
 
 func TestReadOptionsDefaults(t *testing.T) {
-	conf := &Config{confPath: t.TempDir()}
+	conf := &Config{settingsPath: t.TempDir()}
 	conf.readOptions()
 
 	if !conf.UseDb {
@@ -89,9 +94,9 @@ func TestReadOptions(t *testing.T) {
 			want{useDb: true, justify: true},
 		},
 		{
-			"unrecognised boolean is false",
+			"unrecognised boolean keeps the default",
 			"useDb = yes\njustify = yes\n",
-			want{useDb: false, justify: false},
+			defaults,
 		},
 		{
 			"comments, unknown keys and malformed lines are ignored",
@@ -119,7 +124,7 @@ func TestReadOptions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeConfig(t, dir, tt.content)
-			conf := &Config{confPath: dir}
+			conf := &Config{settingsPath: dir}
 			conf.readOptions()
 
 			got := want{conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor}
@@ -632,20 +637,20 @@ func TestInitConfigProblems(t *testing.T) {
 			"value that is not on or off",
 			"justify = yes\nuseDb = 2\nuseDb =\n",
 			[]string{
-				`1: justify = "yes" is not on or off; use 1, on or true, or 0, off or false. It is read as off`,
-				`2: useDb = "2" is not on or off; use 1, on or true, or 0, off or false. It is read as off`,
-				`3: useDb = "" is not on or off; use 1, on or true, or 0, off or false. It is read as off`,
+				`1: justify = "yes" is not on or off; use 1, on or true, or 0, off or false. It stays off`,
+				`2: useDb = "2" is not on or off; use 1, on or true, or 0, off or false. It stays on`,
+				`3: useDb = "" is not on or off; use 1, on or true, or 0, off or false. It stays on`,
 			},
 		},
 		{
 			"value that is not a colour",
 			"textColor = purple\nbackColor = bold red+underline\nbackColor = red ++ blinking\ntextColor = +\n",
 			[]string{
-				`1: textColor: "purple" is not a colour, bold, bright, underline or reverse, so it is left out`,
+				`1: textColor: "purple" is not a colour, bold, bright, underline or reverse; textColor stays as it was`,
 				`2: backColor: "bold red" is not a colour, bold, bright, underline or reverse, so it is left out` +
 					` (only one of +, | and space separates the words of a value)`,
 				`3: backColor: "blinking" is not a colour, bold, bright, underline or reverse, so it is left out`,
-				`4: textColor = "+" names no colour; it is read as the terminal's own colour`,
+				`4: textColor = "+" names no colour; textColor stays as it was`,
 			},
 		},
 		{
@@ -680,14 +685,14 @@ func TestInitConfigProblems(t *testing.T) {
 	}
 }
 
-// A bad value is told about, and read as it was before.
+// A bad value is told about; the option keeps what it had.
 func TestInitConfigProblemsKeepTheValues(t *testing.T) {
 	dir := t.TempDir()
 	writeConfig(t, dir, "useDb = yes\njustify = 1\ntextColor = purple red\nbackColor = nothing\nnoSuchOption = 1\n")
 
 	conf := mustInitConfigIn(t, dir)
-	if conf.UseDb || !conf.Justify || conf.TextColor != (Colour{Name: ColourRed}) || conf.BackColor != (Colour{}) {
-		t.Errorf("options = useDb %v, justify %v, text %+v, back %+v; want false, true, red and the terminal's own colour",
+	if !conf.UseDb || !conf.Justify || conf.TextColor != (Colour{Name: ColourRed}) || conf.BackColor != (Colour{}) {
+		t.Errorf("options = useDb %v, justify %v, text %+v, back %+v; want true, true, red and the terminal's own colour",
 			conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor)
 	}
 	if n := len(conf.Problems()); n != 4 {
@@ -796,10 +801,11 @@ func TestSetOption(t *testing.T) {
 		{"unknown option", []string{"justfy=1"}, fromFile,
 			`unknown option "justfy"; the options are useDb, textColor, backColor and justify`},
 		{"value that is not on or off", []string{"useDb=no"}, fromFile,
-			`useDb = "no" is not on or off; use 1, on or true, or 0, off or false. It is read as off`},
+			`useDb = "no" is not on or off; use 1, on or true, or 0, off or false`},
 		{"two words that are not colours", []string{"textColor=pink+blinking"}, fromFile,
-			`textColor: "pink" is not a colour, bold, bright, underline or reverse, so it is left out; ` +
-				`textColor: "blinking" is not a colour, bold, bright, underline or reverse, so it is left out`},
+			`textColor: "pink" is not a colour, bold, bright, underline or reverse; ` +
+				`textColor: "blinking" is not a colour, bold, bright, underline or reverse`},
+		{"no colour", []string{"backColor=+"}, fromFile, `backColor = "+" names no colour`},
 		{"no =", []string{"justify"}, fromFile,
 			`"justify" is not an option: an option is name=value`},
 		{"empty", []string{""}, fromFile, `"" is not an option: an option is name=value`},
@@ -830,6 +836,83 @@ func TestSetOption(t *testing.T) {
 			}
 			if len(conf.Problems()) != 0 {
 				t.Errorf("problems %v, want none: the file has none", conf.Problems())
+			}
+		})
+	}
+}
+
+// A file that starts with a byte order mark, as some editors on Windows
+// write one, is read as without it.
+func TestInitConfigByteOrderMark(t *testing.T) {
+	for name, content := range map[string]string{
+		"without a mark": "useDb = 0\njustify = 1\n",
+		"with a mark":    "\ufeffuseDb = 0\njustify = 1\n",
+		"mark and CRLF":  "\ufeffuseDb = 0\r\njustify = 1\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, content)
+			conf := mustInitConfigIn(t, dir)
+			if conf.UseDb || !conf.Justify {
+				t.Errorf("useDb %v, justify %v; want false and true", conf.UseDb, conf.Justify)
+			}
+			if p := conf.Problems(); len(p) != 0 {
+				t.Errorf("problems %v, want none", p)
+			}
+		})
+	}
+
+	// only at the start of the file
+	dir := t.TempDir()
+	writeConfig(t, dir, "justify = 1\n\ufeffuseDb = 0\n")
+	if p := mustInitConfigIn(t, dir).Problems(); len(p) != 1 || p[0].Line != 2 {
+		t.Errorf("a mark on line 2: problems %v, want one on line 2", p)
+	}
+}
+
+// A value an option does not take changes nothing: the option keeps its
+// default, or what an earlier line or -o set it to.
+func TestBadValueKeepsTheOption(t *testing.T) {
+	type want struct {
+		useDb, justify bool
+		text, back     Colour
+	}
+	defaults := want{useDb: true}
+
+	tests := []struct {
+		name    string
+		content string
+		opt     string // a bad -o after the file, if not empty
+		want    want
+	}{
+		{"useDb, default on", "useDb = yes\n", "", defaults},
+		{"justify, default off", "justify = yes\n", "", defaults},
+		{"useDb set off before", "useDb = 0\nuseDb = maybe\n", "", want{}},
+		{"justify set on before", "justify = 1\njustify = maybe\n", "", want{useDb: true, justify: true}},
+		{"colour set before", "textColor = red\ntextColor = purple\n", "",
+			want{useDb: true, text: Colour{Name: ColourRed}}},
+		{"colour set before, value without a word", "backColor = blue\nbackColor = +\n", "",
+			want{useDb: true, back: Colour{Name: ColourBlue}}},
+		{"a known word is used, the others left out", "textColor = red\ntextColor = purple bold\n", "",
+			want{useDb: true, text: Colour{Bold: true}}},
+		{"-o with a bad value", "justify = 1\nuseDb = 0\n", "justify=maybe", want{justify: true}},
+		{"-o with a bad colour", "textColor = red\n", "textColor=purple", want{useDb: true, text: Colour{Name: ColourRed}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, tt.content)
+			conf := mustInitConfigIn(t, dir)
+			if tt.opt != "" {
+				if err := conf.SetOption(tt.opt); err == nil {
+					t.Errorf("SetOption(%q) = nil, want an error", tt.opt)
+				}
+			}
+
+			got := want{conf.UseDb, conf.Justify, conf.TextColor, conf.BackColor}
+			if got != tt.want {
+				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})
 	}

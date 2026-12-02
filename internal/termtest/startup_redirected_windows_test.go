@@ -56,12 +56,12 @@ func TestStartupRedirectedInAConsole(t *testing.T) {
 
 			s.WaitTitle(sampleTitle)
 			s.Press("Down")
-			s.WaitTitle("[2/33]")
+			s.WaitTitle(goldenPosition(1))
 			// the wheel as well: the mouse is read from the console
 			readerMouse(s, 65, 40, 10)
-			s.WaitTitle("[5/33]")
+			s.WaitTitle(goldenPosition(4))
 			s.Resize(60, 20)
-			s.waitFrame("[5/33]", 60, 20)
+			s.waitFrame(goldenPosition(4), 60, 20)
 
 			s.Press("C-q", "C-q")
 			if code := s.WaitExit(); code != 0 {

@@ -472,6 +472,9 @@ func TestRunOldHomeNotice(t *testing.T) {
 	}
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("HOME", oldHome)
+	// a new installation: the system's directories, not the runner's
+	t.Setenv("AppData", t.TempDir())
+	t.Setenv("LocalAppData", t.TempDir())
 	t.Setenv(cf.ConfigDirEnv, "")
 	book := sampleBook(t, t.TempDir())
 
@@ -512,11 +515,11 @@ func TestRunConfigProblems(t *testing.T) {
 		{
 			"problems", "textColour = red\njustify = yes\n", nil, 0,
 			"termfb2: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor and justify\n" +
-				"termfb2: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n",
+				"termfb2: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It stays off\n",
 		},
 		{
 			"problems and an error of the UI", "backColor = purple\n", saveErr, exitError,
-			"termfb2: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse, so it is left out\n" +
+			"termfb2: @file:1: backColor: \"purple\" is not a colour, bold, bright, underline or reverse; backColor stays as it was\n" +
 				"termfb2: cannot save the last file: disk full\n",
 		},
 	}
@@ -559,7 +562,7 @@ func TestRunConfigProblemsBeforeAnError(t *testing.T) {
 	file := putFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("useDb = maybe\n"))
 
 	code, stderr, ui := runWith(t, nil, "-config-dir", confDir)
-	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n" +
+	want := "termfb2: " + file + ":1: useDb = \"maybe\" is not on or off; use 1, on or true, or 0, off or false. It stays on\n" +
 		"termfb2: no book to open\n\n" + usageText
 	if code != exitUsage || stderr != want || ui.started {
 		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and %q", code, ui.started, stderr, exitUsage, want)
@@ -584,7 +587,7 @@ func TestRunOptionFlag(t *testing.T) {
 		{"unknown option", []string{"-o", "justfy=1"}, false, cf.Colour{}, exitUsage,
 			"termfb2: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor and justify\n\n" + usageText},
 		{"bad value", []string{"-o", "justify=1", "-o", "useDb=no"}, false, cf.Colour{}, exitUsage,
-			"termfb2: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false. It is read as off\n\n" + usageText},
+			"termfb2: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false\n\n" + usageText},
 		{"not an option", []string{"-o", "justify"}, false, cf.Colour{}, exitUsage,
 			"termfb2: -o justify: \"justify\" is not an option: an option is name=value\n\n" + usageText},
 		{"no value", []string{"-o"}, false, cf.Colour{}, exitUsage, "flag needs an argument: -o\n" + usageText},

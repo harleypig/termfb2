@@ -384,7 +384,7 @@ func TestLibraryEnterOpensTheBook(t *testing.T) {
 	if got, want := s.title(), "[1%] [1/63] C.Dickens - Bleak House"; got != want {
 		t.Errorf("the title of the reader is %q, want %q", got, want)
 	}
-	if got := s.text()[1]; got != "  Bleak House, paragraph 01." {
+	if got := s.text()[0]; got != "  Bleak House, paragraph 01." {
 		t.Errorf("the reader shows %q, want the first paragraph of Bleak House", got)
 	}
 	// where the first book was left is saved

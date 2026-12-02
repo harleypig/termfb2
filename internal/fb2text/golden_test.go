@@ -14,6 +14,7 @@ var update = flag.Bool("update", false, "rewrite the golden files with the curre
 // The golden files hold everything the package produces for a book: the
 // description, the parsed lines, and the formatted text for several widths
 // with and without justification. They make any change of the output visible.
+// No row of a rendering may be wider than its width, measured in cells.
 //
 // To accept a change on purpose: go test ./internal/fb2text -update
 func TestGolden(t *testing.T) {
@@ -60,7 +61,10 @@ func goldenOutput(t *testing.T, bookPath string) string {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, line := range lines {
+			for i, line := range lines {
+				if w := cellsOf(line, terminalCells); w > width {
+					t.Errorf("%s, width %d, justify %v: row %d %q takes %d cells", bookPath, width, justify, i+1, line, w)
+				}
 				fmt.Fprintf(&out, "|%s|\n", line)
 			}
 		}

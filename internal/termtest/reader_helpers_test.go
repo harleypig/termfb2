@@ -69,6 +69,18 @@ func readerConf(t *testing.T, dir, text string) {
 	}
 }
 
+// longSampleLines is the number of lines of reader-long.fb2 at any width:
+// 120 paragraphs of one line each.
+const longSampleLines = 120
+
+// position is how the title line of the reader names the line (from 0) at
+// its top in a book of total lines: "[12%] [4/33]". It is worked out here,
+// not taken from the program: the percentage is the share of the lines up
+// to the top one, rounded down.
+func position(line, total int) string {
+	return fmt.Sprintf("[%d%%] [%d/%d]", (line+1)*100/total, line+1, total)
+}
+
 // readerFormat returns the description of a book and its text formatted for
 // a width, as the program is expected to do it.
 func readerFormat(t *testing.T, path string, width int, justify bool) (fb2text.BookInfo, []string) {
@@ -88,8 +100,9 @@ func readerFormat(t *testing.T, path string, width int, justify bool) (fb2text.B
 // its first line is at the top of the reader.
 //
 // It refuses a book that has a line wider than the reader at this size: the
-// reader cuts such a line (#49), and the tests that use this helper are about
-// something else. TestReaderWideLineIsNotCut is the test for that.
+// reader would cut such a line, and the tests that use this helper are about
+// something else. The formatter makes none since #49;
+// TestReaderWideLineIsNotCut is the test for that.
 func openReader(t *testing.T, name string, opts readerOptions) *readerView {
 	t.Helper()
 

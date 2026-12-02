@@ -101,10 +101,14 @@ func TestRunShowsTheBookAndSavesThePlace(t *testing.T) {
 	// It is read from the screen the terminal shows, not from what was
 	// written (see lastScreen).
 	if shown, ok := lastScreen(written, 80, 24); ok {
-		want := []string{frameTopLeft + "[19%] [24/121] J.Doe - The Long Sample" + frameHorizontal}
-		// the 22 rows inside the frame: the text from the line saved
+		// the title as the reader shows it, worked out here: the percentage
+		// is the share of the lines up to the top one, rounded down
+		title := fmt.Sprintf("[%d%%] [%d/%d] J.Doe - The Long Sample", (line+1)*100/longBookLines, line+1, longBookLines)
+		want := []string{frameTopLeft + title + frameHorizontal}
+		// the 22 rows inside the frame: the text from the line saved, which
+		// is paragraph line+1
 		for n := line; n < line+22; n++ {
-			want = append(want, fmt.Sprintf("%s  Paragraph %03d of the long book.", frameVertical, n))
+			want = append(want, fmt.Sprintf("%s  Paragraph %03d of the long book.", frameVertical, n+1))
 		}
 		for i, prefix := range want {
 			if !strings.HasPrefix(shown[i], prefix) {

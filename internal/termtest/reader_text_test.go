@@ -127,23 +127,22 @@ func TestReaderJustifyOff(t *testing.T) {
 	}
 }
 
-// Without justification no line is stretched - but the formatter stretches
-// one: when the last word of a paragraph does not fit on the line before it,
-// that line is justified whatever the option says, and if it is the first
-// line of the paragraph it loses its indent as well (#49, "To check").
+// Without justification no line is stretched. The formatter used to
+// stretch one: when the last word of a paragraph did not fit on the line
+// before it, that line was justified whatever the option said, and if it
+// was the first line of the paragraph it lost its indent as well (#49, "To
+// check").
 //
-// reader-lastname.fb2 at 60 columns shows it. The paragraph must read
+// reader-lastname.fb2 at 60 columns showed it. The paragraph must read
 //
 //	  The only paragraph of a book whose author has no first
 //	name.
 //
-// and is shown as
+// and was shown as
 //
 //	The only paragraph of a  book whose author has no  first
 //	name.
 func TestReaderLastLineIsNotStretchedWithoutJustify(t *testing.T) {
-	t.Skip("known bug: #49 - the line before a last word that does not fit is justified although justification is off, and loses the paragraph indent")
-
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir, Cols: 60, Rows: 20}, Book(t, dir, "reader-lastname.fb2"))
 	s.WaitTitle("Voltaire - A Book By One Name")
@@ -151,7 +150,6 @@ func TestReaderLastLineIsNotStretchedWithoutJustify(t *testing.T) {
 
 	text := s.Text()
 	want := []string{
-		"",
 		"  The only paragraph of a book whose author has no first",
 		"name.",
 	}
@@ -271,16 +269,15 @@ func TestReaderNotesFollowTheBook(t *testing.T) {
 	}
 }
 
-// #49: a wrapped line can be one character wider than the reader, and the
-// reader cuts it at the right edge. In the 80 column terminal the title of
-// english.fb2 ends "...than a narrow terminal is wid", and two lines of the
-// long epigraph lose their last letter in the same way ("into a", "has to").
+// #49: a wrapped line was one character wider than the reader when the
+// formatter forgot the space that joins a word, and the reader cut it at the
+// right edge. In the 80 column terminal the title of english.fb2 ended
+// "...than a narrow terminal is wid", and two lines of the long epigraph
+// lost their last letter in the same way ("into a", "has to").
 func TestReaderWideLineIsNotCut(t *testing.T) {
-	t.Skip("known bug: #49 - a wrapped line can be one character wider than the reader and is cut at the right edge")
-
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
-	s.WaitTitle("[1/33] J.Doe - The Golden Sample")
+	s.WaitTitle(goldenPosition(0) + " J.Doe - The Golden Sample")
 	s.WaitFor("The Golden Sample: a title")
 
 	// Wherever the lines are broken, every word is whole on some row.

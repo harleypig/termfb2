@@ -3,8 +3,10 @@
 package termtest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,8 +14,26 @@ import (
 // How the reader starts: which book it opens, what it says when it cannot,
 // and where it keeps its files.
 
+// goldenLines is the number of lines of english.fb2, the sample book, in
+// the reader of a terminal of 80x24. The titles and places of the tests that
+// read it at that size are worked out from it, so that a change of the
+// formatter that moves its lines is this one edit.
+const goldenLines = 33
+
+// goldenTitle is the title line of the reader at line (from 0) of the
+// sample book in a terminal of 80x24.
+func goldenTitle(line int) string {
+	return position(line, goldenLines) + " J.Doe - The Golden Sample"
+}
+
+// goldenPosition is how the title line names line (from 0) of the sample
+// book in a terminal of 80x24, without the percentage: "[4/34]".
+func goldenPosition(line int) string {
+	return fmt.Sprintf("[%d/%d]", line+1, goldenLines)
+}
+
 // The title of the sample book at its first line in a terminal of 80x24.
-const sampleTitle = "[3%] [1/33] J.Doe - The Golden Sample"
+var sampleTitle = goldenTitle(0)
 
 // expectNothingSaved checks that a start that failed left no files behind.
 func expectNothingSaved(t *testing.T, confDir string) {
@@ -89,7 +109,7 @@ func TestStartupWithoutArgumentReopensLastBook(t *testing.T) {
 	first := Start(t, Options{Dir: dir}, book)
 	first.WaitTitle(sampleTitle)
 	first.Press("Down", "Down", "Down", "Down", "Down")
-	first.WaitTitle("[18%] [6/33] J.Doe - The Golden Sample")
+	first.WaitTitle(goldenTitle(5))
 	topLine := first.Text()[0]
 	if code := first.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
@@ -97,15 +117,15 @@ func TestStartupWithoutArgumentReopensLastBook(t *testing.T) {
 
 	// No argument: the same book, at the line it was left at.
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
-	second.WaitTitle("[18%] [6/33] J.Doe - The Golden Sample")
+	second.WaitTitle(goldenTitle(5))
 	if got := second.Text()[0]; got != topLine {
 		t.Errorf("first line of text = %q, want the line the book was left at: %q", got, topLine)
 	}
 	if code := second.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	if gotBook, line, total := second.LastFile(); gotBook != book || line != 5 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want %q 5/33", gotBook, line, total, book)
+	if gotBook, line, total := second.LastFile(); gotBook != book || line != 5 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q 5/%d", gotBook, line, total, book, goldenLines)
 	}
 }
 
@@ -126,7 +146,7 @@ func TestStartupWithoutArgumentAndLastBookGone(t *testing.T) {
 	first := Start(t, Options{Dir: dir}, book)
 	first.WaitTitle(sampleTitle)
 	first.Press("Down")
-	first.WaitTitle("[2/33]")
+	first.WaitTitle(goldenPosition(1))
 	if code := first.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
@@ -136,8 +156,8 @@ func TestStartupWithoutArgumentAndLastBookGone(t *testing.T) {
 
 	second := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: first.ConfDir}}, binary)
 	second.ExpectCleanFailure(1, "cannot open book "+book, "no such file or directory")
-	if gotBook, line, total := second.LastFile(); gotBook != book || line != 1 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want it unchanged: %q 1/33", gotBook, line, total, book)
+	if gotBook, line, total := second.LastFile(); gotBook != book || line != 1 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want it unchanged: %q 1/%d", gotBook, line, total, book, goldenLines)
 	}
 }
 
@@ -281,7 +301,7 @@ func TestStartupFileThatIsNotABookKeepsWhatWasSaved(t *testing.T) {
 	first := Start(t, Options{Dir: dir}, book)
 	first.WaitTitle(sampleTitle)
 	first.Press("Down", "Down")
-	first.WaitTitle("[3/33]")
+	first.WaitTitle(goldenPosition(2))
 	if code := first.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
@@ -290,8 +310,8 @@ func TestStartupFileThatIsNotABookKeepsWhatWasSaved(t *testing.T) {
 	second := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: first.ConfDir}}, binary, notes)
 	second.ExpectCleanFailure(1, "cannot open book "+notes)
 
-	if gotBook, line, total := second.LastFile(); gotBook != book || line != 2 || total != 33 {
-		t.Errorf("last file = %q %d/%d, want it unchanged: %q 2/33", gotBook, line, total, book)
+	if gotBook, line, total := second.LastFile(); gotBook != book || line != 2 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want it unchanged: %q 2/%d", gotBook, line, total, book, goldenLines)
 	}
 	if record := OnlySavedRecord(t, second.ConfDir); record.FilePath != book || record.LineLast != 2 {
 		t.Errorf("library record = %+v, want it unchanged: %q at line 2", record, book)
@@ -343,8 +363,8 @@ func TestStartupPlainZippedAndGzippedBooksOpen(t *testing.T) {
 				t.Errorf("standard error is not empty:\n%s", stderr)
 			}
 			// It is the packed file that is remembered, not what was in it.
-			if gotBook, line, total := s.LastFile(); gotBook != path || line != 0 || total != 33 {
-				t.Errorf("last file = %q %d/%d, want %q 0/33", gotBook, line, total, path)
+			if gotBook, line, total := s.LastFile(); gotBook != path || line != 0 || total != goldenLines {
+				t.Errorf("last file = %q %d/%d, want %q 0/%d", gotBook, line, total, path, goldenLines)
 			}
 			if record := OnlySavedRecord(t, s.ConfDir); record.FilePath != path || record.Title != "The Golden Sample" {
 				t.Errorf("library record = %+v, want %q, The Golden Sample", record, path)
@@ -358,7 +378,7 @@ func readAndQuit(t *testing.T, s *Session) {
 	t.Helper()
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down", "Down")
-	s.WaitTitle("[12%] [4/33]")
+	s.WaitTitle(position(3, goldenLines))
 	if code := s.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
@@ -372,13 +392,13 @@ func readAndQuit(t *testing.T, s *Session) {
 func expectSavedIn(t *testing.T, confDir, storedName string) {
 	t.Helper()
 	s := &Session{t: t, ConfDir: confDir}
-	if gotBook, line, total := s.LastFile(); gotBook != storedName || line != 3 || total != 33 {
-		t.Errorf("last file in %s = %q %d/%d, want %q 3/33", confDir, gotBook, line, total, storedName)
+	if gotBook, line, total := s.LastFile(); gotBook != storedName || line != 3 || total != goldenLines {
+		t.Errorf("last file in %s = %q %d/%d, want %q 3/%d", confDir, gotBook, line, total, storedName, goldenLines)
 	}
 	record := OnlySavedRecord(t, confDir)
-	if record.FilePath != storedName || record.LineLast != 3 || record.LineTotal != 33 {
-		t.Errorf("library record in %s = %q %d/%d, want %q 3/33",
-			confDir, record.FilePath, record.LineLast, record.LineTotal, storedName)
+	if record.FilePath != storedName || record.LineLast != 3 || record.LineTotal != goldenLines {
+		t.Errorf("library record in %s = %q %d/%d, want %q 3/%d",
+			confDir, record.FilePath, record.LineLast, record.LineTotal, storedName, goldenLines)
 	}
 }
 
@@ -426,9 +446,13 @@ func TestStartupConfigDir(t *testing.T) {
 		expectNoDir(t, filepath.Join(home, ".rionnag"))
 	})
 
-	t.Run("neither: .rionnag/termfb2 in the home directory", func(t *testing.T) {
+	t.Run("neither, an earlier installation: .rionnag/termfb2 in the home directory", func(t *testing.T) {
 		dir := t.TempDir()
 		home := filepath.Join(dir, "home")
+		oldDir := filepath.Join(home, ".rionnag", "termfb2")
+		if err := os.MkdirAll(oldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		book := Book(t, dir, "english.fb2")
 
 		// An empty TERMFB2_CONFIG_DIR is the same as none. (On Windows the
@@ -436,7 +460,33 @@ func TestStartupConfigDir(t *testing.T) {
 		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "USERPROFILE=" + home, "TERMFB2_CONFIG_DIR="}}, book)
 		readAndQuit(t, s)
 
-		expectSavedIn(t, filepath.Join(home, ".rionnag", "termfb2"), book)
+		expectSavedIn(t, oldDir, book)
+		expectNoDir(t, s.ConfDir)
+	})
+
+	t.Run("neither, a new installation: the system's directory for data", func(t *testing.T) {
+		dir := t.TempDir()
+		home := filepath.Join(dir, "home")
+		system := filepath.Join(dir, "system")
+		book := Book(t, dir, "english.fb2")
+
+		env := []string{"HOME=" + home, "USERPROFILE=" + home, "TERMFB2_CONFIG_DIR="}
+		for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
+			env = append(env, name+"="+filepath.Join(system, name))
+		}
+		dataDir := filepath.Join(system, "XDG_DATA_HOME", "termfb2")
+		switch runtime.GOOS {
+		case "windows":
+			dataDir = filepath.Join(system, "LocalAppData", "termfb2")
+		case "darwin":
+			dataDir = filepath.Join(home, "Library", "Application Support", "termfb2")
+		}
+
+		s := Start(t, Options{Dir: dir, Env: env}, book)
+		readAndQuit(t, s)
+
+		expectSavedIn(t, dataDir, book)
+		expectNoDir(t, filepath.Join(home, ".rionnag"))
 		expectNoDir(t, s.ConfDir)
 	})
 
@@ -502,14 +552,14 @@ func TestStartupPortableMode(t *testing.T) {
 		// Started from another directory and without a book: the last book
 		// is found, although its stored name is relative.
 		s = StartShell(t, opts, "cd "+quote(elsewhere)+" && "+shellLine(program))
-		s.WaitTitle("[12%] [4/33] J.Doe - The Golden Sample")
+		s.WaitTitle(goldenTitle(3))
 		s.Press("Down")
-		s.WaitTitle("[5/33]")
+		s.WaitTitle(goldenPosition(4))
 		if code := s.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}
-		if gotBook, line, total := s.LastFile(); gotBook != "books/english.fb2" || line != 4 || total != 33 {
-			t.Errorf("last file = %q %d/%d, want \"books/english.fb2\" 4/33", gotBook, line, total)
+		if gotBook, line, total := s.LastFile(); gotBook != "books/english.fb2" || line != 4 || total != goldenLines {
+			t.Errorf("last file = %q %d/%d, want \"books/english.fb2\" 4/%d", gotBook, line, total, goldenLines)
 		}
 		if record := OnlySavedRecord(t, dir); record.FilePath != "books/english.fb2" || record.LineLast != 4 {
 			t.Errorf("library record = %q at %d, want one record, \"books/english.fb2\" at 4", record.FilePath, record.LineLast)
@@ -531,7 +581,7 @@ func TestStartupPortableMode(t *testing.T) {
 		}
 		opts.Dir, opts.ConfDir = moved, moved
 		s = StartProgram(t, opts, filepath.Join(moved, "termfb2"))
-		s.WaitTitle("[12%] [4/33] J.Doe - The Golden Sample")
+		s.WaitTitle(goldenTitle(3))
 		if code := s.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}
@@ -569,12 +619,18 @@ func TestStartupPortableMode(t *testing.T) {
 		if err := os.Remove(filepath.Join(dir, "termfb2.conf")); err != nil {
 			t.Fatal(err)
 		}
+		// an earlier installation in the home directory, so that what is
+		// saved has one place to be looked for
+		oldDir := filepath.Join(home, ".rionnag", "termfb2")
+		if err := os.MkdirAll(oldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
 
 		s := StartProgram(t, opts, program, book)
 		readAndQuit(t, s.Session)
 
-		expectSavedIn(t, filepath.Join(home, ".rionnag", "termfb2"), book)
+		expectSavedIn(t, oldDir, book)
 		expectNothingSaved(t, dir)
 	})
 }
@@ -606,7 +662,7 @@ func TestStartupRedirectedInATerminal(t *testing.T) {
 			s := StartShell(t, ShellOptions{Options: Options{Dir: dir}}, shellLine(binary, book)+test.redirect(out))
 			s.WaitTitle(sampleTitle)
 			s.Press("Down")
-			s.WaitTitle("[2/33]")
+			s.WaitTitle(goldenPosition(1))
 			s.Press("C-q", "C-q")
 			if code := s.WaitExit(); code != 0 {
 				t.Errorf("exit code = %d, want 0", code)
