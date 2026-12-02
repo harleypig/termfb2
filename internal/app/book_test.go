@@ -389,7 +389,7 @@ func TestRecordBookGivesAnOldRecordItsNumber(t *testing.T) {
 	// the record as an earlier version saved it: the series without a number
 	old := BookRecordFromInfo(s.book.Info)
 	old.SequenceNumber = ""
-	if err := s.library.UpdateBookInDb(s.file, 3, len(s.lines), false, &old); err != nil {
+	if err := s.library.SaveBookPlace(s.file, 3, len(s.lines), false, false, &old); err != nil {
 		t.Fatal(err)
 	}
 	if saved := savedLibrary(t); len(saved) != 1 || saved[0].SequenceNumber != "" {

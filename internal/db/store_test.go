@@ -80,7 +80,7 @@ func TestReadsAndUpdatesLegacyLibrary(t *testing.T) {
 	}
 
 	// Updating must rewrite the same file, not create a second record.
-	d.UpdateBookInDb("/books/legacy.fb2", 240, 4800, false, &common.BookRecord{})
+	d.SaveBookPlace("/books/legacy.fb2", 240, 4800, false, false, &common.BookRecord{})
 
 	var jsonFiles []string
 	for _, name := range recordFiles(t, booksDir) {

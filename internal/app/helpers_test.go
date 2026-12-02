@@ -18,12 +18,12 @@ type fakeDb struct {
 	sortCalls      []sortCall
 	deleted        []int
 	updates        int
-	// what the last UpdateBookInDb was called with
+	// what the last SaveBookPlace was called with
 	lastPath                 string
 	lastPosition, lastLength int
-	// updateErr is returned by UpdateBookInDb
+	// updateErr is returned by SaveBookPlace
 	updateErr error
-	// onUpdate, if it is set, is called by UpdateBookInDb
+	// onUpdate, if it is set, is called by SaveBookPlace
 	onUpdate func()
 	// deleteErr is returned by DeleteBookByIndex
 	deleteErr error
@@ -86,7 +86,7 @@ func (f *fakeDb) DeleteBookByIndex(index int) error {
 	return f.deleteErr
 }
 
-func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, atEnd bool, bookInfo *common.BookRecord) error {
+func (f *fakeDb) SaveBookPlace(bookPath string, position, length int, lastShown, completed bool, bookInfo *common.BookRecord) error {
 	f.updates++
 	f.lastPath, f.lastPosition, f.lastLength = bookPath, position, length
 	if f.onUpdate != nil {

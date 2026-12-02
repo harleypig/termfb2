@@ -31,8 +31,8 @@ func TestSavedAtTheEnd(t *testing.T) {
 			if tt.before >= 0 {
 				addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", tt.before, 100)
 			}
-			if err := d.UpdateBookInDb(pathFoundation, 85, 100, true, &common.BookRecord{Title: "Foundation"}); err != nil {
-				t.Fatalf("UpdateBookInDb: %v", err)
+			if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
+				t.Fatalf("SaveBookPlace: %v", err)
 			}
 
 			for _, lib := range []*FileDb{d, openDb(t, dir)} {
@@ -53,12 +53,12 @@ func TestSavedAtTheEnd(t *testing.T) {
 func TestReadAgainAfterTheEnd(t *testing.T) {
 	dir := t.TempDir()
 	d := openDb(t, dir)
-	if err := d.UpdateBookInDb(pathFoundation, 85, 100, true, &common.BookRecord{Title: "Foundation"}); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
 		t.Fatal(err)
 	}
 	completed := d.books[0].Completed
 
-	if err := d.UpdateBookInDb(pathFoundation, 85, 100, false, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, false, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, lib := range []*FileDb{d, openDb(t, dir)} {
@@ -81,14 +81,14 @@ func TestAtEndIsWrittenOnlyWhenSet(t *testing.T) {
 		t.Errorf("the record of a book not at its end names AtEnd (error %v):\n%s", err, data)
 	}
 
-	if err := d.UpdateBookInDb(pathFoundation, 85, 100, true, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	onDisk, err := os.ReadFile(recordPath)
 	if err != nil || !strings.Contains(string(onDisk), `"AtEnd": true`) {
 		t.Fatalf("the record at the end does not say so (error %v):\n%s", err, onDisk)
 	}
-	if err := d.UpdateBookInDb(pathFoundation, 85, 100, true, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {
@@ -102,7 +102,7 @@ func TestSortByDoneAtTheEnd(t *testing.T) {
 	d := openDb(t, t.TempDir())
 	addBook(d, pathDandelion, "Ray", "Bradbury", "Dandelion Wine", "prose", "", 98, 100)
 	addBook(d, pathChildhood, "Arthur", "Clarke", "Childhood's End", "sf", "", 0, 100)
-	if err := d.UpdateBookInDb(pathFoundation, 50, 100, true, &common.BookRecord{Title: "Foundation"}); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 50, 100, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
 		t.Fatal(err)
 	}
 	d.SetSortMode(common.FIELD_PERCENT, true)
@@ -137,8 +137,8 @@ func TestLastLineAtTheEndWritesNothing(t *testing.T) {
 	}
 
 	d := openDb(t, dir)
-	if err := d.UpdateBookInDb(pathFoundation, 99, 100, true, nil); err != nil {
-		t.Fatalf("UpdateBookInDb: %v", err)
+	if err := d.SaveBookPlace(pathFoundation, 99, 100, true, true, nil); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
 	}
 	if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {
 		t.Errorf("the record at its last line was written again:\n%s", data)

@@ -785,7 +785,7 @@ func TestOpeningABookMovesItsOldRecord(t *testing.T) {
 	}
 	brec := BookRecordFromInfo(book.Info)
 	for _, name := range []string{oldFirst, oldSecond} {
-		if err := old.library.UpdateBookInDb(name, 2, 10, false, &brec); err != nil {
+		if err := old.library.SaveBookPlace(name, 2, 10, false, false, &brec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -887,7 +887,7 @@ func TestOpenLibraryTidiesOldRecords(t *testing.T) {
 	}
 	put := func(name string, line int, info common.BookRecord) common.BookRecord {
 		t.Helper()
-		if err := library.UpdateBookInDb(name, line, 100, false, &info); err != nil {
+		if err := library.SaveBookPlace(name, line, 100, false, false, &info); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := library.BookByFilePath(name)
