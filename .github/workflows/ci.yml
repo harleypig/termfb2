@@ -91,6 +91,28 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Coverage is shown, not enforced (#52): each package beside the
+      # default branch, measured here on the commit this change starts from
+      # (without -race, which does not change what runs). A package that
+      # went down is marked; the job does not fail for it.
+      - name: Coverage beside the default branch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ $BASE =~ ^[0-9a-f]{40}$ && $BASE != 0000000000000000000000000000000000000000 ]] \
+            && git fetch --quiet --no-tags --depth=1 origin "$BASE"; then
+            git worktree add --quiet --detach "$RUNNER_TEMP/base" "$BASE"
+            (cd "$RUNNER_TEMP/base" && go test -count=1 -shuffle=on -cover -json ./... > "$RUNNER_TEMP/base.json") || true
+          fi
+          scripts/ci/coverage.sh "$RUNNER_TEMP/base.json" test.json
+          # To fail the job when a package went down, use this line instead:
+          # scripts/ci/coverage.sh --fail-on-drop "$RUNNER_TEMP/base.json" test.json
+
+      # No test writes into the home directory, the system's directories or
+      # next to the test binary, and none leaves a file behind (#52).
+      - name: Tests leave nothing behind
+        run: scripts/ci/clean-run.sh
+
   tidy:
     name: go.mod is tidy
     runs-on: ubuntu-latest
