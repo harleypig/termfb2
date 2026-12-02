@@ -4,6 +4,7 @@ package termtest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/db"
 )
 
 // Helpers for the tests of the library dialog (F2). Every test starts from a
@@ -459,12 +462,13 @@ func (s *Session) WaitLibraryTitles(want string) libraryView {
 // want, in this order (see libraryView.Titles), and no others.
 //
 // With a filter, it also takes the books whose path holds the filter, which
-// the program must show too, at any place in the list. The filter looks at
-// the whole path of a book (issue #59), and the path begins with the
-// temporary directory of the system, whose name the test does not choose:
-// the test writes want for the books its words are in, and the name of
-// that directory can hold a filter of a test ("le" is in "harleypig"). Where
-// it does not, this is the exact comparison.
+// the program must show too. The filter looks at the whole path of a book
+// (issue #59), and the path begins with the temporary directory of the
+// system, whose name the test does not choose: the test writes want for the
+// books its words are in, and the name of that directory can hold a filter
+// of a test ("le" is in "harleypig"). Such a book has the place in the list
+// that the order of the library gives it (libraryOrder). Where there is
+// none, this is the exact comparison.
 func (s *Session) LibraryShows(v libraryView, want string) bool {
 	filter := strings.TrimSuffix(strings.TrimPrefix(v.Title, "Book list ["), "]")
 	if filter == "" {
@@ -500,7 +504,44 @@ func (s *Session) LibraryShows(v libraryView, want string) bool {
 			inOrder = append(inOrder, title)
 		}
 	}
-	return len(shown) == len(required) && strings.Join(inOrder, ", ") == want
+	if len(shown) != len(required) || strings.Join(inOrder, ", ") != want {
+		return false
+	}
+	return len(required) == len(wanted) || v.Titles() == s.libraryOrder(v, filter)
+}
+
+// libraryOrder returns the titles of the books the library shows with this
+// filter, in the order it shows them in, sorted as the header of the view
+// says: read from the records on disk by the library code of the program
+// (db.FileDb). Only the place of a book that LibraryShows cannot know from
+// the words of the test is taken from it.
+func (s *Session) libraryOrder(v libraryView, filter string) string {
+	s.t.Helper()
+	d, err := db.InitDb(s.ConfDir)
+	var skipped *db.SkippedRecordsError
+	if err != nil && !errors.As(err, &skipped) {
+		s.t.Fatal(err)
+	}
+
+	field, asc := common.FIELD_AUTHOR, true
+	for _, name := range v.Header {
+		for _, column := range app.LibraryColumns() {
+			switch name {
+			case column.Title + libMarkAscending:
+				field, asc = column.Field, true
+			case column.Title + libMarkDescending:
+				field, asc = column.Field, false
+			}
+		}
+	}
+	d.SetSortMode(field, asc)
+	d.SetFilter(filter)
+
+	var titles []string
+	for _, b := range d.FilteredBooks() {
+		titles = append(titles, cut(b.Title, 25))
+	}
+	return strings.Join(titles, ", ")
 }
 
 // libraryCellWidths returns how wide each cell of the header of the library
