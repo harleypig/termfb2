@@ -101,17 +101,17 @@ func (c *canvas) placed(x, y, room int, text string, align app.Align, l look) {
 // drawLibrary draws the library: its frame, with these lines, the table and
 // the line under it.
 func (d display) drawLibrary(screen *canvas, lines frame) {
-	l := d.library
+	t := d.layout()
+	l := d.library.scrolledBack(t)
 	screen.window(0, 0, d.width, d.height, l.title, lines, false)
 
 	// the table is inside the frame, from its top left corner on
 	const x, y = 1, 1
-	width, height := d.tableWidth(), d.tableHeight()
 	// the first row with a book, and the number of such rows on the screen
-	books := y + tableFixedRows - 1
-	shown := min(d.libraryPage(), l.books-l.top)
+	books := y + tableHeaderRows
+	shown := min(d.pageWith(t.colsBar), l.books-l.top)
 
-	screen.run(x, y+1, width, tableRule, false)
+	screen.run(x, y+1, t.width, tableRule, false)
 
 	// the numbers of the rows, and the line after them
 	number := l.numberWidth()
@@ -126,11 +126,11 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 	d.drawColumnLine(screen, x+number, shown)
 
 	// The columns, from the first one that is on the screen, up to the
-	// scroll bar: the last of them is cut there.
-	bar := width - 1
-	for col, at := l.left, number+1; col < len(libraryColumns) && at < bar; col++ {
+	// scroll bar of the rows or the frame: the last of them is cut there.
+	end := t.columnsWidth()
+	for col, at := l.left, number+1; col < len(libraryColumns) && at < end; col++ {
 		column := libraryColumns[col]
-		room := min(column.Width, bar-at)
+		room := min(column.Width, end-at)
 
 		// the name, and after it the mark of the order
 		name := room
@@ -159,30 +159,36 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 		}
 
 		at += column.Width
-		if col < len(libraryColumns)-1 && at < bar {
+		if col < len(libraryColumns)-1 && at < end {
 			d.drawColumnLine(screen, x+at, shown)
 			at++
 		}
 	}
 
-	// The scroll bars: the one of the rows at the right, from the names of
-	// the columns down, and the one of the columns under the table. The cell
-	// where they meet is empty.
-	screen.run(x+bar, y, height-1, scrollTrack, true)
-	screen.set(x+bar, y, scrollUp, 1, lookTerminal)
-	screen.set(x+bar, y+height-2, scrollDown, 1, lookTerminal)
-	if mark := thumbPosition(l.row, l.books, height-1); mark >= 0 && mark < height-3 {
-		screen.set(x+bar, y+1+mark, scrollMark, 1, lookTerminal)
+	// The scroll bars, those the table has: the one of the rows at the right,
+	// from the names of the columns down, and the one of the columns under
+	// the table. The cell where they meet is empty.
+	if t.rowsBar {
+		bar, length := x+t.width-1, t.rowsHeight()
+		screen.run(bar, y, length, scrollTrack, true)
+		screen.set(bar, y, scrollUp, 1, lookTerminal)
+		screen.set(bar, y+length-1, scrollDown, 1, lookTerminal)
+		if mark := thumbPosition(l.row, l.books, length); mark >= 0 && mark < length-2 {
+			screen.set(bar, y+1+mark, scrollMark, 1, lookTerminal)
+		}
 	}
-
-	bottom := y + height - 1
-	screen.run(x, bottom, width-1, scrollTrack, false)
-	screen.set(x, bottom, scrollLeft, 1, lookTerminal)
-	screen.set(x+width-2, bottom, scrollRight, 1, lookTerminal)
-	if mark := thumbPosition(l.col, len(libraryColumns), width-1); mark >= 0 && mark < width-3 {
-		screen.set(x+1+mark, bottom, scrollMark, 1, lookTerminal)
+	if t.colsBar {
+		bottom, length := y+t.height-1, t.columnsWidth()
+		screen.run(x, bottom, length, scrollTrack, false)
+		screen.set(x, bottom, scrollLeft, 1, lookTerminal)
+		screen.set(x+length-1, bottom, scrollRight, 1, lookTerminal)
+		if mark := thumbPosition(l.col, len(libraryColumns), length); mark >= 0 && mark < length-2 {
+			screen.set(x+1+mark, bottom, scrollMark, 1, lookTerminal)
+		}
 	}
-	screen.set(x+bar, bottom, " ", 1, lookTerminal)
+	if t.rowsBar && t.colsBar {
+		screen.set(x+t.width-1, y+t.height-1, " ", 1, lookTerminal)
+	}
 
 	// the line under the table: as much of its text as it holds
 	screen.text(x, d.height-2, d.statusWidth(), plain(l.status), lookTerminal)
@@ -195,5 +201,5 @@ func (d display) drawColumnLine(screen *canvas, x, books int) {
 	const y = 1
 	screen.set(x, y, tableColumn, 1, lookTerminal)
 	screen.set(x, y+1, tableCross, 1, lookTerminal)
-	screen.run(x, y+tableFixedRows-1, books, tableColumn, true)
+	screen.run(x, y+tableHeaderRows, books, tableColumn, true)
 }

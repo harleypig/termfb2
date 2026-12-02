@@ -258,7 +258,7 @@ const (
 
 // libWideCols is a terminal wide enough for every column of the table in
 // full, whichever is selected: their widths and the lines between them, the
-// numbers of the rows, the scroll bar and the frame.
+// numbers of the rows, the scroll bar of the rows and the frame.
 const libWideCols = 220
 
 // libSequenceCell returns what a cell of the Sequence column that is width
@@ -312,12 +312,37 @@ type libraryView struct {
 	Status string
 }
 
-// libraryCells cuts a line of the table into its cells. The last character
-// of the line belongs to the scroll bar.
-func libraryCells(line string) []string {
-	if r := []rune(line); len(r) > 0 {
-		line = string(r[:len(r)-1])
+// libraryLines returns the lines of the library inside its frame, the table
+// and the line under it, as wide as the screen has them: without the scroll
+// bar of the rows if the table has one (#113), so that every line of the
+// table ends with its last cell.
+//
+// The bar, if it is there, is the last character of every line of the
+// table; under the names of the columns it is the track or the mark, where a
+// table without it has its line. The names alone do not tell: the mark of a
+// column sorted in descending order looks like the arrow of the bar.
+func libraryLines(screen []string) []string {
+	if len(screen) < 3 {
+		return nil
 	}
+	lines := make([]string, 0, len(screen)-2)
+	for _, line := range screen[1 : len(screen)-1] {
+		line = strings.TrimPrefix(line, "║")
+		lines = append(lines, strings.TrimSuffix(line, "║"))
+	}
+	if len(lines) < 2 || strings.HasSuffix(strings.TrimRight(lines[1], " "), "─") {
+		return lines
+	}
+	for i := range lines[:len(lines)-1] {
+		if r := []rune(lines[i]); len(r) > 0 {
+			lines[i] = string(r[:len(r)-1])
+		}
+	}
+	return lines
+}
+
+// libraryCells cuts a line of the table (libraryLines) into its cells.
+func libraryCells(line string) []string {
 	cells := strings.Split(line, "│")
 	for i, c := range cells {
 		cells[i] = strings.TrimSpace(c)
@@ -336,14 +361,20 @@ func parseLibrary(screen []string) (view libraryView, ok bool) {
 	if !strings.HasPrefix(title, "Book list [") {
 		return view, false
 	}
-	// header, line, books..., scroll bar, status
-	text := textOf(screen)
+	// header, line, books..., the scroll bar of the columns if the table
+	// has it, status
+	text := libraryLines(screen)
 	if len(text) < 4 || !strings.HasPrefix(text[1], "─") {
 		return view, false
 	}
 	view.Title = title
 	view.Header = libraryCells(text[0])
-	for _, line := range text[2 : len(text)-2] {
+	// a column of which only the line in front of it is on the screen
+	if last := len(view.Header) - 1; last > 0 && view.Header[last] == "" {
+		view.Header = view.Header[:last]
+	}
+	// the scroll bar of the columns has no line between two columns
+	for _, line := range text[2 : len(text)-1] {
 		if strings.Contains(line, "│") {
 			view.Rows = append(view.Rows, libraryCells(line))
 		}
@@ -465,7 +496,7 @@ func (s *Session) LibraryShows(v libraryView, want string) bool {
 // libraryCellWidths returns how wide each cell of the header of the library
 // table is on the screen: the most that a cell of that column shows.
 func libraryCellWidths(screen []string) []int {
-	text := textOf(screen)
+	text := libraryLines(screen)
 	if len(text) == 0 {
 		return nil
 	}
