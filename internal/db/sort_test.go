@@ -66,6 +66,33 @@ func TestSort(t *testing.T) {
 	checkTitles(t, "cleared filter after sort", d.FilteredBooks(), c, b, a)
 }
 
+// Sorting by the language orders the books by the language as the book gives
+// it, in both directions; a book that gives none comes first, as an empty
+// string does (#161).
+func TestSortByLanguage(t *testing.T) {
+	dir := t.TempDir()
+	// the authors in the reverse order of the languages, so the default
+	// order is not the answer
+	for i, b := range []struct{ title, last, language string }{
+		{"Russian", "Adams", "ru"},
+		{"English", "Baker", "en"},
+		{"German", "Clark", "de-DE"},
+		{"None", "Davis", ""},
+	} {
+		writeRecord(t, dir, common.BookRecord{
+			Id:       fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1),
+			FilePath: "/books/" + b.title + ".fb2", Title: b.title, LastName: b.last,
+			Language: b.language, Added: "2020-01-01T00:00:00Z", LineTotal: 100,
+		})
+	}
+	d := openDb(t, dir)
+
+	d.SetSortMode(common.FIELD_LANGUAGE, true)
+	checkTitles(t, "language ascending", d.FilteredBooks(), "None", "German", "English", "Russian")
+	d.SetSortMode(common.FIELD_LANGUAGE, false)
+	checkTitles(t, "language descending", d.FilteredBooks(), "Russian", "English", "German", "None")
+}
+
 func TestSortByAdded(t *testing.T) {
 	// Each book is added at a time of its own, given by the clock of the
 	// store, and not in the order of the author or of the title.
@@ -231,7 +258,7 @@ func TestCompareHelpers(t *testing.T) {
 	for _, field := range []string{
 		common.FIELD_AUTHOR, common.FIELD_TITLE, common.FIELD_GENRE, common.FIELD_ADDED,
 		common.FIELD_COMPLETED, common.FIELD_PERCENT, common.FIELD_SEQUENCE,
-		common.FIELD_FILEPATH, "unknown",
+		common.FIELD_FILEPATH, common.FIELD_LANGUAGE, "unknown",
 	} {
 		if c := d.compareByField(&book, &same, field); c != 0 {
 			t.Errorf("compareByField(%s) of identical books = %d, want 0", field, c)
@@ -380,7 +407,7 @@ func TestSortIgnoresCaseAndScript(t *testing.T) {
 		writeRecord(t, dir, common.BookRecord{
 			Id:       fmt.Sprintf("00000000-0000-4000-8000-%012d", len(words)-i),
 			FilePath: "/books/" + w + ".fb2", Title: w, LastName: w, FirstName: w,
-			Genre: w, Sequence: w, Added: "2020-01-01T00:00:00Z", LineTotal: 100,
+			Genre: w, Sequence: w, Language: w, Added: "2020-01-01T00:00:00Z", LineTotal: 100,
 		})
 	}
 	d := openDb(t, dir)
@@ -389,7 +416,7 @@ func TestSortIgnoresCaseAndScript(t *testing.T) {
 	slices.Reverse(reversed)
 	for _, field := range []string{
 		common.FIELD_AUTHOR, common.FIELD_TITLE, common.FIELD_GENRE,
-		common.FIELD_SEQUENCE, common.FIELD_FILEPATH,
+		common.FIELD_SEQUENCE, common.FIELD_FILEPATH, common.FIELD_LANGUAGE,
 	} {
 		t.Run(field, func(t *testing.T) {
 			d.SetSortMode(field, true)

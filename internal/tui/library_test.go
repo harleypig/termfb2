@@ -113,19 +113,28 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 		t.Fatalf("the names of the columns in 80 columns are %q, want %q", got, first)
 	}
 
-	// Added is not on the screen: the table moves by one column, so that it
-	// is there in full, and the line under it has the whole text.
+	// Lang is not on the screen: the table moves by one column, so that it
+	// is there in full. Villette's language is cut in the cell and whole
+	// under the table.
+	s.press("Right", "Right", "Right", "Right", "Right")
+	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence Genre Lang Added" {
+		t.Errorf("with Lang selected the columns are %q", got)
+	}
+	s.wantSelected("1", "en", "en")
+	s.press("Down")
+	s.wantSelected("2", "en-GB", "en-GB-oxendict")
+
 	// Foundation's time was saved with an offset; it shows as the same time
 	// saved in UTC would.
-	s.press("Right", "Right", "Right", "Right", "Right")
+	s.press("Up", "Right")
 	added := testsupport.ShownTime("2023-03-03T10:00:00Z")
-	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence Genre Added" {
+	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Lang Added Completed Fil" {
 		t.Errorf("with Added selected the columns are %q", got)
 	}
 	s.wantSelected("1", added, added)
 
 	s.press("Down", "Right")
-	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != testsupport.ShownTime("2020-06-06T10:00:00Z") {
+	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Lang Added Completed Fil" || s.status() != testsupport.ShownTime("2020-06-06T10:00:00Z") {
 		t.Errorf("with Completed selected the columns are %q and the line is %q", got, s.status())
 	}
 	s.checkLaidOutFrame()
@@ -144,7 +153,7 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 		t.Errorf("Right in the last column changed the library")
 	}
 
-	s.press("Left", "Left", "Left", "Left", "Left", "Left", "Left")
+	s.press("Left", "Left", "Left", "Left", "Left", "Left", "Left", "Left")
 	if got := strings.Join(s.header(), " "); got != first || s.status() != "Bronte, Charlotte" {
 		t.Errorf("back in the first column the columns are %q and the line is %q", got, s.status())
 	}
@@ -749,7 +758,7 @@ func TestLibraryMouseOnTheBarOfTheRows(t *testing.T) {
 // while not every column is on the screen in full, with the lines between
 // them. Where a bar is not, the table is: the bottom row shows a book, the
 // last column cells of the table. With both bars the cell where they meet is
-// empty. The columns need 212 cells, 213 with two-digit numbers of rows.
+// empty. The columns need 218 cells, 219 with two-digit numbers of rows.
 func TestLibraryScrollBarsOnlyWhereThereIsSomethingToScroll(t *testing.T) {
 	for _, c := range []struct {
 		name             string
@@ -762,9 +771,9 @@ func TestLibraryScrollBarsOnlyWhereThereIsSomethingToScroll(t *testing.T) {
 		{"rows do not fit", 20, 230, 24, true, false},
 		{"columns do not fit", 18, 80, 24, false, true},
 		{"neither fits", 19, 80, 24, true, true},
-		// the columns fit into the 213 cells of the table, but not beside
+		// the columns fit into the 219 cells of the table, but not beside
 		// the bar of the rows
-		{"the bar of the rows takes the room of the columns", 20, 215, 24, true, true},
+		{"the bar of the rows takes the room of the columns", 20, 221, 24, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			o := manyBooks(c.books)
@@ -870,7 +879,7 @@ func TestLibraryWideEnoughShowsTheFirstColumn(t *testing.T) {
 	}
 
 	s.resize(230, 24)
-	want := "# Author Title Done Sequence Genre Added Completed FilePath"
+	want := "# Author Title Done Sequence Genre Lang Added Completed FilePath"
 	if got := strings.Join(s.header(), " "); got != want {
 		t.Errorf("in 230 columns the names of the columns are %q, want %q", got, want)
 	}

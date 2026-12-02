@@ -50,6 +50,7 @@ func TestGetBookColumnText(t *testing.T) {
 		Title:     "Sample Book",
 		Sequence:  "Samples",
 		Genre:     "sf",
+		Language:  "de-DE",
 	}
 	want := []string{
 		"Doe, Jane",
@@ -57,6 +58,7 @@ func TestGetBookColumnText(t *testing.T) {
 		"13%", // line 26 of 200, as the reader's title shows it
 		"Samples",
 		"sf",
+		"de-DE",
 		"2024-01-01 20:04",
 		"2024-02-02 21:05",
 		"/books/sample.fb2",
