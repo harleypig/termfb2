@@ -10,6 +10,9 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // The list of kinds and the builders are one set (#129): every kind in the
@@ -59,6 +62,139 @@ func TestKindsAndBuilders(t *testing.T) {
 			t.Errorf("%s: in NotRead, and not in Kinds", name)
 		}
 	}
+}
+
+// The kinds of the characters group hold the characters their line names,
+// in the file as it is written. TestKindsRead cannot see this: what it
+// wants of a book comes from the same Book as the file, so a script whose
+// sentence lost its characters (Cyrillic written in Latin letters, a soft
+// hyphen dropped, windows-1251 written as UTF-8) passes there unchanged,
+// which was seen: with the Cyrillic sentence in Latin letters, of the four
+// kinds that use it only fb2-wrong-encoding went red, and only because its
+// damage was gone. Goes red on such a file, and on a kind added to the
+// group without a check here. Says nothing of how a reader lays the
+// characters out: that is for the tests of the layout.
+//
+// — agent-authored
+func TestKindsCharacters(t *testing.T) {
+	inScript := func(table *unicode.RangeTable) func(string) bool {
+		return func(text string) bool {
+			return strings.IndexFunc(text, func(r rune) bool { return unicode.Is(table, r) }) >= 0
+		}
+	}
+	outsideBMP := func(text string) bool { return strings.IndexFunc(text, func(r rune) bool { return r > 0xFFFF }) >= 0 }
+	invisible := func(text string) bool {
+		for _, r := range []string{"\u00ad", "\u200b", "\ufeff", "\u0085"} {
+			if !strings.Contains(text, r) {
+				return false
+			}
+		}
+		return true
+	}
+	contains := func(s string) func(string) bool { return func(text string) bool { return strings.Contains(text, s) } }
+
+	// Each check reads the text of the file: of an FB2 book the file, of an
+	// EPUB its documents unpacked, a UTF-16 one decoded. The two kinds in
+	// an encoding other than Unicode are checked on their bytes.
+	checks := map[string]func(text string) bool{
+		"fb2-cyrillic":    inScript(unicode.Cyrillic),
+		"epub-cyrillic":   inScript(unicode.Cyrillic),
+		"epub-utf16":      inScript(unicode.Cyrillic),
+		"fb2-wide":        inScript(unicode.Han),
+		"epub-wide":       inScript(unicode.Han),
+		"fb2-emoji":       outsideBMP,
+		"epub-emoji":      outsideBMP,
+		"fb2-combining":   inScript(unicode.Mn),
+		"epub-combining":  inScript(unicode.Mn),
+		"fb2-rtl":         inScript(unicode.Hebrew),
+		"epub-rtl":        inScript(unicode.Hebrew),
+		"fb2-invisible":   invisible,
+		"epub-invisible":  invisible,
+		"fb2-brackets":    contains("{{name}}"),
+		"epub-brackets":   contains("{{name}}"),
+		"fb2-colour-tag":  contains("&lt;c:red&gt;"),
+		"epub-colour-tag": contains("&lt;c:red&gt;"),
+	}
+	bytesChecks := map[string]func(data []byte) bool{
+		// windows-1251 as the first line declares: no UTF-8, and the
+		// Cyrillic sentence in the bytes of windows-1251
+		"fb2-windows-1251": func(data []byte) bool {
+			return bytes.HasPrefix(data, []byte(`<?xml version="1.0" encoding="windows-1251"?>`)) &&
+				!utf8.Valid(data) && bytes.Contains(data, Windows1251(t, "Лампа на столе"))
+		},
+		// windows-1252 that does not say so: no declaration of an
+		// encoding in the document, and é and è as one byte each
+		"epub-windows-1252": func(data []byte) bool {
+			doc := unpacked(t, data)["OEBPS/ch2.xhtml"]
+			return !bytes.Contains(doc, []byte("encoding=")) && !bytes.Contains(doc, []byte("charset")) &&
+				!utf8.Valid(doc) && bytes.Contains(doc, []byte("Caf\xe9 cr\xe8me"))
+		},
+	}
+
+	for _, k := range Kinds {
+		if k.Group != Characters {
+			continue
+		}
+		data := BuildKind(t, k.Name).Data
+		if check, ok := bytesChecks[k.Name]; ok {
+			if !check(data) {
+				t.Errorf("%s: the file is not in the encoding its line says:\n%.300q", k.Name, data)
+			}
+			continue
+		}
+		check, ok := checks[k.Name]
+		if !ok {
+			t.Errorf("%s: a kind of the characters group with no check of its characters here", k.Name)
+			continue
+		}
+		var text strings.Builder
+		if k.Format == EPUBFormat {
+			for _, content := range unpacked(t, data) {
+				text.WriteString(decodedUTF16(content))
+			}
+		} else {
+			text.Write(data)
+		}
+		if !check(text.String()) {
+			t.Errorf("%s: the file lacks the characters its line names:\n%.300q", k.Name, text.String())
+		}
+	}
+}
+
+// unpacked returns the files of the zip archive data by name.
+func unpacked(tb testing.TB, data []byte) map[string][]byte {
+	tb.Helper()
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, f := range r.File {
+		rc, err := f.Open()
+		if err != nil {
+			tb.Fatal(err)
+		}
+		content, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			tb.Fatal(err)
+		}
+		files[f.Name] = content
+	}
+	return files
+}
+
+// decodedUTF16 returns content decoded from UTF-16, little endian, if it
+// begins with that byte order mark, and as it is otherwise.
+func decodedUTF16(content []byte) string {
+	if !bytes.HasPrefix(content, []byte{0xff, 0xfe}) {
+		return string(content)
+	}
+	units := make([]uint16, 0, len(content)/2)
+	for i := 2; i+1 < len(content); i += 2 {
+		units = append(units, uint16(content[i])|uint16(content[i+1])<<8)
+	}
+	return string(utf16.Decode(units))
 }
 
 // The book over the size limit, which the test of all kinds does not read
