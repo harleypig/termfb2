@@ -99,6 +99,9 @@ type Config struct {
 	// the program then takes only the wheel, where the terminal sends it as
 	// arrow keys. Off, the reader takes the mouse: a click turns the page.
 	MouseSelects bool
+	// Pages is how many pages side by side the reader shows (readerPages,
+	// issue #121).
+	Pages Pages
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -453,6 +456,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.BackColor = Colour{}
 	conf.TextColor = Colour{}
 	conf.MouseSelects = false
+	conf.Pages = PagesAuto
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -524,8 +528,10 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.BackColor = readColour(report, "backColor", value, conf.BackColor, fromFile)
 	case strings.EqualFold(name, "readerMouse"):
 		conf.MouseSelects = readMouse(report, value, conf.MouseSelects, fromFile)
+	case strings.EqualFold(name, "readerPages"):
+		conf.Pages = readPages(report, value, conf.Pages, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify and readerMouse", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse and readerPages", name)
 	}
 	return true
 }
@@ -570,6 +576,41 @@ func readMouse(report func(string, ...any), value string, old, fromFile bool) bo
 		}
 	}
 	report("readerMouse = %q is neither select nor page%s", value, stays)
+	return old
+}
+
+// Pages is how many pages side by side the reader shows: the value of
+// readerPages.
+type Pages int
+
+const (
+	// PagesAuto - two pages where the text of the reader is wide enough for
+	// them to be easy to read, one page elsewhere. The default.
+	PagesAuto Pages = iota
+	// PagesOne - one page, however wide the terminal is.
+	PagesOne
+	// PagesTwo - two pages wherever both fit.
+	PagesTwo
+)
+
+// pagesValues are the values of readerPages, in the order of Pages.
+var pagesValues = []string{"auto", "one", "two"}
+
+// readPages reads the value of readerPages, in any letter case, and reports
+// a value that is none of auto, one and two. Such a value changes nothing:
+// old, what the option was, is returned. See setOption for fromFile.
+func readPages(report func(string, ...any), value string, old Pages, fromFile bool) Pages {
+	for pages, name := range pagesValues {
+		if strings.EqualFold(value, name) {
+			return Pages(pages)
+		}
+	}
+
+	stays := ""
+	if fromFile {
+		stays = ". It stays " + pagesValues[old]
+	}
+	report("readerPages = %q is none of auto, one and two%s", value, stays)
 	return old
 }
 

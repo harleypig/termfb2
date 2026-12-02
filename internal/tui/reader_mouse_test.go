@@ -177,7 +177,7 @@ func TestReaderMouseSelectsHelp(t *testing.T) {
 			t.Errorf("the help does not say %q:\n%s", line.What, text)
 		}
 	}
-	for _, gone := range []string{"Shift+drag", "Click", "upper half"} {
+	for _, gone := range []string{"Shift+drag", "Click", "upper/lower half"} {
 		if strings.Contains(text, gone) {
 			t.Errorf("the help tells of %q:\n%s", gone, text)
 		}

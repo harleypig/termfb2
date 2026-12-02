@@ -172,12 +172,19 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 				s.click(64, 40, 12)
 				s.wantAt(50)
 			},
-			"upper half: a page up; lower half: a page down": func(t *testing.T, _ string) {
+			"upper/lower half, left/right page: a page up/down": func(t *testing.T, _ string) {
 				s := readerAt(t)
 				s.click(0, 40, 20)
 				s.wantAt(71)
 				s.click(0, 40, 3)
 				s.wantAt(50)
+
+				// with two pages the page clicked, whatever the half
+				w := openWide(t, "")
+				w.click(0, w.display.pageLeft(1)+1, 2)
+				w.wantPages(2*wideRowsOfText - 1)
+				w.click(0, w.display.pageLeft(0)+1, wideRows-1)
+				w.wantPages(0)
 			},
 			// the terminal's own selection: the program never sees it
 			"select text in the terminal": nil,

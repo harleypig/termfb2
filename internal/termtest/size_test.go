@@ -255,12 +255,13 @@ func TestTooSmallTerminalKeysAndQuit(t *testing.T) {
 	}
 }
 
-// In a very wide terminal the text is formatted to the whole width.
+// In a very wide terminal the text of one page is formatted to the whole
+// width; two pages there are TestReaderTwoPages's (#121).
 func TestVeryLargeTerminal(t *testing.T) {
 	const cols, rows = 300, 80
 	dir := t.TempDir()
 	book := Book(t, dir, "english.fb2")
-	s := Start(t, Options{Dir: dir, Cols: cols, Rows: rows}, book)
+	s := Start(t, Options{Dir: dir, Cols: cols, Rows: rows}, "-o", "readerPages=one", book)
 
 	// Nothing of the title line is cut.
 	screen := s.waitFrame(positionIn(0, 26, rows-2)+" J.Doe - The Golden Sample", cols, rows)

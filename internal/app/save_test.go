@@ -111,6 +111,43 @@ func TestSaveWhileReadingAtTheEnd(t *testing.T) {
 	}
 }
 
+// A save while reading that falls due while the reader shows none of the
+// book, in a terminal that is too small (0 rows, issue #121), does not have
+// the book at its end, whatever the rows before showed; when the rows are
+// back, the save at the end counts them again.
+//
+// The display is what tells the session 0 rows there (tui drawnRowsOf);
+// this pins that the save while reading reads them as the save at the end
+// does.
+func TestSaveWhileReadingShowingNothing(t *testing.T) {
+	s, view, c := startClocked(t, t.TempDir(), true)
+	// the last line is in the rows from line, and not line itself
+	const rows = 4
+	if view.Lines <= rows {
+		t.Fatalf("the sample book has %d lines, want more than %d", view.Lines, rows)
+	}
+	line := view.Lines - 2
+
+	s.ReaderResized(60, rows)
+	s.ReaderMoved(line, view.Lines)
+	s.ReaderResized(60, 0)
+	c.at = c.at.Add(saveInterval)
+	s.SaveIfDue()
+
+	b, _ := s.library.BookByFilePath(sampleBookPath(t))
+	if b.LineLast != line || b.AtEnd || b.Completed != "" {
+		t.Errorf("saved showing nothing: record = %+v, want it at line %d, not at the end", b, line)
+	}
+
+	s.ReaderResized(60, rows)
+	if err := s.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ = s.library.BookByFilePath(sampleBookPath(t)); !b.AtEnd || b.Completed == "" {
+		t.Errorf("saved with the last line shown again: record = %+v, want it at the end and completed", b)
+	}
+}
+
 // Opening another book from the library saves the place of the one that was
 // open; the save while reading has nothing left to do.
 func TestSaveWhileReadingAfterAnotherBook(t *testing.T) {

@@ -36,16 +36,24 @@ type reader struct {
 	// notice is what is shown below the last line of a book that was read
 	// in part; empty for a book that was read to its end.
 	notice string
+	// pages is the number of pages side by side, and pageWidth the width
+	// of each (app.PageLayout, issue #121): the text runs down the left page
+	// and on at the top of the right one.
+	pages, pageWidth int
 }
 
 // readerOf returns the reader for a book as the session shows it.
 func readerOf(view app.BookView) reader {
-	return reader{lines: view.Lines, top: view.Position, title: view.Title, notice: view.Notice}
+	return reader{
+		lines: view.Lines, top: view.Position, title: view.Title, notice: view.Notice,
+		pages: max(view.Pages, 1), pageWidth: view.PageWidth,
+	}
 }
 
 // textWidth returns the width of the text of the reader, in characters, in a
-// terminal that is width cells wide: the terminal without the frame. A book
-// is formatted for it when it is opened (app.Session.Start, and
+// terminal that is width cells wide: the terminal without the frame. The
+// pages of the reader share it (app.PageLayout), and a book is formatted for
+// the width of one when it is opened (app.Session.Start, and
 // app.Session.LibraryKey for a book of the library), and again when the
 // terminal changes its width (app.Session.ReaderResized).
 //
@@ -63,32 +71,48 @@ func (d display) textRows() int {
 }
 
 // textRowsOf returns the number of rows the text of the reader has in a
-// terminal that is height cells high. The session is told it (Start,
-// ReaderResized), as whether the last line of the book is on the screen
-// depends on it.
+// terminal that is height cells high.
 func textRowsOf(height int) int {
 	return height - 2
 }
 
+// drawnRowsOf returns the number of rows of the book the reader draws on a
+// page in a terminal of width x height cells: those of textRowsOf, and none
+// in a terminal that is too small, which shows a notice instead. The session
+// is told it (Start, ReaderResized), as whether the last line of the book is
+// on the screen depends on it: no line counts as read while none is shown.
+func drawnRowsOf(width, height int) int {
+	if app.TerminalTooSmall(width, height) {
+		return 0
+	}
+	return textRowsOf(height)
+}
+
+// shownRows returns the number of lines of the book the reader shows at
+// once: the rows of the text on every page.
+func (d display) shownRows() int {
+	return d.book.pages * d.textRows()
+}
+
 // page is how many lines a page key moves the text: one less than the reader
-// shows, so that the last line of a page is the first of the next and the
-// place is not lost.
+// shows on all of its pages, so that the last line on the screen is the
+// first of the next screen and the place is not lost.
 func (d display) page() int {
-	return d.textRows() - 1
+	return d.shownRows() - 1
 }
 
 // halfPage is how many lines a key for half a page moves the text: half of
 // what the reader shows, as in less and vi.
 func (d display) halfPage() int {
-	return max(d.textRows()/2, 1)
+	return max(d.shownRows()/2, 1)
 }
 
-// lastPageTop returns the line at the top of the last page of the book: the
-// page that ends with the marker of the end in its last row, below the
+// lastPageTop returns the line at the top of the last screen of the book:
+// the one that ends with the marker of the end in its last row, below the
 // notice of a damaged book if it has one, or the first line if the book is
 // shorter than that.
 func (d display) lastPageTop() int {
-	return max(d.book.lines+len(d.noticeRows())+endMarkerGap+1-d.textRows(), 0)
+	return max(d.book.lines+len(d.noticeRows())+endMarkerGap+1-d.shownRows(), 0)
 }
 
 // readerPressed returns the display after a key in the reader.
@@ -152,10 +176,13 @@ func (d display) readerWheeled(button tea.MouseButton) display {
 // readerClicked returns the display after the left mouse button was pressed
 // in the reader, in column x of row y of the terminal.
 //
-// A click on the text turns the page: in the upper half of the text one page
-// back, in the lower half one page on. A click on the frame does nothing,
-// and so does every click in a reader that leaves the mouse to the terminal:
-// such a terminal sends none, and one that still does is selecting.
+// With one page a click on the text turns the page: in the upper half of the
+// text one page back, in the lower half one page on. With two pages a click
+// on the left page turns back and one on the right page turns on, as in an
+// open book; the columns between the pages are no page. A click on the frame
+// does nothing, and so does every click in a reader that leaves the mouse to
+// the terminal: such a terminal sends none, and one that still does is
+// selecting.
 func (d display) readerClicked(x, y int) display {
 	if d.mouseSelects {
 		return d
@@ -167,37 +194,71 @@ func (d display) readerClicked(x, y int) display {
 		return d
 	}
 
-	if row < d.textRows()/2 {
+	back := row < d.textRows()/2
+	if d.book.pages > 1 {
+		page, ok := d.pageAt(x)
+		if !ok {
+			return d
+		}
+		back = page == 0
+	}
+
+	if back {
 		return d.scrolled(-d.page())
 	}
 	return d.scrolled(d.page())
 }
 
+// pageLeft returns the column of the terminal a page of the reader begins
+// in, counted from 0 for the left page.
+func (d display) pageLeft(page int) int {
+	return 1 + page*(d.book.pageWidth+app.PageGap)
+}
+
+// pageAt returns the page of the reader column x of the terminal is on, and
+// false for a column between the pages or right of the last one.
+func (d display) pageAt(x int) (int, bool) {
+	for page := range d.book.pages {
+		if left := d.pageLeft(page); x >= left && x < left+d.book.pageWidth {
+			return page, true
+		}
+	}
+	return 0, false
+}
+
 // screenText returns the text the copy key copies: the lines of the book on
-// the screen, without the frame and with the rows of a paragraph joined
-// (app.Session.ScreenText). The notice of a damaged book and the marker of
-// the end are no part of the book and are not copied.
+// the screen, on all of its pages in the order they are read, without the
+// frame and with the rows of a paragraph joined (app.Session.ScreenText).
+// The notice of a damaged book and the marker of the end are no part of the
+// book and are not copied.
 func (d display) screenText() string {
-	return d.session.ScreenText(d.book.top, d.textRows())
+	return d.session.ScreenText(d.book.top, d.shownRows())
 }
 
 // drawReader draws the reader: the frame with the title, and in it the text
-// of the book from the line the reader is at.
+// of the book from the line the reader is at, down the left page and on at
+// the top of the right one where there are two. The title line is that of
+// both pages, and nothing is drawn between them.
 func (d display) drawReader(screen *canvas) {
 	screen.window(0, 0, d.width, d.height, d.book.title, frameOnTop, false)
 
 	inner := d.width - 2
 	notice := d.noticeRows()
+	marker := d.markerRow(notice)
 	for row := range d.textRows() {
 		// The colours of the settings are for the text and for all of its
-		// rows, the empty ones as well; the frame keeps the terminal's.
+		// rows, the empty ones and the columns between the pages as well;
+		// the frame keeps the terminal's.
 		screen.fill(1, 1+row, inner, 1, lookText)
-		screen.text(1, 1+row, inner, d.textRow(row, notice), lookText)
+		for page := range d.book.pages {
+			shown := page*d.textRows() + row
+			screen.text(d.pageLeft(page), 1+row, d.book.pageWidth, d.textRow(shown, marker, notice), lookText)
+		}
 	}
 }
 
 // noticeRows returns the notice of the book as the rows it takes in the
-// width of the text now, between the marks; none for a book that was read to
+// width of a page now, between the marks; none for a book that was read to
 // its end. Unlike the lines of the book it follows the width of the
 // terminal, as it is no part of the book: the place in the book is counted
 // without it.
@@ -206,27 +267,40 @@ func (d display) noticeRows() []string {
 		return nil
 	}
 	text := noticeMark + " " + plain(d.book.notice) + " " + noticeMark
-	return strings.Split(d.cells.Wrap(text, d.width-2, ""), "\n")
+	return strings.Split(d.cells.Wrap(text, d.book.pageWidth, ""), "\n")
 }
 
-// textRow returns what a row of the text shows, counted from 0: a line of
-// the book; below the last line of the book nothing, and after endMarkerGap
-// such rows the marker of the end, in the middle of its row. The rows of a
-// notice (noticeRows) come after one empty row below the last line, and
-// push the marker down by as many rows.
-func (d display) textRow(row int, notice []string) string {
-	marker := d.book.lines + endMarkerGap
+// markerRow returns the row the marker of the end is shown in, counted from
+// 0 over all the pages in the order they are read: endMarkerGap rows below
+// the last line of the book, and below the rows of a notice (noticeRows),
+// which come after one empty row. Where the book ends on the left page of
+// two, the marker stays on that page, nearer to the last line if it has to,
+// and the right page is empty; only a left page whose last row holds the end
+// of the book leaves the marker to the right one.
+func (d display) markerRow(notice []string) int {
+	marker, last := d.book.lines+endMarkerGap, d.book.lines-1
 	if len(notice) > 0 {
-		marker += len(notice)
+		marker, last = marker+len(notice), d.book.lines+len(notice)
 	}
+	row, lastRow := marker-d.book.top, last-d.book.top
+	if pageRows := d.textRows(); d.book.pages > 1 && lastRow >= 0 && lastRow < pageRows-1 {
+		row = min(row, pageRows-1)
+	}
+	return row
+}
 
+// textRow returns what a row of the text shows, counted from 0 over all the
+// pages: a line of the book; below the last line of the book nothing, but
+// the rows of a notice and the marker of the end in its row (markerRow), in
+// the middle of the page.
+func (d display) textRow(row, marker int, notice []string) string {
 	switch line := d.book.top + row; {
 	case line < d.book.lines:
 		return plain(d.session.BookLine(line))
 	case line > d.book.lines && line <= d.book.lines+len(notice):
 		return notice[line-d.book.lines-1]
-	case line == marker:
-		return strings.Repeat(" ", max(d.width-2-len(endMarker), 0)/2) + endMarker
+	case row == marker:
+		return strings.Repeat(" ", max(d.book.pageWidth-len(endMarker), 0)/2) + endMarker
 	}
 	return ""
 }

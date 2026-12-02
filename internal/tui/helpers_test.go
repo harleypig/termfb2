@@ -208,7 +208,7 @@ func openBook(t *testing.T, o bookOptions) *shown {
 	s.conf, s.session, book = newSession(t, o)
 	s.path = book.FileName
 
-	view, err := s.session.Start(book, textWidth(o.cols), textRowsOf(o.rows))
+	view, err := s.session.Start(book, textWidth(o.cols), drawnRowsOf(o.cols, o.rows))
 	if err != nil {
 		t.Fatal(err)
 	}

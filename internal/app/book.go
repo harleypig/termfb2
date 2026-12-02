@@ -31,7 +31,7 @@ func (s *Session) recordBook() error {
 	brec := BookRecordFromInfo(s.book.Info)
 	key, keyErr := s.libraryRecordKey(s.file)
 
-	lastShown := common.LastLineShown(s.position, s.length, s.rows)
+	lastShown := common.LastLineShown(s.position, s.length, s.shownRows())
 	return JoinErrors(keyErr, s.library.SaveBookPlace(key, s.position, s.length, s.currentPlace(), lastShown, s.completed(), &brec))
 }
 
@@ -42,7 +42,7 @@ func (s *Session) recordBook() error {
 // tried to move in it (Session.ReaderMoved), so that opening it and leaving
 // does not complete it.
 func (s *Session) completed() bool {
-	return common.LastLineShown(s.position, s.length, s.rows) && (s.position > 0 || s.tried)
+	return common.LastLineShown(s.position, s.length, s.shownRows()) && (s.position > 0 || s.tried)
 }
 
 // closeBook saves the current reading progress to a database and file. Both

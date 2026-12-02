@@ -18,7 +18,7 @@ func TestKeysOfSelectingReader(t *testing.T) {
 		}
 		return out
 	}
-	for _, gone := range []string{"upper half: a page up; lower half: a page down", "three lines up or down"} {
+	for _, gone := range []string{"upper/lower half, left/right page: a page up/down", "three lines up or down"} {
 		if slices.Contains(whats(selecting), gone) {
 			t.Errorf("the selecting reader lists %q", gone)
 		}
