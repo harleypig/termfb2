@@ -3,6 +3,8 @@
 package termtest
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -473,7 +475,8 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 // goldenLastFile returns what the last file holds for the sample book left
 // at line (from 0) in a terminal of 80x24: the book, the line, the number of
 // lines, and the paragraph and the offset in it where the line begins
-// (#118), worked out from the formatter.
+// (#118), worked out from the formatter; then the mark of the place, and the
+// size and the time of the book's file (#173).
 func goldenLastFile(t *testing.T, book string, line int) string {
 	t.Helper()
 	_, parsed, err := fb2text.ParseBook(book, true)
@@ -487,5 +490,36 @@ func goldenLastFile(t *testing.T, book string, line int) string {
 	if len(rows) != goldenLines {
 		t.Fatalf("the sample book has %d lines at 80x24, want %d", len(rows), goldenLines)
 	}
-	return fmt.Sprintf("%s\n%d\n%d\n%d\n%d\n", book, line, goldenLines, rows[line].Line, rows[line].Offset)
+	info, err := os.Stat(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%s\n%d\n%d\n%d\n%d\n%s\n%d\n%s\n", book, line, goldenLines, rows[line].Line, rows[line].Offset,
+		goldenMark(parsed, rows[line].Line), info.Size(), info.ModTime().UTC().Format(time.RFC3339Nano))
+}
+
+// goldenMark returns the mark of a place at a line of a parsed book, as the
+// reader saves it (#173), worked out here from its definition rather than
+// taken from the reader: the fingerprints of the line, of the nearest line
+// before it with text and of the nearest after it, joined by dots. A
+// fingerprint is the first 8 bytes of the SHA-256 of the text with every run
+// of white space one space and none at the ends, in hex; empty for no text.
+func goldenMark(lines []fb2text.Line, line int) string {
+	mark := func(text string) string {
+		normal := strings.Join(strings.Fields(text), " ")
+		if normal == "" {
+			return ""
+		}
+		sum := sha256.Sum256([]byte(normal))
+		return hex.EncodeToString(sum[:8])
+	}
+
+	var before, after string
+	for i := line - 1; i >= 0 && before == ""; i-- {
+		before = mark(lines[i].Text)
+	}
+	for i := line + 1; i < len(lines) && after == ""; i++ {
+		after = mark(lines[i].Text)
+	}
+	return mark(lines[line].Text) + "." + before + "." + after
 }
