@@ -179,3 +179,64 @@ func TestSessionTopLine(t *testing.T) {
 		})
 	}
 }
+
+// The default is the old line also for descriptions the table above does not
+// hold: text that looks like the pattern's own notation (a percent sign,
+// %{...}, %( and %), braces), a " - " inside a name, wide and combining
+// characters, a first name that is not valid UTF-8, a title that is empty
+// while the author is not, and a title longer than any window. Goes red if
+// the default reads a book's value as pattern, drops or adds a dash, or
+// treats the first letter of a first name differently from the old line.
+//
+// — agent-authored
+func TestReaderTopLineDefaultIsTheOldLineForOddBooks(t *testing.T) {
+	infos := []fbutils.BookInfo{
+		{FirstName: "Jane", LastName: "Doe", Title: "100% %{author} %("},
+		{FirstName: "%(", LastName: "%{title}%)", Title: "50%"},
+		{LastName: "Doe - Smith", Title: "Part - One"},
+		{FirstName: "{Jane}", LastName: "{Doe}", Title: "{}"},
+		{FirstName: "Jane", LastName: "Doe"},
+		{LastName: "Doe"},
+		{FirstName: "Jane"},
+		{FirstName: "李", LastName: "小龍", Title: "書名 の 本"},
+		{FirstName: "émile", LastName: "Zolá", Title: "Gérminal"},
+		{FirstName: "\xff\xfeJane", LastName: "Doe", Title: "Bad bytes"},
+		{FirstName: "Jane", LastName: "Doe", Title: strings.Repeat("Long title ", 60)},
+	}
+	settings := map[string]cf.TopLine{
+		"no setting":  {},
+		"the list":    topLineOf(t, "percent lines author title"),
+		"the pattern": topLineOf(t, "[%{percent}%%] [%{lines}] %{author} - %{title}"),
+	}
+	for name, setting := range settings {
+		for _, info := range infos {
+			for _, c := range []struct{ top, total, rows int }{{0, 200, 20}, {180, 200, 20}, {0, 0, 20}} {
+				want := oldReaderPageTitle(c.top, c.total, c.rows, info)
+				if got := ReaderTopLine(setting, c.top, c.total, c.rows, info); got != want {
+					t.Errorf("%s, %+v at %d of %d: %q, want %q", name, info, c.top, c.total, got, want)
+				}
+			}
+		}
+	}
+}
+
+// A book's own title and author are data, never pattern, through the
+// function the reader calls: a title "100% %{author} %(" under %{title}
+// shows that text and nothing more, and in a group it neither closes nor
+// opens one. Goes red if a value is parsed again after it is put in.
+//
+// — agent-authored
+func TestReaderTopLineBookValuesAreNotPattern(t *testing.T) {
+	info := fbutils.BookInfo{FirstName: "Ann", LastName: "%)Bee%(", Title: "100% %{author} %("}
+	tests := []struct{ setting, want string }{
+		{"%{title}", "100% %{author} %("},
+		{"%(by %{author}: %)%{title}", "by A.%)Bee%(: 100% %{author} %("},
+		{"title", "100% %{author} %("},
+		{"author title", "A.%)Bee%( - 100% %{author} %("},
+	}
+	for _, tt := range tests {
+		if got := ReaderTopLine(topLineOf(t, tt.setting), 0, 10, 20, info); got != tt.want {
+			t.Errorf("readerTopLine = %q shows %q, want %q", tt.setting, got, tt.want)
+		}
+	}
+}
