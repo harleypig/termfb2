@@ -1,6 +1,11 @@
 package fb2text
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/clipperhouse/displaywidth"
+)
 
 // A character takes the cells a terminal gives it, and is never split from
 // what belongs to it.
@@ -27,13 +32,74 @@ func TestCells(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			size, cells := terminalCells(tt.text)
+			size, cells := TerminalCells(tt.text)
 			if size != tt.size || cells != tt.cells {
-				t.Errorf("terminalCells(%q) = %d bytes, %d cells; want %d, %d", tt.text, size, cells, tt.size, tt.cells)
+				t.Errorf("TerminalCells(%q) = %d bytes, %d cells; want %d, %d", tt.text, size, cells, tt.size, tt.cells)
 			}
-			if got := cellsOf(tt.text, terminalCells); got != tt.total {
+			if got := cellsOf(tt.text, TerminalCells); got != tt.total {
 				t.Errorf("cellsOf(%q) = %d, want %d", tt.text, got, tt.total)
 			}
 		})
+	}
+}
+
+// RUNEWIDTH_EASTASIAN is read as the display's library reads it.
+func TestAmbiguousIsWide(t *testing.T) {
+	for value, want := range map[string]bool{
+		"1": true, "t": true, "T": true, "true": true, "TRUE": true, "True": true,
+		"": false, "0": false, "false": false, "yes": false, "2": false, " 1": false,
+	} {
+		if got := ambiguousIsWide(value); got != want {
+			t.Errorf("ambiguousIsWide(%q) = %v, want %v", value, got, want)
+		}
+	}
+}
+
+// Where RUNEWIDTH_EASTASIAN is on, a character of ambiguous width takes two
+// cells, and nothing else changes.
+func TestCellsOfAmbiguousCharacters(t *testing.T) {
+	wide := displaywidth.Options{EastAsianWidth: true}
+	tests := []struct {
+		text    string
+		off, on int
+	}{
+		{"abc", 3, 3},
+		{"ёжик", 4, 8},
+		{"±°", 2, 4},
+		{"中文", 4, 4},
+		{"\x01a", 2, 2},
+		{"e\u0301", 1, 1},
+	}
+	for _, tt := range tests {
+		for _, c := range []struct {
+			options displaywidth.Options
+			want    int
+		}{{displaywidth.Options{}, tt.off}, {wide, tt.on}} {
+			got := cellsOf(tt.text, func(text string) (int, int) { return measureWith(c.options, text) })
+			if got != c.want {
+				t.Errorf("%q with EastAsianWidth %v: %d cells, want %d", tt.text, c.options.EastAsianWidth, got, c.want)
+			}
+		}
+	}
+}
+
+// The formatter counts with the same widths: where a Cyrillic letter takes
+// two cells, no row is wider than the width in those cells either.
+func TestFormatBookWithAmbiguousCharactersWide(t *testing.T) {
+	saved := cellOptions
+	cellOptions = displaywidth.Options{EastAsianWidth: true}
+	t.Cleanup(func() { cellOptions = saved })
+
+	text := strings.Repeat("Мой дядя самых честных правил, когда не в шутку занемог. ", 4)
+	for _, justify := range []bool{false, true} {
+		rows, err := FormatBook([]Line{{Kind: Paragraph, Text: text}}, 40, justify)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if w := cellOptions.String(row); w > 40 {
+				t.Errorf("justify %v: the row %q is %d cells, wider than 40", justify, row, w)
+			}
+		}
 	}
 }

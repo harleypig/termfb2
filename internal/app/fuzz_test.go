@@ -24,8 +24,9 @@ import (
 // start stays at the start, and one at or past the end of a known length
 // goes to the last line.
 func FuzzScalePosition(f *testing.F) {
-	// From TestScalePosition.
-	for _, seed := range [][3]int{
+	// From TestScalePosition. As int64, so that the file builds where an int
+	// has 32 bits; a seed that does not fit an int there is left out.
+	for _, seed := range [][3]int64{
 		{50, 200, 200}, {0, 200, 200}, {199, 200, 200}, {30, 300, 600},
 		{50, 100, 200}, {300, 400, 200}, {100, 201, 101}, {0, 100, 250},
 		{99, 100, 250}, {249, 250, 100}, {98, 100, 250}, {248, 250, 100},
@@ -35,7 +36,10 @@ func FuzzScalePosition(f *testing.F) {
 		{99, 100, 1}, {50, 100, 2}, {99, 100, 2}, {50, 100, 0}, {50, 100, -5},
 		{0, 0, 0}, {1 << 30, 1 << 31, 1 << 31},
 	} {
-		f.Add(seed[0], seed[1], seed[2])
+		position, total, lines := int(seed[0]), int(seed[1]), int(seed[2])
+		if int64(position) == seed[0] && int64(total) == seed[1] && int64(lines) == seed[2] {
+			f.Add(position, total, lines)
+		}
 	}
 
 	f.Fuzz(func(t *testing.T, position, total, lines int) {
@@ -65,17 +69,19 @@ func checkScaledPosition(t *testing.T, position, total, lines int) {
 }
 
 // Inputs found by reading ScalePosition rather than by a run of the fuzzer.
-// The product position*(lines-1) did not fit an int64: a book of more than
+// The product position*(lines-1) did not fit an int: a book of more than
 // 2^61 lines is far beyond any real one, but "any integers" is what #54
-// asks.
+// asks. The numbers follow the size of an int, so that the case is the same
+// where an int has 32 bits.
 func TestScalePositionFuzzFindings(t *testing.T) {
 	tests := []struct {
 		name                   string
 		position, total, lines int
 		want                   int
 	}{
-		// 3 * 2^62 / 4
-		{"product past int64", 3, 5, 1<<62 + 1, 3 << 60},
+		// 3 * 2^62 / 4 where an int has 64 bits: lines is 2^62 + 1, the
+		// result 3 << 60
+		{"product past int", 3, 5, math.MaxInt>>1 + 2, 3 * (math.MaxInt>>3 + 1)},
 		// with total == lines the position does not change
 		{"the largest numbers", math.MaxInt - 2, math.MaxInt, math.MaxInt, math.MaxInt - 2},
 	}

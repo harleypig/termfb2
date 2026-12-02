@@ -180,10 +180,23 @@ Text without a paragraph around it.
 	)
 }
 
+// rowCells returns the number of cells a row of the book takes on a
+// terminal, counted as the formatter counts them.
+func rowCells(row string) int {
+	cells := 0
+	for row != "" {
+		size, w := fb2text.TerminalCells(row)
+		cells += w
+		row = row[size:]
+	}
+	return cells
+}
+
 // The golden file holds everything that comes out of an EPUB: the
 // description, the parsed lines, and the text fb2text.FormatBook makes of
 // them for the widths and both ways of justification the golden files of the
-// FB2 parser use. It makes any change of the output visible.
+// FB2 parser use. It makes any change of the output visible, and no row may
+// be wider than its width in cells (#49).
 //
 // To accept a change on purpose: go test ./internal/epub -update
 func TestGolden(t *testing.T) {
@@ -203,6 +216,11 @@ func TestGolden(t *testing.T) {
 			lines, err := fb2text.FormatBook(parsed, width, justify)
 			if err != nil {
 				t.Fatal(err)
+			}
+			for i, line := range lines {
+				if cells := rowCells(line); cells > width {
+					t.Errorf("width %d, justify %v: row %d %q takes %d cells", width, justify, i+1, line, cells)
+				}
 			}
 			out.WriteString(showText(lines))
 		}

@@ -75,7 +75,7 @@ func wrap(text string, first, rest int, m measure) []Span {
 // its room with Justify. Text without words is one empty row, so that
 // every line of a book has a place on the screen.
 func rows(text string, first, rest int, justify bool) []string {
-	spans := wrap(text, first, rest, terminalCells)
+	spans := wrap(text, first, rest, TerminalCells)
 	if len(spans) == 0 {
 		return []string{""}
 	}

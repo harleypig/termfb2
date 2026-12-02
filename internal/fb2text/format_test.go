@@ -109,7 +109,7 @@ func TestWideTitleIsCentredByCells(t *testing.T) {
 func checkWidth(t *testing.T, rows []string, width int) {
 	t.Helper()
 	for i, row := range rows {
-		if w := cellsOf(row, terminalCells); w > width {
+		if w := cellsOf(row, TerminalCells); w > width {
 			t.Errorf("row %d %q takes %d cells, more than %d", i+1, row, w, width)
 		}
 	}
@@ -160,7 +160,7 @@ func TestEpigraphAuthorIsNotStretched(t *testing.T) {
 	checkWidth(t, got, 30)
 	for i, row := range got {
 		last := i == 7 || i == 9
-		if w := cellsOf(row, terminalCells); !last && w != 30 {
+		if w := cellsOf(row, TerminalCells); !last && w != 30 {
 			t.Errorf("justified row %d %q takes %d cells, want 30", i+1, row, w)
 		}
 		if last && strings.Contains(strings.TrimLeft(row, " "), "  ") {
@@ -259,7 +259,7 @@ func TestParagraphJustified(t *testing.T) {
 		t.Errorf("first row %q has not the indent", got[0])
 	}
 	for i, row := range got[:len(got)-1] {
-		if w := cellsOf(row, terminalCells); w != 30 {
+		if w := cellsOf(row, TerminalCells); w != 30 {
 			t.Errorf("row %d %q takes %d cells, want 30", i+1, row, w)
 		}
 	}

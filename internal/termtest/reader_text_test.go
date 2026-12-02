@@ -19,8 +19,8 @@ import (
 // the lines elsewhere and fails this test; that the sizes used here can tell
 // is checked first.
 func TestReaderTextIsFormattedForTheInnerWidth(t *testing.T) {
-	// Sizes at which english.fb2 has no line that is too wide (#49) and the
-	// title line is not cut.
+	// Sizes at which the title line is not cut. (No line of the book is
+	// wider than the reader at any size since #49.)
 	for _, size := range []struct{ cols, rows int }{{82, 24}, {68, 20}, {102, 30}, {58, 18}} {
 		t.Run(fmt.Sprintf("%dx%d", size.cols, size.rows), func(t *testing.T) {
 			r := openReader(t, "english.fb2", readerOptions{Cols: size.cols, Rows: size.rows})

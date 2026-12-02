@@ -62,7 +62,7 @@ func goldenOutput(t *testing.T, bookPath string) string {
 				t.Fatal(err)
 			}
 			for i, line := range lines {
-				if w := cellsOf(line, terminalCells); w > width {
+				if w := cellsOf(line, TerminalCells); w > width {
 					t.Errorf("%s, width %d, justify %v: row %d %q takes %d cells", bookPath, width, justify, i+1, line, w)
 				}
 				fmt.Fprintf(&out, "|%s|\n", line)
