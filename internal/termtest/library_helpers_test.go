@@ -18,6 +18,7 @@ import (
 	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/db"
+	"golang.org/x/text/cases"
 )
 
 // Helpers for the tests of the library dialog (F2). Every test starts from a
@@ -486,9 +487,11 @@ func (s *Session) LibraryShows(v libraryView, want string) bool {
 	for _, title := range wanted {
 		required[title] = true
 	}
+	// letter case folded fully, as the filter of the program folds it
+	fold := cases.Fold()
 	lib := &library{t: s.t, Dir: s.Dir, ConfDir: s.ConfDir}
 	for _, r := range lib.Records() {
-		if strings.Contains(strings.ToLower(r.FilePath), strings.ToLower(filter)) {
+		if strings.Contains(fold.String(r.FilePath), fold.String(filter)) {
 			// as the Title column shows it, 25 characters wide
 			required[cut(r.Title, 25)] = true
 		}

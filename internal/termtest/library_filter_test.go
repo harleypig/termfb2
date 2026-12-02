@@ -279,3 +279,30 @@ func TestLibraryShowsPlacesBooksFoundThroughTheirPath(t *testing.T) {
 		t.Error("the books in the order of the sorted library are not taken")
 	}
 }
+
+// LibraryShows finds the books whose path holds the filter as the program
+// does, with letter case folded fully (issue #152, item 9): the filter
+// STRASS is in the file name straße.fb2, so the program shows Alpha, which
+// no word of the test names. Goes red if the helper only lowers the case
+// (strings.ToLower keeps ß, so "straße" does not hold "strass"): it would
+// then take Alpha for a book that must not be shown. The program is not
+// started; the view is made up.
+func TestLibraryShowsFoldsCaseAsTheFilterDoes(t *testing.T) {
+	lib := newLibrary(t,
+		libBook{File: "straße.fb2", First: "A", Last: "Aaa", Title: "Alpha"},
+		libBook{File: "beta.fb2", First: "B", Last: "Bbb", Title: "Beta"},
+	)
+	s := &Session{t: t, Dir: lib.Dir, ConfDir: lib.ConfDir}
+	v := libraryView{
+		Title:  "Book list [STRASS]",
+		Header: []string{"#", "Author", "Title"},
+		Rows:   [][]string{{"1", "", "Alpha"}},
+	}
+	if !s.LibraryShows(v, "") {
+		t.Error("a book whose path holds the filter with its case folded is not taken")
+	}
+	v.Rows = append(v.Rows, []string{"2", "", "Beta"})
+	if s.LibraryShows(v, "") {
+		t.Error("a book that the filter does not find is taken")
+	}
+}
