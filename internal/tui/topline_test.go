@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"unicode"
@@ -59,5 +60,121 @@ func TestTopLinePatternKeepsControlCharacters(t *testing.T) {
 	}
 	if want := "╔<C  2J x> by A.B [31mee"; !strings.HasPrefix(top, want) {
 		t.Errorf("the top line is %q, want it to begin %q", top, want)
+	}
+}
+
+// pageCount reads the line "%{pages}|%{percent}" off the top of the screen:
+// the screen the counter shows, out of how many, and the percent.
+//
+// — agent-authored
+func pageCount(t *testing.T, s *shown) (at, of, percent int) {
+	t.Helper()
+	if _, err := fmt.Sscanf(s.title(), "%d/%d|%d", &at, &of, &percent); err != nil {
+		t.Fatalf("the top line %q is not pages|percent: %v", s.title(), err)
+	}
+	return at, of, percent
+}
+
+// bookOfLines opens a book of exactly lines one-line paragraphs at 80 by
+// rows, with conf.
+//
+// — agent-authored
+func bookOfLines(t *testing.T, lines, rows int, conf string) *shown {
+	t.Helper()
+	paragraphs := make([]string, lines)
+	for i := range paragraphs {
+		paragraphs[i] = fmt.Sprintf("Line %03d.", i+1)
+	}
+	s := openBook(t, bookOptions{cols: 80, rows: rows, conf: conf, paragraphs: paragraphs})
+	if len(s.lines) != lines {
+		t.Fatalf("the book has %d lines, want %d", len(s.lines), lines)
+	}
+	return s
+}
+
+// pressToTheEnd presses PageDown until the percent is 100 and checks the
+// claim the counter makes to a user at every press: one press moves it on by
+// one, it shows its last screen exactly when the percent first reaches 100
+// (and not a press before or after), and how many it says are left is how
+// many presses it takes. It returns how many presses that was.
+//
+// — agent-authored
+func pressToTheEnd(t *testing.T, s *shown) int {
+	t.Helper()
+	at, of, percent := pageCount(t, s)
+	presses := 0
+	for percent < 100 {
+		if at == of {
+			t.Fatalf("after %d presses the counter shows %d/%d at %d%%: last screen before the end", presses, at, of, percent)
+		}
+		s.press("PageDown")
+		presses++
+		nextAt, nextOf, nextPercent := pageCount(t, s)
+		if nextOf != of || nextAt != at+1 {
+			t.Fatalf("press %d took the counter from %d/%d to %d/%d", presses, at, of, nextAt, nextOf)
+		}
+		at, percent = nextAt, nextPercent
+		if presses > 1000 {
+			t.Fatal("the end is never reached")
+		}
+	}
+	if at != of {
+		t.Fatalf("at 100%% after %d presses the counter shows %d/%d", presses, at, of)
+	}
+	return presses
+}
+
+// The page counter against the real page key, not its arithmetic: pressed
+// from the first screen to the last it counts the presses, with one page and
+// with two, for a book that ends exactly where a press lands and one that
+// ends a line past it (one press more). 80x24 shows 22 rows: one page moves
+// 21, two pages show 44 and move 43. Goes red if a press is not one screen of
+// the counter, if the counter reaches its last screen before or after the
+// percent reaches 100, or if the count is off by one at a boundary.
+//
+// — agent-authored
+func TestTopLinePageCounterCountsThePresses(t *testing.T) {
+	const conf = "readerTopLine = %{pages}|%{percent}\n"
+	tests := []struct {
+		name         string
+		pages        string
+		lines, total int
+	}{
+		{"one page, ends where a press lands", "readerPages = one\n", 22 + 3*21, 4},
+		{"one page, a line past it", "readerPages = one\n", 22 + 3*21 + 1, 5},
+		{"two pages, ends where a press lands", "readerPages = two\n", 44 + 2*43, 3},
+		{"two pages, a line past it", "readerPages = two\n", 44 + 2*43 + 1, 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := bookOfLines(t, tt.lines, 24, tt.pages+conf)
+			if at, of, _ := pageCount(t, s); at != 1 || of != tt.total {
+				t.Fatalf("at the start the counter shows %d/%d, want 1/%d", at, of, tt.total)
+			}
+			if presses := pressToTheEnd(t, s); presses != tt.total-1 {
+				t.Errorf("%d presses reached the end, want %d", presses, tt.total-1)
+			}
+		})
+	}
+}
+
+// After a resize in the middle of the book the counter still counts the
+// presses that are left: whatever screen it says it is on, the presses to
+// the end are how many it says are left. Goes red if the counter is worked
+// out for the old size, or for a top line a press from the new size cannot
+// reach.
+//
+// — agent-authored
+func TestTopLinePageCounterAfterResize(t *testing.T) {
+	for _, pages := range []string{"readerPages = one\n", "readerPages = two\n"} {
+		t.Run(strings.TrimSpace(pages), func(t *testing.T) {
+			s := bookOfLines(t, 200, 24, pages+"readerTopLine = %{pages}|%{percent}\n")
+			s.press("PageDown", "PageDown")
+			s.resize(80, 31)
+			at, of, _ := pageCount(t, s)
+			if presses := pressToTheEnd(t, s); presses != of-at {
+				t.Errorf("after the resize the counter showed %d/%d and %d presses reached the end", at, of, presses)
+			}
+		})
 	}
 }
