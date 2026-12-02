@@ -137,11 +137,13 @@ func (lib *library) AddFile(b libBook) string {
 }
 
 // Start runs the program on a book file of the library, in a terminal of
-// 80x24 unless the options say otherwise, and waits for the reader.
+// 80x24 unless the options say otherwise, and waits for the reader. The
+// reader keeps to one page: the tests of the library run in terminals wide
+// enough for two (#121), and the titles they wait for are those of one.
 func (lib *library) Start(file string, opts Options) *Session {
 	lib.t.Helper()
 	opts.Dir, opts.ConfDir = lib.Dir, lib.ConfDir
-	s := Start(lib.t, opts, lib.Path(file))
+	s := Start(lib.t, opts, "-o", "readerPages=one", lib.Path(file))
 	s.WaitTitle("/" + fmt.Sprint(libBookLines) + "] ")
 	return s
 }
