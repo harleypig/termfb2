@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Helpers of the tests for window sizes, resizing, text outside ASCII and
@@ -242,7 +243,8 @@ func writeBook(t *testing.T, dir, name string, book bookSource) string {
 }
 
 // windows1251 encodes a UTF-8 FB2 book as windows-1251 and changes its XML
-// declaration to say so. It knows ASCII and the Russian letters.
+// declaration to say so (testsupport.Windows1251 for the characters it
+// knows).
 func windows1251(t *testing.T, book []byte) []byte {
 	t.Helper()
 	const utf8Decl, cp1251Decl = `encoding="UTF-8"`, `encoding="windows-1251"`
@@ -250,22 +252,5 @@ func windows1251(t *testing.T, book []byte) []byte {
 	if !strings.Contains(text, utf8Decl) {
 		t.Fatalf("the book does not declare %s", utf8Decl)
 	}
-	text = strings.Replace(text, utf8Decl, cp1251Decl, 1)
-
-	out := make([]byte, 0, len(text))
-	for _, r := range text {
-		switch {
-		case r < 0x80:
-			out = append(out, byte(r))
-		case r >= 'А' && r <= 'я':
-			out = append(out, byte(r-'А')+0xC0)
-		case r == 'Ё':
-			out = append(out, 0xA8)
-		case r == 'ё':
-			out = append(out, 0xB8)
-		default:
-			t.Fatalf("no windows-1251 code for %q in this helper", r)
-		}
-	}
-	return out
+	return testsupport.Windows1251(t, strings.Replace(text, utf8Decl, cp1251Decl, 1))
 }

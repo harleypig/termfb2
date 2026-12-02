@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The library dialog (F2): how it opens and looks, and opening a book from
@@ -62,11 +64,11 @@ func TestLibraryColumnsAndRows(t *testing.T) {
 	screen := s.Screen()
 	path := func(file string) string { return libraryPathCell(screen, libColFilePath, lib.Path(file)) }
 	want := [][]string{
-		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor #1", "sf", shownTime("2023-03-03T10:00:00Z"), "", path("found.fb2")},
-		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", shownTime("2020-04-04T10:00:00Z"), shownTime("2020-06-06T10:00:00Z"), path("zzz.fb2")},
-		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", shownTime("2022-02-02T10:00:00Z"), "", path("bleak.fb2")},
-		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", shownTime("2024-01-01T10:00:00Z"), shownTime("2019-09-09T10:00:00Z"), path("anna.fb2")},
-		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", shownTime("2021-05-05T10:00:00Z"), "", path("peace.fb2")},
+		{"1", "Asimov, Isaac", "Foundation", libraryDone(31, 63), "Trantor #1", "sf", testsupport.ShownTime("2023-03-03T10:00:00Z"), "", path("found.fb2")},
+		{"2", "Bronte, Charlott", "Villette", libraryDone(62, 63), "", "romance", testsupport.ShownTime("2020-04-04T10:00:00Z"), testsupport.ShownTime("2020-06-06T10:00:00Z"), path("zzz.fb2")},
+		{"3", "Dickens, Charles", "Bleak House", libraryDone(0, 63), "Chancery", "prose", testsupport.ShownTime("2022-02-02T10:00:00Z"), "", path("bleak.fb2")},
+		{"4", "Tolstoy, Leo", "Anna Karenina", libraryDone(16, 63), "Russia", "drama", testsupport.ShownTime("2024-01-01T10:00:00Z"), testsupport.ShownTime("2019-09-09T10:00:00Z"), path("anna.fb2")},
+		{"5", "Tolstoy, Leo", "War and Peace", libraryDone(6, 63), "Epics", "history", testsupport.ShownTime("2021-05-05T10:00:00Z"), "", path("peace.fb2")},
 	}
 	if !reflect.DeepEqual(v.Rows, want) {
 		t.Errorf("the rows are\n%q\nwant\n%q", v.Rows, want)
@@ -345,14 +347,14 @@ func TestLibraryArrowsReachHiddenColumns(t *testing.T) {
 	// Added is not on the screen: the table moves by a column to show it,
 	// and its full text is in the bottom line
 	s.Press("Right", "Right", "Right", "Right", "Right")
-	v = s.WaitLibraryStatus(shownTime("2023-03-03T10:00:00Z"))
+	v = s.WaitLibraryStatus(testsupport.ShownTime("2023-03-03T10:00:00Z"))
 	if got := strings.Join(v.Header, " "); got != "# Title Done Sequence Genre Added" {
 		t.Errorf("the header with Added selected = %q", got)
 	}
 
 	// Completed: select a book that has one
 	s.Press("Down", "Right")
-	v = s.WaitLibraryStatus(shownTime("2020-06-06T10:00:00Z"))
+	v = s.WaitLibraryStatus(testsupport.ShownTime("2020-06-06T10:00:00Z"))
 	if got := strings.Join(v.Header, " "); !strings.Contains(got, "Completed") {
 		t.Errorf("Completed is selected but not on the screen: %q", got)
 	}

@@ -1,6 +1,6 @@
 // Package testsupport holds the helpers that the tests of more than one
-// package use: files in a temporary directory, and archives built in the
-// code. Only tests import it; scripts/ci/duplicate-helpers.sh checks that.
+// package use: files in a temporary directory, archives built in the code,
+// text in windows-1251, and a time as the library shows it. Only tests import it; scripts/ci/duplicate-helpers.sh checks that.
 // A helper that one package uses stays in that package's tests.
 package testsupport
 
@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TempFile writes content to a file called name in a new temporary
@@ -86,4 +87,46 @@ func WriteFile(tb testing.TB, path string, data []byte) string {
 		tb.Fatal(err)
 	}
 	return path
+}
+
+// Windows1251 encodes a text in windows-1251: ASCII, the Russian letters,
+// the em dash and the guillemets, which is all the tests use. Any other
+// character fails the test.
+func Windows1251(tb testing.TB, text string) []byte {
+	tb.Helper()
+	out := make([]byte, 0, len(text))
+	for _, r := range text {
+		switch {
+		case r < 0x80:
+			out = append(out, byte(r))
+		case r >= 'А' && r <= 'я':
+			out = append(out, byte(r-'А')+0xC0)
+		case r == 'Ё':
+			out = append(out, 0xA8)
+		case r == 'ё':
+			out = append(out, 0xB8)
+		case r == '—':
+			out = append(out, 0x97)
+		case r == '«':
+			out = append(out, 0xAB)
+		case r == '»':
+			out = append(out, 0xBB)
+		default:
+			tb.Fatalf("no windows-1251 code for %q in this helper", r)
+		}
+	}
+	return out
+}
+
+// ShownTime returns a saved time as the library shows it on the machine that
+// runs the test: the date and the time to the minute in its local time zone
+// (TZ is not read on Windows). A time that cannot be read gives a text no
+// screen shows, so the comparison it is made for fails. The exact text in a
+// given zone is the test of the app package.
+func ShownTime(saved string) string {
+	at, err := time.Parse(time.RFC3339, saved)
+	if err != nil {
+		return "a time that cannot be read: " + saved
+	}
+	return at.Local().Format("2006-01-02 15:04")
 }

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/harleypig/termreader/internal/app"
@@ -115,18 +114,6 @@ func openLibrary(t *testing.T, o bookOptions) *shown {
 // file returns the path of a file in the directory of the test.
 func (s *shown) file(name string) string {
 	return filepath.Join(filepath.Dir(s.path), name)
-}
-
-// shownTime returns a saved time as the library shows it on the machine that
-// runs the test: the date and the time to the minute in its local time zone.
-// The exact text in a given zone is the test of the app package.
-func shownTime(t *testing.T, saved string) string {
-	t.Helper()
-	at, err := time.Parse(time.RFC3339, saved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return at.Local().Format("2006-01-02 15:04")
 }
 
 // underTable returns what the line under the table shows of a text in the

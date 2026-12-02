@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The whole screen of the library in a terminal of 60x17: the frame with the
@@ -117,14 +118,14 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	// Foundation's time was saved with an offset; it shows as the same time
 	// saved in UTC would.
 	s.press("Right", "Right", "Right", "Right", "Right")
-	added := shownTime(t, "2023-03-03T10:00:00Z")
+	added := testsupport.ShownTime("2023-03-03T10:00:00Z")
 	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence Genre Added" {
 		t.Errorf("with Added selected the columns are %q", got)
 	}
 	s.wantSelected("1", added, added)
 
 	s.press("Down", "Right")
-	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != shownTime(t, "2020-06-06T10:00:00Z") {
+	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != testsupport.ShownTime("2020-06-06T10:00:00Z") {
 		t.Errorf("with Completed selected the columns are %q and the line is %q", got, s.status())
 	}
 	s.checkLaidOutFrame()

@@ -740,15 +740,3 @@ func startStandardLibrary(t *testing.T, opts Options) (*library, *Session) {
 	}
 	return lib, s
 }
-
-// shownTime returns a saved time as the library shows it: the date and the
-// time to the minute in the local time zone. The program runs on the machine
-// of the test with its zone (TZ is not read on Windows), so this is what it
-// shows. The exact text in a given zone is the test of the app package.
-func shownTime(saved string) string {
-	at, err := time.Parse(time.RFC3339, saved)
-	if err != nil {
-		return "a time that cannot be read: " + saved
-	}
-	return at.Local().Format("2006-01-02 15:04")
-}
