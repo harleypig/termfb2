@@ -250,6 +250,8 @@ func (d display) drawKeyHint(screen *canvas) {
 	hint := app.KeyHint(d.keyView())
 	if d.copied && d.keyView() == app.ViewReader {
 		hint = copiedNotice
+	} else if d.book.placeNotice != "" && d.keyView() == app.ViewReader {
+		hint = d.book.placeNotice
 	}
 	screen.text(1, d.height-1, room, shownTitle(hint, room, screen.count), lookTerminal)
 }
