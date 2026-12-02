@@ -144,3 +144,67 @@ func TestLastLineAtTheEndWritesNothing(t *testing.T) {
 		t.Errorf("the record at its last line was written again:\n%s", data)
 	}
 }
+
+// A book whose last line is on the screen but that is not completed yet, as
+// a book that fits the reader before a key, is read to its end: its record
+// says so and is at 100%, without a completion time. The time is set when it
+// is saved completed.
+func TestShownToTheEndBeforeItIsCompleted(t *testing.T) {
+	dir := t.TempDir()
+	d := openDb(t, dir)
+	if err := d.SaveBookPlace(pathFoundation, 0, 3, true, false, &common.BookRecord{Title: "Foundation"}); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
+	}
+	for _, lib := range []*FileDb{d, openDb(t, dir)} {
+		b, _ := lib.BookByFilePath(pathFoundation)
+		if b.LineLast != 0 || b.LineTotal != 3 || !b.AtEnd || b.Completed != "" {
+			t.Errorf("record = %+v, want line 0 of 3, at the end and not completed", b)
+		}
+		if got := percentRead(&b); got != 100 {
+			t.Errorf("percentRead = %d, want 100", got)
+		}
+	}
+
+	if err := d.SaveBookPlace(pathFoundation, 0, 3, true, true, nil); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
+	}
+	for _, lib := range []*FileDb{d, openDb(t, dir)} {
+		if b, _ := lib.BookByFilePath(pathFoundation); !b.AtEnd || b.Completed == "" {
+			t.Errorf("record = %+v, want it at the end and completed", b)
+		}
+	}
+}
+
+// A record at its last line, as earlier versions saved it, is not written
+// again when it is saved there with its last line shown, completed or not.
+func TestLastLineShownWritesNothing(t *testing.T) {
+	tests := []struct {
+		name      string
+		completed bool
+	}{
+		{"not completed", false},
+		{"completed", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeRecord(t, dir, common.BookRecord{
+				Id: "00000000-0000-4000-8000-000000000001", FilePath: pathFoundation, Title: "Foundation",
+				Added: "2020-01-02T03:04:05Z", Completed: "2020-06-06T10:00:00Z", LineLast: 99, LineTotal: 100,
+			})
+			recordPath := filepath.Join(booksDir(dir), "00000000-0000-4000-8000-000000000001.json")
+			onDisk, err := os.ReadFile(recordPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			d := openDb(t, dir)
+			if err := d.SaveBookPlace(pathFoundation, 99, 100, true, tt.completed, nil); err != nil {
+				t.Fatalf("SaveBookPlace: %v", err)
+			}
+			if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {
+				t.Errorf("the record at its last line was written again:\n%s", data)
+			}
+		})
+	}
+}

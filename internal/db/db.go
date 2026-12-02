@@ -121,7 +121,13 @@ func (db *FileDb) ReadDatabase() error {
 	return nil
 }
 
-// UpdateBookInDb saves the reading position of a book, adding the book to the
+// UpdateBookInDb saves the reading position of a book, as SaveBookPlace
+// does, for a book that is completed when it is at its end (atEnd).
+func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, atEnd bool, bookInfo *common.BookRecord) error {
+	return db.SaveBookPlace(bookPath, pos, length, atEnd, atEnd, bookInfo)
+}
+
+// SaveBookPlace saves the reading position of a book, adding the book to the
 // library, with the details from bookInfo, if it is not there yet. Of a book
 // that is already in the library, only the number of the book in its series
 // is taken from bookInfo, and only if the series is the one of the record:
@@ -129,21 +135,22 @@ func (db *FileDb) ReadDatabase() error {
 // next opened. bookInfo may be nil for such a book.
 //
 // pos is the line the book is left at, counted from 0, and length the number
-// of its lines. atEnd tells that the reader showed the last line of the book:
-// the record keeps it (common.BookRecord.AtEnd) when that line is below pos. A book that is
-// at its end that way, or whose position is its last line, is completed: the
-// time this is first seen is saved as Completed, whether the record is new,
-// has just reached the end, or was saved at the end earlier without the
+// of its lines. lastShown tells that the reader showed the last line of the
+// book: the record keeps it (common.BookRecord.AtEnd) when that line is
+// below pos, and the book is read to its end. completed tells that the book
+// is completed; a book whose position is its last line is completed too.
+// The time this is first seen is saved as Completed, whether the record is
+// new, has just been completed, or was saved at the end earlier without the
 // time. Once set, Completed is never changed. Both times are saved in UTC.
 //
 // If the record cannot be written, the error is returned and the library in
 // memory is left as it was, so it never shows progress that was not saved.
-func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, atEnd bool, bookInfo *common.BookRecord) error {
+func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, lastShown, completed bool, bookInfo *common.BookRecord) error {
 	now := db.now().UTC().Format(time.RFC3339)
-	completed := atEnd || common.LastLine(pos, length)
+	completed = completed || common.LastLine(pos, length)
 	// A record at its last line is at its end without the field, as the
 	// records of earlier versions are, so it is not written again for it.
-	atEnd = atEnd && !common.LastLine(pos, length)
+	atEnd := lastShown && !common.LastLine(pos, length)
 
 	book, found := db.byPath[bookPath]
 	if found {

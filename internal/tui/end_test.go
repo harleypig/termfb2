@@ -83,9 +83,10 @@ func TestResizeBringsTheEndOnScreen(t *testing.T) {
 	}
 }
 
-// A book that fits the window shows 100% as soon as it is open. A key that
-// tries to move in it, End or Down at the end, has it completed when the
-// place is saved; opening it and leaving does not.
+// A book that fits the window shows 100% as soon as it is open, and its
+// record is at 100% too. A key that tries to move in it, End or Down at the
+// end, has it completed when the place is saved; opening it and leaving does
+// not.
 func TestBookThatFitsTheWindowIsCompletedByAKey(t *testing.T) {
 	short := []string{"One.", "Two."}
 	tests := []struct {
@@ -117,8 +118,8 @@ func TestBookThatFitsTheWindowIsCompletedByAKey(t *testing.T) {
 			if !found {
 				t.Fatalf("the book %s is not in the library", s.path)
 			}
-			if got := b.Completed != ""; got != tt.completed || b.LineLast != 0 {
-				t.Errorf("record = %+v, want line 0 and completed %v", b, tt.completed)
+			if got := b.Completed != ""; got != tt.completed || b.LineLast != 0 || b.Percent() != 100 {
+				t.Errorf("record = %+v, want line 0 at 100%% and completed %v", b, tt.completed)
 			}
 		})
 	}

@@ -10,9 +10,9 @@ type BookRecord struct {
 	LineTotal int
 	// AtEnd is set when the book was saved with its last line on the
 	// screen, below the line at the top (LineLast): the book is read to its
-	// end (see Percent). It is not written when it is not set, so that the
-	// records of books that are not at their end keep the fields records
-	// had before.
+	// end (see Percent), whether or not it is Completed. It is not written
+	// when it is not set, so that the records of books that are not at their
+	// end keep the fields records had before.
 	AtEnd bool `json:",omitempty"`
 	// from FB2
 	FirstName string
@@ -65,4 +65,15 @@ type BookDb interface {
 	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)
 	MergeBooks(paths []string, newPath string) error
+}
+
+// PlaceSaver is a BookDb that tells apart, when it saves the place of a book,
+// that its last line is on the screen (lastShown) and that it is completed.
+// A book that fits the reader shows its last line as soon as it is opened,
+// but it is completed only once a key has moved or tried to move in it.
+//
+// TODO: fold SaveBookPlace into BookDb, in place of UpdateBookInDb, once the
+// tests that implement and call BookDb can be changed with it (issue #112).
+type PlaceSaver interface {
+	SaveBookPlace(bookPath string, position, length int, lastShown, completed bool, bookInfo *BookRecord) error
 }
