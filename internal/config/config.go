@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/fb2text"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -102,6 +103,9 @@ type Config struct {
 	// Pages is how many pages side by side the reader shows (readerPages,
 	// issue #121).
 	Pages Pages
+	// MaxPageWidth is the greatest width of a page of the reader, in
+	// characters (readerMaxWidth, issue #163); 0 for no limit.
+	MaxPageWidth int
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -457,6 +461,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.TextColor = Colour{}
 	conf.MouseSelects = false
 	conf.Pages = PagesAuto
+	conf.MaxPageWidth = 0
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -530,8 +535,10 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.MouseSelects = readMouse(report, value, conf.MouseSelects, fromFile)
 	case strings.EqualFold(name, "readerPages"):
 		conf.Pages = readPages(report, value, conf.Pages, fromFile)
+	case strings.EqualFold(name, "readerMaxWidth"):
+		conf.MaxPageWidth = readMaxWidth(report, value, conf.MaxPageWidth, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse and readerPages", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages and readerMaxWidth", name)
 	}
 	return true
 }
@@ -611,6 +618,30 @@ func readPages(report func(string, ...any), value string, old Pages, fromFile bo
 		stays = ". It stays " + pagesValues[old]
 	}
 	report("readerPages = %q is none of auto, one and two%s", value, stays)
+	return old
+}
+
+// readMaxWidth reads the value of readerMaxWidth: a width of at least
+// fb2text.MinWidth, the narrowest the book can be formatted for, or 0 or
+// nothing for no limit. Any other value is reported and changes nothing:
+// old, what the option was, is returned. See setOption for fromFile.
+func readMaxWidth(report func(string, ...any), value string, old int, fromFile bool) int {
+	if value == "" {
+		return 0
+	}
+
+	if width, err := strconv.Atoi(value); err == nil && (width == 0 || width >= fb2text.MinWidth) {
+		return width
+	}
+
+	stays := ""
+	if fromFile {
+		stays = fmt.Sprintf(". It stays %d", old)
+		if old == 0 {
+			stays += ", no limit"
+		}
+	}
+	report("readerMaxWidth = %q is neither 0 nor a width of %d or more%s", value, fb2text.MinWidth, stays)
 	return old
 }
 
