@@ -99,3 +99,57 @@ func TestMaxWidthKeepsThePlace(t *testing.T) {
 		})
 	}
 }
+
+// oldPageLayout is PageLayout as it was before the cap (issue #163), the
+// switch written out again here rather than called, so that the rewrite of
+// PageLayout is compared with the rule it replaced and not with itself.
+//
+// — agent-authored
+func oldPageLayout(mode cf.Pages, width int) (pages, pageWidth int) {
+	two := (width - PageGap) / 2
+	if two < MinTerminalWidth-2 {
+		return 1, width
+	}
+
+	switch mode {
+	case cf.PagesTwo:
+		return 2, two
+	case cf.PagesAuto:
+		if width >= TwoPagesWidth {
+			return 2, two
+		}
+	}
+	return 1, width
+}
+
+// Without a cap PageLayout is the old rule, for every mode and every width
+// from below anything a terminal can have to far past TwoPagesWidth; with a
+// cap it is the old rule with the page narrowed to the cap and the number
+// of pages unchanged. This is the whole contract of the rewrite, so it is
+// checked width by width rather than at a few chosen points: the reader
+// calls PageLayout on every start and every resize, setting or not.
+//
+// Goes red if the rewrite loses the guard for two pages that do not fit
+// (one-off at 2*(MinTerminalWidth-2)+PageGap), lets auto show two below
+// TwoPagesWidth (the && and || of its condition grouped the other way), or
+// if the cap changes the count of pages or narrows a page it should leave.
+// Not covered: what the display does with the width (reader_maxwidth_test).
+//
+// — agent-authored
+func TestPageLayoutMatchesTheOldRule(t *testing.T) {
+	for _, mode := range []cf.Pages{cf.PagesAuto, cf.PagesOne, cf.PagesTwo} {
+		for width := -10; width <= 600; width++ {
+			wantPages, wantWidth := oldPageLayout(mode, width)
+			if pages, pageWidth := PageLayout(mode, width, 0); pages != wantPages || pageWidth != wantWidth {
+				t.Errorf("PageLayout(%v, %d, 0) = %d, %d, the old rule gives %d, %d", mode, width, pages, pageWidth, wantPages, wantWidth)
+			}
+
+			for _, maxWidth := range []int{20, 21, 25, 53, 80, 97, 98, 600} {
+				capped := min(wantWidth, maxWidth)
+				if pages, pageWidth := PageLayout(mode, width, maxWidth); pages != wantPages || pageWidth != capped {
+					t.Errorf("PageLayout(%v, %d, %d) = %d, %d, want %d, %d", mode, width, maxWidth, pages, pageWidth, wantPages, capped)
+				}
+			}
+		}
+	}
+}
