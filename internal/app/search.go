@@ -341,7 +341,16 @@ func (s *Session) newMatcher(text string) (matcher, error) {
 		}
 		return &regexpMatcher{lines: s.book.parsed, re: re}, nil
 	}
-	return &textMatcher{folded: s.foldedBook(), lines: s.book.parsed, fold: &s.fold, needle: s.fold.text(text)}, nil
+	// the characters the parser leaves out of a book (a soft hyphen, a
+	// zero-width space) are left out of what is typed, as text copied from
+	// elsewhere can hold them
+	visible := strings.Map(func(r rune) rune {
+		if fbutils.Invisible(r) {
+			return -1
+		}
+		return r
+	}, text)
+	return &textMatcher{folded: s.foldedBook(), lines: s.book.parsed, fold: &s.fold, needle: s.fold.text(visible)}, nil
 }
 
 // regexpMatcher matches a regular expression.

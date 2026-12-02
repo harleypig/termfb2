@@ -106,6 +106,33 @@ func TestSearchFromTheEnds(t *testing.T) {
 	}
 }
 
+// The characters the parser leaves out of a book - a soft hyphen, a
+// zero-width space, a byte order mark - are left out of what is searched
+// for as well, so a word copied from elsewhere with them in it is found. A
+// text of nothing but them finds nothing, and searching for them says what
+// was typed.
+//
+// Goes red if what is typed is folded with them in it (fbutils.Invisible
+// not applied to the needle): the book never holds them, so nothing would
+// be found.
+func TestSearchLeavesOutInvisibleCharacters(t *testing.T) {
+	s := searchSession(t, paragraphs("one", "a softhyphen here", "three"), 40, false, false)
+	// written as numbers, as the characters themselves cannot be seen here
+	shy, zwsp, bom := string(rune(0xad)), string(rune(0x200b)), string(rune(0xfeff))
+	for _, typed := range []string{"soft" + shy + "hyphen", "soft" + zwsp + "hy" + bom + "phen", "SOFT" + shy + "HYPHEN"} {
+		got := s.Search(typed, false, 0)
+		if got.Outcome != SearchFound || got.Line != 1 {
+			t.Errorf("%+q: %+v, want line 1", typed, got)
+		}
+		if got.Text != typed {
+			t.Errorf("%+q: the text kept is %+q, want it as typed", typed, got.Text)
+		}
+	}
+	if got := s.Search(shy+zwsp, false, 0); got.Outcome != SearchNotFound {
+		t.Errorf("only invisible characters: %+v, want not found", got)
+	}
+}
+
 // A match in a line that the screen shows in several rows puts the row of
 // its beginning at the top, and is marked in every row it is in, the space
 // of the break not being in any.
