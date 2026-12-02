@@ -7,6 +7,7 @@ import (
 	"html"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,10 @@ type bookOptions struct {
 	// others are more book files in the directory of the test, for the
 	// records that are to be opened.
 	others []bookOptions
+	// gone are the files of records that are not written: books whose file
+	// is gone. Every other record has a file, which is empty if others does
+	// not give it a book: it is there, and cannot be opened.
+	gone []string
 	// cut is set for a book whose file ends in the middle of a paragraph
 	// after the paragraphs: a damaged book (issue #117).
 	cut bool
@@ -165,6 +170,13 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 	}
 
 	writeRecords(t, dir, confDir, o.records)
+	for _, record := range o.records {
+		if !slices.Contains(o.gone, record.FilePath) {
+			if err := os.WriteFile(filepath.Join(dir, record.FilePath), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for _, other := range o.others {
 		writeBook(t, dir, other)
 	}

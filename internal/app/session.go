@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"github.com/harleypig/termfb2/internal/common"
@@ -67,6 +68,14 @@ type Session struct {
 	askedRow   int
 	askedTitle string
 
+	// gone holds the FilePath of every record whose book file is gone, as
+	// far as the session knows (see gone.go). fileChecks brings what the
+	// look at the files finds; nil once it has all been taken.
+	// fileChecksWaited is set once the list has waited for it.
+	gone             map[string]bool
+	fileChecks       <-chan fileState
+	fileChecksWaited bool
+
 	// failures are what could not be saved while the display was there:
 	// a book that could not be added to the library when it was opened, the
 	// progress of a book that was replaced by another one from the library.
@@ -98,6 +107,7 @@ func (s *Session) OpenLibrary() error {
 	library, err := db.InitDb(s.conf.Dir())
 	s.library = library
 	s.failures = append(s.failures, s.tidyLibrary())
+	s.checkFiles()
 	return err
 }
 
@@ -246,17 +256,25 @@ type LibraryList struct {
 	// program runs, so a list that is shown again has to show it.
 	SortColumn int
 	SortOrder  SortOrder
+	// Gone tells whether the book file of a record of the library is gone,
+	// whatever the filter lets through: the rows of such books are marked
+	// (see LibraryGone).
+	Gone bool
 }
 
-// LibraryList returns the list of the library as it is now.
+// LibraryList returns the list of the library as it is now, with what the
+// look at the book files has found so far: the first time it waits for
+// that a little (see gone.go).
 func (s *Session) LibraryList() LibraryList {
 	col, order := LibrarySortMark(s.library)
+	s.takeFileChecks()
 
 	return LibraryList{
 		Books:      len(s.library.FilteredBooks()),
 		Title:      LibraryTitle(s.library.Filter()),
 		SortColumn: col,
 		SortOrder:  order,
+		Gone:       s.anyGone(),
 	}
 }
 
@@ -266,11 +284,29 @@ func (s *Session) LibraryCell(row, col int) (string, bool) {
 	return LibraryCellText(s.library, row, col, s.zone)
 }
 
+// LibraryCellEnd returns the end of the text of a cell of the list of the
+// library that the table keeps when the cell is too narrow for the whole
+// text; see GetBookColumnEnd. It is empty for a row outside the list.
+func (s *Session) LibraryCellEnd(row, col int) string {
+	book, ok := LibraryBookAt(s.library, row)
+	if !ok {
+		return ""
+	}
+
+	return GetBookColumnEnd(book, col)
+}
+
 // LibraryStatus returns the text for the bottom line of the library while
 // the cell in this row and this column is the selected one; see
-// LibraryStatusText.
+// LibraryStatusText. In the row of a book whose file is gone, GoneStatus is
+// in front of it.
 func (s *Session) LibraryStatus(row, col int) string {
-	return LibraryStatusText(s.library, row, col, s.zone)
+	text := LibraryStatusText(s.library, row, col, s.zone)
+	if col >= 0 && s.LibraryGone(row) {
+		return strings.TrimRight(GoneStatus+text, " ")
+	}
+
+	return text
 }
 
 // SortLibrary sorts the list of the library by a column (see ApplySort) and

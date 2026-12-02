@@ -58,6 +58,11 @@ type library struct {
 	// status is the text of the line under the table: the text of the
 	// selected cell, or a message.
 	status string
+
+	// marks tells whether the numbers of the rows have a cell in front of
+	// them for markGone: whether the file of a book of the library is gone
+	// (app.LibraryList.Gone).
+	marks bool
 }
 
 // The rows of the table that never show a book: the names of the columns,
@@ -90,9 +95,14 @@ func (d display) statusWidth() int {
 }
 
 // numberWidth returns the width of the numbers of the rows, which are in
-// front of the first column: that of the largest one.
+// front of the first column: that of the largest one, and a cell for the
+// mark of a book whose file is gone if the library has one.
 func (l library) numberWidth() int {
-	return len(strconv.Itoa(l.books))
+	width := len(strconv.Itoa(l.books))
+	if l.marks {
+		width++
+	}
+	return width
 }
 
 // openLibrary returns the display with the library opened over the reader,
@@ -114,6 +124,7 @@ func (d display) openLibrary() display {
 func (d display) listChanged(list app.LibraryList) display {
 	d.library.title = list.Title
 	d.library.books = list.Books
+	d.library.marks = list.Gone
 	d.library = d.library.fitted(d.libraryPage())
 	return d.cellShown()
 }
@@ -137,8 +148,12 @@ func (d display) cellShown() display {
 // done in the line under the table. The line shows only the beginning of a
 // text that is wider than it, so the message is made for its width
 // (app.StatusText).
+//
+// A book that failed to open may have turned out to be gone, which can give
+// the numbers of the rows the cell for its mark.
 func (d display) failed(err error) display {
 	d.library.status = app.StatusText(err, d.statusWidth())
+	d.library.marks = d.session.LibraryList().Gone
 	return d
 }
 
@@ -335,24 +350,11 @@ func (l library) colMoved(col, width int) library {
 
 	// The selected column becomes the last one on the screen: as many
 	// columns before it as fit are shown with it.
-	room := l.columnsRoom(width)
+	room := l.columnsRoom(width) - libraryColumns[l.col].Width
 	first := l.col
-	for room > 0 {
-		switch w := libraryColumns[first].Width; {
-		case w > room:
-			if first != l.col {
-				first++
-			}
-			room = 0
-		case w == room:
-			room = 0
-		default:
-			room -= w
-			first--
-			if first == 0 {
-				room = 0
-			}
-		}
+	for first > 0 && libraryColumns[first-1].Width <= room {
+		first--
+		room -= libraryColumns[first].Width
 	}
 	l.left = first
 

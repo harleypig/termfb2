@@ -724,6 +724,13 @@ func TestSessionLibraryList(t *testing.T) {
 	if _, ok := s.LibraryCell(2, 1); ok {
 		t.Error("LibraryCell found a row after the list")
 	}
+	fake.books[1].Sequence, fake.books[1].SequenceNumber = "Novels", "7"
+	if got := s.LibraryCellEnd(1, 3); got != " #7" {
+		t.Errorf("LibraryCellEnd(1, 3) = %q, want the number", got)
+	}
+	if got := s.LibraryCellEnd(2, 3); got != "" {
+		t.Errorf("LibraryCellEnd after the list = %q, want nothing", got)
+	}
 	if got := s.LibraryStatus(0, 0); got != "Tolstoy, Leo" {
 		t.Errorf("LibraryStatus(0, 0) = %q, want the author", got)
 	}

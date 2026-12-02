@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termfb2/internal/app"
@@ -30,6 +31,15 @@ const (
 	scrollDown  = "▼"
 	scrollLeft  = "◄"
 	scrollRight = "►"
+
+	// what takes the place of the part of a text that is left out where
+	// the end of the text is kept
+	cutMark = "…"
+
+	// the mark in front of the number of the row of a book whose file is
+	// gone: a character and not a colour, so that it is seen in a terminal
+	// without colours too
+	markGone = "!"
 )
 
 // aligned returns as much of a text as room cells hold, and the number of
@@ -61,6 +71,26 @@ func aligned(text string, room int, align app.Align, cells ansi.Method) (shown s
 	return shown, 0
 }
 
+// endKept returns a text for a place room cells wide that keeps the end of
+// the text, end, whole: if the text is too wide, its beginning is cut and
+// cutMark is put between what is left of it and the end. If not even one
+// character of the beginning has room, as much of the end of the text as
+// fits is what is left.
+func endKept(text, end string, room int, cells ansi.Method) string {
+	if end == "" || !strings.HasSuffix(text, end) || cells.StringWidth(text) <= room {
+		return text
+	}
+
+	head := room - cells.StringWidth(end) - cells.StringWidth(cutMark)
+	if head < 1 {
+		tail, _ := cutEnd(text, room, cells)
+		return tail
+	}
+
+	shown, _ := cut(strings.TrimSuffix(text, end), head, cells)
+	return strings.TrimRight(shown, " ") + cutMark + end
+}
+
 // placed draws a text into the room cells from column x of row y on, at the
 // side of them it is kept at.
 func (c *canvas) placed(x, y, room int, text string, align app.Align, l look) {
@@ -87,7 +117,11 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 	number := l.numberWidth()
 	screen.placed(x, y, number, "#", app.AlignRight, lookTerminal)
 	for i := range shown {
-		screen.placed(x, books+i, number, strconv.Itoa(l.top+i+1), app.AlignRight, lookTerminal)
+		label := strconv.Itoa(l.top + i + 1)
+		if l.marks && d.session.LibraryGone(l.top+i) {
+			label = markGone + label
+		}
+		screen.placed(x, books+i, number, label, app.AlignRight, lookTerminal)
 	}
 	d.drawColumnLine(screen, x+number, shown)
 
@@ -117,6 +151,9 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 				look = lookSelected
 			}
 			text, _ := d.session.LibraryCell(row, col)
+			if column.End != nil {
+				text = endKept(plain(text), plain(d.session.LibraryCellEnd(row, col)), room, screen.count)
+			}
 			screen.fill(x+at, books+i, room, 1, look)
 			screen.placed(x+at, books+i, room, text, column.Align, look)
 		}
