@@ -57,3 +57,8 @@
 ## pages when the text is at least 160 columns wide, one below that; one -
 ## always one page; two - two pages wherever both fit
 #readerPages = one
+
+## the greatest width of a page in the reader, in columns: 20 or more, or
+## 0 (the default) for no limit. A narrower page is set in the middle of
+## the window, and two pages together
+#readerMaxWidth = 80
