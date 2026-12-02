@@ -32,9 +32,12 @@ func (s *Session) recordBook() error {
 
 // closeBook saves the current reading progress to a database and file. Both
 // are tried even if the first one fails; the error tells what was not saved.
+// The place counts as saved then either way: it is not saved again until
+// the reader moves.
 func (s *Session) closeBook() error {
 	fileErr := s.conf.SaveLastFileInfo(s.LastFileInfo())
 	dbErr := s.recordBook()
+	s.moved = false
 
 	return JoinErrors(fileErr, dbErr)
 }

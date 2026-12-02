@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termfb2/internal/app"
@@ -59,6 +61,20 @@ type display struct {
 	// set.
 	asking   bool
 	question question
+
+	// saving is set while a timer runs for the save of the place in the
+	// book while reading (see Update).
+	saving bool
+}
+
+// saveDue is the message of the timer of the save while reading.
+type saveDue struct{}
+
+// saveTimer starts the timer of the save while reading: its command gives
+// saveDue after the time has passed. It is a variable for the tests, which
+// do not wait.
+var saveTimer = func(wait time.Duration) tea.Cmd {
+	return tea.Tick(wait, func(time.Time) tea.Msg { return saveDue{} })
 }
 
 // newDisplay returns the display of a session that shows view, the book as
@@ -86,8 +102,35 @@ func (d display) Init() tea.Cmd {
 }
 
 // Update is part of tea.Model: it returns the display after a key, a move of
-// the mouse or a change of the terminal.
+// the mouse, a change of the terminal or the timer of the save while reading.
+//
+// The place in the book is saved while reading, as soon as the session says
+// that is due (app.Session.SaveWait): a timer is started when the reader has
+// moved and none runs, and when it ends the session saves. No timer is
+// started while the library is shown, where the place does not move, and
+// none runs while there is nothing to save.
 func (d display) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(saveDue); ok {
+		d.saving = false
+		d.session.SaveIfDue()
+	}
+
+	model, cmd := d.update(msg)
+	d = model.(display)
+	if d.saving || d.libraryOpen {
+		return d, cmd
+	}
+	wait, ok := d.session.SaveWait()
+	if !ok {
+		return d, cmd
+	}
+	d.saving = true
+	return d, tea.Batch(cmd, saveTimer(wait))
+}
+
+// update returns the display after a message, apart from the save while
+// reading.
+func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		d = d.resized(msg.Width, msg.Height)

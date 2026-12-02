@@ -17,6 +17,10 @@ const (
 	// endMarkerGap is the number of empty rows between the last line of the
 	// book and the marker.
 	endMarkerGap = 5
+	// noticeMark stands before and after the notice of a book that was read
+	// in part, so that it is told apart from the text of the book without
+	// colours.
+	noticeMark = "***"
 )
 
 // reader is what the reading view shows of the open book. All of it is what
@@ -29,11 +33,14 @@ type reader struct {
 	lines, top int
 	// title is the title of the view for that line.
 	title string
+	// notice is what is shown below the last line of a book that was read
+	// in part; empty for a book that was read to its end.
+	notice string
 }
 
 // readerOf returns the reader for a book as the session shows it.
 func readerOf(view app.BookView) reader {
-	return reader{lines: view.Lines, top: view.Position, title: view.Title}
+	return reader{lines: view.Lines, top: view.Position, title: view.Title, notice: view.Notice}
 }
 
 // textWidth returns the width of the text of the reader, in characters, in a
@@ -135,22 +142,45 @@ func (d display) drawReader(screen *canvas) {
 	screen.window(0, 0, d.width, d.height, d.book.title, frameOnTop, false)
 
 	inner := d.width - 2
+	notice := d.noticeRows()
 	for row := range d.textRows() {
 		// The colours of the settings are for the text and for all of its
 		// rows, the empty ones as well; the frame keeps the terminal's.
 		screen.fill(1, 1+row, inner, 1, lookText)
-		screen.text(1, 1+row, inner, d.textRow(row), lookText)
+		screen.text(1, 1+row, inner, d.textRow(row, notice), lookText)
 	}
+}
+
+// noticeRows returns the notice of the book as the rows it takes in the
+// width of the text now, between the marks; none for a book that was read to
+// its end. Unlike the lines of the book it follows the width of the
+// terminal, as it is no part of the book: the place in the book is counted
+// without it.
+func (d display) noticeRows() []string {
+	if d.book.notice == "" {
+		return nil
+	}
+	text := noticeMark + " " + plain(d.book.notice) + " " + noticeMark
+	return strings.Split(d.cells.Wrap(text, d.width-2, ""), "\n")
 }
 
 // textRow returns what a row of the text shows, counted from 0: a line of
 // the book; below the last line of the book nothing, and after endMarkerGap
-// such rows the marker of the end, in the middle of its row.
-func (d display) textRow(row int) string {
+// such rows the marker of the end, in the middle of its row. The rows of a
+// notice (noticeRows) come after one empty row below the last line, and
+// push the marker down by as many rows.
+func (d display) textRow(row int, notice []string) string {
+	marker := d.book.lines + endMarkerGap
+	if len(notice) > 0 {
+		marker += len(notice)
+	}
+
 	switch line := d.book.top + row; {
 	case line < d.book.lines:
 		return plain(d.session.BookLine(line))
-	case line == d.book.lines+endMarkerGap:
+	case line > d.book.lines && line <= d.book.lines+len(notice):
+		return notice[line-d.book.lines-1]
+	case line == marker:
 		return strings.Repeat(" ", max(d.width-2-len(endMarker), 0)/2) + endMarker
 	}
 	return ""

@@ -80,6 +80,53 @@ type Book struct {
 
 	// the text as the parser returned it, for FormatBook
 	parsed []fbutils.Line
+	// damage is why the text is not all of the book; nil if it is
+	damage *DamagedBookError
+}
+
+// DamagedBookError says that a book is shown in part only: it is damaged, or
+// larger than the parsers read, and the text that could be read is all the
+// reader has (ReadBook). It is no failure of the program, which shows the
+// book: Finish tells it so that it is still to be read after the program
+// has ended, as the reader shows it where the text ends (Notice).
+type DamagedBookError struct {
+	// FileName is the name the book was read from.
+	FileName string
+	// EPUB is true for an EPUB book. Its text goes on after a document that
+	// cannot be read, so what is missing may be anywhere in it; the text of
+	// an FB2 book ends where the damage is.
+	EPUB bool
+	// Err is the cause: the error of the parser inside its
+	// *fb2text.DamagedError.
+	Err error
+}
+
+// describe returns what is wrong with the book, what that means for its
+// text, and the cause. ending is what the text of an FB2 book does, in the
+// words of the place it is told at.
+//
+// A book that is larger than the parsers read is damaged where the limit is
+// reached, and the cause says so: "it is too large". The parsers do not
+// export that error, so it is not told apart here.
+func (e *DamagedBookError) describe(ending string) string {
+	if e.EPUB {
+		ending = "a part of its text is missing"
+	}
+	return "is damaged and " + ending + ": " + e.Err.Error()
+}
+
+func (e *DamagedBookError) Error() string {
+	return "the book " + e.FileName + " " + e.describe("its text ends early")
+}
+
+func (e *DamagedBookError) Unwrap() error {
+	return e.Err
+}
+
+// Notice returns what the reader shows where the text of the book ends: the
+// same as the error, said of the place where it is shown.
+func (e *DamagedBookError) Notice() string {
+	return "The book " + e.describe("its text ends here")
 }
 
 // The first bytes of the files that are told apart before a parser is
@@ -138,10 +185,11 @@ func sniff(fileName string) (isZip bool, other string) {
 //
 // A book that is damaged is still read if some text could be read: many
 // books in circulation are slightly broken, and most of such a book is
-// better than none. Without any text the damage is the error. A file that is
-// not a book at all has no text either, and that is an error as well; a PDF,
-// DjVu or Kindle file is named as what it is (*UnsupportedFormatError). An
-// empty file name gives ErrNoBook.
+// better than none. The book says so then (see DamagedBookError), and the
+// session tells it (issue #117). Without any text the damage is the error.
+// A file that is not a book at all has no text either, and that is an error
+// as well; a PDF, DjVu or Kindle file is named as what it is
+// (*UnsupportedFormatError). An empty file name gives ErrNoBook.
 func ReadBook(fileName string) (*Book, error) {
 	if err := CheckBookFile(fileName); err != nil {
 		return nil, err
@@ -168,17 +216,19 @@ func ReadBook(fileName string) (*Book, error) {
 		format = "EPUB"
 	}
 
+	var damage *DamagedBookError
 	if err != nil {
 		var damaged *fbutils.DamagedError
 		if !errors.As(err, &damaged) || len(parsed) == 0 {
 			return nil, bookError(fileName, err)
 		}
+		damage = &DamagedBookError{FileName: fileName, EPUB: format == "EPUB", Err: damaged.Err}
 	}
 	if len(parsed) == 0 {
 		return nil, bookError(fileName, fmt.Errorf("no %s text found", format))
 	}
 
-	return &Book{FileName: fileName, Info: info, parsed: parsed}, nil
+	return &Book{FileName: fileName, Info: info, parsed: parsed, damage: damage}, nil
 }
 
 // setBook formats a book for the given text width and makes it the book that
@@ -195,6 +245,9 @@ func (s *Session) setBook(book *Book, width int) error {
 
 	s.book = *book
 	s.lines = lines
+	if book.damage != nil {
+		s.failures = append(s.failures, book.damage)
+	}
 
 	return nil
 }

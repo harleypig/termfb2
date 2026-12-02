@@ -30,6 +30,8 @@ type Session struct {
 	saved cf.LastFileInfo
 	// zone is the time zone the library shows its times in.
 	zone *time.Location
+	// now tells the time; a seam for the tests of the save while reading.
+	now func() time.Time
 
 	// book is the open book as it was read, and file the name it is stored
 	// under (see bookpath.go); file is set before the book is read, by
@@ -43,6 +45,15 @@ type Session struct {
 	// the number of lines the book has; 0 as long as no book is shown.
 	position int
 	length   int
+
+	// moved is set when the reader moves and cleared when the place is
+	// saved, and movedAt is when it was set: the place is saved while
+	// reading saveInterval after that (SaveWait, SaveIfDue).
+	moved   bool
+	movedAt time.Time
+	// saveFailed is set once a save while reading has failed: the failure
+	// is kept for Finish once, not once for every save that fails.
+	saveFailed bool
 
 	// askedRow and askedTitle are the row of the library and the title of
 	// the book that the user is asked about: whether to remove it.
@@ -60,7 +71,7 @@ type Session struct {
 // book and where it was left. The library shows its times in the local time
 // zone.
 func NewSession(conf *cf.Config) *Session {
-	return &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local}
+	return &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local, now: time.Now}
 }
 
 // OpenLibrary opens the library and reads it, if the settings have it on;
@@ -107,6 +118,10 @@ type BookView struct {
 	Position int
 	// Title is the title of the reader for this line.
 	Title string
+	// Notice is what the reader shows below the last line of a book that
+	// was read only in part (see DamagedBookError.Notice); empty for a
+	// book that was read to its end.
+	Notice string
 }
 
 // showAt makes position the line the book is read at, and returns what the
@@ -115,11 +130,15 @@ func (s *Session) showAt(position int) BookView {
 	s.position = position
 	s.length = len(s.lines)
 
-	return BookView{
+	view := BookView{
 		Lines:    s.length,
 		Position: position,
 		Title:    ReaderTitle(position, s.length, s.book.Info),
 	}
+	if s.book.damage != nil {
+		view.Notice = s.book.damage.Notice()
+	}
+	return view
 }
 
 // Start opens the book of ChooseBook, which was read with ReadBook, in a
@@ -146,9 +165,15 @@ func (s *Session) Start(book *Book, width int) (BookView, error) {
 // ReaderMoved tells the session that the reader shows another part of the
 // book: topLine is the line at its top, from 0, of totalLines lines. It
 // returns the title of the reader for that line.
+//
+// The new place is saved saveInterval after the first move that is not
+// saved yet, at the latest (see SaveWait); later moves do not put that off.
 func (s *Session) ReaderMoved(topLine, totalLines int) string {
 	s.position = topLine
 	s.length = totalLines
+	if !s.moved {
+		s.moved, s.movedAt = true, s.now()
+	}
 
 	return ReaderTitle(topLine, totalLines, s.book.Info)
 }
@@ -348,6 +373,39 @@ func (s *Session) RemoveAskedBook() (LibraryList, error) {
 	err := s.library.DeleteBookByIndex(s.askedRow)
 
 	return s.LibraryList(), err
+}
+
+// saveInterval is how long the place in the book may be left unsaved while
+// reading. A program that is ended by something that gives it no chance to
+// save - the power goes, the process is killed - loses no more than the
+// reading of that time (issue #115).
+const saveInterval = 30 * time.Second
+
+// SaveWait tells whether the place in the book has to be saved while
+// reading, and in how much time: 0 if that is due now. Without a move since
+// the last save there is nothing to save, and no time to wait for.
+func (s *Session) SaveWait() (time.Duration, bool) {
+	if !s.moved {
+		return 0, false
+	}
+	return max(s.movedAt.Add(saveInterval).Sub(s.now()), 0), true
+}
+
+// SaveIfDue saves the place in the book if that is due (see SaveWait): to
+// the last file, and to the library if it is on, as Finish does. A book
+// that is at its end is marked as completed then, as it would be at the
+// end of the program: it was read to the end, whenever that is saved.
+//
+// A save that fails does not stop the reading. The first failure is told
+// by Finish; the place is tried again at the next move and at the end.
+func (s *Session) SaveIfDue() {
+	if wait, ok := s.SaveWait(); !ok || wait > 0 {
+		return
+	}
+	if err := s.closeBook(); err != nil && !s.saveFailed {
+		s.saveFailed = true
+		s.failures = append(s.failures, err)
+	}
 }
 
 // LastFileInfo returns what the session saves as the last opened book: the
