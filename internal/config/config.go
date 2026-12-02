@@ -525,10 +525,7 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 	case strings.EqualFold(name, "readerMouse"):
 		conf.MouseSelects = readMouse(report, value, conf.MouseSelects, fromFile)
 	default:
-		// TODO: name readerMouse in this list as well. The tests of
-		// internal/config and cmd/termreader expect the text as it is, and
-		// were another change's files when readerMouse came (issue #147).
-		report("unknown option %q; the options are useDb, textColor, backColor and justify", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify and readerMouse", name)
 	}
 	return true
 }

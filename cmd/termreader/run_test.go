@@ -504,7 +504,7 @@ func TestRunConfigProblems(t *testing.T) {
 		{"clean configuration", "useDb = 0\njustify = 1\n", nil, 0, ""},
 		{
 			"problems", "textColour = red\njustify = yes\n", nil, 0,
-			"termreader: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor and justify\n" +
+			"termreader: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor, justify and readerMouse\n" +
 				"termreader: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It stays off\n",
 		},
 		{
@@ -575,7 +575,7 @@ func TestRunOptionFlag(t *testing.T) {
 			true, cf.Colour{Name: cf.ColourGreen}, 0, ""},
 		{"the last one wins", []string{"-o", "justify=1", "-o", "justify=0"}, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
 		{"unknown option", []string{"-o", "justfy=1"}, false, cf.Colour{}, exitUsage,
-			"termreader: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor and justify\n\n" + usageText},
+			"termreader: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor, justify and readerMouse\n\n" + usageText},
 		{"bad value", []string{"-o", "justify=1", "-o", "useDb=no"}, false, cf.Colour{}, exitUsage,
 			"termreader: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false\n\n" + usageText},
 		{"not an option", []string{"-o", "justify"}, false, cf.Colour{}, exitUsage,
