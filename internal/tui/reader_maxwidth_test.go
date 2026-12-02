@@ -445,3 +445,134 @@ func TestMaxWidthResizeKeepsTheTextUneven(t *testing.T) {
 		}
 	}
 }
+
+// The cap at its edges, counted on the screen from justified text (which
+// fills a page to its last column) rather than read from pageLeft. Text
+// columns are counted from 0 inside the frame; inner is the terminal's
+// width less the frame.
+//   - One page, cap 80: inner 79 (one less than the cap: a page of 79 from
+//     0), 80 (equal: 80 from 0), 81 (one more: 80 from 0, the spare column
+//     right of it), 82 (80 from 1).
+//   - readerPages = two, cap 80: the room for each page is (inner-4)/2, so
+//     inner 163, 164, 165 and 166 give a room of 79, 80, 80 and 81: pages
+//     of 79 and 80 from 0, then 80 from 0 with the spare column at the
+//     right, then 80 from 1.
+//   - Cap 20, the smallest, in the smallest terminal, 27x17: inner 25, one
+//     page of 20 in columns 2-21 (two at the left, three at the right).
+//   - readerPages = two, cap 20: inner 54 gives a room of 25, so two pages
+//     of 20 and 44 columns in all, from 5; inner 53 a room of 24, so one
+//     page, of 20, from 16. The cap does not make room for a second page:
+//     how many there are is counted from the room alone.
+//
+// Goes red if the cap is applied one column early or late, if a page that
+// fills the room gains a margin, if the spare column goes left, or if a cap
+// narrow enough for two pages to fit in the room turns one page into two.
+//
+// — agent-authored
+func TestMaxWidthBoundaries(t *testing.T) {
+	paragraph := "The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width, wide or narrow."
+	var paragraphs []string
+	for range 40 {
+		paragraphs = append(paragraphs, paragraph)
+	}
+	tests := []struct {
+		cols, rows   int
+		conf         string
+		pages, width int
+		first, last  int
+	}{
+		{81, 24, "readerPages = one\nreaderMaxWidth = 80\n", 1, 79, 0, 78},
+		{82, 24, "readerPages = one\nreaderMaxWidth = 80\n", 1, 80, 0, 79},
+		{83, 24, "readerPages = one\nreaderMaxWidth = 80\n", 1, 80, 0, 79},
+		{84, 24, "readerPages = one\nreaderMaxWidth = 80\n", 1, 80, 1, 80},
+		{165, 24, "readerPages = two\nreaderMaxWidth = 80\n", 2, 79, 0, 161},
+		{166, 24, "readerPages = two\nreaderMaxWidth = 80\n", 2, 80, 0, 163},
+		{167, 24, "readerPages = two\nreaderMaxWidth = 80\n", 2, 80, 0, 163},
+		{168, 24, "readerPages = two\nreaderMaxWidth = 80\n", 2, 80, 1, 164},
+		{27, 17, "readerMaxWidth = 20\n", 1, 20, 2, 21},
+		{56, 24, "readerPages = two\nreaderMaxWidth = 20\n", 2, 20, 5, 48},
+		{55, 24, "readerPages = two\nreaderMaxWidth = 20\n", 1, 20, 16, 35},
+	}
+	for _, tt := range tests {
+		s := openBook(t, bookOptions{cols: tt.cols, rows: tt.rows, conf: "justify = 1\n" + tt.conf, paragraphs: paragraphs})
+		if s.display.book.pages != tt.pages || s.display.book.pageWidth != tt.width {
+			t.Errorf("%dx%d %q: %d pages of %d, want %d of %d", tt.cols, tt.rows, tt.conf, s.display.book.pages, s.display.book.pageWidth, tt.pages, tt.width)
+			continue
+		}
+		s.checkFrame(tt.cols, tt.rows)
+		if first, last, _ := s.textColumns(0, 0); first != tt.first || last != tt.last {
+			t.Errorf("%dx%d %q: the text takes columns %d-%d, want %d-%d", tt.cols, tt.rows, tt.conf, first, last, tt.first, tt.last)
+		}
+	}
+}
+
+// A terminal too small to draw in shows the same with a cap as without one:
+// one too narrow (26x17, the cap at 20) and one too low for two pages that
+// would reach the end (200x16, the cap at 80). In the second the title
+// counts no line as shown, as it does without the cap (reader_pages_small).
+// The first stays at the top of the book: with the cap at 20 the book is
+// formatted for 20 at 80 columns too, so line 96 would be another place in
+// the two sessions and their titles would differ for that reason alone.
+//
+// Goes red if the cap draws something in a terminal that is too small, or
+// if it changes what counts as shown there.
+//
+// — agent-authored
+func TestMaxWidthTooSmall(t *testing.T) {
+	for _, tt := range []struct {
+		cols, rows int
+		conf       string
+		top        int
+	}{
+		{26, 17, "readerMaxWidth = 20\n", 0},
+		{wideCols, 16, "readerMaxWidth = 80\n", 96},
+	} {
+		without := openBook(t, bookOptions{cols: 80, rows: 24})
+		with := openBook(t, bookOptions{cols: 80, rows: 24, conf: tt.conf})
+		for _, s := range []*shown{without, with} {
+			for s.display.book.top < tt.top {
+				s.press("Down")
+			}
+			s.resize(tt.cols, tt.rows)
+		}
+		if !with.display.tooSmall() {
+			t.Fatalf("%dx%d is not too small", tt.cols, tt.rows)
+		}
+		if got, want := strings.Join(with.screen(), "\n"), strings.Join(without.screen(), "\n"); got != want {
+			t.Errorf("%dx%d with %q:\n%s\nwant what it shows without:\n%s", tt.cols, tt.rows, tt.conf, got, want)
+		}
+		if got, want := with.display.book.title, without.display.book.title; got != want {
+			t.Errorf("%dx%d with %q: title %q, without %q", tt.cols, tt.rows, tt.conf, got, want)
+		}
+	}
+}
+
+// A book that ends on the left page of two capped pages: the marker of the
+// end is on the left page, in the middle of its 80 columns, which begin at
+// text column 17 in 198; the right page is empty and the title says 100%.
+//
+// Goes red if the marker is centred in the room rather than in the page,
+// if it is placed from the left edge of the text, or if the right page
+// shows anything.
+//
+// — agent-authored
+func TestMaxWidthEndOnTheLeftPage(t *testing.T) {
+	s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, conf: "readerMaxWidth = 80\n"})
+	top := longBookLines - 11
+	for s.display.book.top < top {
+		s.press("Down")
+	}
+	marker := 10 + endMarkerGap + 1
+	want := strings.Repeat(" ", 17+(80-len(endMarker))/2) + endMarker
+	if got := strings.TrimRight(s.text()[marker], " "); got != want {
+		t.Errorf("row %d = %q, want %q", marker, got, want)
+	}
+	for row, text := range s.text() {
+		if runes := []rune(text); len(runes) > 101 && strings.TrimSpace(string(runes[101:])) != "" {
+			t.Errorf("row %d shows %q on the right page", row, string(runes[101:]))
+		}
+	}
+	if !strings.HasPrefix(s.title(), "[100%]") {
+		t.Errorf("title = %q, want 100%%", s.title())
+	}
+}
