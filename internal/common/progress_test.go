@@ -95,3 +95,29 @@ func TestLastLine(t *testing.T) {
 		}
 	}
 }
+
+func TestLastLineShown(t *testing.T) {
+	tests := []struct {
+		line, total, rows int
+		want              bool
+	}{
+		{0, 10, 10, true},  // the whole book on the screen
+		{0, 10, 9, false},  // the last line one row below it
+		{1, 10, 9, true},   // the last line in the last row
+		{5, 10, 3, false},  // the middle of the book
+		{9, 10, 0, true},   // no rows: the last line at the top, as LastLine
+		{8, 10, 0, false},  // no rows: not the last line
+		{9, 10, 5, true},   // the last line at the top
+		{0, 0, 10, false},  // no book, no last line
+		{0, -1, 10, false}, // no book
+		{0, 10, -3, false}, // fewer than no rows: as none
+		{20, 10, 30, true}, // beyond the end is the end
+		{0, 1, 1, true},    // a book of one line
+		{0, 1000, 999, false},
+	}
+	for _, tt := range tests {
+		if got := LastLineShown(tt.line, tt.total, tt.rows); got != tt.want {
+			t.Errorf("LastLineShown(%d, %d, %d) = %v, want %v", tt.line, tt.total, tt.rows, got, tt.want)
+		}
+	}
+}

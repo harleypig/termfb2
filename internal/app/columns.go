@@ -67,7 +67,7 @@ var libraryColumns = []LibraryColumn{
 	{
 		Title: "Done", Field: common.FIELD_PERCENT, Width: 5, Align: AlignRight,
 		Text: func(book common.BookRecord, _ *time.Location) string {
-			return fmt.Sprintf("%v%%", common.PercentRead(book.LineLast, book.LineTotal))
+			return fmt.Sprintf("%v%%", book.Percent())
 		},
 	},
 	{

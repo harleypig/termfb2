@@ -175,10 +175,12 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // resized returns the display in a terminal of another size. The frames
 // follow the terminal. The text of the book keeps the lines it was given
-// when the book was opened (issue #13); the library shows as many rows as it
-// has room for now.
+// when the book was opened (issue #13), and the session is told how many
+// rows of it are shown, which can bring its last line onto the screen or
+// take it off; the library shows as many rows as it has room for now.
 func (d display) resized(width, height int) display {
 	d.width, d.height = width, height
+	d.book.title = d.session.ReaderResized(d.textRows())
 	if d.libraryOpen {
 		d.library = d.library.fitted(d.libraryPage())
 	}

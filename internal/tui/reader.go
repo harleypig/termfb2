@@ -58,7 +58,15 @@ func textWidth(width int) int {
 // textRows returns the number of rows the text of the reader has: the
 // terminal without the title line and the bottom line of the frame.
 func (d display) textRows() int {
-	return d.height - 2
+	return textRowsOf(d.height)
+}
+
+// textRowsOf returns the number of rows the text of the reader has in a
+// terminal that is height cells high. The session is told it (Start,
+// ReaderResized), as whether the last line of the book is on the screen
+// depends on it.
+func textRowsOf(height int) int {
+	return height - 2
 }
 
 // page is how many lines a page key moves the text: one less than the reader
@@ -119,13 +127,12 @@ func (d display) readerPressed(key tea.Key) display {
 // scrolled returns the display with the text moved by a number of lines:
 // down for a number above 0, up for one below. The text stops at the first
 // and at the last line of the book (app.ScrollTarget). The session is told
-// the new place, and gives the title for it.
+// the place, and gives the title for it, also when the text could not move:
+// a key that tried to move counts for the end of a book that fits the
+// reader (app.Session.ReaderMoved).
 func (d display) scrolled(lines int) display {
-	top := app.ScrollTarget(d.book.top, lines, d.book.lines)
-	if top != d.book.top {
-		d.book.top = top
-		d.book.title = d.session.ReaderMoved(top, d.book.lines)
-	}
+	d.book.top = app.ScrollTarget(d.book.top, lines, d.book.lines)
+	d.book.title = d.session.ReaderMoved(d.book.top, d.book.lines)
 	return d
 }
 

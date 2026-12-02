@@ -196,7 +196,7 @@ func openBook(t *testing.T, o bookOptions) *shown {
 	s.conf, s.session, book = newSession(t, o)
 	s.path = book.FileName
 
-	view, err := s.session.Start(book, textWidth(o.cols))
+	view, err := s.session.Start(book, textWidth(o.cols), textRowsOf(o.rows))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,13 +301,15 @@ func (s *shown) frame() frame {
 }
 
 // wantAt fails the test unless the reader shows the book from a line (from
-// 0): the title names that line, the rows hold the text that belongs there
-// and the session would save that place.
+// 0): the title names that line, and 100% if the last line is on the screen,
+// the rows hold the text that belongs there and the session would save that
+// place.
 func (s *shown) wantAt(line int) {
 	s.t.Helper()
 
 	inner := s.display.width - 2
-	if got, want := s.title(), shortTitle(app.ReaderTitle(line, len(s.lines), s.info), inner); got != want {
+	title := app.ReaderPageTitle(line, len(s.lines), s.display.textRows(), s.info)
+	if got, want := s.title(), shortTitle(title, inner); got != want {
 		s.t.Errorf("title = %q, want %q", got, want)
 	}
 

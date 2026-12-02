@@ -8,6 +8,12 @@ type BookRecord struct {
 	Completed string
 	LineLast  int
 	LineTotal int
+	// AtEnd is set when the book was saved with its last line on the
+	// screen, below the line at the top (LineLast): the book is read to its
+	// end (see Percent). It is not written when it is not set, so that the
+	// records of books that are not at their end keep the fields records
+	// had before.
+	AtEnd bool `json:",omitempty"`
 	// from FB2
 	FirstName string
 	LastName  string
@@ -34,6 +40,17 @@ func (b BookRecord) SequenceText() string {
 	return b.Sequence + " #" + b.SequenceNumber
 }
 
+// Percent returns how much of the book is read, from 0 to 100: 100 for a
+// record saved at the end of its book (AtEnd), else PercentRead of its line
+// and number of lines. The "Done" column of the library and its order use
+// it.
+func (b BookRecord) Percent() int {
+	if b.AtEnd && b.LineTotal > 0 {
+		return 100
+	}
+	return PercentRead(b.LineLast, b.LineTotal)
+}
+
 // BookDb is the library of books. The methods that read or write the disk
 // return an error; after a failed write the library is unchanged.
 type BookDb interface {
@@ -43,7 +60,7 @@ type BookDb interface {
 	FilteredBooks() []BookRecord
 	Books() []BookRecord
 	DeleteBookByIndex(index int) error
-	UpdateBookInDb(bookPath string, position, length int, bookInfo *BookRecord) error
+	UpdateBookInDb(bookPath string, position, length int, atEnd bool, bookInfo *BookRecord) error
 	SetSortMode(field string, asc bool)
 	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)

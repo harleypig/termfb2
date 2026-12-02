@@ -24,3 +24,24 @@ func TestSequenceText(t *testing.T) {
 		})
 	}
 }
+
+func TestBookRecordPercent(t *testing.T) {
+	tests := []struct {
+		name string
+		b    BookRecord
+		want int
+	}{
+		{"at the end of its book", BookRecord{LineLast: 106, LineTotal: 121, AtEnd: true}, 100},
+		{"not at the end", BookRecord{LineLast: 106, LineTotal: 121}, PercentRead(106, 121)},
+		{"saved by an earlier version at the last line", BookRecord{LineLast: 120, LineTotal: 121}, 100},
+		{"at the end with no lines", BookRecord{AtEnd: true}, 0},
+		{"new", BookRecord{}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.b.Percent(); got != tt.want {
+				t.Errorf("Percent of %+v = %d, want %d", tt.b, got, tt.want)
+			}
+		})
+	}
+}

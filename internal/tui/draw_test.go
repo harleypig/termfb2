@@ -17,7 +17,7 @@ func TestScreenOfAShortBook(t *testing.T) {
 	s := openBook(t, bookOptions{cols: 30, rows: 17, first: "Ann", last: "Bee", title: "C", paragraphs: []string{"One.", "Two."}})
 
 	want := []string{
-		"╔[50%] [1/2] A.Bee - C═══════╗",
+		"╔[100%] [1/2] A.Bee - C══════╗",
 		"║  One.                      ║",
 		"║  Two.                      ║",
 		"║                            ║",
@@ -338,7 +338,7 @@ func TestBookTextCannotControlTheTerminal(t *testing.T) {
 			t.Errorf("the line %q is not on the screen:\n%s", want, text)
 		}
 	}
-	if got, want := s.title(), "[33%] [1/3] J.D oe - Bad 2JBook <c:red>"; got != want {
+	if got, want := s.title(), "[100%] [1/3] J.D oe - Bad 2JBook <c:red>"; got != want {
 		t.Errorf("title = %q, want %q", got, want)
 	}
 

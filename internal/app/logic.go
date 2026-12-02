@@ -107,18 +107,31 @@ func (s *Session) prepareLibraryBook(b common.BookRecord, width int) (int, error
 	return ScalePosition(b.LineLast, b.LineTotal, s.length), nil
 }
 
-// ReaderTitle generates the reader window title: percent read, the current
-// line out of the total, and a short book description. topLine starts from 0.
-// Without a book (no lines) the position is shown as 0 of 0. The percent is
-// common.PercentRead, the same as in the library.
+// ReaderTitle generates the reader window title for a reader that shows no
+// more than its top line: ReaderPageTitle with no rows.
 func ReaderTitle(topLine, totalLines int, info fbutils.BookInfo) string {
+	return ReaderPageTitle(topLine, totalLines, 0, info)
+}
+
+// ReaderPageTitle generates the reader window title: percent read, the
+// current line out of the total, and a short book description. topLine
+// starts from 0, and rows is the number of rows of text the reader shows.
+// Without a book (no lines) the position is shown as 0 of 0.
+//
+// The percent is 100 when the last line is on the screen
+// (common.LastLineShown), and else common.PercentRead of the top line, the
+// same as in the library. The line shown is the top line in both cases.
+func ReaderPageTitle(topLine, totalLines, rows int, info fbutils.BookInfo) string {
 	if totalLines <= 0 {
 		return fmt.Sprintf("[0%%] [0/0] %s", TitleForBook(info))
 	}
 
-	return fmt.Sprintf("[%v%%] [%v/%v] %s",
-		common.PercentRead(topLine, totalLines),
-		topLine+1, totalLines, TitleForBook(info))
+	percent := common.PercentRead(topLine, totalLines)
+	if common.LastLineShown(topLine, totalLines, rows) {
+		percent = 100
+	}
+
+	return fmt.Sprintf("[%v%%] [%v/%v] %s", percent, topLine+1, totalLines, TitleForBook(info))
 }
 
 // LibraryTitle generates the library dialog title that shows the filter.

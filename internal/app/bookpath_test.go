@@ -553,8 +553,8 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	brec := BookRecordFromInfo(old.book.Info)
 	old.file, old.position, old.length = oldRelName, 3, total
 	for _, err := range []error{
-		old.library.UpdateBookInDb(oldRelName, 2, total, &brec),
-		old.library.UpdateBookInDb(oldAbsName, 4, total, &brec),
+		old.library.UpdateBookInDb(oldRelName, 2, total, false, &brec),
+		old.library.UpdateBookInDb(oldAbsName, 4, total, false, &brec),
 		old.conf.SaveLastFileInfo(old.LastFileInfo()),
 	} {
 		if err != nil {

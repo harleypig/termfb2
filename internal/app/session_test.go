@@ -119,7 +119,7 @@ func startSession(t *testing.T, confDir, argFile string, useDb bool) (*Session, 
 	if err := s.OpenLibrary(); err != nil {
 		t.Fatalf("OpenLibrary: %v", err)
 	}
-	view, err := s.Start(book, 60)
+	view, err := s.Start(book, 60, 0)
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -228,7 +228,7 @@ func TestSessionStartBookCannotBeFormatted(t *testing.T) {
 	fake := &fakeDb{}
 	s.library = fake
 
-	view, err := s.Start(book, fbutils.MinWidth-1)
+	view, err := s.Start(book, fbutils.MinWidth-1, 0)
 	if err == nil {
 		t.Fatal("Start in a reader that is too narrow returned no error")
 	}
@@ -257,7 +257,7 @@ func TestSessionStartReportsLibraryFailureAtFinish(t *testing.T) {
 	fake := &fakeDb{updateErr: libraryErr}
 	s.library = fake
 
-	view, err := s.Start(book, 60)
+	view, err := s.Start(book, 60, 0)
 	if err != nil || view.Lines == 0 {
 		t.Fatalf("Start: %+v, error %v; want the book and no error", view, err)
 	}
@@ -778,7 +778,7 @@ func TestOpeningABookMovesItsOldRecord(t *testing.T) {
 	}
 	brec := BookRecordFromInfo(book.Info)
 	for _, name := range []string{oldFirst, oldSecond} {
-		if err := old.library.UpdateBookInDb(name, 2, 10, &brec); err != nil {
+		if err := old.library.UpdateBookInDb(name, 2, 10, false, &brec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -820,7 +820,7 @@ func TestOpeningABookMovesItsOldRecord(t *testing.T) {
 	if s.library, err = db.InitDb(s.conf.Dir()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Start(book, 60); err != nil {
+	if _, err := s.Start(book, 60, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("at the start", func(t *testing.T) {
@@ -880,7 +880,7 @@ func TestOpenLibraryTidiesOldRecords(t *testing.T) {
 	}
 	put := func(name string, line int, info common.BookRecord) common.BookRecord {
 		t.Helper()
-		if err := library.UpdateBookInDb(name, line, 100, &info); err != nil {
+		if err := library.UpdateBookInDb(name, line, 100, false, &info); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := library.BookByFilePath(name)

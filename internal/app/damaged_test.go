@@ -96,7 +96,7 @@ func TestReadBookDamaged(t *testing.T) {
 			if err != nil {
 				t.Fatalf("a damaged book with text was refused: %v", err)
 			}
-			view, err := s.Start(book, 60)
+			view, err := s.Start(book, 60, 0)
 			if err != nil {
 				t.Fatal(err)
 			}

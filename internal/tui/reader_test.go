@@ -449,7 +449,7 @@ func TestReaderResize(t *testing.T) {
 		if s.display.book.top != 3 || s.display.book.lines != total {
 			t.Errorf("at %dx%d the reader is at line %d of %d, want 3 of %d", size.cols, size.rows, s.display.book.top, s.display.book.lines, total)
 		}
-		if got, want := s.title(), shortTitle(app.ReaderTitle(3, total, s.info), size.cols-2); got != want {
+		if got, want := s.title(), shortTitle(app.ReaderPageTitle(3, total, size.rows-2, s.info), size.cols-2); got != want {
 			t.Errorf("at %dx%d the title is %q, want %q", size.cols, size.rows, got, want)
 		}
 

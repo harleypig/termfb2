@@ -36,7 +36,7 @@ func openDb(t *testing.T, dir string) *FileDb {
 }
 
 func addBook(d *FileDb, filePath, first, last, title, genre, sequence string, pos, total int) {
-	d.UpdateBookInDb(filePath, pos, total, &common.BookRecord{
+	d.UpdateBookInDb(filePath, pos, total, false, &common.BookRecord{
 		FirstName: first,
 		LastName:  last,
 		Title:     title,
@@ -44,6 +44,7 @@ func addBook(d *FileDb, filePath, first, last, title, genre, sequence string, po
 		Sequence:  sequence,
 		Language:  "en",
 	})
+
 }
 
 // newLibrary creates a database with three books and returns its directory.
@@ -58,7 +59,7 @@ func newLibrary(t *testing.T) string {
 	addBook(d, pathChildhood, "Arthur", "Clarke", "Childhood's End", "sf", "", 10, 100)
 
 	d = openDb(t, dir)
-	d.UpdateBookInDb(pathChildhood, 99, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathChildhood, 99, 100, false, &common.BookRecord{})
 
 	return dir
 }
@@ -150,7 +151,7 @@ func TestUpdateProgressPersists(t *testing.T) {
 	d = openDb(t, dir)
 	original, _ := d.BookByFilePath(pathFoundation)
 	// Metadata passed on update is ignored; only the position changes.
-	d.UpdateBookInDb(pathFoundation, 42, 120, &common.BookRecord{Title: "Other"})
+	d.UpdateBookInDb(pathFoundation, 42, 120, false, &common.BookRecord{Title: "Other"})
 
 	d = openDb(t, dir)
 	b, found := d.BookByFilePath(pathFoundation)
@@ -171,7 +172,7 @@ func TestUpdateProgressPersists(t *testing.T) {
 	}
 
 	// Reaching the last line marks the book completed.
-	d.UpdateBookInDb(pathFoundation, 119, 120, &common.BookRecord{})
+	d.UpdateBookInDb(pathFoundation, 119, 120, false, &common.BookRecord{})
 	d = openDb(t, dir)
 	b, _ = d.BookByFilePath(pathFoundation)
 	if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
@@ -180,9 +181,9 @@ func TestUpdateProgressPersists(t *testing.T) {
 	completed := b.Completed
 
 	// Rereading and finishing again keeps the first completion date.
-	d.UpdateBookInDb(pathFoundation, 5, 120, &common.BookRecord{})
+	d.UpdateBookInDb(pathFoundation, 5, 120, false, &common.BookRecord{})
 	d = openDb(t, dir)
-	d.UpdateBookInDb(pathFoundation, 119, 120, &common.BookRecord{})
+	d.UpdateBookInDb(pathFoundation, 119, 120, false, &common.BookRecord{})
 	d = openDb(t, dir)
 	b, _ = d.BookByFilePath(pathFoundation)
 	if b.Completed != completed {
@@ -350,7 +351,7 @@ func TestNewBookVisibleWithoutReopen(t *testing.T) {
 
 func TestUpdateVisibleWithoutReopen(t *testing.T) {
 	d := openDb(t, newLibrary(t))
-	d.UpdateBookInDb(pathFoundation, 75, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathFoundation, 75, 100, false, &common.BookRecord{})
 
 	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 75 {
 		t.Errorf("BookByFilePath position = %d, want 75", b.LineLast)
@@ -403,7 +404,7 @@ func TestUpdateKeepsSortOrder(t *testing.T) {
 	checkTitles(t, "before update", d.FilteredBooks(), "Dandelion Wine", "Foundation", "Childhood's End")
 
 	// Dandelion Wine goes from 0% to 80%, past Foundation at 50%.
-	d.UpdateBookInDb(pathDandelion, 80, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathDandelion, 80, 100, false, &common.BookRecord{})
 	checkTitles(t, "after update", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
 	if b := d.FilteredBooks()[1]; b.LineLast != 80 {
 		t.Errorf("FilteredBooks position = %d, want 80", b.LineLast)
@@ -411,12 +412,12 @@ func TestUpdateKeepsSortOrder(t *testing.T) {
 
 	// The same holds while a filter is active.
 	d.SetFilter("o") // all three books
-	d.UpdateBookInDb(pathFoundation, 90, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathFoundation, 90, 100, false, &common.BookRecord{})
 	checkTitles(t, "after update with a filter", d.FilteredBooks(),
 		"Dandelion Wine", "Foundation", "Childhood's End")
 
 	// An update that changes nothing leaves everything as it was.
-	d.UpdateBookInDb(pathFoundation, 90, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathFoundation, 90, 100, false, &common.BookRecord{})
 	checkTitles(t, "after an unchanged update", d.FilteredBooks(),
 		"Dandelion Wine", "Foundation", "Childhood's End")
 }
@@ -424,7 +425,7 @@ func TestUpdateKeepsSortOrder(t *testing.T) {
 func TestCompletionVisibleWithoutReopen(t *testing.T) {
 	d := openDb(t, newLibrary(t))
 	d.SetSortMode(common.FIELD_COMPLETED, false)
-	d.UpdateBookInDb(pathDandelion, 99, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathDandelion, 99, 100, false, &common.BookRecord{})
 
 	b, _ := d.BookByFilePath(pathDandelion)
 	if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
@@ -445,7 +446,7 @@ func TestDeleteThenAddSamePath(t *testing.T) {
 	checkTitles(t, "after delete", d.FilteredBooks(), "Dandelion Wine", "Childhood's End")
 
 	// Updating another book must not bring the deleted one back.
-	d.UpdateBookInDb(pathDandelion, 5, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathDandelion, 5, 100, false, &common.BookRecord{})
 	if n := countRecords(t, dir); n != 2 {
 		t.Errorf("library has %d records after delete, want 2", n)
 	}
@@ -466,7 +467,7 @@ func TestDeleteThenAddSamePath(t *testing.T) {
 	}
 
 	// Later updates go to the new record and do not create another one.
-	d.UpdateBookInDb(pathFoundation, 10, 200, &common.BookRecord{})
+	d.UpdateBookInDb(pathFoundation, 10, 200, false, &common.BookRecord{})
 	if n := countRecords(t, dir); n != 3 {
 		t.Errorf("library has %d records, want 3", n)
 	}
@@ -514,7 +515,7 @@ func TestReadDatabaseTwice(t *testing.T) {
 	// deleted, and keeps the filter and the sort mode.
 	other := openDb(t, dir)
 	other.DeleteBookByIndex(0) // Foundation
-	other.UpdateBookInDb(pathDandelion, 40, 100, &common.BookRecord{})
+	other.UpdateBookInDb(pathDandelion, 40, 100, false, &common.BookRecord{})
 
 	d.SetSortMode(common.FIELD_TITLE, true)
 	d.SetFilter("d")
@@ -528,7 +529,7 @@ func TestReadDatabaseTwice(t *testing.T) {
 	}
 
 	// Changes made after rereading still update one record each.
-	d.UpdateBookInDb(pathDandelion, 41, 100, &common.BookRecord{})
+	d.UpdateBookInDb(pathDandelion, 41, 100, false, &common.BookRecord{})
 	if n := countRecords(t, dir); n != 2 {
 		t.Errorf("library has %d records, want 2", n)
 	}
@@ -701,7 +702,7 @@ func TestCorruptRecordIsSkipped(t *testing.T) {
 	}
 
 	// The library works as usual and the damaged file is left for the user.
-	if err := d.UpdateBookInDb(pathFoundation, 60, 100, nil); err != nil {
+	if err := d.UpdateBookInDb(pathFoundation, 60, 100, false, nil); err != nil {
 		t.Errorf("update next to a corrupt record: %v", err)
 	}
 	if err := d.DeleteBookByIndex(1); err != nil {
@@ -755,7 +756,7 @@ func TestUpdateWhenLibraryCannotBeWritten(t *testing.T) {
 		t.Fatal("InitDb returned no library")
 	}
 
-	err = d.UpdateBookInDb(pathFoundation, 0, 100, &common.BookRecord{Title: "Foundation"})
+	err = d.UpdateBookInDb(pathFoundation, 0, 100, false, &common.BookRecord{Title: "Foundation"})
 	if err == nil {
 		t.Fatal("adding a book to a library that cannot be written returned no error")
 	}
@@ -800,7 +801,7 @@ func TestUpdateFailureKeepsMemoryUnchanged(t *testing.T) {
 	}
 
 	// Reaching the last line would also set the completion date.
-	err = d.UpdateBookInDb(pathDandelion, 99, 100, &common.BookRecord{})
+	err = d.UpdateBookInDb(pathDandelion, 99, 100, false, &common.BookRecord{})
 	if err == nil {
 		t.Fatal("update that cannot be written returned no error")
 	}
@@ -822,7 +823,7 @@ func TestUpdateFailureKeepsMemoryUnchanged(t *testing.T) {
 	if err := os.Remove(recordPath + ".tmp"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.UpdateBookInDb(pathDandelion, 99, 100, &common.BookRecord{}); err != nil {
+	if err := d.UpdateBookInDb(pathDandelion, 99, 100, false, &common.BookRecord{}); err != nil {
 		t.Fatalf("update after the disk recovered: %v", err)
 	}
 	if got, _ := openDb(t, dir).BookByFilePath(pathDandelion); got.LineLast != 99 || got.Completed == "" {
@@ -834,7 +835,7 @@ func TestUpdateWithoutBookInfo(t *testing.T) {
 	d := openDb(t, newLibrary(t))
 
 	// A new book cannot be added without its details; this used to panic.
-	if err := d.UpdateBookInDb("/books/new.fb2", 1, 10, nil); err == nil {
+	if err := d.UpdateBookInDb("/books/new.fb2", 1, 10, false, nil); err == nil {
 		t.Error("adding a book without details returned no error")
 	}
 	if _, found := d.BookByFilePath("/books/new.fb2"); found {
@@ -845,7 +846,7 @@ func TestUpdateWithoutBookInfo(t *testing.T) {
 	}
 
 	// A book that is in the library does not need them.
-	if err := d.UpdateBookInDb(pathFoundation, 51, 100, nil); err != nil {
+	if err := d.UpdateBookInDb(pathFoundation, 51, 100, false, nil); err != nil {
 		t.Errorf("update of a known book without details: %v", err)
 	}
 	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 51 {
@@ -1130,7 +1131,7 @@ func TestUnchangedPositionAtTheLastLineIsCompleted(t *testing.T) {
 	writeRecord(t, dir, old)
 
 	d := openDb(t, dir)
-	if err := d.UpdateBookInDb(pathFoundation, 99, 100, &common.BookRecord{}); err != nil {
+	if err := d.UpdateBookInDb(pathFoundation, 99, 100, false, &common.BookRecord{}); err != nil {
 		t.Fatalf("UpdateBookInDb: %v", err)
 	}
 
@@ -1164,7 +1165,7 @@ func TestCompletedIsNeverChanged(t *testing.T) {
 
 	d := openDb(t, dir)
 	// the same position: nothing to save, the file is not written again
-	if err := d.UpdateBookInDb(pathFoundation, 99, 100, &common.BookRecord{}); err != nil {
+	if err := d.UpdateBookInDb(pathFoundation, 99, 100, false, &common.BookRecord{}); err != nil {
 		t.Fatalf("UpdateBookInDb: %v", err)
 	}
 	if data, err := os.ReadFile(recordPath); err != nil || string(data) != string(onDisk) {
@@ -1174,7 +1175,7 @@ func TestCompletedIsNeverChanged(t *testing.T) {
 	for _, step := range []struct{ pos, length int }{
 		{0, 100}, {99, 100}, {40, 80}, {79, 80}, {79, 80}, {10, 80},
 	} {
-		if err := d.UpdateBookInDb(pathFoundation, step.pos, step.length, &common.BookRecord{}); err != nil {
+		if err := d.UpdateBookInDb(pathFoundation, step.pos, step.length, false, &common.BookRecord{}); err != nil {
 			t.Fatalf("UpdateBookInDb(%d, %d): %v", step.pos, step.length, err)
 		}
 		for _, lib := range []*FileDb{d, openDb(t, dir)} {
@@ -1194,7 +1195,7 @@ func TestUnfinishedBookIsNotCompleted(t *testing.T) {
 	d := openDb(t, dir)
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
 	for _, pos := range []int{0, 50, 98, 98} {
-		if err := d.UpdateBookInDb(pathFoundation, pos, 100, &common.BookRecord{}); err != nil {
+		if err := d.UpdateBookInDb(pathFoundation, pos, 100, false, &common.BookRecord{}); err != nil {
 			t.Fatal(err)
 		}
 		if b, _ := openDb(t, dir).BookByFilePath(pathFoundation); b.Completed != "" {
@@ -1241,7 +1242,7 @@ func TestFailedSaveDoesNotNameTheTemporaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := d.UpdateBookInDb(pathDandelion, 40, 100, &common.BookRecord{})
+	err := d.UpdateBookInDb(pathDandelion, 40, 100, false, &common.BookRecord{})
 	if err == nil {
 		t.Fatal("update that cannot be written returned no error")
 	}
@@ -1489,10 +1490,11 @@ func TestSortTiesThatDifferInCase(t *testing.T) {
 // addToSeries adds a book of the author Jane Doe to the series name with
 // the number number.
 func addToSeries(d *FileDb, filePath, title, name, number string) {
-	d.UpdateBookInDb(filePath, 0, 100, &common.BookRecord{
+	d.UpdateBookInDb(filePath, 0, 100, false, &common.BookRecord{
 		FirstName: "Jane", LastName: "Doe", Title: title,
 		Sequence: name, SequenceNumber: number,
 	})
+
 }
 
 // The Sequence column is sorted by the name of the series and then by the
@@ -1656,7 +1658,7 @@ func TestUpdateGivesARecordItsNumber(t *testing.T) {
 			addToSeries(d, path, "Two", "Foundation", "")
 
 			// the same position: only the number can make it save the record
-			if err := d.UpdateBookInDb(path, 0, 100, test.info); err != nil {
+			if err := d.UpdateBookInDb(path, 0, 100, false, test.info); err != nil {
 				t.Fatal(err)
 			}
 			b, _ := openDb(t, dir).BookByFilePath(path)
@@ -1678,7 +1680,7 @@ func TestUpdateGivesARecordItsNumber(t *testing.T) {
 	if err := os.Remove(record); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.UpdateBookInDb(path, 0, 100, &common.BookRecord{Sequence: "Foundation", SequenceNumber: "2"}); err != nil {
+	if err := d.UpdateBookInDb(path, 0, 100, false, &common.BookRecord{Sequence: "Foundation", SequenceNumber: "2"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(record); !errors.Is(err, os.ErrNotExist) {
@@ -1746,7 +1748,7 @@ func TestMergeBooksMovesOneRecord(t *testing.T) {
 	checkTitles(t, "after", d.FilteredBooks(), "Dandelion Wine", "Childhood's End", "Foundation")
 
 	// a later update goes to the record under its new path
-	if err := d.UpdateBookInDb(newPath, 60, 100, nil); err != nil {
+	if err := d.UpdateBookInDb(newPath, 60, 100, false, nil); err != nil {
 		t.Fatalf("UpdateBookInDb: %v", err)
 	}
 	if got, _ := openDb(t, dir).BookByFilePath(newPath); got.LineLast != 60 || got.Id != before.Id {

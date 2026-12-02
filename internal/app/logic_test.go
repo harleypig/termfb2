@@ -93,7 +93,7 @@ func (f *fakeDb) DeleteBookByIndex(index int) error {
 	return f.deleteErr
 }
 
-func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) error {
+func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, atEnd bool, bookInfo *common.BookRecord) error {
 	f.updates++
 	f.lastPath, f.lastPosition, f.lastLength = bookPath, position, length
 	if f.onUpdate != nil {

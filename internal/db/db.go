@@ -129,23 +129,25 @@ func (db *FileDb) ReadDatabase() error {
 // next opened. bookInfo may be nil for such a book.
 //
 // pos is the line the book is left at, counted from 0, and length the number
-// of its lines. A book whose position is its last line is completed: the time
-// this is first seen is saved as Completed, whether the record is new, has
-// just reached that line, or was saved at that line earlier without the time.
-// Once set, Completed is never changed. Both times are saved in UTC.
+// of its lines. atEnd tells that the reader showed the last line of the book
+// below pos: the record keeps it (common.BookRecord.AtEnd). A book that is
+// at its end that way, or whose position is its last line, is completed: the
+// time this is first seen is saved as Completed, whether the record is new,
+// has just reached the end, or was saved at the end earlier without the
+// time. Once set, Completed is never changed. Both times are saved in UTC.
 //
 // If the record cannot be written, the error is returned and the library in
 // memory is left as it was, so it never shows progress that was not saved.
-func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *common.BookRecord) error {
+func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, atEnd bool, bookInfo *common.BookRecord) error {
 	now := db.now().UTC().Format(time.RFC3339)
-	atEnd := common.LastLine(pos, length)
+	completed := atEnd || common.LastLine(pos, length)
 
 	book, found := db.byPath[bookPath]
 	if found {
-		completeNow := atEnd && book.Completed == ""
+		completeNow := completed && book.Completed == ""
 		newNumber := bookInfo != nil && bookInfo.Sequence == book.Sequence &&
 			bookInfo.SequenceNumber != book.SequenceNumber
-		if book.LineLast == pos && book.LineTotal == length && !completeNow && !newNumber {
+		if book.LineLast == pos && book.LineTotal == length && book.AtEnd == atEnd && !completeNow && !newNumber {
 			return nil
 		}
 
@@ -154,6 +156,7 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		updated := *book
 		updated.LineLast = pos
 		updated.LineTotal = length
+		updated.AtEnd = atEnd
 		if completeNow {
 			updated.Completed = now
 		}
@@ -183,7 +186,8 @@ func (db *FileDb) UpdateBookInDb(bookPath string, pos, length int, bookInfo *com
 		book.Added = now
 		book.LineLast = pos
 		book.LineTotal = length
-		if atEnd {
+		book.AtEnd = atEnd
+		if completed {
 			book.Completed = now
 		}
 
@@ -339,10 +343,11 @@ func splitDecimal(n string) (whole, frac string, ok bool) {
 	return strings.TrimLeft(whole, "0"), strings.TrimRight(frac, "0"), true
 }
 
-// percentRead returns how much of a book is read, from 0 to 100: the number
-// the "Done" column shows, so sorting by it gives the order of that column.
+// percentRead returns how much of a book is read, from 0 to 100
+// (common.BookRecord.Percent): the number the "Done" column shows, so sorting
+// by it gives the order of that column.
 func percentRead(b *common.BookRecord) int {
-	return common.PercentRead(b.LineLast, b.LineTotal)
+	return b.Percent()
 }
 
 // compareByField compares two books by the field of a sort mode. It returns
@@ -532,13 +537,14 @@ func (db *FileDb) MergeBooks(paths []string, newPath string) error {
 }
 
 // furtherRead tells whether b1 is read further than b2, as a share of its
-// lines: the line it is at of the last line. A record at its last line is
-// read to the end, and one without a number of lines is not read. The
+// lines: the line it is at of the last line. A record at its end
+// (common.BookRecord.AtEnd) or at its last line is read to the end, and one
+// without a number of lines is not read. The
 // shares are compared in 128 bits, so that no product overflows.
 func furtherRead(b1, b2 *common.BookRecord) bool {
 	share := func(b *common.BookRecord) (line, of uint64) {
 		switch {
-		case common.LastLine(b.LineLast, b.LineTotal):
+		case b.AtEnd && b.LineTotal > 0, common.LastLine(b.LineLast, b.LineTotal):
 			return 1, 1
 		case b.LineTotal <= 0 || b.LineLast <= 0:
 			return 0, 1
