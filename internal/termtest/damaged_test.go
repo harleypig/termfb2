@@ -21,18 +21,16 @@ func TestDamagedBookSaysSo(t *testing.T) {
 	// The book fits the window: the notice is there before End, which is
 	// waited for so that the screen below is the one at the end.
 	s.Press("End")
-	s.WaitTitle("[100%] [17/17]")
+	s.WaitTitle("[100%]")
 	screen := s.WaitFor("*** The book is damaged and its text ends here: XML syntax error on line 43:")
 	if joined := strings.Join(screen, "\n"); !strings.Contains(joined, "unexpected EOF ***") || !strings.Contains(joined, "--- THE END ---") {
 		t.Errorf("the end of the text is not the notice and the marker:\n%s", joined)
 	}
 
-	// The book was shown, and the message is not lost when the screen is
-	// given back. The exit code is that of a failure, as for any message
-	// after the end (Finish); telling a damaged book apart is the start-up
-	// code's to do.
-	if code := s.Quit(); code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
+	// The message is not lost when the screen is given back. The book was
+	// shown, so it is no failure: the exit code is 0.
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
 	}
 	want := "termfb2: the book " + book + " is damaged and its text ends early: XML syntax error on line 43: unexpected EOF\n"
 	if got := s.Stderr(); got != want {

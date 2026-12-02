@@ -3,6 +3,7 @@
 package termtest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -20,11 +21,11 @@ func TestKilledKeepsThePlaceSavedWhileReading(t *testing.T) {
 	s := Start(t, Options{Dir: dir}, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down", "Down")
-	s.WaitTitle("[12%] [4/33]")
+	s.WaitTitle(position(3, goldenLines))
 	moved := time.Now()
 	program := programOf(t, s)
 	lastFile := filepath.Join(s.ConfDir, "last")
-	want := book + "\n3\n33\n"
+	want := fmt.Sprintf("%s\n3\n%d\n", book, goldenLines)
 
 	// the save is due 30 seconds after the move; a few more for a slow
 	// machine
@@ -58,13 +59,13 @@ func TestKilledKeepsThePlaceSavedWhileReading(t *testing.T) {
 	if data, err := os.ReadFile(lastFile); err != nil || string(data) != want {
 		t.Errorf("after the kill the last file is %q (%v), want %q", data, err, want)
 	}
-	if record := OnlySavedRecord(t, s.ConfDir); record.LineLast != 3 || record.LineTotal != 33 {
-		t.Errorf("after the kill the library record is at %d/%d, want 3/33", record.LineLast, record.LineTotal)
+	if record := OnlySavedRecord(t, s.ConfDir); record.LineLast != 3 || record.LineTotal != goldenLines {
+		t.Errorf("after the kill the library record is at %d/%d, want 3/%d", record.LineLast, record.LineTotal, goldenLines)
 	}
 
 	// The next start continues there.
 	again := Start(t, Options{Dir: dir, ConfDir: s.ConfDir})
-	again.WaitTitle("[12%] [4/33]")
+	again.WaitTitle(position(3, goldenLines))
 	if code := again.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
