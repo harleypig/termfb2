@@ -1,8 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // More cases of adding books to the library without opening them (issue
@@ -38,5 +44,67 @@ func TestAddBooksTwiceInOneRun(t *testing.T) {
 	}
 	if records := libraryOf(t, conf); len(records) != 1 || records[0].FilePath != book {
 		t.Errorf("records %+v, want the one of %s", records, book)
+	}
+}
+
+// A book that was added opens at its first line at any width of the
+// reader, one page or two: the record keeps the place of its first line,
+// and the number of lines at addWidth does not move it at another width.
+// The library shows the share an opened book at its first line shows,
+// PercentRead(0, lines): above 0% for a book of few lines, as for one that
+// was opened and left at once.
+//
+// Goes red if the record of an added book places it anywhere but its first
+// line at a width other than addWidth (a narrow reader, an 80-column one,
+// or a wide one that shows two pages), or if its share read differs from
+// that of line 0.
+//
+// — agent-authored
+func TestAddBooksOpensAtTheFirstLine(t *testing.T) {
+	_, home := systemDirs(t)
+	// long enough at every width below that a place other than the first
+	// line can be shown: the sample book fits a screen, which would open
+	// at line 0 whatever the record said
+	var text strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&text, "<p>Paragraph %d of a book that is long enough to need many lines.</p>", i)
+	}
+	book := testsupport.WriteFile(t, filepath.Join(home, "books", "long.fb2"), []byte(
+		`<FictionBook><description><title-info><book-title>Long</book-title></title-info></description><body><section>`+
+			text.String()+`</section></body></FictionBook>`))
+
+	for _, width := range []int{30, addWidth, 80, 198} {
+		t.Run(strconv.Itoa(width), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "conf")
+			if counts, told, err := addAll(t, addConf(t, dir), book); err != nil || counts.Added != 1 {
+				t.Fatalf("AddBooks: %+v, %q, %v", counts, told, err)
+			}
+			records := libraryOf(t, addConf(t, dir))
+			if len(records) != 1 {
+				t.Fatalf("%d records, want 1", len(records))
+			}
+			if got, want := records[0].Percent(), common.PercentRead(0, records[0].LineTotal); got != want {
+				t.Errorf("the library shows %d%%, want %d%%, that of the first line", got, want)
+			}
+
+			s := sessionIn(t, dir, true)
+			b, err := ReadBook(s.ChooseBook(book))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.OpenLibrary(); err != nil {
+				t.Fatal(err)
+			}
+			view, err := s.Start(b, width, 5)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if view.Position != 0 {
+				t.Errorf("opened at line %d of %d (%d pages), want the first line", view.Position, view.Lines, view.Pages)
+			}
+			if width == 198 && view.Pages != 2 {
+				t.Errorf("%d pages at width %d, want 2: the case of two pages is not tested", view.Pages, width)
+			}
+		})
 	}
 }
