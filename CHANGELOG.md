@@ -8,6 +8,9 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Library: a scroll bar is shown only while there is something to scroll - the one at the right while some books have no row, the one at the bottom while some columns are not on the screen in full - and the table takes the row or the column of a bar that is not shown
 - [*] The place in a book is saved as a paragraph and a position in it, so it means the same text at every width: a book opened in a terminal of another width opens at the text it was left at, where before the line was found by proportion and moved a little. The last opened book and the library records of earlier versions are still read, by proportion, and get the new form the next time they are saved
 - [*] The open book is formatted again when the terminal changes its width, and the text that was at the top of the reader stays there; before, the text kept the old width until the book was opened again. A reader started in a terminal below the minimum size gets the width of the terminal once it is made large enough
+- [+] Reader: `c` copies the text on the screen to the terminal's clipboard (OSC 52), without the frame and with each paragraph on one line; the bottom line says it was sent
+- [+] Setting `readerMouse = select` (or `-o readerMouse=select`): the reader leaves the mouse to the terminal, so a plain drag selects text; a click no longer turns the page and the wheel scrolls where the terminal sends arrow keys for it. The default `page` keeps today's mouse
+- [*] The reader's help lists `c`, and with `readerMouse = select` a plain drag in place of the click and Shift+drag
 
 ## 0.8.0 (2026-12-02)
 
