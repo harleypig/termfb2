@@ -84,3 +84,34 @@ func TestAddBooksLinks(t *testing.T) {
 	}
 }
 
+// A directory below the one named that cannot be read is told and counted,
+// and the books beside it are added all the same.
+//
+// Goes red if an unreadable directory ends the walk, is passed over
+// without a word, or is not counted as unreadable.
+//
+// — agent-authored
+func TestAddBooksUnreadableDirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any directory")
+	}
+	_, home := systemDirs(t)
+	conf := addConf(t, filepath.Join(home, "conf"))
+	books := filepath.Join(home, "books")
+	locked := filepath.Join(books, "locked")
+	copySampleBook(t, filepath.Join(books, "a.fb2"))
+	copySampleBook(t, filepath.Join(locked, "b.fb2"))
+	copySampleBook(t, filepath.Join(books, "z", "c.fb2"))
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+
+	counts, told, err := addAll(t, conf, books)
+	if err != nil || counts != (AddedBooks{Added: 2, Unreadable: 1}) {
+		t.Errorf("counts %+v, error %v; want 2 added and 1 that could not be read", counts, err)
+	}
+	if want := []string{"cannot add " + locked + ": permission denied"}; !reflect.DeepEqual(told, want) {
+		t.Errorf("told %q, want %q", told, want)
+	}
+}
