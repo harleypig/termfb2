@@ -71,11 +71,21 @@ func (d display) textRows() int {
 }
 
 // textRowsOf returns the number of rows the text of the reader has in a
-// terminal that is height cells high. The session is told it (Start,
-// ReaderResized), as whether the last line of the book is on the screen
-// depends on it.
+// terminal that is height cells high.
 func textRowsOf(height int) int {
 	return height - 2
+}
+
+// drawnRowsOf returns the number of rows of the book the reader draws on a
+// page in a terminal of width x height cells: those of textRowsOf, and none
+// in a terminal that is too small, which shows a notice instead. The session
+// is told it (Start, ReaderResized), as whether the last line of the book is
+// on the screen depends on it: no line counts as read while none is shown.
+func drawnRowsOf(width, height int) int {
+	if app.TerminalTooSmall(width, height) {
+		return 0
+	}
+	return textRowsOf(height)
 }
 
 // shownRows returns the number of lines of the book the reader shows at

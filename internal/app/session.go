@@ -56,8 +56,9 @@ type Session struct {
 	// again for another width, so that the text does not move back by a
 	// part of a line with every resize.
 	place common.Place
-	// rows is the number of rows of text a page of the reader has, as the
-	// display said last (Start, ReaderResized): with position and pages it
+	// rows is the number of rows of text a page of the reader shows, as the
+	// display said last (Start, ReaderResized); 0 while it shows none of
+	// the book, in a terminal that is too small. With position and pages it
 	// tells whether the last line is on the screen (shownRows).
 	rows int
 	// tried is set when a key has moved or tried to move the reader in the
@@ -184,8 +185,9 @@ func (s *Session) view() BookView {
 }
 
 // Start opens the book of ChooseBook, which was read with ReadBook, in a
-// reader whose text is width characters wide in all and rows rows high, and
-// returns what the reader shows: the book at the line it was left at. The
+// reader whose text is width characters wide in all and rows rows high (0
+// where the reader shows none of it), and returns what the reader shows: the
+// book at the line it was left at. The
 // width is shared by the pages the setting and the width give (PageLayout),
 // and the book is formatted for the width of one.
 //
@@ -230,8 +232,8 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 }
 
 // ReaderResized tells the session that the text of the reader is width
-// characters wide in all and rows rows high from now on (issue #13), and
-// returns what the reader shows then. The width can make one page two, or
+// characters wide in all and rows rows high from now on (issue #13), 0 rows
+// while it shows none of the book, and returns what the reader shows then. The width can make one page two, or
 // two pages one (PageLayout).
 //
 // At another page width than the one the book is formatted for, the book is
