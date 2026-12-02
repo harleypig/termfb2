@@ -1967,10 +1967,12 @@ func TestMergeBooksRemoveFails(t *testing.T) {
 }
 
 func TestFurtherRead(t *testing.T) {
-	big := math.MaxInt
+	big := int64(math.MaxInt)
+	// int64, so that the cases past 32 bits are written once; where an int
+	// has 32 bits they are skipped (#52)
 	tests := []struct {
 		name                         string
-		last1, total1, last2, total2 int
+		last1, total1, last2, total2 int64
 		want                         bool
 	}{
 		{"a larger share of fewer lines", 20, 50, 30, 100, true},
@@ -1987,8 +1989,12 @@ func TestFurtherRead(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b1 := &common.BookRecord{LineLast: tt.last1, LineTotal: tt.total1}
-			b2 := &common.BookRecord{LineLast: tt.last2, LineTotal: tt.total2}
+			last1, total1, last2, total2 := int(tt.last1), int(tt.total1), int(tt.last2), int(tt.total2)
+			if int64(last1) != tt.last1 || int64(total1) != tt.total1 || int64(last2) != tt.last2 || int64(total2) != tt.total2 {
+				t.Skip("the numbers do not fit an int of this system")
+			}
+			b1 := &common.BookRecord{LineLast: last1, LineTotal: total1}
+			b2 := &common.BookRecord{LineLast: last2, LineTotal: total2}
 			if got := furtherRead(b1, b2); got != tt.want {
 				t.Errorf("furtherRead(%d/%d, %d/%d) = %v, want %v", tt.last1, tt.total1, tt.last2, tt.total2, got, tt.want)
 			}

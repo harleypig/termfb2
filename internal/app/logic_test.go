@@ -506,10 +506,12 @@ func TestRestorePositionBookNotLoaded(t *testing.T) {
 }
 
 func TestScalePosition(t *testing.T) {
+	// int64, so that the cases past 32 bits are written once; where an int
+	// has 32 bits they are skipped (#52)
 	tests := []struct {
 		name                   string
-		position, total, lines int
-		want                   int
+		position, total, lines int64
+		want                   int64
 	}{
 		{"same width", 50, 200, 200, 50},
 		{"same width, first line", 0, 200, 200, 0},
@@ -546,9 +548,13 @@ func TestScalePosition(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ScalePosition(tt.position, tt.total, tt.lines); got != tt.want {
+			position, total, lines, want := int(tt.position), int(tt.total), int(tt.lines), int(tt.want)
+			if int64(position) != tt.position || int64(total) != tt.total || int64(lines) != tt.lines || int64(want) != tt.want {
+				t.Skip("the numbers do not fit an int of this system")
+			}
+			if got := ScalePosition(position, total, lines); got != want {
 				t.Errorf("ScalePosition(%d, %d, %d) = %d, want %d",
-					tt.position, tt.total, tt.lines, got, tt.want)
+					position, total, lines, got, want)
 			}
 		})
 	}
