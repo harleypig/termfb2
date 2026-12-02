@@ -415,6 +415,10 @@ func TestRunLibraryCannotBeRead(t *testing.T) {
 func TestRunEnd(t *testing.T) {
 	saveErr := errors.New("cannot save the last file: disk full")
 	noTerminal := fmt.Errorf("%w: %w", app.ErrNoTerminal, errors.New("no terminal to draw on"))
+	// A damaged book was shown: that is told, and is no failure (issue #117).
+	damagedBook := &app.DamagedBookError{FileName: "cut.fb2", Err: errors.New("unexpected EOF")}
+	otherBook := &app.DamagedBookError{FileName: "other.fb2", Err: errors.New("unexpected EOF")}
+	damagedMsg := "termfb2: the book cut.fb2 is damaged and its text ends early: unexpected EOF\n"
 
 	tests := []struct {
 		name     string
@@ -431,6 +435,13 @@ func TestRunEnd(t *testing.T) {
 		{"skipped library records", nil, true, 0, "@warning", true},
 		{"skipped library records and a save error", saveErr, true, exitError,
 			"@warning" + "termfb2: cannot save the last file: disk full\n", true},
+		{"damaged book", damagedBook, false, 0, damagedMsg, true},
+		{"two damaged books", app.JoinErrors(damagedBook, otherBook), false, 0,
+			"termfb2: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
+				"the book other.fb2 is damaged and its text ends early: unexpected EOF\n", true},
+		{"damaged book and a save error", app.JoinErrors(damagedBook, saveErr), false, exitError,
+			"termfb2: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
+				"cannot save the last file: disk full\n", true},
 	}
 
 	for _, test := range tests {
@@ -637,5 +648,16 @@ func TestRunOptionFlagUseDb(t *testing.T) {
 	if code != 0 || stderr != "" || !ui.started || ui.conf.UseDb {
 		t.Errorf("exit code %d, standard error %q, UI started %v, useDb %v; want 0, nothing, the UI and false",
 			code, stderr, ui.started, ui.conf.UseDb)
+	}
+}
+
+// A book that cannot be read at all is refused before the UI starts, damaged
+// or not, with the exit code of a failure (issue #117 changes nothing here).
+func TestRunDamagedBookWithoutText(t *testing.T) {
+	dir := t.TempDir()
+	book := putFile(t, filepath.Join(dir, "early.fb2"), []byte(`<FictionBook><description><title-info><book-title>Brok`))
+	code, stderr, ui := runWith(t, nil, "-config-dir", filepath.Join(dir, "conf"), book)
+	if code != exitError || ui.started || !strings.Contains(stderr, "the book is damaged") {
+		t.Errorf("exit code %d, UI started %v, standard error %q; want %d, no UI and the damage", code, ui.started, stderr, exitError)
 	}
 }
