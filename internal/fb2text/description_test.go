@@ -3,6 +3,8 @@ package fb2text
 import (
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // parseDescription parses a book with the given content of <description>.
@@ -11,14 +13,14 @@ func parseDescription(t *testing.T, description string) BookInfo {
 	doc := `<?xml version="1.0" encoding="UTF-8"?>` + "\n<FictionBook><description>" + description +
 		"</description><body><section><p>Text.</p></section></body></FictionBook>"
 
-	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(doc)), true)
 	if err != nil {
 		t.Fatalf("%s: %v", description, err)
 	}
 	checkParsed(t, lines, "{{section}}", "Text.")
 
 	// Reading the description alone gives the same.
-	alone, _, err := ParseBook(writeFile(t, "alone.fb2", []byte(doc)), false)
+	alone, _, err := ParseBook(testsupport.TempFile(t, "alone.fb2", []byte(doc)), false)
 	if err != nil {
 		t.Fatalf("%s: %v", description, err)
 	}
@@ -197,7 +199,7 @@ func TestParseBookSequence(t *testing.T) {
 	}
 
 	// A <sequence> in the text of the book is nothing.
-	_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(`<?xml version="1.0" encoding="UTF-8"?>
+	_, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <FictionBook><description><title-info>`+titleInfo+`</title-info></description>
 <body><section><sequence name="Stray"/><p>Text.</p></section></body></FictionBook>`)), true)
 	if err != nil {

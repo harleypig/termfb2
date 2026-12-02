@@ -3,9 +3,6 @@
 package termtest
 
 import (
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // Helpers of the tests for start-up, exit and what is saved.
@@ -318,68 +317,34 @@ func OnlySavedRecord(t *testing.T, confDir string) SavedRecord {
 	return records[0]
 }
 
-// PutFile writes a file of a test, with the directories above it.
-func PutFile(t *testing.T, path string, data []byte) string {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 // PutBook copies a book from testdata to the given path, which may be in a
 // directory that does not exist yet, and returns the path.
 func PutBook(t *testing.T, name, path string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", name))
+	data, err := os.ReadFile(testdataPath(name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return PutFile(t, path, data)
+	return testsupport.WriteFile(t, path, data)
 }
 
 // PutZip writes a zip archive with the given files, name and content in
 // turn, and returns its path.
 func PutZip(t *testing.T, path string, files ...string) string {
 	t.Helper()
-	var packed bytes.Buffer
-	w := zip.NewWriter(&packed)
-	for i := 0; i+1 < len(files); i += 2 {
-		f, err := w.Create(files[i])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.Write([]byte(files[i+1])); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return PutFile(t, path, packed.Bytes())
+	return testsupport.WriteFile(t, path, testsupport.Zip(t, files...))
 }
 
 // PutGzip writes a gzip file with the given content and returns its path.
 func PutGzip(t *testing.T, path, content string) string {
 	t.Helper()
-	var packed bytes.Buffer
-	w := gzip.NewWriter(&packed)
-	if _, err := w.Write([]byte(content)); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return PutFile(t, path, packed.Bytes())
+	return testsupport.WriteFile(t, path, testsupport.Gzip(t, []byte(content)))
 }
 
 // TestdataText returns the content of a file in testdata.
 func TestdataText(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", name))
+	data, err := os.ReadFile(testdataPath(name))
 	if err != nil {
 		t.Fatal(err)
 	}

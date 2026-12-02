@@ -30,6 +30,43 @@ var (
 	userDataDir   = func(home string) (string, error) { return systemDataDir(runtime.GOOS, os.Getenv, home) }
 )
 
+// SetSystemDirs is for tests, of this package and of others: until the
+// function it returns is called, the configuration takes binDir for the
+// directory of the executable and home for the home directory, and a new
+// installation keeps its settings in home/system/config and its data in
+// home/system/data. No environment variable is read or changed for these,
+// so a test needs neither its own HOME nor a file next to the test binary.
+// It changes variables of this package, so a test that calls it cannot run
+// in parallel with another test that starts a configuration.
+func SetSystemDirs(binDir, home string) (restore func()) {
+	savedExe, savedHome, savedConfig, savedData := executable, userHomeDir, userConfigDir, userDataDir
+	executable = func() (string, error) { return filepath.Join(binDir, common.APPNAME), nil }
+	userHomeDir = func() (string, error) { return home, nil }
+	userConfigDir = func() (string, error) { return filepath.Join(home, "system", "config"), nil }
+	userDataDir = func(string) (string, error) { return filepath.Join(home, "system", "data"), nil }
+	return func() {
+		executable, userHomeDir, userConfigDir, userDataDir = savedExe, savedHome, savedConfig, savedData
+	}
+}
+
+// SetNoHomeDir is for tests, of this package and of others: until the
+// function it returns is called, the configuration takes binDir for the
+// directory of the executable, as SetSystemDirs does, and finds neither a
+// home directory nor a current directory: asking for them gives homeErr
+// and cwdErr. No environment variable and no current directory is changed
+// for this. Like SetSystemDirs, it cannot be used by tests that run in
+// parallel.
+func SetNoHomeDir(binDir string, homeErr, cwdErr error) (restore func()) {
+	restoreDirs := SetSystemDirs(binDir, "")
+	savedHome, savedWd := userHomeDir, getwd
+	userHomeDir = func() (string, error) { return "", homeErr }
+	getwd = func() (string, error) { return "", cwdErr }
+	return func() {
+		userHomeDir, getwd = savedHome, savedWd
+		restoreDirs()
+	}
+}
+
 // Config is the settings of the program and the places of its files. What
 // the program does while it runs - the book that is open, where it is read,
 // the library - is not here: that is the session of package app.

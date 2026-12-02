@@ -12,9 +12,6 @@
 package fb2text
 
 import (
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"errors"
 	"os"
 	"path/filepath"
@@ -22,6 +19,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // The largest book FuzzParseBook lets the parser read, unpacked. Small, so
@@ -36,33 +35,7 @@ const fuzzParseTimeout = 20 * time.Second
 // fuzzZip returns a zip archive that holds content as book.fb2.
 func fuzzZip(tb testing.TB, content []byte) []byte {
 	tb.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	w, err := zw.Create("book.fb2")
-	if err != nil {
-		tb.Fatal(err)
-	}
-	if _, err := w.Write(content); err != nil {
-		tb.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		tb.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-// fuzzGzip returns content packed with gzip.
-func fuzzGzip(tb testing.TB, content []byte) []byte {
-	tb.Helper()
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if _, err := zw.Write(content); err != nil {
-		tb.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		tb.Fatal(err)
-	}
-	return buf.Bytes()
+	return testsupport.Zip(tb, "book.fb2", string(content))
 }
 
 // fuzzBooks returns the content of the books in testdata, the seeds every
@@ -199,10 +172,10 @@ func FuzzParseBook(f *testing.F) {
 	// A gzip file and a zip archive that unpack to twice the limit: the
 	// parser must stop at the limit.
 	bomb := []byte("<FictionBook><body><p>" + strings.Repeat("a", 2*fuzzMaxBookSize) + "</p></body></FictionBook>")
-	f.Add(fuzzGzip(f, bomb), true)
+	f.Add(testsupport.Gzip(f, bomb), true)
 	f.Add(fuzzZip(f, bomb), true)
 	// A zip archive without a book, and a gzip file cut short.
-	f.Add([]byte(fuzzGzip(f, []byte(book))[:100]), true)
+	f.Add([]byte(testsupport.Gzip(f, []byte(book))[:100]), true)
 
 	f.Fuzz(func(t *testing.T, data []byte, parseBody bool) {
 		dir := t.TempDir()
@@ -212,7 +185,7 @@ func FuzzParseBook(f *testing.F) {
 		}{
 			{"plain", data},
 			{"zip", fuzzZip(t, data)},
-			{"gzip", fuzzGzip(t, data)},
+			{"gzip", testsupport.Gzip(t, data)},
 		}
 		for _, p := range packings {
 			path := filepath.Join(dir, p.name+".fb2")

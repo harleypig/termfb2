@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/harleypig/termfb2/internal/app"
 	"github.com/harleypig/termfb2/internal/common"
@@ -144,6 +145,16 @@ func TestRunNeedsCtrlQTwice(t *testing.T) {
 	}
 	t.Cleanup(func() { openTerminal = old })
 
+	// A failure must not hang the test: a write blocks while nothing reads
+	// the keys, and Run goes on while it gets none. After ctrlQTimeout the
+	// keys are closed, which ends a blocked write with an error and the
+	// input of Run.
+	const ctrlQTimeout = 20 * time.Second
+	watchdog := time.AfterFunc(ctrlQTimeout, func() {
+		keys.CloseWithError(fmt.Errorf("the test took longer than %v", ctrlQTimeout))
+	})
+	defer watchdog.Stop()
+
 	done := make(chan error, 1)
 	go func() { done <- Run(conf, session, book) }()
 
@@ -163,8 +174,13 @@ func TestRunNeedsCtrlQTwice(t *testing.T) {
 	if _, err := keys.Write([]byte("\x11")); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil {
-		t.Errorf("Run: %v", err)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	case <-time.After(ctrlQTimeout):
+		t.Fatalf("Run did not return %v after the second Ctrl+Q in a row", ctrlQTimeout)
 	}
 	keys.Close()
 	if saved := conf.ReadLastFileInfo(); saved.Position != 1 {

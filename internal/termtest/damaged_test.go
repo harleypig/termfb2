@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // A book whose file ends in the middle of its text is shown up to there, and
@@ -14,7 +16,7 @@ import (
 func TestDamagedBookSaysSo(t *testing.T) {
 	dir := t.TempDir()
 	text := TestdataText(t, "english.fb2")
-	book := PutFile(t, filepath.Join(dir, "cut.fb2"), []byte(text[:strings.Index(text, "Averyvery")+5]))
+	book := testsupport.WriteFile(t, filepath.Join(dir, "cut.fb2"), []byte(text[:strings.Index(text, "Averyvery")+5]))
 
 	s := Start(t, Options{Dir: dir}, book)
 	s.WaitFor("Short.")

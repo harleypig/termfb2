@@ -52,26 +52,12 @@ jobs:
           go test -tags terminal -json ./internal/termtest | tee test.json \
             | jq -rj 'select(.Action == "output" or .Action == "build-output") | .Output'
 
-      # the same list as in ci.yml: a test that is skipped everywhere looks the
-      # same as one that passes unless it is listed
+      # a test that is skipped everywhere looks the same as one that passes
+      # unless it is listed
       - name: Skipped tests
         if: ${{ !cancelled() && hashFiles('test.json') != '' }}
         shell: bash
-        run: |
-          {
-            echo '### Skipped tests (tmux)'
-            jq -r --slurp '
-              . as $all
-              | [.[] | select(.Action == "skip" and .Test)] as $skips
-              | if $skips == [] then "None."
-                else "| Package | Test | Reason |", "|---|---|---|",
-                  ($skips[] | . as $s
-                    | [$all[] | select(.Action == "output" and .Package == $s.Package and .Test == $s.Test)
-                        | .Output | select(test("^\\s*(=== |--- )") | not) | gsub("^\\s+|\\s+$"; "")]
-                    | join(" ") | gsub("\\|"; "\\|") as $why
-                    | "| \($s.Package | sub("^github.com/harleypig/termfb2/"; "")) | \($s.Test) | \($why) |")
-                end' test.json
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+        run: scripts/ci/skipped-tests.sh 'Skipped tests (tmux)' test.json
 
   windows-console:
     name: Terminal tests (Windows console)
@@ -107,23 +93,9 @@ jobs:
             ForEach-Object { [Console]::Write($_.Output) }
           exit $status
 
-      # the same list as in ci.yml: a test that is skipped everywhere looks the
-      # same as one that passes unless it is listed
+      # a test that is skipped everywhere looks the same as one that passes
+      # unless it is listed
       - name: Skipped tests
         if: ${{ !cancelled() && hashFiles('test.json') != '' }}
         shell: bash
-        run: |
-          {
-            echo '### Skipped tests (Windows console)'
-            jq -r --slurp '
-              . as $all
-              | [.[] | select(.Action == "skip" and .Test)] as $skips
-              | if $skips == [] then "None."
-                else "| Package | Test | Reason |", "|---|---|---|",
-                  ($skips[] | . as $s
-                    | [$all[] | select(.Action == "output" and .Package == $s.Package and .Test == $s.Test)
-                        | .Output | select(test("^\\s*(=== |--- )") | not) | gsub("^\\s+|\\s+$"; "")]
-                    | join(" ") | gsub("\\|"; "\\|") as $why
-                    | "| \($s.Package | sub("^github.com/harleypig/termfb2/"; "")) | \($s.Test) | \($why) |")
-                end' test.json
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+        run: scripts/ci/skipped-tests.sh 'Skipped tests (Windows console)' test.json

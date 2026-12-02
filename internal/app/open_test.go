@@ -1,9 +1,6 @@
 package app
 
 import (
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"errors"
 	"io/fs"
 	"os"
@@ -12,44 +9,17 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	cf "github.com/harleypig/termfb2/internal/config"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
-
-// writeFile creates a file with the given content in a temporary directory
-// and returns its path.
-func writeFile(t *testing.T, name string, content []byte) string {
-	t.Helper()
-	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
 
 // writeZip creates a zip archive with one member and returns its path.
 func writeZip(t *testing.T, name, member string, content []byte) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), name)
-	f, err := os.Create(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := zip.NewWriter(f)
-	w, err := zw.Create(member)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write(content); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return p
+	return testsupport.TempFile(t, name, testsupport.Zip(t, member, string(content)))
 }
 
 func TestCheckBookFile(t *testing.T) {
@@ -62,7 +32,7 @@ func TestCheckBookFile(t *testing.T) {
 	}
 
 	// The content is not checked: any readable file passes.
-	if err := CheckBookFile(writeFile(t, "notes.txt", []byte("text"))); err != nil {
+	if err := CheckBookFile(testsupport.TempFile(t, "notes.txt", []byte("text"))); err != nil {
 		t.Errorf("text file: error = %v, want none", err)
 	}
 
@@ -96,7 +66,7 @@ func TestCheckBookFileUnreadable(t *testing.T) {
 		t.Skip("root can read any file")
 	}
 
-	p := writeFile(t, "secret.fb2", []byte("<FictionBook/>"))
+	p := testsupport.TempFile(t, "secret.fb2", []byte("<FictionBook/>"))
 	if err := os.Chmod(p, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -122,16 +92,16 @@ func TestOpenBookErrors(t *testing.T) {
 		{"no file name", "", 40, ""},
 		{"missing file", filepath.Join(t.TempDir(), "missing.fb2"), 40, ""},
 		{"directory", t.TempDir(), 40, ": it is a directory"},
-		{"empty file", writeFile(t, "empty.fb2", nil), 40, ": no FB2 text found"},
-		{"plain text", writeFile(t, "notes.txt", []byte("Just some notes.\nNot a book.\n")), 40, ": no FB2 text found"},
-		{"binary data", writeFile(t, "data.fb2", []byte{0x00, 0xff, 0x10, 0x80, 0x00, 0x7f}), 40, ""},
-		{"other XML", writeFile(t, "page.fb2", []byte(`<html><p>Not a book</p></html>`)), 40, ": no FB2 text found"},
-		{"FB2 without text", writeFile(t, "blank.fb2", []byte(
+		{"empty file", testsupport.TempFile(t, "empty.fb2", nil), 40, ": no FB2 text found"},
+		{"plain text", testsupport.TempFile(t, "notes.txt", []byte("Just some notes.\nNot a book.\n")), 40, ": no FB2 text found"},
+		{"binary data", testsupport.TempFile(t, "data.fb2", []byte{0x00, 0xff, 0x10, 0x80, 0x00, 0x7f}), 40, ""},
+		{"other XML", testsupport.TempFile(t, "page.fb2", []byte(`<html><p>Not a book</p></html>`)), 40, ": no FB2 text found"},
+		{"FB2 without text", testsupport.TempFile(t, "blank.fb2", []byte(
 			`<FictionBook><description><title-info><book-title>Blank</book-title></title-info></description><body></body></FictionBook>`)),
 			40, ": no FB2 text found"},
-		{"gzip without content", writeFile(t, "book.fb2.gz", []byte{0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0xff}), 40, ""},
+		{"gzip without content", testsupport.TempFile(t, "book.fb2.gz", []byte{0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0xff}), 40, ""},
 		{"gzip of something else", writeGzip(t, "notes.gz", []byte("no book here")), 40, ": no FB2 text found"},
-		{"broken zip", writeFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive")), 40, ": zip: not a valid zip file"},
+		{"broken zip", testsupport.TempFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive")), 40, ": zip: not a valid zip file"},
 		{"zip without an .fb2", writeZip(t, "notes.zip", "notes.txt", []byte("no book here")), 40, ": the archive holds no .fb2 file and is not an EPUB book"},
 		{"reader too narrow", sampleBook, 10, ": the text width is less than 20 characters"},
 		{"zipped book, reader too narrow", writeZip(t, "sample.zip", "sample.fb2", sample), 10, ": the text width is less than 20 characters"},
@@ -188,7 +158,7 @@ func TestOpenBookMalformed(t *testing.T) {
 		for _, width := range []int{20, 40} {
 			t.Run(tt.name, func(t *testing.T) {
 				s := &Session{}
-				err := s.openBook(writeFile(t, "broken.fb2", []byte(tt.content)), width)
+				err := s.openBook(testsupport.TempFile(t, "broken.fb2", []byte(tt.content)), width)
 				if err != nil {
 					if len(s.lines) != 0 {
 						t.Errorf("error %q, but %d lines were loaded", err, len(s.lines))
@@ -205,15 +175,7 @@ func TestOpenBookMalformed(t *testing.T) {
 
 func writeGzip(t *testing.T, name string, content []byte) string {
 	t.Helper()
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if _, err := zw.Write(content); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return writeFile(t, name, buf.Bytes())
+	return testsupport.TempFile(t, name, testsupport.Gzip(t, content))
 }
 
 // A book can be packed with zip or gzip, whatever the file is called.
@@ -250,7 +212,7 @@ func TestOpenBookDamaged(t *testing.T) {
 	const head = `<FictionBook><description><title-info><book-title>Broken</book-title></title-info></description><body><section>`
 
 	s := &Session{}
-	err := s.openBook(writeFile(t, "cut.fb2", []byte(head+`<p>First paragraph.</p><p>The text stops in the mid`)), 40)
+	err := s.openBook(testsupport.TempFile(t, "cut.fb2", []byte(head+`<p>First paragraph.</p><p>The text stops in the mid`)), 40)
 	if err != nil {
 		t.Fatalf("a book with readable text was refused: %v", err)
 	}
@@ -258,7 +220,7 @@ func TestOpenBookDamaged(t *testing.T) {
 		t.Errorf("title %q, lines %q; want what was read before the damage", s.book.Info.Title, s.lines)
 	}
 
-	path := writeFile(t, "cut-early.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`))
+	path := testsupport.TempFile(t, "cut-early.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`))
 	err = s.openBook(path, 40)
 	if err == nil {
 		t.Fatal("a damaged book without text was opened")
@@ -290,4 +252,50 @@ func TestBookLine(t *testing.T) {
 	if got := (&Session{}).BookLine(0); got != "" {
 		t.Errorf("BookLine without a book = %q, want empty", got)
 	}
+}
+
+func TestOpenBook(t *testing.T) {
+	s := &Session{}
+	if err := s.openBook(sampleBook, 40); err != nil {
+		t.Fatalf("openBook: %v", err)
+	}
+	checkSampleInfo(t, s.book.Info)
+	if len(s.lines) == 0 {
+		t.Fatal("openBook produced no lines")
+	}
+	for i, line := range s.lines {
+		if n := utf8.RuneCountInString(line); n > 40 {
+			t.Errorf("line %d is %d runes wide, want at most 40", i, n)
+		}
+	}
+	plain := s.lines
+
+	// The justify option is passed on to the formatter.
+	s = &Session{conf: cf.Config{Justify: true}}
+	if err := s.openBook(sampleBook, 40); err != nil {
+		t.Fatalf("openBook: %v", err)
+	}
+	if reflect.DeepEqual(s.lines, plain) {
+		t.Error("justified text is identical to plain text")
+	}
+
+	// A narrower reader needs more lines.
+	s = &Session{}
+	if err := s.openBook(sampleBook, 25); err != nil {
+		t.Fatalf("openBook: %v", err)
+	}
+	if len(s.lines) <= len(plain) {
+		t.Errorf("width 25 gives %d lines, width 40 gives %d; want more for the narrower width",
+			len(s.lines), len(plain))
+	}
+
+	// A book that cannot be read is an error and the previous book stays.
+	narrow := s.lines
+	if err := s.openBook(filepath.Join(t.TempDir(), "missing.fb2"), 40); err == nil {
+		t.Error("openBook of a missing book returned no error")
+	}
+	if !reflect.DeepEqual(s.lines, narrow) {
+		t.Errorf("missing book changed the lines of the current book")
+	}
+	checkSampleInfo(t, s.book.Info)
 }

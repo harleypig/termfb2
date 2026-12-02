@@ -1,0 +1,15 @@
+# Helpers of tests that have one name in more than one package, on purpose.
+# scripts/ci/duplicate-helpers.sh fails on any other. One name per line,
+# then why it is not in internal/testsupport.
+
+ln          epub and fb2text: they work on fb2text.Line, and the tests of fb2text cannot import a package that imports fb2text
+lns         as ln
+show        as ln
+sameLines   as ln
+checkLines  as ln; and the two take different arguments
+mustInitConfigIn  cmd/termfb2 and config: the tests of config cannot import a package that imports config
+newLibrary  two jobs: a library directory in db, a library of books on the screen in termtest
+shownTime   tui fails the test on a time it cannot read; termtest puts it in the text it compares
+writeBook   two books: tui's long book with options, termtest's from a bookSource
+windows1251 epub encodes a text; termtest a whole book, with its XML declaration
+systemDirs  app and config: the tests of config cannot import a package that imports config

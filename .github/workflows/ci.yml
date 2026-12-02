@@ -46,10 +46,20 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # go vet compiles the tests too: a constant that does not fit a 32-bit
+      # int fails here (#52). In this job, not one of its own, because this
+      # is the required check.
+      - name: Vet for 32 bits
+        run: GOARCH=386 go vet ./...
+
       # pinned, so that a new release of the linter cannot fail a pull request
       # that did not change the code it complains about
       - name: Staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
+      # a helper of the tests is defined once, in internal/testsupport
+      - name: Helpers of the tests
+        run: scripts/ci/duplicate-helpers.sh
 
       # -race: Bubble Tea runs the program on goroutines of its own.
       # -shuffle=on: a test that passes only in one order fails here. The log
@@ -61,32 +71,14 @@ jobs:
         run: |
           status=0
           go test -race -shuffle=on -coverprofile=coverage.out -json ./... > test.json || status=$?
-          jq -rj --slurp '
-            [.[] | select(.Action == "fail" and .Test) | [.Package, .Test]] as $failed
-            | map(select(.Action == "build-output"
-                or (.Action == "output" and (.Test == null or ([.Package, .Test] | IN($failed[]))))))
-            | group_by(.Package)[] | .[].Output' test.json
+          scripts/ci/test-output.sh test.json
           exit "$status"
 
       # A test that is skipped everywhere looks the same as one that passes
       # unless it is listed. Also after a failed test step.
       - name: Skipped tests
         if: ${{ !cancelled() && hashFiles('test.json') != '' }}
-        run: |
-          {
-            echo '### Skipped tests'
-            jq -r --slurp '
-              . as $all
-              | [.[] | select(.Action == "skip" and .Test)] as $skips
-              | if $skips == [] then "None."
-                else "| Package | Test | Reason |", "|---|---|---|",
-                  ($skips[] | . as $s
-                    | [$all[] | select(.Action == "output" and .Package == $s.Package and .Test == $s.Test)
-                        | .Output | select(test("^\\s*(=== |--- )") | not) | gsub("^\\s+|\\s+$"; "")]
-                    | join(" ") | gsub("\\|"; "\\|") as $why
-                    | "| \($s.Package | sub("^github.com/harleypig/termfb2/"; "")) | \($s.Test) | \($why) |")
-                end' test.json
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+        run: scripts/ci/skipped-tests.sh 'Skipped tests' test.json
 
       - name: Coverage
         run: |
@@ -98,6 +90,28 @@ jobs:
             cat coverage.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Coverage is shown, not enforced (#52): each package beside the
+      # default branch, measured here on the commit this change starts from
+      # (without -race, which does not change what runs). A package that
+      # went down is marked; the job does not fail for it.
+      - name: Coverage beside the default branch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ $BASE =~ ^[0-9a-f]{40}$ && $BASE != 0000000000000000000000000000000000000000 ]] \
+            && git fetch --quiet --no-tags --depth=1 origin "$BASE"; then
+            git worktree add --quiet --detach "$RUNNER_TEMP/base" "$BASE"
+            (cd "$RUNNER_TEMP/base" && go test -count=1 -shuffle=on -cover -json ./... > "$RUNNER_TEMP/base.json") || true
+          fi
+          scripts/ci/coverage.sh "$RUNNER_TEMP/base.json" test.json
+          # To fail the job when a package went down, use this line instead:
+          # scripts/ci/coverage.sh --fail-on-drop "$RUNNER_TEMP/base.json" test.json
+
+      # No test writes into the home directory, the system's directories or
+      # next to the test binary, and none leaves a file behind (#52).
+      - name: Tests leave nothing behind
+        run: scripts/ci/clean-run.sh
 
   tidy:
     name: go.mod is tidy

@@ -3,6 +3,8 @@ package fb2text
 import (
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 func TestLineString(t *testing.T) {
@@ -66,7 +68,7 @@ const bracketsBook = `<?xml version="1.0" encoding="UTF-8"?>
 `
 
 func TestParseBookBrackets(t *testing.T) {
-	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(bracketsBook)), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(bracketsBook)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +169,7 @@ func TestParseBookEmphasisInDescription(t *testing.T) {
 <lang><strong>en</strong></lang>
 </title-info></description><body><section><p>Text.</p></section></body></FictionBook>`
 
-	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(doc)), true)
 	if err != nil {
 		t.Fatal(err)
 	}

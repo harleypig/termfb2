@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // Helpers for the tests of the library dialog (F2). Every test starts from a
@@ -63,8 +65,8 @@ type library struct {
 // The directory is not t.TempDir(): that has the name of the test in it, and
 // the filter of the library looks at the whole path of a book, so the words
 // of a test name would match every book. This one has only digits in its
-// name. (The tests of the filter still rely on the temporary directory of
-// the system not having their words in its own name; /tmp does not.)
+// name. The temporary directory of the system can still have the words of a
+// filter in its name; Session.LibraryShows takes that into account.
 func newLibrary(t *testing.T, books ...libBook) *library {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "tf-")
@@ -403,12 +405,86 @@ func (s *Session) OpenLibrary() libraryView {
 }
 
 // WaitLibraryTitles waits until the Title column of the library shows
-// exactly these books in this order (see libraryView.Titles).
+// exactly these books in this order (see libraryView.Titles and
+// Session.LibraryShows).
 func (s *Session) WaitLibraryTitles(want string) libraryView {
 	s.t.Helper()
 	return s.WaitLibrary(fmt.Sprintf("the titles %q", want), func(v libraryView) bool {
-		return v.Titles() == want
+		return s.LibraryShows(v, want)
 	})
+}
+
+// LibraryShows reports whether the library on the screen shows the books of
+// want, in this order (see libraryView.Titles), and no others.
+//
+// With a filter, it also takes the books whose path holds the filter, which
+// the program must show too, at any place in the list. The filter looks at
+// the whole path of a book (issue #59), and the path begins with the
+// temporary directory of the system, whose name the test does not choose:
+// the test writes want for the books its words are in, and the name of
+// that directory can hold a filter of a test ("le" is in "harleypig"). Where
+// it does not, this is the exact comparison.
+func (s *Session) LibraryShows(v libraryView, want string) bool {
+	filter := strings.TrimSuffix(strings.TrimPrefix(v.Title, "Book list ["), "]")
+	if filter == "" {
+		return v.Titles() == want
+	}
+
+	split := func(titles string) []string {
+		if titles == "" {
+			return nil
+		}
+		return strings.Split(titles, ", ")
+	}
+	wanted := split(want)
+	required := map[string]bool{}
+	for _, title := range wanted {
+		required[title] = true
+	}
+	lib := &library{t: s.t, Dir: s.Dir, ConfDir: s.ConfDir}
+	for _, r := range lib.Records() {
+		if strings.Contains(strings.ToLower(r.FilePath), strings.ToLower(filter)) {
+			// as the Title column shows it, 25 characters wide
+			required[cut(r.Title, 25)] = true
+		}
+	}
+
+	shown := split(v.Titles())
+	var inOrder []string
+	for i, title := range shown {
+		if !required[title] || slices.Contains(shown[:i], title) {
+			return false
+		}
+		if slices.Contains(wanted, title) {
+			inOrder = append(inOrder, title)
+		}
+	}
+	return len(shown) == len(required) && strings.Join(inOrder, ", ") == want
+}
+
+// libraryCellWidths returns how wide each cell of the header of the library
+// table is on the screen: the most that a cell of that column shows.
+func libraryCellWidths(screen []string) []int {
+	text := textOf(screen)
+	if len(text) == 0 {
+		return nil
+	}
+	var widths []int
+	for _, cell := range tagTableCells(text[0]) {
+		widths = append(widths, utf8.RuneCountInString(cell))
+	}
+	return widths
+}
+
+// libraryPathCell returns what the cell of the visible column col shows of
+// path on the screen: the path, cut where the cell ends. The path of a book
+// begins with the temporary directory of the system, which can be long (on
+// macOS it always is), so where it is cut is not known before.
+func libraryPathCell(screen []string, col int, path string) string {
+	if widths := libraryCellWidths(screen); col < len(widths) {
+		return cut(path, widths[col])
+	}
+	return path
 }
 
 // WaitLibraryStatus waits until the bottom line of the library is this.
@@ -420,12 +496,12 @@ func (s *Session) WaitLibraryStatus(want string) libraryView {
 }
 
 // WaitLibraryFilter waits until the library shows this filter in its title
-// and exactly these books (see libraryView.Titles).
+// and exactly these books (see libraryView.Titles and Session.LibraryShows).
 func (s *Session) WaitLibraryFilter(filter, titles string) libraryView {
 	s.t.Helper()
 	want := "Book list [" + filter + "]"
 	return s.WaitLibrary(fmt.Sprintf("the title %q and the books %q", want, titles), func(v libraryView) bool {
-		return v.Title == want && v.Titles() == titles
+		return v.Title == want && s.LibraryShows(v, titles)
 	})
 }
 

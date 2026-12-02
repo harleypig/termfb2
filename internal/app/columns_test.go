@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -192,5 +193,89 @@ func TestLibraryColumnEnd(t *testing.T) {
 		if got := GetBookColumnEnd(book, col); got != "" {
 			t.Errorf("column %d, which the library does not have, keeps the end %q", col, got)
 		}
+	}
+}
+
+func TestApplySort(t *testing.T) {
+	author := common.FIELD_AUTHOR
+	tests := []struct {
+		name string
+		col  int
+		sort SortOrder
+		want []sortCall
+	}{
+		{"no column selected", -1, SortAsc, nil},
+		{"author ascending", 0, SortAsc, []sortCall{{author, true}}},
+		{"author descending", 0, SortDesc, []sortCall{{author, false}}},
+		{"title", 1, SortAsc, []sortCall{{common.FIELD_TITLE, true}}},
+		{"percent descending", 2, SortDesc, []sortCall{{common.FIELD_PERCENT, false}}},
+		{"genre", 4, SortAsc, []sortCall{{common.FIELD_GENRE, true}}},
+		{"added descending", 5, SortDesc, []sortCall{{common.FIELD_ADDED, false}}},
+		{"completed", 6, SortAsc, []sortCall{{common.FIELD_COMPLETED, true}}},
+		{"sorting switched off returns to the default", 1, SortNone, []sortCall{{author, true}}},
+		{"sequence ascending", 3, SortAsc, []sortCall{{common.FIELD_SEQUENCE, true}}},
+		{"sequence descending", 3, SortDesc, []sortCall{{common.FIELD_SEQUENCE, false}}},
+		{"file path ascending", 7, SortAsc, []sortCall{{common.FIELD_FILEPATH, true}}},
+		{"file path descending", 7, SortDesc, []sortCall{{common.FIELD_FILEPATH, false}}},
+		{"file path switched off returns to the default", 7, SortNone, []sortCall{{author, true}}},
+		{"column outside the table returns to the default", 8, SortDesc, []sortCall{{author, true}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &fakeDb{}
+			ApplySort(db, tt.col, tt.sort)
+			if !reflect.DeepEqual(db.sortCalls, tt.want) {
+				t.Errorf("SetSortMode calls = %+v, want %+v", db.sortCalls, tt.want)
+			}
+		})
+	}
+}
+
+// LibrarySortMark is the reverse of ApplySort: whatever F4 did to a column,
+// a table that is created afterwards marks the same column the same way.
+func TestLibrarySortMark(t *testing.T) {
+	for col := 0; col < 8; col++ {
+		for _, sort := range []SortOrder{SortAsc, SortDesc, SortNone} {
+			db := &fakeDb{}
+			ApplySort(db, col, sort)
+
+			gotCol, gotSort := LibrarySortMark(db)
+
+			wantCol, wantSort := col, sort
+			// no mark for the default order: sorting switched off, or
+			// by the author ascending, which is the same order
+			if sort == SortNone || (col == 0 && sort == SortAsc) {
+				wantCol, wantSort = -1, SortNone
+			}
+			if gotCol != wantCol || gotSort != wantSort {
+				t.Errorf("after ApplySort(%d, %v): mark = column %d, %v; want column %d, %v",
+					col, sort, gotCol, gotSort, wantCol, wantSort)
+			}
+		}
+	}
+}
+
+func TestLibrarySortMarkWithoutAColumn(t *testing.T) {
+	tests := []struct {
+		name  string
+		field string
+		asc   bool
+	}{
+		{"library that was never sorted", common.FIELD_AUTHOR, true},
+		{"unknown field", "no such field", true},
+		{"unknown field descending", "no such field", false},
+		{"no field", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &fakeDb{sortCalls: []sortCall{{tt.field, tt.asc}}}
+			if col, sort := LibrarySortMark(db); col != -1 || sort != SortNone {
+				t.Errorf("mark = column %d, %v; want none", col, sort)
+			}
+		})
+	}
+
+	if col, sort := LibrarySortMark(&fakeDb{}); col != -1 || sort != SortNone {
+		t.Errorf("never sorted: mark = column %d, %v; want none", col, sort)
 	}
 }

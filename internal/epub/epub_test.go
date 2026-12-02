@@ -13,6 +13,8 @@ import (
 	"unicode/utf16"
 
 	"github.com/harleypig/termfb2/internal/fb2text"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 var plainInfo = fb2text.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "A Book", Language: "en"}
@@ -462,21 +464,7 @@ func TestMissingDocument(t *testing.T) {
 // test can find and change their content in it.
 func storedZip(t testing.TB, entries ...entry) []byte {
 	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for _, e := range entries {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: e.name, Method: zip.Store})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte(e.content)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
+	return testsupport.StoredZip(t, pairs(entries)...)
 }
 
 // damage changes text in an archive made by storedZip, which then fails the

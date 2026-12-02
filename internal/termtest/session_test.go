@@ -478,11 +478,25 @@ func (s *Session) LibraryRecords() []string {
 	return names
 }
 
-// Book copies a book from testdata into the directory of the session and
-// returns its path there.
+// testdataPath returns the path of the test file name. The two books that
+// the tests of the parser read as well are kept once, in the testdata of
+// internal/fb2text (#52): english.fb2, and russian.fb2, which the tests here
+// call platform-russian.fb2. The others are in testdata here.
+func testdataPath(name string) string {
+	switch name {
+	case "english.fb2":
+		return filepath.Join("..", "fb2text", "testdata", "english.fb2")
+	case "platform-russian.fb2":
+		return filepath.Join("..", "fb2text", "testdata", "russian.fb2")
+	}
+	return filepath.Join("testdata", name)
+}
+
+// Book copies a test book (see testdataPath) into the directory of the
+// session and returns its path there.
 func Book(t *testing.T, dir, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", name))
+	data, err := os.ReadFile(testdataPath(name))
 	if err != nil {
 		t.Fatal(err)
 	}

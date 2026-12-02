@@ -1,16 +1,14 @@
 package fb2text
 
 import (
-	"archive/zip"
-	"bytes"
-	"compress/gzip"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // The output for whole books is checked against golden files in
@@ -47,48 +45,6 @@ const book = `<?xml version="1.0" encoding="UTF-8"?>
 var bookInfo = BookInfo{
 	FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
 	Sequence: "Samples", SequenceNumber: "3", Language: "en", Genre: "sf",
-}
-
-func writeFile(t *testing.T, name string, content []byte) string {
-	t.Helper()
-	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-// zipOf returns a zip archive with the given files, in the given order.
-func zipOf(t *testing.T, files ...[2]string) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for _, f := range files {
-		w, err := zw.Create(f[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte(f[1])); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func gzipOf(t *testing.T, content string) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if _, err := zw.Write([]byte(content)); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
 }
 
 // The tests write a line as one string, for the sake of reading them:
@@ -236,7 +192,7 @@ func TestCenter(t *testing.T) {
 }
 
 func TestParseBook(t *testing.T) {
-	path := writeFile(t, "book.fb2", []byte(book))
+	path := testsupport.TempFile(t, "book.fb2", []byte(book))
 
 	info, lines, err := ParseBook(path, true)
 	if err != nil {
@@ -270,7 +226,7 @@ func parseBody(t *testing.T, body string) []Line {
 <FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info>` +
 		`<book-title>Inline</book-title></title-info></description><body>`
 
-	_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(head+body+`</body></FictionBook>`)), true)
+	_, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(head+body+`</body></FictionBook>`)), true)
 	if err != nil {
 		t.Fatalf("%s: %v", body, err)
 	}
@@ -522,7 +478,7 @@ func TestParseBookTabs(t *testing.T) {
 		"\t\t\t<book-title><emphasis>A</emphasis>\t<strong>Sample</strong>\tBook</book-title>\n" +
 		"\t\t\t<lang>en</lang>\n" +
 		"\t\t</title-info>\n\t</description>\n\t<body>\n\t\t<section>\n\t\t\t<p>Text.</p>\n\t\t</section>\n\t</body>\n</FictionBook>\n"
-	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(doc)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -547,7 +503,7 @@ func TestParseBookSpacesAroundTextInDescription(t *testing.T) {
   <lang> en </lang>
 </title-info></description><body><section><p>Text.</p></section></body></FictionBook>`
 
-	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(doc)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +523,7 @@ func TestParseBookSpaceBetweenTagsInDescription(t *testing.T) {
   <lang>en</lang>
 </title-info></description><body><section><p>Text.</p></section></body></FictionBook>`
 
-	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(doc)), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(doc)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,7 +579,7 @@ func TestParseBookInlineInDescription(t *testing.T) {
   <binary id="cover.png" content-type="image/png">iVBORw0KGgo=</binary>
 </FictionBook>
 `
-	info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(withLinks)), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(withLinks)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +627,7 @@ func TestParseBookNothingOutsideBody(t *testing.T) {
   <empty-line/>
 </FictionBook>
 `
-	path := writeFile(t, "book.fb2", []byte(doc))
+	path := testsupport.TempFile(t, "book.fb2", []byte(doc))
 
 	info, lines, err := ParseBook(path, true)
 	if err != nil {
@@ -709,7 +665,7 @@ func TestParseBookNothingOutsideBody(t *testing.T) {
 				"<book-title>Sample Book</book-title><lang>en</lang><sequence name=\"Samples\" number=\"3\"/>" + annotation + "</title-info></description>" +
 				"<body><title><p>Title</p></title><section><p>Text.</p></section></body></FictionBook>",
 		} {
-			info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)
+			info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(book)), true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -724,7 +680,7 @@ func TestParseBookNothingOutsideBody(t *testing.T) {
 }
 
 func TestParseBookPacked(t *testing.T) {
-	_, plain, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)
+	_, plain, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(book)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,17 +691,17 @@ func TestParseBookPacked(t *testing.T) {
 		file    string
 		content []byte
 	}{
-		{"zip", "book.zip", zipOf(t, [2]string{"book.fb2", book})},
-		{"zip named .fb2", "book.fb2", zipOf(t, [2]string{"book.fb2", book})},
-		{"zip with other files first", "book.zip", zipOf(t,
-			[2]string{"readme.txt", "not the book"}, [2]string{"cover.jpg", "\xff\xd8"}, [2]string{"dir/book.fb2", book})},
-		{"zip with an upper-case extension", "book.zip", zipOf(t, [2]string{"BOOK.FB2", book})},
-		{"gzip", "book.fb2.gz", gzipOf(t, book)},
-		{"gzip named .fb2", "book.fb2", gzipOf(t, book)},
+		{"zip", "book.zip", testsupport.Zip(t, "book.fb2", book)},
+		{"zip named .fb2", "book.fb2", testsupport.Zip(t, "book.fb2", book)},
+		{"zip with other files first", "book.zip", testsupport.Zip(t,
+			"readme.txt", "not the book", "cover.jpg", "\xff\xd8", "dir/book.fb2", book)},
+		{"zip with an upper-case extension", "book.zip", testsupport.Zip(t, "BOOK.FB2", book)},
+		{"gzip", "book.fb2.gz", testsupport.Gzip(t, []byte(book))},
+		{"gzip named .fb2", "book.fb2", testsupport.Gzip(t, []byte(book))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			info, lines, err := ParseBook(writeFile(t, tt.file, tt.content), true)
+			info, lines, err := ParseBook(testsupport.TempFile(t, tt.file, tt.content), true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -760,7 +716,7 @@ func TestParseBookPacked(t *testing.T) {
 
 	// Of several books in an archive the first one is read.
 	other := strings.Replace(book, "Sample Book", "Second Book", 1)
-	info, _, err := ParseBook(writeFile(t, "two.zip", zipOf(t, [2]string{"a.fb2", book}, [2]string{"b.fb2", other})), true)
+	info, _, err := ParseBook(testsupport.TempFile(t, "two.zip", testsupport.Zip(t, "a.fb2", book, "b.fb2", other)), true)
 	if err != nil || info.Title != "Sample Book" {
 		t.Errorf("two books in an archive: title %q, error %v; want the first book", info.Title, err)
 	}
@@ -798,7 +754,7 @@ func TestParseBookHTMLEntities(t *testing.T) {
 	// text before it comes back with the error.
 	t.Run("unknown entity", func(t *testing.T) {
 		content := strings.Replace(book, "Last paragraph", "Last &nosuchentity; paragraph", 1)
-		info, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(content)), true)
+		info, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(content)), true)
 		var damaged *DamagedError
 		if !errors.As(err, &damaged) || !strings.Contains(err.Error(), "&nosuchentity;") {
 			t.Fatalf("error = %v, want a DamagedError that names the entity", err)
@@ -829,13 +785,13 @@ func TestParseBookSizeLimit(t *testing.T) {
 		pack func(string) []byte
 	}{
 		{"plain", "book.fb2", func(s string) []byte { return []byte(s) }},
-		{"gzip", "book.fb2.gz", func(s string) []byte { return gzipOf(t, s) }},
-		{"zip", "book.zip", func(s string) []byte { return zipOf(t, [2]string{"book.fb2", s}) }},
+		{"gzip", "book.fb2.gz", func(s string) []byte { return testsupport.Gzip(t, []byte(s)) }},
+		{"zip", "book.zip", func(s string) []byte { return testsupport.Zip(t, "book.fb2", s) }},
 	}
 	for _, p := range packings {
 		t.Run(p.name+", too large", func(t *testing.T) {
 			setMaxBookSize(t, int64(strings.Index(book, "Last paragraph")))
-			info, lines, err := ParseBook(writeFile(t, p.file, p.pack(book)), true)
+			info, lines, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true)
 			var damaged *DamagedError
 			if !errors.As(err, &damaged) || !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: it is too large" {
 				t.Fatalf("error = %v, want a DamagedError for a book that is too large", err)
@@ -850,14 +806,14 @@ func TestParseBookSizeLimit(t *testing.T) {
 
 		t.Run(p.name+", exactly the limit", func(t *testing.T) {
 			setMaxBookSize(t, int64(len(book)))
-			if _, _, err := ParseBook(writeFile(t, p.file, p.pack(book)), true); err != nil {
+			if _, _, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true); err != nil {
 				t.Errorf("error = %v, want none", err)
 			}
 		})
 
 		t.Run(p.name+", one byte more", func(t *testing.T) {
 			setMaxBookSize(t, int64(len(book)-1))
-			if _, _, err := ParseBook(writeFile(t, p.file, p.pack(book)), true); !errors.Is(err, errTooLarge) {
+			if _, _, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true); !errors.Is(err, errTooLarge) {
 				t.Errorf("error = %v, want one for a book that is too large", err)
 			}
 		})
@@ -866,7 +822,7 @@ func TestParseBookSizeLimit(t *testing.T) {
 	// The description alone is read without reaching the limit.
 	t.Run("description of a large book", func(t *testing.T) {
 		setMaxBookSize(t, int64(strings.Index(book, "<body>")+10))
-		info, _, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), false)
+		info, _, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(book)), false)
 		if err != nil || info != bookInfo {
 			t.Errorf("info = %+v, error = %v; want the description and no error", info, err)
 		}
@@ -883,7 +839,7 @@ func TestParseBookEncoding(t *testing.T) {
 	content = append(content, word...)
 	content = append(content, `</p></section></body></FictionBook>`...)
 
-	info, lines, err := ParseBook(writeFile(t, "cp1251.fb2", content), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "cp1251.fb2", content), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -911,29 +867,29 @@ func TestParseBookErrors(t *testing.T) {
 	})
 
 	t.Run("zip without a book", func(t *testing.T) {
-		path := writeFile(t, "notes.zip", zipOf(t, [2]string{"readme.txt", "no book"}, [2]string{"fb2", "nor this"}))
+		path := testsupport.TempFile(t, "notes.zip", testsupport.Zip(t, "readme.txt", "no book", "fb2", "nor this"))
 		if _, _, err := ParseBook(path, true); !errors.Is(err, ErrNoBookInArchive) {
 			t.Errorf("error = %v, want ErrNoBookInArchive", err)
 		}
 	})
 
 	t.Run("broken zip", func(t *testing.T) {
-		path := writeFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive"))
+		path := testsupport.TempFile(t, "broken.zip", []byte("PK\x03\x04 this is not an archive"))
 		if _, _, err := ParseBook(path, true); err == nil {
 			t.Error("no error for a broken zip archive")
 		}
 	})
 
 	t.Run("broken gzip", func(t *testing.T) {
-		path := writeFile(t, "broken.fb2.gz", []byte{0x1f, 0x8b, 0x08, 0xff, 0xff})
+		path := testsupport.TempFile(t, "broken.fb2.gz", []byte{0x1f, 0x8b, 0x08, 0xff, 0xff})
 		if _, _, err := ParseBook(path, true); err == nil {
 			t.Error("no error for a broken gzip file")
 		}
 	})
 
 	t.Run("gzip cut short", func(t *testing.T) {
-		packed := gzipOf(t, book)
-		path := writeFile(t, "cut.fb2.gz", packed[:len(packed)/2])
+		packed := testsupport.Gzip(t, []byte(book))
+		path := testsupport.TempFile(t, "cut.fb2.gz", packed[:len(packed)/2])
 		var damaged *DamagedError
 		if _, _, err := ParseBook(path, true); !errors.As(err, &damaged) {
 			t.Errorf("error = %v, want a DamagedError", err)
@@ -955,7 +911,7 @@ func TestParseBookErrors(t *testing.T) {
 	}
 	for _, tt := range damagedBooks {
 		t.Run(tt.name, func(t *testing.T) {
-			info, lines, err := ParseBook(writeFile(t, "damaged.fb2", []byte(tt.content)), true)
+			info, lines, err := ParseBook(testsupport.TempFile(t, "damaged.fb2", []byte(tt.content)), true)
 
 			var damaged *DamagedError
 			if !errors.As(err, &damaged) {
@@ -983,7 +939,7 @@ func TestParseBookErrors(t *testing.T) {
 	}
 	for name, content := range notBooks {
 		t.Run(name, func(t *testing.T) {
-			info, lines, err := ParseBook(writeFile(t, "other.fb2", []byte(content)), true)
+			info, lines, err := ParseBook(testsupport.TempFile(t, "other.fb2", []byte(content)), true)
 			if err != nil || info != (BookInfo{}) || len(lines) != 0 {
 				t.Errorf("info %+v, %d lines, error %v; want nothing and no error", info, len(lines), err)
 			}
@@ -992,7 +948,7 @@ func TestParseBookErrors(t *testing.T) {
 }
 
 func TestFormatBook(t *testing.T) {
-	_, parsed, err := ParseBook(writeFile(t, "book.fb2", []byte(book)), true)
+	_, parsed, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(book)), true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -448,9 +448,11 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 			}
 		}
 	}
-	// the path of a book: a directory with the name of a tag
-	for i, want := range []string{lib.Open, lib.Gone, lib.Path("long.fb2"), lib.Path("plain.fb2")} {
-		if got := v.Rows[i][libColFilePath]; got != want {
+	// the path of a book: a directory with the name of a tag, as much of it
+	// as the cell shows
+	screen := s.Screen()
+	for i, path := range []string{lib.Open, lib.Gone, lib.Path("long.fb2"), lib.Path("plain.fb2")} {
+		if got, want := v.Rows[i][libColFilePath], libraryPathCell(screen, libColFilePath, path); got != want {
 			t.Errorf("row %d has the path %q, want %q", i+1, got, want)
 		}
 	}
@@ -707,10 +709,12 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	status(tagGoneStatus() + tagGoneSequence)
 	s.Press("Right")
 	status(tagGoneStatus() + tagGoneGenre)
+	// a path is as long as the temporary directory makes it: the line holds
+	// 78 characters of it
 	s.Press("Right", "Right", "Right")
-	status(tagGoneStatus() + lib.Gone)
+	status(cut(tagGoneStatus()+lib.Gone, 78))
 	s.Press("Up")
-	status(lib.Open)
+	status(cut(lib.Open, 78))
 
 	s.LibraryQuit()
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -434,5 +435,230 @@ func TestRecordBookWhenTheOldRecordCannotBeMoved(t *testing.T) {
 	fake.updateErr = saveErr
 	if err := s.recordBook(); !errors.Is(err, moveErr) || !errors.Is(err, saveErr) {
 		t.Errorf("recordBook error = %v, want both %v and %v", err, moveErr, saveErr)
+	}
+}
+
+// closeBook is tested against the real configuration and library code, with
+// the home directory pointing to a temporary directory.
+
+func TestCloseBookSavesProgress(t *testing.T) {
+	s, _ := newTestSession(t)
+	s.OpenLibrary()
+
+	bookPath := sampleBookPath(t)
+	s.file = bookPath
+	s.position = 12
+	s.length = 340
+	s.book.Info = fbutils.BookInfo{
+		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
+		Sequence: "Samples", Language: "en", Genre: "sf",
+	}
+
+	s.closeBook()
+
+	// The "last" file is written ...
+	reread := mustNewSession(t)
+	if reread.saved.File != bookPath || reread.saved.Position != 12 || reread.saved.Length != 340 {
+		t.Errorf("last file info = %q %d/%d, want %q 12/340",
+			reread.saved.File, reread.saved.Position, reread.saved.Length, bookPath)
+	}
+
+	// ... and the book is added to the library.
+	reread.OpenLibrary()
+	b, found := reread.library.BookByFilePath(bookPath)
+	if !found {
+		t.Fatal("book was not added to the library")
+	}
+	if b.LineLast != 12 || b.LineTotal != 340 {
+		t.Errorf("library position = %d/%d, want 12/340", b.LineLast, b.LineTotal)
+	}
+	if b.FirstName != "Jane" || b.LastName != "Doe" || b.Title != "Sample Book" ||
+		b.Sequence != "Samples" || b.Language != "en" || b.Genre != "sf" {
+		t.Errorf("library metadata = %+v", b)
+	}
+
+	// Closing again further on updates the same record.
+	reread.file = bookPath
+	reread.position = 200
+	reread.length = 340
+	reread.closeBook()
+
+	again := mustNewSession(t)
+	again.OpenLibrary()
+	if n := len(again.library.FilteredBooks()); n != 1 {
+		t.Errorf("library has %d books after closing the same book twice, want 1", n)
+	}
+	if b, _ := again.library.BookByFilePath(bookPath); b.LineLast != 200 {
+		t.Errorf("library position after the second close = %d, want 200", b.LineLast)
+	}
+}
+
+func TestCloseBookWithoutLibrary(t *testing.T) {
+	s, confDir := newTestSession(t)
+	s.conf.UseDb = false
+	s.file = "book.fb2"
+	s.position = 5
+	s.length = 50
+
+	s.closeBook() // the library is nil and must not be used
+
+	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); err != nil {
+		t.Errorf("last file was not written: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(confDir, common.DBFILE)); !os.IsNotExist(err) {
+		t.Errorf("library directory exists although the library is off (stat error: %v)", err)
+	}
+}
+
+func TestCloseBookWithNothingOpen(t *testing.T) {
+	tests := []struct {
+		name     string
+		lastFile string
+		lastLen  int
+	}{
+		{"no book", "", 100},
+		{"empty book", "book.fb2", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, confDir := newTestSession(t)
+			s.OpenLibrary()
+			s.file = tt.lastFile
+			s.length = tt.lastLen
+
+			s.closeBook()
+
+			if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
+				t.Errorf("last file was written (stat error: %v), want nothing saved", err)
+			}
+			reread := mustNewSession(t)
+			reread.OpenLibrary()
+			if n := len(reread.library.FilteredBooks()); n != 0 {
+				t.Errorf("library has %d books, want 0", n)
+			}
+		})
+	}
+}
+
+// The tests below check that a failed save is reported (issue #6).
+
+func openBookForClose(s *Session) {
+	s.file = "book.fb2"
+	s.position = 5
+	s.length = 50
+}
+
+func TestCloseBookSucceeds(t *testing.T) {
+	s, _ := newTestSession(t)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatalf("OpenLibrary: %v", err)
+	}
+	openBookForClose(s)
+	if err := s.closeBook(); err != nil {
+		t.Errorf("closeBook: %v", err)
+	}
+
+	// Nothing open: nothing to save and nothing to report.
+	s, _ = newTestSession(t)
+	fake := &fakeDb{updateErr: errors.New("must not be called")}
+	s.library = fake
+	if err := s.closeBook(); err != nil || fake.updates != 0 {
+		t.Errorf("closeBook with nothing open: error %v, %d library updates; want neither", err, fake.updates)
+	}
+}
+
+func TestCloseBookReportsLibraryFailure(t *testing.T) {
+	s, confDir := newTestSession(t)
+	libraryErr := errors.New("library is read-only")
+	s.library = &fakeDb{updateErr: libraryErr}
+	openBookForClose(s)
+
+	if err := s.closeBook(); !errors.Is(err, libraryErr) {
+		t.Errorf("closeBook error = %v, want the error of the library", err)
+	}
+	// The other half of the progress is still saved.
+	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); err != nil {
+		t.Errorf("last file was not written: %v", err)
+	}
+}
+
+func TestCloseBookReportsEveryFailure(t *testing.T) {
+	// A file where the configuration directory must be: neither the last
+	// file nor the library can be written.
+	s, confDir := newTestSession(t)
+	if err := os.Remove(confDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(confDir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// The last file fails first; the library is still tried.
+	libraryErr := errors.New("library is read-only")
+	fake := &fakeDb{updateErr: libraryErr}
+	s.library = fake
+	openBookForClose(s)
+	err := s.closeBook()
+	if err == nil || fake.updates != 1 {
+		t.Fatalf("closeBook error = %v with %d library updates, want an error and 1 update", err, fake.updates)
+	}
+	if !errors.Is(err, libraryErr) {
+		t.Errorf("error %v does not include the error of the library", err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "cannot save the last opened book") || !strings.Contains(msg, libraryErr.Error()) ||
+		strings.Contains(msg, "\n") {
+		t.Errorf("error = %q, want both failures on one line", msg)
+	}
+
+	// The same with the real library. Whether opening it already fails
+	// depends on the platform; saving must fail on all of them.
+	s.OpenLibrary()
+	err = s.closeBook()
+	if err == nil {
+		t.Fatal("closeBook with nothing writable returned no error")
+	}
+	msg = err.Error()
+	if !strings.Contains(msg, "cannot save the last opened book") || !strings.Contains(msg, "to the library") ||
+		strings.Contains(msg, "\n") {
+		t.Errorf("error = %q, want both failures on one line", msg)
+	}
+	if _, found := s.library.BookByFilePath("book.fb2"); found {
+		t.Error("a book that was not saved is in the library")
+	}
+
+	// With the library off only the last file is reported.
+	s.conf.UseDb = false
+	s.library = nil
+	if err := s.closeBook(); err == nil || strings.Contains(err.Error(), "library") {
+		t.Errorf("closeBook with the library off: error = %v, want only the last file", err)
+	}
+}
+
+func TestJoinErrors(t *testing.T) {
+	first, second, third := errors.New("first"), errors.New("second"), errors.New("third")
+
+	if err := JoinErrors(); err != nil {
+		t.Errorf("JoinErrors() = %v, want nil", err)
+	}
+	if err := JoinErrors(nil, nil); err != nil {
+		t.Errorf("JoinErrors(nil, nil) = %v, want nil", err)
+	}
+	// A single error is passed through as it is.
+	if err := JoinErrors(nil, second, nil); err != second {
+		t.Errorf("JoinErrors(nil, second, nil) = %v, want second itself", err)
+	}
+
+	err := JoinErrors(first, nil, second, third)
+	if got, want := err.Error(), "first; second; third"; got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+	for _, e := range []error{first, second, third} {
+		if !errors.Is(err, e) {
+			t.Errorf("joined error does not match %v", e)
+		}
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Error("joined error matches an error that is not in it")
 	}
 }

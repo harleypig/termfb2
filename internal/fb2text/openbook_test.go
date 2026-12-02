@@ -6,6 +6,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 func TestOpenBookZipMemberCannotBeOpened(t *testing.T) {
@@ -27,7 +29,7 @@ func TestOpenBookZipMemberCannotBeOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	info, lines, err := ParseBook(writeFile(t, "book.zip", buf.Bytes()), true)
+	info, lines, err := ParseBook(testsupport.TempFile(t, "book.zip", buf.Bytes()), true)
 	if !errors.Is(err, zip.ErrAlgorithm) {
 		t.Errorf("error = %v, want %v", err, zip.ErrAlgorithm)
 	}
@@ -49,7 +51,7 @@ func TestLineBuilderEmphasis(t *testing.T) {
 		const fb2 = `<FictionBook><body><section>` +
 			`<p>a <emphasis><p>x</p></emphasis> b <emphasis>c</emphasis></p>` +
 			`</section></body></FictionBook>`
-		_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(fb2)), true)
+		_, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(fb2)), true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,7 +73,7 @@ func TestLineBuilderEmphasis(t *testing.T) {
 		const fb2 = `<FictionBook><body><section>` +
 			`<p>a <emphasis>b<sequence/>c</emphasis> d</p>` +
 			`</section></body></FictionBook>`
-		_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(fb2)), true)
+		_, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(fb2)), true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +111,7 @@ func TestIsInside(t *testing.T) {
 
 	// ParseBook asks it with an empty path for a tag at the root.
 	for _, fb2 := range []string{`<p>x</p>`, `<text-author>x</text-author>`} {
-		_, lines, err := ParseBook(writeFile(t, "book.fb2", []byte(fb2)), true)
+		_, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2", []byte(fb2)), true)
 		if err != nil || len(lines) != 0 {
 			t.Errorf("%s: lines %+v, error %v; want none", fb2, lines, err)
 		}

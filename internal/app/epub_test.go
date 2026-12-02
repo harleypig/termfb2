@@ -1,7 +1,6 @@
 package app
 
 import (
-	"archive/zip"
 	"bytes"
 	"errors"
 	"os"
@@ -12,6 +11,8 @@ import (
 	cf "github.com/harleypig/termfb2/internal/config"
 	"github.com/harleypig/termfb2/internal/epub"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // Which parser reads a file is decided by what is in the file, in ReadBook.
@@ -51,21 +52,7 @@ func epubPage(body string) string {
 // in turn, and returns its path.
 func writeArchive(t *testing.T, name string, files ...string) string {
 	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for i := 0; i+1 < len(files); i += 2 {
-		w, err := zw.Create(files[i])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte(files[i+1])); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return writeFile(t, name, buf.Bytes())
+	return testsupport.TempFile(t, name, testsupport.Zip(t, files...))
 }
 
 // writeEPUB creates an EPUB with the two chapters given as the content of
@@ -270,14 +257,14 @@ func TestReadBookOtherFormats(t *testing.T) {
 		format  string
 		message string
 	}{
-		{"PDF", writeFile(t, "paper.pdf", []byte("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n")), "a PDF document",
+		{"PDF", testsupport.TempFile(t, "paper.pdf", []byte("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n")), "a PDF document",
 			": it is a PDF document; termfb2 reads FB2 and EPUB books"},
-		{"PDF called .fb2", writeFile(t, "paper.fb2", []byte("%PDF-1.4")), "a PDF document", ""},
-		{"DjVu", writeFile(t, "scan.djvu", []byte("AT&TFORM\x00\x00\x10\x00DJVMDIRM")), "a DjVu document",
+		{"PDF called .fb2", testsupport.TempFile(t, "paper.fb2", []byte("%PDF-1.4")), "a PDF document", ""},
+		{"DjVu", testsupport.TempFile(t, "scan.djvu", []byte("AT&TFORM\x00\x00\x10\x00DJVMDIRM")), "a DjVu document",
 			": it is a DjVu document; termfb2 reads FB2 and EPUB books"},
-		{"MOBI", writeFile(t, "book.mobi", mobi), "a Kindle book (MOBI or AZW)",
+		{"MOBI", testsupport.TempFile(t, "book.mobi", mobi), "a Kindle book (MOBI or AZW)",
 			": it is a Kindle book (MOBI or AZW); termfb2 reads FB2 and EPUB books"},
-		{"AZW3 called .epub", writeFile(t, "book.epub", mobi), "a Kindle book (MOBI or AZW)", ""},
+		{"AZW3 called .epub", testsupport.TempFile(t, "book.epub", mobi), "a Kindle book (MOBI or AZW)", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -304,7 +291,7 @@ func TestReadBookOtherFormats(t *testing.T) {
 		"DjVu misspelt":            "AT_TFORM",
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := ReadBook(writeFile(t, "file.bin", []byte(content)))
+			_, err := ReadBook(testsupport.TempFile(t, "file.bin", []byte(content)))
 			if err == nil || !strings.HasSuffix(err.Error(), ": no FB2 text found") {
 				t.Errorf("error = %v, want no FB2 text found", err)
 			}
@@ -313,10 +300,10 @@ func TestReadBookOtherFormats(t *testing.T) {
 }
 
 func TestSniff(t *testing.T) {
-	if isZip, other := sniff(writeFile(t, "a.zip", []byte("PK\x03\x04"))); !isZip || other != "" {
+	if isZip, other := sniff(testsupport.TempFile(t, "a.zip", []byte("PK\x03\x04"))); !isZip || other != "" {
 		t.Errorf("zip: %v, %q", isZip, other)
 	}
-	if isZip, other := sniff(writeFile(t, "empty", nil)); isZip || other != "" {
+	if isZip, other := sniff(testsupport.TempFile(t, "empty", nil)); isZip || other != "" {
 		t.Errorf("empty file: %v, %q", isZip, other)
 	}
 	// A file that cannot be opened is nothing in particular: the parser

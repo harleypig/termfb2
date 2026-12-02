@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // What the reader leaves on disk: the last file and the library.
@@ -86,7 +88,7 @@ func TestSavedWithTheLibraryOff(t *testing.T) {
 	dir := t.TempDir()
 	confDir := filepath.Join(dir, "conf")
 	book := Book(t, dir, "english.fb2")
-	PutFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("# no library\nuseDb = 0\n"))
+	testsupport.WriteFile(t, filepath.Join(confDir, "termfb2.conf"), []byte("# no library\nuseDb = 0\n"))
 
 	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
 	s.WaitTitle(sampleTitle)
@@ -136,7 +138,7 @@ func TestSavedWithTheLibraryOffKeepsAnOldLibrary(t *testing.T) {
 	}
 	before := OnlySavedRecord(t, first.ConfDir)
 
-	PutFile(t, filepath.Join(first.ConfDir, "termfb2.conf"), []byte("useDb = 0\n"))
+	testsupport.WriteFile(t, filepath.Join(first.ConfDir, "termfb2.conf"), []byte("useDb = 0\n"))
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
 	second.WaitTitle(goldenPosition(1))
 	second.Press("Down", "Down")

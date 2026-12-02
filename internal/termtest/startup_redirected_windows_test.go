@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/harleypig/termfb2/internal/testsupport"
 )
 
 // Standard input or output that is redirected does not stop the reader on
@@ -33,7 +35,7 @@ func TestStartupRedirectedInAConsole(t *testing.T) {
 			dir := t.TempDir()
 			book := Book(t, dir, "english.fb2")
 			out := filepath.Join(dir, "output")
-			PutFile(t, out+".in", []byte("jjjj\r\n"))
+			testsupport.WriteFile(t, out+".in", []byte("jjjj\r\n"))
 
 			s := &Session{t: t, Dir: dir, ConfDir: filepath.Join(dir, "conf"), stderrFile: filepath.Join(dir, "stderr")}
 			var words []string
