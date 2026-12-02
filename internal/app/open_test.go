@@ -16,12 +16,6 @@ import (
 	"github.com/harleypig/termreader/internal/testsupport"
 )
 
-// writeZip creates a zip archive with one member and returns its path.
-func writeZip(t *testing.T, name, member string, content []byte) string {
-	t.Helper()
-	return testsupport.TempFile(t, name, testsupport.Zip(t, member, string(content)))
-}
-
 func TestCheckBookFile(t *testing.T) {
 	if err := CheckBookFile(""); !errors.Is(err, ErrNoBook) {
 		t.Errorf("empty name: error = %v, want ErrNoBook", err)
@@ -171,11 +165,6 @@ func TestOpenBookMalformed(t *testing.T) {
 			})
 		}
 	}
-}
-
-func writeGzip(t *testing.T, name string, content []byte) string {
-	t.Helper()
-	return testsupport.TempFile(t, name, testsupport.Gzip(t, content))
 }
 
 // A book can be packed with zip or gzip, whatever the file is called.

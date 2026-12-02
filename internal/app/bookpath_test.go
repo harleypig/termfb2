@@ -7,36 +7,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"strings"
 	"testing"
 
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/db"
 )
-
-// rawPath joins path elements with the separator of the operating system
-// and, unlike filepath.Join, does not clean the result: "." and ".."
-// elements stay in it.
-func rawPath(elem ...string) string {
-	return strings.Join(elem, string(filepath.Separator))
-}
-
-// copySampleBook copies the sample book to the given path, creating the
-// directories on the way.
-func copySampleBook(t *testing.T, to string) {
-	t.Helper()
-	content, err := os.ReadFile(sampleBook)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(to, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestBookOpenPath(t *testing.T) {
 	binPath := t.TempDir()

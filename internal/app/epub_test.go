@@ -43,18 +43,6 @@ var epubInfo = fbutils.BookInfo{
 	Sequence: "EPUB Samples", Language: "en", Genre: "Samples",
 }
 
-func epubPage(body string) string {
-	return `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body>` +
-		body + `</body></html>`
-}
-
-// writeArchive creates a zip archive with the given files, name and content
-// in turn, and returns its path.
-func writeArchive(t *testing.T, name string, files ...string) string {
-	t.Helper()
-	return testsupport.TempFile(t, name, testsupport.Zip(t, files...))
-}
-
 // writeEPUB creates an EPUB with the two chapters given as the content of
 // their bodies, and more files if wanted.
 func writeEPUB(t *testing.T, name, chapter1, chapter2 string, more ...string) string {
