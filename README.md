@@ -94,7 +94,7 @@ Reader:
   c                       copy the text on the screen, without the frame
   q                       quit
   Wheel                   three lines up or down
-  Click                   upper half: a page up; lower half: a page down
+  Click                   upper/lower half, left/right page: a page up/down
   Shift+drag              select text in the terminal
 
 Library:
@@ -199,6 +199,6 @@ The files:
   - **backColor** - the color of the background in the reader. The default value is `default`: the default background color of the terminal. The two options are independent: if only one is set, the other color stays the terminal's. Please read the details in the **textColor** section. With `bold` or `bright` the background is the lighter variant of the color, on every system
   - **justify** - display justified or uneven lines. The default value is 0 - justification is disabled; `justify=1` enables it
   - **readerMouse** - what the mouse does in the reader: `page` (the default) - the reader takes the mouse, a click turns the page and the wheel scrolls; `select` - the reader leaves the mouse to the terminal, so that a plain drag selects text, and the wheel scrolls only where the terminal sends arrow keys for it (see *Copying text* above). The library takes the mouse either way
-  - **readerPages** - how many pages the reader shows side by side: `auto` (the default) - two pages when the text of the reader is at least 160 columns wide, so that each page is about as wide as the text in a terminal of 80 columns, and one page below that; `one` - always one page; `two` - two pages wherever each can be at least 25 columns wide, the width of the text in the narrowest terminal the reader runs in, and one page in a narrower terminal
+  - **readerPages** - how many pages the reader shows side by side: `auto` (the default) - two pages when the text of the reader is at least 160 columns wide, so that each page is about as wide as the text in a terminal of 80 columns, and one page below that; `one` - always one page; `two` - two pages wherever each can be at least 25 columns wide, the width of the text in the narrowest terminal the reader runs in, and one page in a narrower terminal. With two pages, a book that ends on the left page above its last row shows `--- THE END ---` on that page, after five empty rows below the last line or in the page's last row where they do not fit, and the right page stays empty; End shows the marker in the last row of the right page
 
 [upstream]: https://github.com/VladimirMarkelov/termfb2

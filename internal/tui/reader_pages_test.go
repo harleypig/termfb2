@@ -144,6 +144,10 @@ func TestTwoPagesKeys(t *testing.T) {
 	s.wantPages(wideRowsOfText)
 	s.press("u")
 	s.wantPages(0)
+	s.press("C-d")
+	s.wantPages(wideRowsOfText)
+	s.press("C-u")
+	s.wantPages(0)
 }
 
 // A click on the left page turns back, and one on the right page turns on;

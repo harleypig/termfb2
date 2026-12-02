@@ -531,7 +531,7 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 	case strings.EqualFold(name, "readerPages"):
 		conf.Pages = readPages(report, value, conf.Pages, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify and readerMouse", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse and readerPages", name)
 	}
 	return true
 }

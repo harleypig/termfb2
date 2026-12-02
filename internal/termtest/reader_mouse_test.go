@@ -67,7 +67,7 @@ func TestReaderMouseSelects(t *testing.T) {
 	r.Press("F1")
 	screen := r.WaitTitle("Keys: Reader")
 	text := strings.Join(screen, "\n")
-	if !strings.Contains(text, "Drag") || strings.Contains(text, "Shift+drag") || strings.Contains(text, "upper half") {
+	if !strings.Contains(text, "Drag") || strings.Contains(text, "Shift+drag") || strings.Contains(text, "upper/lower half") {
 		t.Errorf("the help of the reader that leaves the mouse is\n%s", text)
 	}
 	if !strings.Contains(text, "copy the text on the screen") {
