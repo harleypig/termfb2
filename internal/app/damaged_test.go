@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,24 +122,31 @@ func TestReadBookDamaged(t *testing.T) {
 }
 
 // What a damaged book tells, for each kind of book; the cause is the one of
-// the parser. A book larger than the parsers read is damaged where the
-// limit is reached, which the cause names.
+// the parser. A book larger than the parsers read is not called damaged: it
+// is too large, and of an EPUB book the part where the limit was reached is
+// named.
 func TestDamagedBookError(t *testing.T) {
 	tests := []struct {
 		epub            bool
-		cause           string
+		cause           error
 		notice, message string
 	}{
-		{false, "it is too large",
-			"The book is damaged and its text ends here: it is too large",
-			"the book a.fb2 is damaged and its text ends early: it is too large"},
-		{true, "OEBPS/big.xhtml: it is too large",
-			"The book is damaged and a part of its text is missing: OEBPS/big.xhtml: it is too large",
-			"the book a.fb2 is damaged and a part of its text is missing: OEBPS/big.xhtml: it is too large"},
+		{false, errors.New("XML syntax error on line 3: unexpected EOF"),
+			"The book is damaged and its text ends here: XML syntax error on line 3: unexpected EOF",
+			"the book a.fb2 is damaged and its text ends early: XML syntax error on line 3: unexpected EOF"},
+		{true, fmt.Errorf("%s: %w", "OEBPS/bad.xhtml", errors.New("unexpected EOF")),
+			"The book is damaged and a part of its text is missing: OEBPS/bad.xhtml: unexpected EOF",
+			"the book a.fb2 is damaged and a part of its text is missing: OEBPS/bad.xhtml: unexpected EOF"},
+		{false, fbutils.ErrTooLarge,
+			"The book is too large to be read whole and its text ends here",
+			"the book a.fb2 is too large to be read whole and its text ends early"},
+		{true, fmt.Errorf("%s: %w", "OEBPS/big.xhtml", fbutils.ErrTooLarge),
+			"The book is too large to be read whole and a part of its text is missing: OEBPS/big.xhtml",
+			"the book a.fb2 is too large to be read whole and a part of its text is missing: OEBPS/big.xhtml"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.cause, func(t *testing.T) {
-			cause := errors.New(tt.cause)
+		t.Run(tt.cause.Error(), func(t *testing.T) {
+			cause := tt.cause
 			e := &DamagedBookError{FileName: "a.fb2", EPUB: tt.epub, Err: cause}
 			if got := e.Notice(); got != tt.notice {
 				t.Errorf("Notice = %q, want %q", got, tt.notice)

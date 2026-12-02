@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/harleypig/termreader/internal/epub"
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
@@ -105,12 +106,20 @@ type DamagedBookError struct {
 // text, and the cause. ending is what the text of an FB2 book does, in the
 // words of the place it is told at.
 //
-// A book that is larger than the parsers read is damaged where the limit is
-// reached, and the cause says so: "it is too large". The parsers do not
-// export that error, so it is not told apart here.
+// A book that is larger than the parsers read (fbutils.ErrTooLarge) is not
+// called damaged: it is too large, and of an EPUB book the part where the
+// limit was reached is named.
 func (e *DamagedBookError) describe(ending string) string {
 	if e.EPUB {
 		ending = "a part of its text is missing"
+	}
+	if errors.Is(e.Err, fbutils.ErrTooLarge) {
+		text := "is too large to be read whole and " + ending
+		part := strings.TrimSuffix(strings.TrimSuffix(e.Err.Error(), fbutils.ErrTooLarge.Error()), ": ")
+		if part != "" {
+			text += ": " + part
+		}
+		return text
 	}
 	return "is damaged and " + ending + ": " + e.Err.Error()
 }

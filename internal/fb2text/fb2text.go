@@ -65,10 +65,13 @@ type BookInfo struct {
 // so it is as large as the largest EPUB book. A variable for the tests.
 var maxBookSize int64 = 256 << 20
 
-var errTooLarge = errors.New("it is too large")
+// ErrTooLarge is the cause, inside a *DamagedError, of a book that is larger
+// than the parsers read (maxBookSize here, and the limits of the EPUB
+// reader, which returns it too): the text up to the limit is returned.
+var ErrTooLarge = errors.New("it is too large")
 
 // limitedReader reads from r until more than left bytes would have been
-// read, and then returns errTooLarge in place of the bytes past the limit.
+// read, and then returns ErrTooLarge in place of the bytes past the limit.
 type limitedReader struct {
 	r    io.Reader
 	left int64
@@ -82,7 +85,7 @@ func (l *limitedReader) Read(p []byte) (int, error) {
 	}
 	n, err := l.r.Read(p)
 	if int64(n) > l.left {
-		return int(l.left), errTooLarge
+		return int(l.left), ErrTooLarge
 	}
 	l.left -= int64(n)
 	return n, err

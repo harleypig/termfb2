@@ -793,7 +793,7 @@ func TestParseBookSizeLimit(t *testing.T) {
 			setMaxBookSize(t, int64(strings.Index(book, "Last paragraph")))
 			info, lines, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true)
 			var damaged *DamagedError
-			if !errors.As(err, &damaged) || !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: it is too large" {
+			if !errors.As(err, &damaged) || !errors.Is(err, ErrTooLarge) || err.Error() != "the book is damaged: it is too large" {
 				t.Fatalf("error = %v, want a DamagedError for a book that is too large", err)
 			}
 			if info != bookInfo {
@@ -813,7 +813,7 @@ func TestParseBookSizeLimit(t *testing.T) {
 
 		t.Run(p.name+", one byte more", func(t *testing.T) {
 			setMaxBookSize(t, int64(len(book)-1))
-			if _, _, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true); !errors.Is(err, errTooLarge) {
+			if _, _, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true); !errors.Is(err, ErrTooLarge) {
 				t.Errorf("error = %v, want one for a book that is too large", err)
 			}
 		})

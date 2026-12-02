@@ -419,7 +419,7 @@ func TestErrorMessages(t *testing.T) {
 		"the EPUB names no documents to read":                   ErrNoSpine,
 		"the EPUB is protected with DRM and cannot be read":     ErrDRM,
 		"the EPUB lacks the document text/ch2.xhtml":            &MissingFileError{Name: "text/ch2.xhtml"},
-		"the book is damaged: OEBPS/ch1.xhtml: it is too large": damaged("OEBPS/ch1.xhtml", errTooLarge),
+		"the book is damaged: OEBPS/ch1.xhtml: it is too large": damaged("OEBPS/ch1.xhtml", fb2text.ErrTooLarge),
 	} {
 		if err.Error() != want {
 			t.Errorf("message %q, want %q", err, want)
@@ -564,7 +564,7 @@ func TestLimits(t *testing.T) {
 	t.Run("document", func(t *testing.T) {
 		setLimits(t, 1<<20, int64(len(small)), 1<<20)
 		info, lines, err := parse(book)
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		if info != plainInfo {
@@ -577,7 +577,7 @@ func TestLimits(t *testing.T) {
 		// room for two small documents and a bit, but not for three
 		setLimits(t, 1<<20, 1<<20, int64(2*len(small)+10))
 		_, lines, err := parse(book)
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		checkLines(t, lines, "{{section}}", "Small.", "{{section}}", "Small.")
@@ -586,7 +586,7 @@ func TestLimits(t *testing.T) {
 	t.Run("book, exactly full", func(t *testing.T) {
 		setLimits(t, 1<<20, 1<<20, int64(len(small)))
 		_, lines, err := parse(epubOf(t, packageOf(plainMetadata, "a.xhtml", "c.xhtml"), entry{"a.xhtml", small}, entry{"c.xhtml", small}))
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/c.xhtml: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/c.xhtml: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		checkLines(t, lines, "{{section}}", "Small.")
@@ -595,7 +595,7 @@ func TestLimits(t *testing.T) {
 	t.Run("package file", func(t *testing.T) {
 		setLimits(t, 100, 1<<20, 1<<20)
 		info, lines, err := parse(book)
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/content.opf: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/content.opf: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		if len(lines) != 0 || info != (fb2text.BookInfo{}) {
