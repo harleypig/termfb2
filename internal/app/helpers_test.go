@@ -8,6 +8,7 @@ import (
 
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
 // fakeDb is an in-memory common.BookDb that records how it was called.
@@ -21,6 +22,7 @@ type fakeDb struct {
 	// what the last SaveBookPlace was called with
 	lastPath                 string
 	lastPosition, lastLength int
+	lastPlace                common.Place
 	// updateErr is returned by SaveBookPlace
 	updateErr error
 	// onUpdate, if it is set, is called by SaveBookPlace
@@ -86,9 +88,9 @@ func (f *fakeDb) DeleteBookByIndex(index int) error {
 	return f.deleteErr
 }
 
-func (f *fakeDb) SaveBookPlace(bookPath string, position, length int, lastShown, completed bool, bookInfo *common.BookRecord) error {
+func (f *fakeDb) SaveBookPlace(bookPath string, position, length int, place common.Place, lastShown, completed bool, bookInfo *common.BookRecord) error {
 	f.updates++
-	f.lastPath, f.lastPosition, f.lastLength = bookPath, position, length
+	f.lastPath, f.lastPosition, f.lastLength, f.lastPlace = bookPath, position, length, place
 	if f.onUpdate != nil {
 		f.onUpdate()
 	}
@@ -168,4 +170,30 @@ func sampleBookPath(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// texts returns the texts of formatted rows.
+func texts(rows []fbutils.Row) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.Text
+	}
+	return out
+}
+
+// rowsOf returns formatted rows with these texts, each from a line of its
+// own, for a session whose book is not formatted by the formatter.
+func rowsOf(lines ...string) []fbutils.Row {
+	out := make([]fbutils.Row, len(lines))
+	for i, l := range lines {
+		out[i] = fbutils.Row{Text: l, Line: i}
+	}
+	return out
+}
+
+// placeOf returns the place a line of the book that is open in a session
+// begins at, as it is saved for that line.
+func placeOf(s *Session, line int) *common.Place {
+	place := s.rowPlace(line)
+	return &place
 }

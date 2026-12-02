@@ -202,16 +202,16 @@ func TestColourTagsInTheReaderText(t *testing.T) {
 			}
 			tagCheckColours(t, r.Session, "the reader", 0, 23)
 
-			// In a narrower terminal the lines are cut at the right edge
-			// (the text is not formatted again, #13): by the characters
-			// that are shown, also in the middle of a tag.
+			// In a narrower terminal the text is formatted again for its
+			// width (#13), tags and all, as the formatter makes it.
 			for _, cols := range []int{79, 71, 64, 63, 62, 61, 60, 45} {
 				r.Resize(cols, 24)
-				want := make([]string, len(r.Lines))
-				for i, line := range r.Lines {
-					want[i] = cut(line, cols-2)
+				_, want := readerFormat(t, r.Path, cols-2, tt.justify)
+				want = want[:min(len(want), r.Height)]
+				for i := range want {
+					want[i] = strings.TrimRight(want[i], " ")
 				}
-				r.waitFor(fmt.Sprintf("the lines of the book cut to %d characters:\n%s", cols-2, frameRows(want)), func(screen []string) bool {
+				r.waitFor(fmt.Sprintf("the lines of the book formatted for %d characters:\n%s", cols-2, frameRows(want)), func(screen []string) bool {
 					rows := textOf(screen)
 					return len(rows) >= len(want) && equalRows(rows[:len(want)], want)
 				})
@@ -272,17 +272,15 @@ func TestColourTagsInALongReaderTitle(t *testing.T) {
 	dir := t.TempDir()
 	path := book.write(t, dir, "tags.fb2")
 
-	// the book stays formatted for the width it was opened at (#13), so the
-	// title is the same at every width
-	info, lines := readerFormat(t, path, 78, false)
-	title := app.ReaderPageTitle(0, len(lines), goldenRows, info)
-
+	// the book is formatted again for every width (#13), so the title
+	// counts the lines of that width
 	s := Start(t, Options{Dir: dir}, path)
 	for cols := 80; cols >= 50; cols-- {
 		if cols < 80 {
 			s.Resize(cols, 24)
 		}
-		want := tagTitleBar(title, cols)
+		info, lines := readerFormat(t, path, cols-2, false)
+		want := tagTitleBar(app.ReaderPageTitle(0, len(lines), goldenRows, info), cols)
 		if !strings.HasSuffix(want, "...╗") {
 			t.Fatalf("the title fits into %d columns: %q", cols, want)
 		}

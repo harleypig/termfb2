@@ -177,7 +177,7 @@ func TestSessionStartAndFinish(t *testing.T) {
 			if s.BookLine(0) == "" && s.BookLine(1) == "" || s.BookLine(view.Lines) != "" {
 				t.Errorf("the lines of the book are not the %d the reader was told of", view.Lines)
 			}
-			if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: bookPath, Position: 0, Length: view.Lines}); got != want {
+			if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: bookPath, Position: 0, Length: view.Lines, Place: placeOf(s, 0)}); !reflect.DeepEqual(got, want) {
 				t.Errorf("the session would save %+v, want %+v", got, want)
 			}
 			// in the library before anything is read, and nowhere else yet
@@ -197,7 +197,7 @@ func TestSessionStartAndFinish(t *testing.T) {
 			if err := s.Finish(); err != nil {
 				t.Fatalf("Finish: %v", err)
 			}
-			if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: bookPath, Position: 5, Length: view.Lines}); got != want {
+			if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: bookPath, Position: 5, Length: view.Lines, Place: placeOf(s, 5)}); !reflect.DeepEqual(got, want) {
 				t.Errorf("the last file holds %+v, want %+v", got, want)
 			}
 
@@ -451,14 +451,14 @@ func TestSessionLibraryKeyOpensBook(t *testing.T) {
 	if want := (BookView{Lines: lines, Position: 4, Title: ReaderTitle(4, lines, s.book.Info)}); *got.Book != want {
 		t.Errorf("the reader shows %+v, want %+v", *got.Book, want)
 	}
-	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 4, Length: lines}); got != want {
+	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 4, Length: lines, Place: placeOf(s, 4)}); !reflect.DeepEqual(got, want) {
 		t.Errorf("the session would save %+v, want %+v", got, want)
 	}
 	// the book that was open is saved where it was left, in both places
 	if b, _ := s.library.BookByFilePath(first); b.LineLast != 2 || b.LineTotal != lines {
 		t.Errorf("library record of the book that was open = %d/%d, want 2/%d", b.LineLast, b.LineTotal, lines)
 	}
-	if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: first, Position: 2, Length: lines}); got != want {
+	if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: first, Position: 2, Length: lines, Place: placeOf(s, 2)}); !reflect.DeepEqual(got, want) {
 		t.Errorf("the last file holds %+v, want %+v", got, want)
 	}
 	if err := s.Finish(); err != nil {
@@ -474,7 +474,7 @@ func TestSessionLibraryKeyOpensBook(t *testing.T) {
 func TestSessionLibraryKeyOnTheOpenBook(t *testing.T) {
 	bookPath := sampleBookPath(t)
 	fake := &fakeDb{books: []common.BookRecord{{FilePath: bookPath, LineLast: 9, LineTotal: 10}}}
-	s := &Session{library: fake, file: bookPath, position: 3, length: 50, lines: []string{"a line"}}
+	s := &Session{library: fake, file: bookPath, position: 3, length: 50, lines: rowsOf("a line")}
 	before := s.LastFileInfo()
 
 	for _, row := range []int{0, 1, -1} {
@@ -482,7 +482,7 @@ func TestSessionLibraryKeyOnTheOpenBook(t *testing.T) {
 		if !reflect.DeepEqual(got, LibraryKeyResult{Action: LibraryKeyClose}) {
 			t.Errorf("row %d: %+v, want the library closed and nothing else", row, got)
 		}
-		if s.LastFileInfo() != before || s.BookLine(0) != "a line" || fake.updates != 0 {
+		if !reflect.DeepEqual(s.LastFileInfo(), before) || s.BookLine(0) != "a line" || fake.updates != 0 {
 			t.Errorf("row %d: the session was changed (%+v, %q) or the library written (%d)",
 				row, s.LastFileInfo(), s.BookLine(0), fake.updates)
 		}
@@ -507,7 +507,7 @@ func TestSessionLibraryKeyBookCannotBeRead(t *testing.T) {
 	if got.Action != LibraryKeyHandled || got.Book != nil || !errors.Is(got.Err, fs.ErrNotExist) {
 		t.Errorf("Enter on a missing book: %+v, want the library kept open with the error and no book to show", got)
 	}
-	if s.LastFileInfo() != before || s.BookLine(0) != firstLine {
+	if !reflect.DeepEqual(s.LastFileInfo(), before) || s.BookLine(0) != firstLine {
 		t.Errorf("the open book was changed: %+v, want %+v", s.LastFileInfo(), before)
 	}
 	// the progress of the open book was saved before the other one was tried
@@ -556,7 +556,7 @@ func TestSessionLibraryKeyBookCannotBeReadAndSaveFails(t *testing.T) {
 		if !strings.HasPrefix(status, "cannot open book: ") || !strings.HasSuffix(status, "; "+libraryErr.Error()) {
 			t.Errorf("status text = %q, want the book first and the failed save after it", status)
 		}
-		if s.LastFileInfo() != before || s.BookLine(0) != firstLine {
+		if !reflect.DeepEqual(s.LastFileInfo(), before) || s.BookLine(0) != firstLine {
 			t.Errorf("the open book was changed: %+v, want %+v", s.LastFileInfo(), before)
 		}
 		// the save was tried, once, for the open book
@@ -608,7 +608,7 @@ func TestSessionLibraryKeyReportsSaveFailure(t *testing.T) {
 	if got.Book == nil || got.Book.Position != 6 || got.Book.Lines != view.Lines {
 		t.Fatalf("the reader shows %+v, want the new book at line 6", got.Book)
 	}
-	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 6, Length: view.Lines}); got != want {
+	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 6, Length: view.Lines, Place: placeOf(s, 6)}); !reflect.DeepEqual(got, want) {
 		t.Errorf("the session would save %+v, want %+v", got, want)
 	}
 	// once for the book that was open and once for the new one
@@ -785,7 +785,7 @@ func TestOpeningABookMovesItsOldRecord(t *testing.T) {
 	}
 	brec := BookRecordFromInfo(book.Info)
 	for _, name := range []string{oldFirst, oldSecond} {
-		if err := old.library.SaveBookPlace(name, 2, 10, false, false, &brec); err != nil {
+		if err := old.library.SaveBookPlace(name, 2, 10, common.Place{}, false, false, &brec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -887,7 +887,7 @@ func TestOpenLibraryTidiesOldRecords(t *testing.T) {
 	}
 	put := func(name string, line int, info common.BookRecord) common.BookRecord {
 		t.Helper()
-		if err := library.SaveBookPlace(name, line, 100, false, false, &info); err != nil {
+		if err := library.SaveBookPlace(name, line, 100, common.Place{}, false, false, &info); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := library.BookByFilePath(name)
@@ -923,15 +923,15 @@ func TestOpenLibraryTidiesOldRecords(t *testing.T) {
 		want := further
 		want.FilePath, want.Added = first, added.Added
 		want.Sequence, want.SequenceNumber = "Saga", "1"
-		if got, _ := lib.db.BookByFilePath(first); got != want {
+		if got, _ := lib.db.BookByFilePath(first); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: merged record\n got  %+v\n want %+v", lib.name, got, want)
 		}
 		want = moved
 		want.FilePath = second
-		if got, _ := lib.db.BookByFilePath(second); got != want {
+		if got, _ := lib.db.BookByFilePath(second); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: moved record\n got  %+v\n want %+v", lib.name, got, want)
 		}
-		if got, found := lib.db.BookByFilePath(blocked.FilePath); !found || got != blocked {
+		if got, found := lib.db.BookByFilePath(blocked.FilePath); !found || !reflect.DeepEqual(got, blocked) {
 			t.Errorf("%s: the record that cannot be written = %+v (found %v), want it as it was", lib.name, got, found)
 		}
 	}

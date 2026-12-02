@@ -2,6 +2,7 @@ package fb2text
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -100,4 +101,39 @@ func (l Line) String() string {
 		fmt.Fprintf(&out, " [%d:%d %q]", s.Start, s.End, l.Text[s.Start:s.End])
 	}
 	return out.String()
+}
+
+// Row is a row of the text to show, as FormatRows makes it: the text of the
+// row, and where it comes from, which is the same at every width. Line is
+// the index of the line of the book (as the parser returned it) that the row
+// is a part of, and Offset the character of that line's Text the row begins
+// with, counted in characters (runes) from 0: not in bytes, so that it does
+// not depend on how the text is encoded, and not in rows, so that it does
+// not depend on the width. A row that shows none of the text of its line -
+// the empty row of a SectionStart, an EmptyLine, a line without text - has
+// Offset 0.
+type Row struct {
+	Text   string
+	Line   int
+	Offset int
+}
+
+// RowOf returns the index of the row of rows that holds the place the given
+// character of the given line of the book is at: the last row that begins at
+// or before it. rows are the rows of FormatRows, at any width, so a place
+// taken from the rows of one width is found in those of every other.
+//
+// A place that is not in the book any more - the file of the book has
+// changed since it was taken - is the nearest place that is: a place before
+// the first row is the first row, one past the last line of the book the
+// last row, and one past the end of its line the last row of that line.
+// Without rows the result is 0.
+func RowOf(rows []Row, line, offset int) int {
+	// the first row that begins after the place
+	after := sort.Search(len(rows), func(i int) bool {
+		r := rows[i]
+		return r.Line > line || (r.Line == line && r.Offset > offset)
+	})
+
+	return max(after-1, 0)
 }

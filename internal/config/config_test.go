@@ -146,6 +146,41 @@ func TestLastFileInfoRoundTrip(t *testing.T) {
 	}
 }
 
+// The place of the book (#118) is written after the three lines earlier
+// versions write, which they still read, and is read back. A last file
+// without it, or with lines that are not a place, has no place; the three
+// lines before are read all the same.
+func TestLastFileInfoPlace(t *testing.T) {
+	dir := t.TempDir()
+	conf := &Config{confPath: dir}
+	place := &common.Place{Paragraph: 42, Offset: 1234}
+	if err := conf.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 7, Length: 300, Place: place}); err != nil {
+		t.Fatalf("SaveLastFileInfo: %v", err)
+	}
+	lastPath := filepath.Join(dir, common.LASTFILE)
+	if data, err := os.ReadFile(lastPath); err != nil || string(data) != "book.fb2\n7\n300\n42\n1234\n" {
+		t.Errorf("last file = %q (error %v), want the place after the three lines", data, err)
+	}
+	if got := conf.ReadLastFileInfo(); got.Position != 7 || got.Length != 300 || got.Place == nil || *got.Place != *place {
+		t.Errorf("read back %+v (place %v), want 7/300 at %+v", got, got.Place, *place)
+	}
+
+	for _, content := range []string{
+		"book.fb2\n7\n300\n",
+		"book.fb2\n7\n300\n42\n",
+		"book.fb2\n7\n300\n42\nx\n",
+		"book.fb2\n7\n300\n-1\n5\n",
+		"book.fb2\n7\n300\n4\n-5\n",
+	} {
+		if err := os.WriteFile(lastPath, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := conf.ReadLastFileInfo(); got.File != "book.fb2" || got.Position != 7 || got.Length != 300 || got.Place != nil {
+			t.Errorf("%q: read %+v (place %v), want book.fb2 at 7/300 without a place", content, got, got.Place)
+		}
+	}
+}
+
 func TestSaveLastFileInfoSkipsWhenNoBook(t *testing.T) {
 	tests := []struct {
 		name string

@@ -34,7 +34,7 @@ func TestMergeBooksMovesOneRecord(t *testing.T) {
 		if _, found := lib.d.BookByFilePath(pathFoundation); found {
 			t.Errorf("%s: the old path still has a record", lib.name)
 		}
-		if got, found := lib.d.BookByFilePath(newPath); !found || got != want {
+		if got, found := lib.d.BookByFilePath(newPath); !found || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: record = %+v, want %+v", lib.name, got, want)
 		}
 		if n := len(lib.d.Books()); n != 3 {
@@ -45,7 +45,7 @@ func TestMergeBooksMovesOneRecord(t *testing.T) {
 	checkTitles(t, "after", d.FilteredBooks(), "Dandelion Wine", "Childhood's End", "Foundation")
 
 	// a later update goes to the record under its new path
-	if err := d.SaveBookPlace(newPath, 60, 100, false, false, nil); err != nil {
+	if err := d.SaveBookPlace(newPath, 60, 100, common.Place{}, false, false, nil); err != nil {
 		t.Fatalf("SaveBookPlace: %v", err)
 	}
 	if got, _ := openDb(t, dir).BookByFilePath(newPath); got.LineLast != 60 || got.Id != before.Id {
@@ -73,7 +73,7 @@ func TestMoveFailureKeepsMemoryUnchanged(t *testing.T) {
 		name string
 		d    *FileDb
 	}{{"in memory", d}, {"on disk", openDb(t, dir)}} {
-		if got, found := lib.d.BookByFilePath(pathFoundation); !found || got != book {
+		if got, found := lib.d.BookByFilePath(pathFoundation); !found || !reflect.DeepEqual(got, book) {
 			t.Errorf("%s: record under the old path = %+v, want %+v", lib.name, got, book)
 		}
 		if _, found := lib.d.BookByFilePath(newPath); found {

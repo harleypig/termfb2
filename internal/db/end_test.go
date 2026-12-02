@@ -31,7 +31,7 @@ func TestSavedAtTheEnd(t *testing.T) {
 			if tt.before >= 0 {
 				addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", tt.before, 100)
 			}
-			if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
+			if err := d.SaveBookPlace(pathFoundation, 85, 100, common.Place{}, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
 				t.Fatalf("SaveBookPlace: %v", err)
 			}
 
@@ -53,12 +53,12 @@ func TestSavedAtTheEnd(t *testing.T) {
 func TestReadAgainAfterTheEnd(t *testing.T) {
 	dir := t.TempDir()
 	d := openDb(t, dir)
-	if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, common.Place{}, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
 		t.Fatal(err)
 	}
 	completed := d.books[0].Completed
 
-	if err := d.SaveBookPlace(pathFoundation, 85, 100, false, false, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, common.Place{}, false, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, lib := range []*FileDb{d, openDb(t, dir)} {
@@ -81,14 +81,14 @@ func TestAtEndIsWrittenOnlyWhenSet(t *testing.T) {
 		t.Errorf("the record of a book not at its end names AtEnd (error %v):\n%s", err, data)
 	}
 
-	if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, common.Place{}, true, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	onDisk, err := os.ReadFile(recordPath)
 	if err != nil || !strings.Contains(string(onDisk), `"AtEnd": true`) {
 		t.Fatalf("the record at the end does not say so (error %v):\n%s", err, onDisk)
 	}
-	if err := d.SaveBookPlace(pathFoundation, 85, 100, true, true, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 85, 100, common.Place{}, true, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {
@@ -102,7 +102,7 @@ func TestSortByDoneAtTheEnd(t *testing.T) {
 	d := openDb(t, t.TempDir())
 	addBook(d, pathDandelion, "Ray", "Bradbury", "Dandelion Wine", "prose", "", 98, 100)
 	addBook(d, pathChildhood, "Arthur", "Clarke", "Childhood's End", "sf", "", 0, 100)
-	if err := d.SaveBookPlace(pathFoundation, 50, 100, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 50, 100, common.Place{}, true, true, &common.BookRecord{Title: "Foundation"}); err != nil {
 		t.Fatal(err)
 	}
 	d.SetSortMode(common.FIELD_PERCENT, true)
@@ -137,7 +137,7 @@ func TestLastLineAtTheEndWritesNothing(t *testing.T) {
 	}
 
 	d := openDb(t, dir)
-	if err := d.SaveBookPlace(pathFoundation, 99, 100, true, true, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 99, 100, common.Place{}, true, true, nil); err != nil {
 		t.Fatalf("SaveBookPlace: %v", err)
 	}
 	if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {
@@ -152,7 +152,7 @@ func TestLastLineAtTheEndWritesNothing(t *testing.T) {
 func TestShownToTheEndBeforeItIsCompleted(t *testing.T) {
 	dir := t.TempDir()
 	d := openDb(t, dir)
-	if err := d.SaveBookPlace(pathFoundation, 0, 3, true, false, &common.BookRecord{Title: "Foundation"}); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 0, 3, common.Place{}, true, false, &common.BookRecord{Title: "Foundation"}); err != nil {
 		t.Fatalf("SaveBookPlace: %v", err)
 	}
 	for _, lib := range []*FileDb{d, openDb(t, dir)} {
@@ -165,7 +165,7 @@ func TestShownToTheEndBeforeItIsCompleted(t *testing.T) {
 		}
 	}
 
-	if err := d.SaveBookPlace(pathFoundation, 0, 3, true, true, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 0, 3, common.Place{}, true, true, nil); err != nil {
 		t.Fatalf("SaveBookPlace: %v", err)
 	}
 	for _, lib := range []*FileDb{d, openDb(t, dir)} {
@@ -199,7 +199,7 @@ func TestLastLineShownWritesNothing(t *testing.T) {
 			}
 
 			d := openDb(t, dir)
-			if err := d.SaveBookPlace(pathFoundation, 99, 100, true, tt.completed, nil); err != nil {
+			if err := d.SaveBookPlace(pathFoundation, 99, 100, common.Place{}, true, tt.completed, nil); err != nil {
 				t.Fatalf("SaveBookPlace: %v", err)
 			}
 			if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {

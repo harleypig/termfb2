@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -75,12 +76,12 @@ func TestReadsAndUpdatesLegacyLibrary(t *testing.T) {
 		FirstName: "Jane", LastName: "Doe", Title: "Legacy Book",
 		Sequence: "Old Series", Language: "en", Genre: "sf",
 	}
-	if b != want {
+	if !reflect.DeepEqual(b, want) {
 		t.Errorf("legacy record = %+v, want %+v", b, want)
 	}
 
 	// Updating must rewrite the same file, not create a second record.
-	d.SaveBookPlace("/books/legacy.fb2", 240, 4800, false, false, &common.BookRecord{})
+	d.SaveBookPlace("/books/legacy.fb2", 240, 4800, common.Place{Paragraph: 31, Offset: 7}, false, false, &common.BookRecord{})
 
 	var jsonFiles []string
 	for _, name := range recordFiles(t, booksDir) {
@@ -96,8 +97,12 @@ func TestReadsAndUpdatesLegacyLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := strings.Replace(legacyRecord, `"LineLast": 120`, `"LineLast": 240`, 1); string(data) != want {
-		t.Errorf("updated file does not keep the legacy format:\n got  %s\n want %s", data, want)
+	// The fields are those it had, and the place is added beside them
+	// (#118), so that a version that does not know it still reads the line.
+	wantFile := strings.Replace(legacyRecord, `"LineLast": 120`, `"LineLast": 240`, 1)
+	wantFile = strings.Replace(wantFile, `"LineTotal": 4800,`, "\"LineTotal\": 4800,\n\t\"Place\": {\n\t\t\"Paragraph\": 31,\n\t\t\"Offset\": 7\n\t},", 1)
+	if string(data) != wantFile {
+		t.Errorf("updated file does not keep the legacy format:\n got  %s\n want %s", data, wantFile)
 	}
 
 	d = openDb(t, confDir)

@@ -90,7 +90,7 @@ func TestReadBookDamaged(t *testing.T) {
 			if view.Notice != tt.notice {
 				t.Errorf("notice = %q, want %q", view.Notice, tt.notice)
 			}
-			text := strings.Join(s.lines, "\n")
+			text := strings.Join(texts(s.lines), "\n")
 			if !strings.Contains(text, tt.in) || strings.Contains(text, tt.out) {
 				t.Errorf("the text is not what could be read:\n%s", text)
 			}

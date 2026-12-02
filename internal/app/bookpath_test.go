@@ -338,7 +338,7 @@ func TestPrepareLibraryBookRelativePath(t *testing.T) {
 	for _, portable := range []bool{false, true} {
 		s := &Session{conf: cf.Config{BinPath: binPath, Portable: portable}}
 		b := common.BookRecord{FilePath: rawPath("books", "old.fb2"), LineLast: 3}
-		pos, err := s.prepareLibraryBook(b, 40)
+		pos, _, err := s.prepareLibraryBook(b, 40)
 		if err != nil || pos != 3 {
 			t.Fatalf("portable %v: start = %d, error = %v; want 3 and no error", portable, pos, err)
 		}
@@ -532,8 +532,8 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	brec := BookRecordFromInfo(old.book.Info)
 	old.file, old.position, old.length = oldRelName, 3, total
 	for _, err := range []error{
-		old.library.SaveBookPlace(oldRelName, 2, total, false, false, &brec),
-		old.library.SaveBookPlace(oldAbsName, 4, total, false, false, &brec),
+		old.library.SaveBookPlace(oldRelName, 2, total, old.rowPlace(2), false, false, &brec),
+		old.library.SaveBookPlace(oldAbsName, 4, total, old.rowPlace(4), false, false, &brec),
 		old.conf.SaveLastFileInfo(old.LastFileInfo()),
 	} {
 		if err != nil {
@@ -611,7 +611,9 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 		}
 		wantRecord := oldRecords[w.oldName]
 		wantRecord.FilePath, wantRecord.LineLast = b.FilePath, w.line
-		if b != wantRecord {
+		// both books are the sample book, read at the same width
+		wantRecord.Place = placeOf(third, w.line)
+		if !reflect.DeepEqual(b, wantRecord) {
 			t.Errorf("library record\n got  %+v\n want %+v", b, wantRecord)
 		}
 	}

@@ -4,7 +4,7 @@
 //
 //	go test -run '^$' -fuzz '^FuzzParseBook$' -fuzztime 60s -fuzzminimizetime 0 ./internal/fb2text
 //
-// and the same with FuzzFormatBook or FuzzJustify. An input that fails is
+// and the same with FuzzFormatBook, FuzzPlaceAcrossWidths or FuzzJustify. An input that fails is
 // written to testdata/fuzz/<name of the test>/ and is then run with the seeds
 // by every go test, until it is removed. The scheduled workflow fuzz.yml runs
 // each of them once a week.
@@ -337,6 +337,94 @@ func FuzzFormatBook(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A place in a book taken from a row at one width is found at any other
+// width, exactly (#118): RowOf gives the row of the other width that holds
+// the same character of the same line of the book, which no share of the
+// rows can do. Every row tells truly where it comes from: its text, without
+// spaces, begins the text of its line from its Offset on. The rows of a book
+// are in the order of their places, which RowOf counts on.
+func FuzzPlaceAcrossWidths(f *testing.F) {
+	for _, content := range fuzzBooks(f) {
+		path := filepath.Join(f.TempDir(), "book.fb2")
+		if err := os.WriteFile(path, content, 0o644); err != nil {
+			f.Fatal(err)
+		}
+		_, parsed, err := ParseBook(path, true)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(unfuzzLines(parsed), 30, 80, false)
+		f.Add(unfuzzLines(parsed), 120, MinWidth, true)
+	}
+	for _, seed := range []struct {
+		lines  []Line
+		widths [2]int
+	}{
+		{lns(strings.Repeat("word ", 60), strings.Repeat("longer words ", 40)), [2]int{40, 25}},
+		{lns("{{title}}"+strings.Repeat("Title ", 20), "{{section}}", strings.Repeat("text ", 50)), [2]int{21, 67}},
+		{lns("{{epi}}"+strings.Repeat("epigraph ", 12), "", "{{epiauth}}Somebody"), [2]int{31, 90}},
+		{lns("я ты он "+strings.Repeat("очень-длинное-слово ", 9), "中文字 "+strings.Repeat("中文", 30)), [2]int{MinWidth, 33}},
+	} {
+		f.Add(unfuzzLines(seed.lines), seed.widths[0], seed.widths[1], true)
+	}
+
+	f.Fuzz(func(t *testing.T, text string, from, to int, justify bool) {
+		lines := fuzzLines(text)
+		from, to = MinWidth+abs(fuzzWidth(from))%200, MinWidth+abs(fuzzWidth(to))%200
+
+		before, err := FormatRows(lines, from, justify)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := FormatRows(lines, to, justify)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkRowOrigins(t, lines, after, to)
+
+		for i, r := range before {
+			j := RowOf(after, r.Line, r.Offset)
+			found := after[j]
+			if found.Line != r.Line || found.Offset > r.Offset ||
+				(j+1 < len(after) && after[j+1].Line == r.Line && after[j+1].Offset <= r.Offset) {
+				t.Fatalf("row %d at width %d begins at line %d, character %d; at width %d RowOf gives row %d, %+v, which does not hold it",
+					i, from, r.Line, r.Offset, to, j, found)
+			}
+		}
+	})
+}
+
+// checkRowOrigins fails the test if a row does not come from where it says
+// (see FuzzPlaceAcrossWidths), or the rows are not in the order of their
+// places.
+func checkRowOrigins(t *testing.T, lines []Line, rows []Row, width int) {
+	t.Helper()
+	for i, r := range rows {
+		if r.Line < 0 || r.Line >= len(lines) {
+			t.Fatalf("width %d: row %d %+v is of no line of the book", width, i, r)
+		}
+		chars := []rune(lines[r.Line].Text)
+		if r.Offset < 0 || r.Offset > len(chars) ||
+			!strings.HasPrefix(letters(string(chars[r.Offset:])), letters(r.Text)) {
+			t.Fatalf("width %d: row %d %+v is not the text of line %d from character %d: %q",
+				width, i, r, r.Line, r.Offset, lines[r.Line].Text)
+		}
+		if i > 0 {
+			p := rows[i-1]
+			if r.Line < p.Line || (r.Line == p.Line && r.Offset < p.Offset) {
+				t.Fatalf("width %d: row %d %+v comes before row %d %+v", width, i, r, i-1, p)
+			}
+		}
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // Justify keeps the words of a string in their order and adds nothing but

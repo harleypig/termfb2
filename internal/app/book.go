@@ -8,7 +8,8 @@ import (
 )
 
 // recordBook saves the current book and its reading position (the stored
-// name, the line it is read at of its number of lines, whether its last line
+// name, the line it is read at of its number of lines, the place it is read
+// at, whether its last line
 // is on the screen, and whether it is completed, see completed) to the
 // library,
 // adding the book if the library does not have it yet. It does nothing if
@@ -31,7 +32,7 @@ func (s *Session) recordBook() error {
 	key, keyErr := s.libraryRecordKey(s.file)
 
 	lastShown := common.LastLineShown(s.position, s.length, s.rows)
-	return JoinErrors(keyErr, s.library.SaveBookPlace(key, s.position, s.length, lastShown, s.completed(), &brec))
+	return JoinErrors(keyErr, s.library.SaveBookPlace(key, s.position, s.length, s.currentPlace(), lastShown, s.completed(), &brec))
 }
 
 // completed tells whether the book is completed for the save: the reader

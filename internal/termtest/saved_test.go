@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/harleypig/termreader/internal/fb2text"
 	"github.com/harleypig/termreader/internal/testsupport"
 )
 
@@ -43,12 +44,12 @@ func TestSavedLastFileAndLibraryRecord(t *testing.T) {
 	}
 
 	// The last file: the book, the line at the top of the window counted
-	// from 0, and the number of lines.
+	// from 0, the number of lines, and the place in the book (#118).
 	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := fmt.Sprintf("%s\n3\n%d\n", book, goldenLines); string(data) != want {
+	if want := goldenLastFile(t, book, 3); string(data) != want {
 		t.Errorf("last file = %q, want %q", data, want)
 	}
 
@@ -475,4 +476,24 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 	if record := OnlySavedRecord(t, confDir); record.FilePath != book || record.LineLast != 2 || record.LineTotal != goldenLines {
 		t.Errorf("library record = %q %d/%d, want %q 2/%d", record.FilePath, record.LineLast, record.LineTotal, book, goldenLines)
 	}
+}
+
+// goldenLastFile returns what the last file holds for the sample book left
+// at line (from 0) in a terminal of 80x24: the book, the line, the number of
+// lines, and the paragraph and the offset in it where the line begins
+// (#118), worked out from the formatter.
+func goldenLastFile(t *testing.T, book string, line int) string {
+	t.Helper()
+	_, parsed, err := fb2text.ParseBook(book, true)
+	if err != nil {
+		t.Fatalf("cannot parse %s: %v", book, err)
+	}
+	rows, err := fb2text.FormatRows(parsed, 78, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != goldenLines {
+		t.Fatalf("the sample book has %d lines at 80x24, want %d", len(rows), goldenLines)
+	}
+	return fmt.Sprintf("%s\n%d\n%d\n%d\n%d\n", book, line, goldenLines, rows[line].Line, rows[line].Offset)
 }

@@ -62,8 +62,11 @@ func TestStartupRedirectedInAConsole(t *testing.T) {
 			// the wheel as well: the mouse is read from the console
 			readerMouse(s, 65, 40, 10)
 			s.WaitTitle(goldenPosition(4))
+			// the book is formatted again for the new width (#13), with the
+			// same text at the top (#118)
+			top, total, _ := reflowedAt(t, book, 80, 4, 60)
 			s.Resize(60, 20)
-			s.waitFrame(goldenPosition(4), 60, 20)
+			s.waitFrame(fmt.Sprintf("[%d/%d]", top+1, total), 60, 20)
 
 			s.Press("C-q", "C-q")
 			if code := s.WaitExit(); code != 0 {
@@ -75,8 +78,8 @@ func TestStartupRedirectedInAConsole(t *testing.T) {
 			if data, err := os.ReadFile(out); err == nil && len(data) != 0 {
 				t.Errorf("%d bytes of the UI went into the redirected output: %q...", len(data), data[:min(len(data), 60)])
 			}
-			if _, line, _ := s.LastFile(); line != 4 {
-				t.Errorf("line in the last file = %d, want 4", line)
+			if _, line, _ := s.LastFile(); line != top {
+				t.Errorf("line in the last file = %d, want %d", line, top)
 			}
 			s.checkNoUI()
 		})

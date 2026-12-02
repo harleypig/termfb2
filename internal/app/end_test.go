@@ -262,10 +262,10 @@ func TestResizeAtTheEnd(t *testing.T) {
 	top := view.Lines - rows - 2
 	s.ReaderMoved(top, view.Lines)
 
-	if title := s.ReaderResized(rows + 2); percentOf(title) != "[100%]" {
+	if title := s.ReaderResized(s.width, rows+2).Title; percentOf(title) != "[100%]" {
 		t.Errorf("title after the reader grew = %q, want 100%%", title)
 	}
-	title := s.ReaderResized(rows)
+	title := s.ReaderResized(s.width, rows).Title
 	if want := ReaderTitle(top, view.Lines, s.book.Info); title != want {
 		t.Errorf("title after the reader shrank = %q, want %q", title, want)
 	}

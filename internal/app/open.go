@@ -235,7 +235,7 @@ func ReadBook(fileName string) (*Book, error) {
 // is shown. If the book cannot be formatted, an error is returned and the
 // current book is left as it is.
 func (s *Session) setBook(book *Book, width int) error {
-	lines, err := fbutils.FormatBook(book.parsed, width, s.conf.Justify)
+	lines, err := fbutils.FormatRows(book.parsed, width, s.conf.Justify)
 	if err != nil {
 		return bookError(book.FileName, err)
 	}
@@ -244,7 +244,7 @@ func (s *Session) setBook(book *Book, width int) error {
 	}
 
 	s.book = *book
-	s.lines = lines
+	s.lines, s.width = lines, width
 	if book.damage != nil {
 		s.failures = append(s.failures, book.damage)
 	}
@@ -270,5 +270,5 @@ func (s *Session) BookLine(ind int) string {
 		return ""
 	}
 
-	return s.lines[ind]
+	return s.lines[ind].Text
 }
