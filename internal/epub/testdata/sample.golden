@@ -60,7 +60,6 @@ title |Глава четвёртая|
 paragraph |Съешь же ещё этих мягких французских булок, да выпей чаю — в другой кодировке, чем остальные главы.|
 paragraph |The last paragraph of the book.|
 == width 30 justify false
-||
 |         Jane Q. Doe          |
 |The Golden EPUB: a title that|
 |is rather longer than a narrow|
@@ -73,7 +72,7 @@ paragraph |The last paragraph of the book.|
 |  2. Chapters Two and Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |         Chapter One          |
 |          An epigraph that is|
@@ -84,37 +83,37 @@ paragraph |The last paragraph of the book.|
 |          therefore has to be|
 |          wrapped onto several|
 |          lines.|
-|          A   Very   Talkative|
+|          A Very Talkative|
 |          Author|
 |  The quick brown fox jumps|
 |over the lazy dog, and then|
 |keeps running through the|
 |forest until the paragraph is|
 |long enough to need wrapping|
-|at any sensible terminal width.|
+|at any sensible terminal|
+|width.|
 |  A second paragraph with|
 |emphasised and strong words,|
-|two neighbours, a link[1] to|
-|a note, a non-breaking space,|
+|two neighbours, a link[1] to a|
+|note, a non-breaking space,|
 |entities — “like these” &|
 |café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwitho|
-|utanyspacesatallthatiswidertha|
-|nanynarrowterminalcouldeverbe|
-|and then some more words|
+|  Averyveryveryverylongwordwit|
+|houtanyspacesatallthatiswidert|
+|hananynarrowterminalcouldeverb|
+|e and then some more words|
 |after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
-|  A quotation inside the|
-|text,  which  is  an  ordinary|
+|  A quotation inside the text,|
+|which is an ordinary|
 |paragraph.|
 |  Quoted Person|
-|He said  "quoted words"  and|
+|  He said "quoted words" and|
 |left.|
 ||
 |         Chapter Two          |
@@ -125,8 +124,8 @@ paragraph |The last paragraph of the book.|
 |  3. with colours|
 |  4. with at least twenty|
 |columns, since anything|
-|narrower than that cannot|
-|show a book at all|
+|narrower than that cannot show|
+|a book at all|
 |  - patience|
 |  and more patience|
 |  What is read|
@@ -136,9 +135,9 @@ paragraph |The last paragraph of the book.|
 |  Spine|
 |  The reading order of a book.|
 |  func main() {|
-|fmt.Println("kept  as  it   |
+|  fmt.Println("kept  as  it|
 |is")|
-|  |
+||
 |  }|
 ||
 |        Chapter Three         |
@@ -155,10 +154,9 @@ paragraph |The last paragraph of the book.|
 |французских булок, да выпей|
 |чаю — в другой кодировке, чем|
 |остальные главы.|
-|The last  paragraph  of  the|
+|  The last paragraph of the|
 |book.|
 == width 30 justify true
-||
 |         Jane Q. Doe          |
 |The Golden EPUB: a title that|
 |is rather longer than a narrow|
@@ -171,7 +169,7 @@ paragraph |The last paragraph of the book.|
 |  2. Chapters Two and Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |         Chapter One          |
 |          An epigraph that  is|
@@ -189,30 +187,30 @@ paragraph |The last paragraph of the book.|
 |keeps  running   through   the|
 |forest until the paragraph  is|
 |long enough  to need  wrapping|
-|at any sensible terminal width.|
+|at   any   sensible   terminal|
+|width.|
 |  A  second   paragraph   with|
 |emphasised and  strong  words,|
-|two neighbours,  a link[1]  to|
-|a note, a  non-breaking space,|
+|two neighbours, a link[1] to a|
+|note,  a   non-breaking space,|
 |entities  —  “like  these”   &|
 |café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwitho|
-|utanyspacesatallthatiswidertha|
-|nanynarrowterminalcouldeverbe|
-|and  then   some  more   words|
+|  Averyveryveryverylongwordwit|
+|houtanyspacesatallthatiswidert|
+|hananynarrowterminalcouldeverb|
+|e and  then  some  more  words|
 |after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
-|  A   quotation   inside   the|
-|text,  which  is  an  ordinary|
+|  A quotation inside the text,|
+|which    is    an     ordinary|
 |paragraph.|
 |  Quoted Person|
-|He said  "quoted words"  and|
+|  He said  "quoted words"  and|
 |left.|
 ||
 |         Chapter Two          |
@@ -223,8 +221,8 @@ paragraph |The last paragraph of the book.|
 |  3. with colours|
 |  4.  with  at  least   twenty|
 |columns,    since     anything|
-|narrower  than   that   cannot|
-|show a book at all|
+|narrower than that cannot show|
+|a book at all|
 |  - patience|
 |  and more patience|
 |  What is read|
@@ -234,9 +232,9 @@ paragraph |The last paragraph of the book.|
 |  Spine|
 |  The reading order of a book.|
 |  func main() {|
-|fmt.Println("kept  as  it   |
+|  fmt.Println("kept   as    it|
 |is")|
-|  |
+||
 |  }|
 ||
 |        Chapter Three         |
@@ -253,10 +251,9 @@ paragraph |The last paragraph of the book.|
 |французских  булок,  да  выпей|
 |чаю — в другой кодировке,  чем|
 |остальные главы.|
-|The last  paragraph  of  the|
+|  The last  paragraph  of  the|
 |book.|
 == width 33 justify false
-||
 |           Jane Q. Doe           |
 |The Golden EPUB: a title that is|
 |rather longer than a narrow|
@@ -269,17 +266,18 @@ paragraph |The last paragraph of the book.|
 |  2. Chapters Two and Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow terminal and|
-|           therefore has to be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long that it cannot|
+|           fit into a single line|
+|           of a narrow terminal|
+|           and therefore has to|
+|           be wrapped onto|
+|           several lines.|
+|           A Very Talkative|
+|           Author|
 |  The quick brown fox jumps over|
 |the lazy dog, and then keeps|
 |running through the forest until|
@@ -292,20 +290,20 @@ paragraph |The last paragraph of the book.|
 |a non-breaking space, entities —|
 |“like these” & café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithouta|
-|nyspacesatallthatiswiderthananyna|
-|rrowterminalcouldeverbe and then|
-|some more words after it.|
-|  |
+|  Averyveryveryverylongwordwithou|
+|tanyspacesatallthatiswiderthanany|
+|narrowterminalcouldeverbe and|
+|then some more words after it.|
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the text,|
 |which is an ordinary paragraph.|
 |  Quoted Person|
-|He said "quoted words" and left.|
+|  He said "quoted words" and|
+|left.|
 ||
 |           Chapter Two           |
 |        Lists and a Table        |
@@ -315,7 +313,7 @@ paragraph |The last paragraph of the book.|
 |  3. with colours|
 |  4. with at least twenty|
 |columns, since anything narrower|
-|than that cannot  show a book  at|
+|than that cannot show a book at|
 |all|
 |  - patience|
 |  and more patience|
@@ -326,8 +324,8 @@ paragraph |The last paragraph of the book.|
 |  Spine|
 |  The reading order of a book.|
 |  func main() {|
-|fmt.Println("kept  as  it  is")|
-|  |
+|  fmt.Println("kept  as  it  is")|
+||
 |  }|
 ||
 |          Chapter Three          |
@@ -336,17 +334,16 @@ paragraph |The last paragraph of the book.|
 |  another one, with bold that is|
 |not closed|
 |  and a block right in it.|
-|  Text without a paragraph|
-|around it.|
+|  Text without a paragraph around|
+|it.|
 ||
 |         Глава четвёртая         |
 |  Съешь же ещё этих мягких|
-|французских булок, да выпей чаю|
-|— в другой кодировке, чем|
-|остальные главы.|
+|французских булок, да выпей чаю —|
+|в другой кодировке, чем остальные|
+|главы.|
 |  The last paragraph of the book.|
 == width 33 justify true
-||
 |           Jane Q. Doe           |
 |The Golden EPUB: a title that is|
 |rather longer than a narrow|
@@ -359,17 +356,18 @@ paragraph |The last paragraph of the book.|
 |  2. Chapters Two and Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |           Chapter One           |
 |           An epigraph that is so|
-|           long that it cannot fit|
-|           into a single line of a|
-|           narrow  terminal   and|
-|           therefore  has  to  be|
-|           wrapped  onto  several|
-|           lines.|
-|           A Very Talkative Author|
+|           long  that  it  cannot|
+|           fit into a single line|
+|           of a  narrow  terminal|
+|           and therefore  has  to|
+|           be    wrapped     onto|
+|           several lines.|
+|           A    Very    Talkative|
+|           Author|
 |  The quick brown fox jumps  over|
 |the  lazy  dog,  and  then  keeps|
 |running through the forest  until|
@@ -382,20 +380,20 @@ paragraph |The last paragraph of the book.|
 |a non-breaking space, entities  —|
 |“like these” & café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithouta|
-|nyspacesatallthatiswiderthananyna|
-|rrowterminalcouldeverbe and  then|
-|some more words after it.|
-|  |
+|  Averyveryveryverylongwordwithou|
+|tanyspacesatallthatiswiderthanany|
+|narrowterminalcouldeverbe     and|
+|then some more words after it.|
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation  inside  the  text,|
 |which is an ordinary paragraph.|
 |  Quoted Person|
-|He said "quoted words" and left.|
+|  He  said  "quoted  words"   and|
+|left.|
 ||
 |           Chapter Two           |
 |        Lists and a Table        |
@@ -416,8 +414,8 @@ paragraph |The last paragraph of the book.|
 |  Spine|
 |  The reading order of a book.|
 |  func main() {|
-|fmt.Println("kept  as  it  is")|
-|  |
+|  fmt.Println("kept  as  it  is")|
+||
 |  }|
 ||
 |          Chapter Three          |
@@ -426,17 +424,16 @@ paragraph |The last paragraph of the book.|
 |  another one, with bold that  is|
 |not closed|
 |  and a block right in it.|
-|  Text   without   a    paragraph|
-|around it.|
+|  Text without a paragraph around|
+|it.|
 ||
 |         Глава четвёртая         |
 |  Съешь  же   ещё   этих   мягких|
-|французских булок,  да выпей  чаю|
-|—   в   другой   кодировке,   чем|
-|остальные главы.|
+|французских булок, да выпей чаю —|
+|в другой кодировке, чем остальные|
+|главы.|
 |  The last paragraph of the book.|
 == width 80 justify false
-||
 |                                  Jane Q. Doe                                   |
 | The Golden EPUB: a title that is rather longer than a narrow terminal is wide  |
 |                                                               A short epigraph.|
@@ -457,16 +454,14 @@ paragraph |The last paragraph of the book.|
 |  The quick brown fox jumps over the lazy dog, and then keeps running through|
 |the forest until the paragraph is long enough to need wrapping at any sensible|
 |terminal width.|
-|  A second paragraph with emphasised and strong words, two neighbours, a|
-|link[1] to a note, a non-breaking space, entities  — “like these” & café, and  a|
-|line|
+|  A second paragraph with emphasised and strong words, two neighbours, a link[1]|
+|to a note, a non-breaking space, entities — “like these” & café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
-|uldeverbe and then some more words after it.|
-|  |
+|  Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminal|
+|couldeverbe and then some more words after it.|
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the text, which is an ordinary paragraph.|
@@ -479,8 +474,8 @@ paragraph |The last paragraph of the book.|
 |  - a book|
 |  - a good terminal|
 |  3. with colours|
-|  4. with at least twenty columns, since anything narrower than that cannot|
-|show a book at all|
+|  4. with at least twenty columns, since anything narrower than that cannot show|
+|a book at all|
 |  - patience|
 |  and more patience|
 |  What is read|
@@ -490,8 +485,8 @@ paragraph |The last paragraph of the book.|
 |  Spine|
 |  The reading order of a book.|
 |  func main() {|
-|      fmt.Println("kept  as  it  is")|
-|  |
+|  fmt.Println("kept  as  it  is")|
+||
 |  }|
 ||
 |                                 Chapter Three                                  |
@@ -501,11 +496,10 @@ paragraph |The last paragraph of the book.|
 |  Text without a paragraph around it.|
 ||
 |                                Глава четвёртая                                 |
-|  Съешь же ещё этих мягких французских булок, да выпей чаю — в другой|
-|кодировке, чем остальные главы.|
+|  Съешь же ещё этих мягких французских булок, да выпей чаю — в другой кодировке,|
+|чем остальные главы.|
 |  The last paragraph of the book.|
 == width 80 justify true
-||
 |                                  Jane Q. Doe                                   |
 | The Golden EPUB: a title that is rather longer than a narrow terminal is wide  |
 |                                                               A short epigraph.|
@@ -526,16 +520,14 @@ paragraph |The last paragraph of the book.|
 |  The quick brown fox jumps  over the lazy dog,  and then keeps running  through|
 |the forest until the paragraph is long  enough to need wrapping at any  sensible|
 |terminal width.|
-|  A second  paragraph  with  emphasised  and strong  words,  two  neighbours,  a|
-|link[1] to a note, a non-breaking space, entities  — “like these” & café, and  a|
-|line|
+|  A second paragraph with emphasised and strong words, two neighbours, a link[1]|
+|to a note, a non-breaking space, entities — “like these” & café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminalco|
-|uldeverbe and then some more words after it.|
-|  |
+|  Averyveryveryverylongwordwithoutanyspacesatallthatiswiderthananynarrowterminal|
+|couldeverbe and then some more words after it.|
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the text, which is an ordinary paragraph.|
@@ -548,8 +540,8 @@ paragraph |The last paragraph of the book.|
 |  - a book|
 |  - a good terminal|
 |  3. with colours|
-|  4. with at  least twenty  columns, since  anything narrower  than that  cannot|
-|show a book at all|
+|  4. with at least twenty columns, since anything narrower than that cannot show|
+|a book at all|
 |  - patience|
 |  and more patience|
 |  What is read|
@@ -559,8 +551,8 @@ paragraph |The last paragraph of the book.|
 |  Spine|
 |  The reading order of a book.|
 |  func main() {|
-|      fmt.Println("kept  as  it  is")|
-|  |
+|  fmt.Println("kept  as  it  is")|
+||
 |  }|
 ||
 |                                 Chapter Three                                  |
@@ -570,11 +562,10 @@ paragraph |The last paragraph of the book.|
 |  Text without a paragraph around it.|
 ||
 |                                Глава четвёртая                                 |
-|  Съешь же  ещё  этих  мягких  французских  булок,  да  выпей  чаю  —  в  другой|
-|кодировке, чем остальные главы.|
+|  Съешь же ещё этих мягких французских булок, да выпей чаю — в другой кодировке,|
+|чем остальные главы.|
 |  The last paragraph of the book.|
 == width 20 justify false
-||
 |    Jane Q. Doe     |
 |The Golden EPUB: a|
 |title that is rather|
@@ -589,7 +580,7 @@ paragraph |The last paragraph of the book.|
 |and Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |    Chapter One     |
 |       An epigraph|
@@ -602,7 +593,7 @@ paragraph |The last paragraph of the book.|
 |       terminal and|
 |       therefore has|
 |       to be wrapped|
-|       onto  several|
+|       onto several|
 |       lines.|
 |       A Very|
 |       Talkative|
@@ -614,40 +605,37 @@ paragraph |The last paragraph of the book.|
 |through the forest|
 |until the paragraph|
 |is long enough to|
-|need wrapping at|
-|any sensible|
-|terminal width.|
-|  A second|
-|paragraph with|
-|emphasised and|
+|need wrapping at any|
+|sensible terminal|
+|width.|
+|  A second paragraph|
+|with emphasised and|
 |strong words, two|
 |neighbours, a|
-|link[1] to a note,|
-|a|
+|link[1] to a note, a|
 |non-breaking space,|
 |entities — “like|
-|these” & café, and|
-|a line|
+|these” & café, and a|
+|line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylon|
-|gwordwithoutanyspace|
-|satallthatiswidertha|
-|nanynarrowterminalco|
-|uldeverbe and then|
+|  Averyveryveryveryl|
+|ongwordwithoutanyspa|
+|cesatallthatiswidert|
+|hananynarrowterminal|
+|couldeverbe and then|
 |some more words|
 |after it.|
-|  |
-|First  line  of  a|
+||
+|  First line of a|
 |poem,|
-|second line  of  a|
+|  second line of a|
 |poem.|
-|  A quotation|
-|inside the text,|
-|which is an|
-|ordinary paragraph.|
+|  A quotation inside|
+|the text, which is|
+|an ordinary|
+|paragraph.|
 |  Quoted Person|
 |  He said "quoted|
 |words" and left.|
@@ -668,16 +656,16 @@ paragraph |The last paragraph of the book.|
 |  and more patience|
 |  What is read|
 |  Format | Since|
-|FB2 | the beginning|
+|  FB2 | the|
+|beginning|
 |  EPUB | issue 84|
 |  Spine|
 |  The reading order|
 |of a book.|
 |  func main() {|
-|  |
-|fmt.Println("kept |
+|  fmt.Println("kept|
 |as  it  is")|
-|  |
+||
 |  }|
 ||
 |   Chapter Three    |
@@ -685,25 +673,23 @@ paragraph |The last paragraph of the book.|
 |paragraph that is|
 |not closed|
 |  another one, with|
-|bold  that  is   not|
+|bold that is not|
 |closed|
 |  and a block right|
 |in it.|
 |  Text without a|
 |paragraph around it.|
 ||
-|Глава четвёртая|
+|  Глава четвёртая   |
 |  Съешь же ещё этих|
 |мягких французских|
 |булок, да выпей чаю|
 |— в другой|
 |кодировке, чем|
 |остальные главы.|
-|  The last|
-|paragraph   of   the|
-|book.|
+|  The last paragraph|
+|of the book.|
 == width 20 justify true
-||
 |    Jane Q. Doe     |
 |The Golden EPUB: a|
 |title that is rather|
@@ -718,7 +704,7 @@ paragraph |The last paragraph of the book.|
 |and Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |    Chapter One     |
 |       An   epigraph|
@@ -743,40 +729,37 @@ paragraph |The last paragraph of the book.|
 |through  the  forest|
 |until the  paragraph|
 |is  long  enough  to|
-|need   wrapping   at|
-|any         sensible|
-|terminal width.|
-|  A           second|
-|paragraph       with|
-|emphasised       and|
+|need wrapping at any|
+|sensible    terminal|
+|width.|
+|  A second paragraph|
+|with emphasised  and|
 |strong  words,   two|
 |neighbours,        a|
-|link[1] to  a  note,|
-|a|
+|link[1] to a note, a|
 |non-breaking space,|
 |entities   —   “like|
-|these” &  café,  and|
-|a line|
+|these” & café, and a|
+|line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylon|
-|gwordwithoutanyspace|
-|satallthatiswidertha|
-|nanynarrowterminalco|
-|uldeverbe  and  then|
+|  Averyveryveryveryl|
+|ongwordwithoutanyspa|
+|cesatallthatiswidert|
+|hananynarrowterminal|
+|couldeverbe and then|
 |some   more    words|
 |after it.|
-|  |
-|First  line  of  a|
+||
+|  First  line  of  a|
 |poem,|
-|second line  of  a|
+|  second line  of  a|
 |poem.|
-|  A        quotation|
-|inside   the   text,|
-|which     is      an|
-|ordinary paragraph.|
+|  A quotation inside|
+|the text,  which  is|
+|an          ordinary|
+|paragraph.|
 |  Quoted Person|
 |  He  said   "quoted|
 |words" and left.|
@@ -797,16 +780,16 @@ paragraph |The last paragraph of the book.|
 |  and more patience|
 |  What is read|
 |  Format | Since|
-|FB2 | the beginning|
+|  FB2     |      the|
+|beginning|
 |  EPUB | issue 84|
 |  Spine|
 |  The reading  order|
 |of a book.|
 |  func main() {|
-|  |
-|fmt.Println("kept   |
+|  fmt.Println("kept|
 |as  it  is")|
-|  |
+||
 |  }|
 ||
 |   Chapter Three    |
@@ -821,31 +804,31 @@ paragraph |The last paragraph of the book.|
 |  Text   without   a|
 |paragraph around it.|
 ||
-|Глава четвёртая|
+|  Глава четвёртая   |
 |  Съешь же ещё  этих|
 |мягких   французских|
 |булок, да выпей  чаю|
 |—      в      другой|
 |кодировке,       чем|
 |остальные главы.|
-|  The           last|
-|paragraph   of   the|
-|book.|
+|  The last paragraph|
+|of the book.|
 == width 25 justify false
-||
 |       Jane Q. Doe       |
 |The Golden EPUB: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|that is rather longer|
+|than a narrow terminal is|
+|wide|
 |        A short epigraph.|
 |        Its Author|
 ||
 |        Contents         |
 |  1. Chapter One|
-|2. Chapters Two and Three|
+|  2. Chapters Two and|
+|Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |       Chapter One       |
 |         An epigraph that|
@@ -865,26 +848,24 @@ paragraph |The last paragraph of the book.|
 |through the forest until|
 |the paragraph is long|
 |enough to need wrapping|
-|at any sensible  terminal|
+|at any sensible terminal|
 |width.|
-|  A second paragraph|
-|with emphasised and|
-|strong words, two|
-|neighbours, a link[1] to|
-|a note, a|
+|  A second paragraph with|
+|emphasised and strong|
+|words, two neighbours, a|
+|link[1] to a note, a|
 |non-breaking space,|
-|entities — “like these”|
-|& café, and a line|
+|entities — “like these” &|
+|café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongword|
-|withoutanyspacesatallthat|
-|iswiderthananynarrowtermi|
-|nalcouldeverbe and then|
+|  Averyveryveryverylongwo|
+|rdwithoutanyspacesatallth|
+|atiswiderthananynarrowter|
+|minalcouldeverbe and then|
 |some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside the|
@@ -900,11 +881,10 @@ paragraph |The last paragraph of the book.|
 |  - a book|
 |  - a good terminal|
 |  3. with colours|
-|  4. with at least|
-|twenty columns, since|
-|anything narrower than|
-|that cannot show a book|
-|at all|
+|  4. with at least twenty|
+|columns, since anything|
+|narrower than that cannot|
+|show a book at all|
 |  - patience|
 |  and more patience|
 |  What is read|
@@ -912,47 +892,49 @@ paragraph |The last paragraph of the book.|
 |  FB2 | the beginning|
 |  EPUB | issue 84|
 |  Spine|
-|The reading order of  a|
+|  The reading order of a|
 |book.|
 |  func main() {|
-|  fmt.Println("kept  as |
+|  fmt.Println("kept  as|
 |it  is")|
-|  |
+||
 |  }|
 ||
 |      Chapter Three      |
 |  Sloppy HTML: a|
-|paragraph  that  is   not|
+|paragraph that is not|
 |closed|
 |  another one, with bold|
 |that is not closed|
-|and a block right in it.|
+|  and a block right in|
+|it.|
 |  Text without a|
 |paragraph around it.|
 ||
-|Глава четвёртая|
+|     Глава четвёртая     |
 |  Съешь же ещё этих|
-|мягких французских|
-|булок, да выпей чаю — в|
-|другой кодировке, чем|
-|остальные главы.|
+|мягких французских булок,|
+|да выпей чаю — в другой|
+|кодировке, чем остальные|
+|главы.|
 |  The last paragraph of|
 |the book.|
 == width 25 justify true
-||
 |       Jane Q. Doe       |
 |The Golden EPUB: a title|
-|that is rather longer than|
-|a narrow terminal is wide|
+|that is rather longer|
+|than a narrow terminal is|
+|wide|
 |        A short epigraph.|
 |        Its Author|
 ||
 |        Contents         |
 |  1. Chapter One|
-|2. Chapters Two and Three|
+|  2.  Chapters  Two   and|
+|Three|
 |  1. Chapter Two|
 |  2. Chapter Three|
-|3. Глава четвёртая|
+|  3. Глава четвёртая|
 ||
 |       Chapter One       |
 |         An epigraph that|
@@ -974,24 +956,22 @@ paragraph |The last paragraph of the book.|
 |enough to  need  wrapping|
 |at any sensible  terminal|
 |width.|
-|  A   second    paragraph|
-|with    emphasised    and|
-|strong     words,     two|
-|neighbours, a link[1]  to|
-|a         note,         a|
+|  A second paragraph with|
+|emphasised   and   strong|
+|words, two neighbours,  a|
+|link[1]  to  a  note,   a|
 |non-breaking space,|
-|entities —  “like  these”|
-|& café, and a line|
+|entities — “like these” &|
+|café, and a line|
 |  break.|
-|  |
+||
 |  Short.|
-|  |
-|Averyveryveryverylongword|
-|withoutanyspacesatallthat|
-|iswiderthananynarrowtermi|
-|nalcouldeverbe  and  then|
+|  Averyveryveryverylongwo|
+|rdwithoutanyspacesatallth|
+|atiswiderthananynarrowter|
+|minalcouldeverbe and then|
 |some more words after it.|
-|  |
+||
 |  First line of a poem,|
 |  second line of a poem.|
 |  A quotation inside  the|
@@ -1007,11 +987,10 @@ paragraph |The last paragraph of the book.|
 |  - a book|
 |  - a good terminal|
 |  3. with colours|
-|  4.   with   at    least|
-|twenty   columns,   since|
-|anything  narrower   than|
-|that cannot  show a  book|
-|at all|
+|  4. with at least twenty|
+|columns,  since  anything|
+|narrower than that cannot|
+|show a book at all|
 |  - patience|
 |  and more patience|
 |  What is read|
@@ -1019,12 +998,12 @@ paragraph |The last paragraph of the book.|
 |  FB2 | the beginning|
 |  EPUB | issue 84|
 |  Spine|
-|The reading order of  a|
+|  The reading order of  a|
 |book.|
 |  func main() {|
-|  fmt.Println("kept  as  |
+|  fmt.Println("kept    as|
 |it  is")|
-|  |
+||
 |  }|
 ||
 |      Chapter Three      |
@@ -1033,15 +1012,16 @@ paragraph |The last paragraph of the book.|
 |closed|
 |  another one, with  bold|
 |that is not closed|
-|and a block right in it.|
+|  and a  block  right  in|
+|it.|
 |  Text     without      a|
 |paragraph around it.|
 ||
-|Глава четвёртая|
+|     Глава четвёртая     |
 |  Съешь   же   ещё   этих|
-|мягких        французских|
-|булок, да выпей  чаю —  в|
-|другой   кодировке,   чем|
-|остальные главы.|
+|мягких французских булок,|
+|да выпей чаю  — в  другой|
+|кодировке, чем  остальные|
+|главы.|
 |  The last  paragraph  of|
 |the book.|

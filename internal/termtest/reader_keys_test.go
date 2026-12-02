@@ -12,8 +12,8 @@ import (
 
 // The keys and the mouse in the reading view (issue #58).
 //
-// Most of these tests read reader-long.fb2: 120 one-line paragraphs after an
-// empty first line, 121 lines at any width, so a position is easy to see and
+// Most of these tests read reader-long.fb2: 120 one-line paragraphs, 120
+// lines at any width (longSampleLines), so a position is easy to see and
 // several pages fit. WaitAt checks the title line and every row of the text,
 // so "the reader is at line n" always means both.
 //
@@ -201,12 +201,13 @@ func TestReaderEndMarker(t *testing.T) {
 // A book that is shorter than the window shows the marker from the start.
 func TestReaderEndMarkerOfAShortBook(t *testing.T) {
 	r := openReader(t, "reader-cyrillic.fb2", readerOptions{})
-	if len(r.Lines) != 3 {
-		t.Fatalf("the book has %d lines, want 3", len(r.Lines))
+	const lines = 2
+	if len(r.Lines) != lines {
+		t.Fatalf("the book has %d lines, want %d", len(r.Lines), lines)
 	}
 	rows := r.WaitAt(0)
-	if got := strings.TrimSpace(rows[3+endMarkerGap]); got != endMarker {
-		t.Errorf("row %d = %q, want the end marker", 3+endMarkerGap+1, got)
+	if got := strings.TrimSpace(rows[lines+endMarkerGap]); got != endMarker {
+		t.Errorf("row %d = %q, want the end marker", lines+endMarkerGap+1, got)
 	}
 }
 

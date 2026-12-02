@@ -50,7 +50,7 @@ func TestTermTypesThatWork(t *testing.T) {
 			book := Book(t, dir, "english.fb2")
 			s := Start(t, Options{Dir: dir, Wrap: []string{"env", "TERM=" + term}}, book)
 
-			screen := s.waitFrame("[3%] [1/33] J.Doe - The Golden Sample", 80, 24)
+			screen := s.waitFrame(goldenTitle(0), 80, 24)
 			text := textOf(screen)
 			if got := strings.TrimSpace(text[0]); got != "Jane Doe" {
 				t.Errorf("first line of text = %q, want %q", got, "Jane Doe")
@@ -58,7 +58,7 @@ func TestTermTypesThatWork(t *testing.T) {
 
 			last := text[len(text)-1]
 			s.Press("PageDown")
-			screen = s.waitFrame("[66%] [22/33]", 80, 24)
+			screen = s.waitFrame(position(21, goldenLines), 80, 24)
 			if got := textOf(screen)[0]; got != last {
 				t.Errorf("after a page down the first line is %q, want the line that was last: %q", got, last)
 			}
@@ -71,8 +71,8 @@ func TestTermTypesThatWork(t *testing.T) {
 			}
 			// The terminal is given back.
 			s.checkNoUI()
-			if gotBook, line, total := s.LastFile(); gotBook != book || line != 21 || total != 33 {
-				t.Errorf("last file = %q %d/%d, want %q 21/33", gotBook, line, total, book)
+			if gotBook, line, total := s.LastFile(); gotBook != book || line != 21 || total != goldenLines {
+				t.Errorf("last file = %q %d/%d, want %q 21/%d", gotBook, line, total, book, goldenLines)
 			}
 		})
 	}
@@ -146,7 +146,7 @@ func TestColours(t *testing.T) {
 	spaces := strings.Repeat(" ", 35)
 	check := func(t *testing.T, s *Session, want string) {
 		t.Helper()
-		s.waitFrame("[1/33]", 80, 24)
+		s.waitFrame(goldenPosition(0), 80, 24)
 		if got := s.textColours(); got != want {
 			t.Errorf("the first line of text with its colours is\n%q\nwant\n%q", got, want)
 		}
@@ -177,7 +177,7 @@ func TestColours(t *testing.T) {
 	// it (see hasTextColours).
 	checkCells := func(t *testing.T, s *Session, fg, bg int) {
 		t.Helper()
-		s.waitFrame("[1/33]", 80, 24)
+		s.waitFrame(goldenPosition(0), 80, 24)
 		row := readerCells(s)[1]
 		var text strings.Builder
 		for x, cell := range row {
