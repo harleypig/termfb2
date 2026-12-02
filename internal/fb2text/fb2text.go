@@ -279,8 +279,10 @@ func squeezeSpaces(s string) string {
 
 // lineBuilder collects the line that is being read.
 type lineBuilder struct {
-	kind     LineKind
-	text     string
+	kind LineKind
+	// text grows by appending: a paragraph of many pieces costs no more
+	// than their length (BenchmarkParseLongParagraph)
+	text     []byte
 	emphasis []Span
 
 	// How many emphasis tags are open, and where in the text the outermost
@@ -298,10 +300,10 @@ func (b *lineBuilder) add(s string) {
 	// A line does not begin with a space. And one space is enough where two
 	// pieces of text meet, whatever tags stand between them: an image, the
 	// beginning or the end of emphasis.
-	if b.text == "" || strings.HasSuffix(b.text, " ") {
+	if len(b.text) == 0 || b.text[len(b.text)-1] == ' ' {
 		s = strings.TrimPrefix(s, " ")
 	}
-	b.text += s
+	b.text = append(b.text, s...)
 }
 
 // space adds the white space that is all there is between two tags: one
@@ -309,17 +311,17 @@ func (b *lineBuilder) add(s string) {
 // of a line it is nothing, and at its end it is taken back, as any space
 // is, see content.
 func (b *lineBuilder) space() {
-	if b.text == "" || strings.HasSuffix(b.text, " ") {
+	if len(b.text) == 0 || b.text[len(b.text)-1] == ' ' {
 		return
 	}
-	b.text += " "
+	b.text = append(b.text, ' ')
 }
 
 // content returns the text of the line as it is now: without the space at
 // its end, which is a part of the line only if more text follows. There is
 // one at most, and none at the beginning, see add.
 func (b *lineBuilder) content() string {
-	return strings.TrimSuffix(b.text, " ")
+	return string(bytes.TrimSuffix(b.text, []byte(" ")))
 }
 
 func (b *lineBuilder) emphasisOn() {
