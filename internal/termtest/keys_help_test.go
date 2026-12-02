@@ -13,12 +13,6 @@ import (
 // (#112): the hint in the bottom line of the frame, the help on F1, ? and h,
 // q to quit, and the new keys of the library and of the question.
 
-// bottomLine returns the last line of the screen.
-func bottomLine(s *Session) string {
-	screen := s.Screen()
-	return screen[len(screen)-1]
-}
-
 // waitBottomLine waits until the bottom line of the frame begins with the
 // corner and a hint.
 func waitBottomLine(s *Session, corner, hint string) {
