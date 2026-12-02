@@ -1,0 +1,77 @@
+# Changelog
+
+The newest version first; the lines of a version in the order the changes were made. Each line starts with a mark: `[+]` something new, `[*]` something changed or fixed, `[-]` something removed.
+
+## Unreleased
+
+- [*] The program builds with a current Go release as a Go module; `go install` works from this fork
+- [*] FB2: a book in another encoding than UTF-8 is read in the encoding its first line declares, and the text of every body is read, so the notes follow the book; before, only UTF-8 and only the first body were read
+- [*] The last opened book and its place are restored when the reader is started without a book; before, a place was kept only in the library
+- [*] Library: a book's new progress, a new book and a removed book show in the list at once, not after a restart
+- [*] Library: Backspace works in every terminal, a space can be typed into the filter, Ctrl+U clears the filter, the filter matches the genre, and every column sorts by its own value
+- [*] A missing, unreadable or broken book is reported before the terminal is used; the reader no longer crashes on it
+- [*] A saved place is scaled to the width of the terminal also for a book from the library, not only for the last opened book
+- [*] When the library or the last opened book cannot be saved, the reader says so when it closes; a damaged library record is skipped with a warning instead of stopping the reader
+- [*] A book has one name in the library whatever path it was opened by; in portable mode a book below the program's directory is stored by a relative path
+- [*] Library: the book that is open in the reader cannot be removed; before, its removal was undone when the reader closed
+- [+] `-config-dir DIR` and the environment variable `TERMFB2_CONFIG_DIR` keep the settings, the last opened book and the library in a directory of your choice
+- [*] Windows: the home directory is the one in `USERPROFILE` in every shell; settings and a library below another `HOME` are named once when the reader closes
+- [+] FB2 books packed with gzip are read
+- [*] Started without a terminal, the reader says so and ends with exit code 1 instead of crashing
+- [*] FB2: the text around a footnote link or another tag inside a paragraph stays in its paragraph
+- [*] Library: the line under the table follows the selection, also after a filter, a sort or a removal; the sort mark is kept; Escape in the question about removing a book cancels it
+- [*] A book is in the library from the moment it is opened; the reader and the library show the same percent, and a finished book reaches 100% and is marked Completed
+- [+] Reader: the mouse wheel scrolls three lines
+- [*] A terminal smaller than 27x17 shows a notice instead of cut windows; the reader goes on when the terminal is made larger
+- [*] The colors are the terminal's own unless textColor or backColor set them
+- [+] EPUB books are read (the text only, and not with DRM); a PDF, DjVu or Kindle file is named as what it is instead of being opened
+- [*] Library: the question about removing a book is laid out for the size of the terminal when it is shown, and follows a resize
+- [*] Text like `{{name}}` or `<c:red>` in a book, a title, a path or the filter is shown as it is
+- [*] Library: a list that was scrolled down and then got shorter still shows its rows
+- [*] Windows console: no crash at exit in a very small console; an error fits the line under the library
+- [*] FB2: no stray spaces around a paragraph, no empty lines from tags without text, and nothing from the description in the text of the book
+- [*] FB2: a book is described by its first author and its first genre, and by its own series, not the publisher's
+- [*] Library: if the chosen book cannot be read and the open one could not be saved either, both are told
+- [*] The terminal UI is drawn with Bubble Tea; CLUI and termbox-go are not used any more
+- [*] Japanese, fullwidth and emoji characters and combining marks are shown whole and in their place
+- [*] Windows: the window follows the console also when it is resized several times at once
+- [*] The window commands of CLUI (Ctrl+W, Ctrl+S, Ctrl+P and a second key) are gone
+- [*] A TERM that is not known does not stop the reader any more; only 'dumb' and no TERM do
+- [*] 'bold' or 'bright' in backColor gives the lighter color on every system, not only on Windows
+- [*] Library: pasted text goes into the filter and cannot open a book
+- [*] Library: a button of the question about removing a book is pressed only by a click on the button itself
+- [*] FB2: a book with HTML entities such as `&nbsp;` or `&mdash;` is read to its end; a book of more than 256 MiB, unpacked, is read only up to that size
+- [*] More than one book on the command line is a usage error (exit code 2); before, all but the first were ignored. An option must come before the book
+- [*] Library: the times are saved in UTC and sorted by time; text columns are sorted without regard to letter case, and by the letters of each alphabet rather than by their bytes
+- [*] Library: Added and Completed show a short local date and time (2026-11-30 18:14) that fits the column
+- [*] Linux and macOS: closing the terminal window saves the place in the book
+- [*] Library: a character typed with AltGr goes into the filter also on a terminal that reports keys in Win32 input mode; before, it closed the library there
+- [*] Library: F2 saves the place of the open book first, so its row shows where it is read (Done, and Completed at the end); a long reason in the line under the table is shortened so that the file name stays whole
+- [+] The number of a book in its series is read from FB2 and EPUB and kept in the library (shown as "Foundation #2" in the line under the table); the Sequence column sorts by name and then by number (2 before 10), and the filter matches that text. A book already in the library gets its number the next time it is opened
+- [*] Unknown options, values an option does not take and lines that are not options in termfb2.conf are told about on standard error, with the file and the line, after the reader closes; the reader still starts
+- [*] A comment line in termfb2.conf may be indented with spaces or tabs
+- [+] `-o NAME=VALUE` sets an option of termfb2.conf for one start, over what the file says; it can be given more than once. A bad one is a usage error (exit code 2)
+- [*] Library: records that older versions saved under another spelling of a book's path are renamed to the current form when the library opens, and two records of one book are merged into one (furthest place, earliest Added, any Completed, the series number of either); a saved place no longer turns negative for a book of more than 2^61 lines
+- [*] A new installation keeps termfb2.conf in the system's directory for settings (`~/.config/termfb2`, `%AppData%\termfb2`) and the last opened book and the library in its directory for data (`~/.local/share/termfb2`, `%LocalAppData%\termfb2`; `~/Library/Application Support/termfb2` on macOS for both); an installation that has `~/.rionnag/termfb2` keeps using it for all
+- [*] A termfb2.conf that starts with a byte order mark is read whole; before, its first option was not
+- [*] An option in termfb2.conf with a value it does not take keeps what it was (its default, or an earlier line); before, an on/off option was read as off and a color became the terminal's own
+- [*] The text of a book is never wider than the window: widths are counted in terminal cells, so Russian, Chinese and combining marks are placed right; a paragraph always starts with its indent and is stretched only when justification is on; an empty line is empty; a book that starts with a section has no empty first line
+- [*] The place in the book is saved while reading, at most 30 seconds after a move, so that it is kept when the program is killed or the power goes
+- [*] A damaged book, or one larger than 256 MiB, says so in a line marked `***` where its text ends, and again after the reader closes; the exit code stays 0
+- [*] Library: the Sequence column is wide enough for the series and its number ("Foundation #2"); a long name is cut before the number. A book whose file is gone is marked with "!" before its row number and stays in the list; the line under the table says "[file not found]"
+- [+] F1 shows the keys of the view, and the bottom line of the frame names it ("F1 help  q quit"); in the reader ? and h as well; `termfb2 -h` lists all the keys
+- [+] Reader: q quits; f, b, Ctrl+F and Ctrl+B move a page; g goes to the first line and G to the last page; Ctrl+L draws the screen again
+- [*] Reader: d and u move half a page, as in less and vi (they moved a page); End shows the last page, not the last line alone at the top
+- [*] A book is at its end when its last line is on the screen: the title and the library show 100%, and the book is completed when its place is saved; a book that fits the window is completed once a key has moved or tried to move in it
+- [+] Library: Ctrl+Home and Ctrl+End go to the first and the last row; the wheel moves the selection; F2 closes the library; Left and Right choose the answer of the remove question
+- [*] The usage line names `-o`
+- [*] The question about removing a book shows a title of Chinese or other wide characters whole; with `RUNEWIDTH_EASTASIAN=1` the text of a book is laid out as wide as the screen counts it, not cut at the frame
+
+## 0.7 (2022-09-08)
+
+- [*] Fix compatibility with the latest CLUI library
+- [*] Allow lower windows size (40x20 terminal window works fine)
+
+## 0.6 (2017-07-15)
+
+- [+] First working version
