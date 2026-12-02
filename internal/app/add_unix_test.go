@@ -115,3 +115,54 @@ func TestAddBooksUnreadableDirectory(t *testing.T) {
 		t.Errorf("told %q, want %q", told, want)
 	}
 }
+
+// A book whose file name is not valid UTF-8 is not added, found below a
+// directory or named: the library cannot keep the name as it is, and a
+// record under another name would never be found again, so each run would
+// add one more that does not open. It is told, with the bytes that are not
+// UTF-8 shown as \x and two hex digits, and counted as one that could not
+// be read; the book beside it is added. A file of such a name below the
+// directory that is no book is passed over without a word, as any other.
+//
+// Goes red if such a book is added (a record on every run), passed over
+// without a word, or not counted, if its name is written to the message
+// with the bytes as they are, or if the name is told of a file that is no
+// book.
+func TestAddBooksNameNotUTF8(t *testing.T) {
+	_, home := systemDirs(t)
+	conf := addConf(t, filepath.Join(home, "conf"))
+	books := filepath.Join(home, "books")
+	copySampleBook(t, filepath.Join(books, "a.fb2"))
+	bad := filepath.Join(books, "kniga\xe0\xe1.fb2")
+	content, err := os.ReadFile(sampleBook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, content, 0o644); err != nil {
+		t.Skipf("no file name that is not UTF-8 here: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(books, "notes\xe0.txt"), []byte("Just some notes.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"cannot add " + books + `/kniga\xe0\xe1.fb2: its name is not valid UTF-8, and the library keeps only names that are`}
+
+	for run := 1; run <= 2; run++ {
+		counts, told, err := addAll(t, conf, books)
+		wantCounts := AddedBooks{Added: 1, Unreadable: 1}
+		if run == 2 {
+			wantCounts = AddedBooks{Present: 1, Unreadable: 1}
+		}
+		if err != nil || counts != wantCounts || !reflect.DeepEqual(told, want) {
+			t.Errorf("run %d: counts %+v, told %q, error %v; want %+v, %q", run, counts, told, err, wantCounts, want)
+		}
+	}
+
+	counts, told, err := addAll(t, conf, bad)
+	if err != nil || counts != (AddedBooks{Unreadable: 1}) || !reflect.DeepEqual(told, want) {
+		t.Errorf("named: counts %+v, told %q, error %v; want 1 that could not be read, %q", counts, told, err, want)
+	}
+
+	if records := libraryOf(t, conf); len(records) != 1 || records[0].FilePath != filepath.Join(books, "a.fb2") {
+		t.Errorf("records %+v, want the one of a.fb2", records)
+	}
+}

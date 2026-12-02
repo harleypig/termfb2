@@ -2,9 +2,12 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode/utf8"
 
 	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/db"
@@ -29,8 +32,8 @@ type AddedBooks struct {
 	Present int
 	// Unreadable is the number of files that could not be added: a file
 	// that looked like a book and could not be read, a file named that is
-	// not a book, a directory that could not be read, and a name that does
-	// not exist.
+	// not a book, a file whose name the library cannot keep, a directory
+	// that could not be read, and a name that does not exist.
 	Unreadable int
 	// Missing is the number of names given that do not exist; they are
 	// counted in Unreadable too.
@@ -46,12 +49,45 @@ type AddError struct {
 	Err error
 }
 
+// Error names the file with each byte of its path that is not UTF-8 as
+// \x and two hex digits.
 func (e *AddError) Error() string {
-	return "cannot add " + e.Path + ": " + e.Err.Error()
+	return "cannot add " + shownPath(e.Path) + ": " + e.Err.Error()
 }
 
 func (e *AddError) Unwrap() error {
 	return e.Err
+}
+
+// errNameNotUTF8 is why a file whose stored path is not valid UTF-8 is not
+// added: the library replaces the bytes that are not, so the record would
+// never be found by the name of the file, nor open it.
+//
+// ICEBOX: 2026-12-02 - books whose file name is not valid UTF-8 (Latin-1,
+// CP1251, KOI8-R names, U+FFFD, invalid encoding, mojibake) cannot be
+// kept in the library; -add refuses them rather than store a broken
+// record (issue #162). Revisit when the record store keeps such paths;
+// then drop this check to add them.
+var errNameNotUTF8 = errors.New("its name is not valid UTF-8, and the library keeps only names that are")
+
+// shownPath returns path as it can be shown: as it is, with each byte that
+// is not UTF-8 as \x and two hex digits.
+func shownPath(path string) string {
+	if utf8.ValidString(path) {
+		return path
+	}
+
+	var shown strings.Builder
+	for i := 0; i < len(path); {
+		r, size := utf8.DecodeRuneInString(path[i:])
+		if r == utf8.RuneError && size == 1 {
+			fmt.Fprintf(&shown, `\x%02x`, path[i])
+		} else {
+			shown.WriteString(path[i : i+size])
+		}
+		i += size
+	}
+	return shown.String()
 }
 
 // AddBooks adds the books named by paths, and every book below the
@@ -201,6 +237,10 @@ func (a *adder) addFile(path string, named bool) error {
 	}
 
 	s.file = BookStoredPath(&s.conf, path)
+	if !utf8.ValidString(s.file) {
+		a.unreadable(path, errNameNotUTF8)
+		return nil
+	}
 	if err := s.setBook(book, s.layout(addWidth)); err != nil {
 		a.unreadable(path, err)
 		return nil
