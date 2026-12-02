@@ -46,6 +46,12 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # go vet compiles the tests too: a constant that does not fit a 32-bit
+      # int fails here (#52). In this job, not one of its own, because this
+      # is the required check.
+      - name: Vet for 32 bits
+        run: GOARCH=386 go vet ./...
+
       # pinned, so that a new release of the linter cannot fail a pull request
       # that did not change the code it complains about
       - name: Staticcheck
