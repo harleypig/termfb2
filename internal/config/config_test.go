@@ -554,10 +554,11 @@ func TestInitConfigDetectsOldHomeOnWindows(t *testing.T) {
 	t.Setenv("USERPROFILE", profile)
 	t.Setenv("HOME", oldHome)
 	t.Setenv(ConfigDirEnv, "")
-	// a new installation goes to these, not to the ones of the user who
-	// runs the tests
-	t.Setenv("AppData", filepath.Join(profile, "system", "AppData"))
-	t.Setenv("LocalAppData", filepath.Join(profile, "system", "LocalAppData"))
+	// an installation below USERPROFILE, so that the system's directories
+	// of a new one are not looked at
+	if err := os.MkdirAll(filepath.Join(profile, common.VENDOR, common.APPNAME), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	conf := mustInitConfigIn(t, "")
 
