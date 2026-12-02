@@ -1,0 +1,85 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/harleypig/termfb2/internal/app"
+)
+
+// A book that was read in part says so where its text ends (issue #117): one
+// empty row below its last line, the notice between "***" marks, wrapped to
+// the width of the text, and the marker of the end below it.
+
+const cutNotice = "The book is damaged and its text ends here: XML syntax error on line 7: unexpected EOF"
+
+func TestReaderShowsTheNoticeOfADamagedBook(t *testing.T) {
+	tests := []struct {
+		name       string
+		cols, rows int
+		notice     []string
+	}{
+		{"wide", 80, 24, []string{
+			"*** The book is damaged and its text ends here: XML syntax error on line 7:",
+			"unexpected EOF ***",
+		}},
+		{"narrowest", app.MinTerminalWidth, app.MinTerminalHeight, []string{
+			"*** The book is damaged",
+			"and its text ends here:",
+			"XML syntax error on line",
+			"7: unexpected EOF ***",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := openBook(t, bookOptions{cols: tt.cols, rows: tt.rows, cut: true, paragraphs: []string{"One.", "Two."}})
+			s.press("End")
+
+			last := len(s.lines) - 1
+			if got, want := s.title(), shortTitle(app.ReaderTitle(last, len(s.lines), s.info), tt.cols-2); got != want {
+				t.Errorf("title = %q, want %q: the notice is no line of the book", got, want)
+			}
+
+			want := []string{strings.TrimRight(s.lines[last], " "), ""}
+			want = append(want, tt.notice...)
+			want = append(want, make([]string, endMarkerGap)...)
+			want[len(want)-1] = strings.Repeat(" ", (tt.cols-2-len(endMarker))/2) + endMarker
+			rows := s.text()
+			if strings.Join(rows[:len(want)], "\n") != strings.Join(want, "\n") {
+				t.Errorf("at the end the text is\n%s\nwant\n%s", strings.Join(rows, "\n"), strings.Join(want, "\n"))
+			}
+			for _, row := range rows {
+				if w := ansi.StringWidth(row); w > tt.cols-2 {
+					t.Errorf("the row %q is %d cells, wider than the text", row, w)
+				}
+			}
+		})
+	}
+}
+
+// The notice follows the width of the terminal, and the book keeps its
+// lines (issue #13): the place in it stays.
+func TestReaderNoticeFollowsTheWidth(t *testing.T) {
+	s := openBook(t, bookOptions{cut: true, paragraphs: []string{"One.", "Two."}})
+	s.press("End")
+	s.resize(40, 24)
+
+	rows := s.text()
+	if got := strings.Join(rows[2:5], " "); got != "*** "+cutNotice+" ***" {
+		t.Errorf("the notice at 40 columns is %q", got)
+	}
+	if strings.TrimSpace(rows[0]) != "Two." || s.session.LastFileInfo().Length != len(s.lines) {
+		t.Errorf("after the resize the reader is at %q, %+v", rows[0], s.session.LastFileInfo())
+	}
+}
+
+// A book that was read to its end has no notice.
+func TestReaderWholeBookHasNoNotice(t *testing.T) {
+	s := openBook(t, bookOptions{paragraphs: []string{"One.", "Two."}})
+	s.press("End")
+	if strings.Contains(strings.Join(s.text(), "\n"), noticeMark) {
+		t.Errorf("a whole book shows a notice:\n%s", strings.Join(s.text(), "\n"))
+	}
+	s.wantAt(len(s.lines) - 1)
+}
