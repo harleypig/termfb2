@@ -4,6 +4,7 @@ package termtest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,11 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/db"
+	"golang.org/x/text/cases"
 )
 
 // Helpers for the tests of the library dialog (F2). Every test starts from a
@@ -292,10 +298,18 @@ const (
 	libStatusGone = "[file not found] "
 )
 
+// libPathStatus returns what the line under the table, width cells wide,
+// shows of a text with a path in it: the path without as many of its
+// directories as it takes, as the program shortens it (app.ShortenPaths),
+// and of that as much as the line holds.
+func libPathStatus(text string, width int) string {
+	return cut(app.ShortenPaths(text, width), width)
+}
+
 // The marks the table draws at the right end of the header of a sorted column.
 const (
-	libMarkAscending  = "▼"
-	libMarkDescending = "▲"
+	libMarkAscending  = "▲"
+	libMarkDescending = "▼"
 )
 
 // libraryView is the library dialog as it is on the screen.
@@ -320,7 +334,7 @@ type libraryView struct {
 // The bar, if it is there, is the last character of every line of the
 // table; under the names of the columns it is the track or the mark, where a
 // table without it has its line. The names alone do not tell: the mark of a
-// column sorted in descending order looks like the arrow of the bar.
+// column sorted in ascending order looks like the arrow of the bar.
 func libraryLines(screen []string) []string {
 	if len(screen) < 3 {
 		return nil
@@ -449,12 +463,13 @@ func (s *Session) WaitLibraryTitles(want string) libraryView {
 // want, in this order (see libraryView.Titles), and no others.
 //
 // With a filter, it also takes the books whose path holds the filter, which
-// the program must show too, at any place in the list. The filter looks at
-// the whole path of a book (issue #59), and the path begins with the
-// temporary directory of the system, whose name the test does not choose:
-// the test writes want for the books its words are in, and the name of
-// that directory can hold a filter of a test ("le" is in "harleypig"). Where
-// it does not, this is the exact comparison.
+// the program must show too. The filter looks at the whole path of a book
+// (issue #59), and the path begins with the temporary directory of the
+// system, whose name the test does not choose: the test writes want for the
+// books its words are in, and the name of that directory can hold a filter
+// of a test ("le" is in "harleypig"). Such a book has the place in the list
+// that the order of the library gives it (libraryOrder). Where there is
+// none, this is the exact comparison.
 func (s *Session) LibraryShows(v libraryView, want string) bool {
 	filter := strings.TrimSuffix(strings.TrimPrefix(v.Title, "Book list ["), "]")
 	if filter == "" {
@@ -472,9 +487,11 @@ func (s *Session) LibraryShows(v libraryView, want string) bool {
 	for _, title := range wanted {
 		required[title] = true
 	}
+	// letter case folded fully, as the filter of the program folds it
+	fold := cases.Fold()
 	lib := &library{t: s.t, Dir: s.Dir, ConfDir: s.ConfDir}
 	for _, r := range lib.Records() {
-		if strings.Contains(strings.ToLower(r.FilePath), strings.ToLower(filter)) {
+		if strings.Contains(fold.String(r.FilePath), fold.String(filter)) {
 			// as the Title column shows it, 25 characters wide
 			required[cut(r.Title, 25)] = true
 		}
@@ -490,7 +507,44 @@ func (s *Session) LibraryShows(v libraryView, want string) bool {
 			inOrder = append(inOrder, title)
 		}
 	}
-	return len(shown) == len(required) && strings.Join(inOrder, ", ") == want
+	if len(shown) != len(required) || strings.Join(inOrder, ", ") != want {
+		return false
+	}
+	return len(required) == len(wanted) || v.Titles() == s.libraryOrder(v, filter)
+}
+
+// libraryOrder returns the titles of the books the library shows with this
+// filter, in the order it shows them in, sorted as the header of the view
+// says: read from the records on disk by the library code of the program
+// (db.FileDb). Only the place of a book that LibraryShows cannot know from
+// the words of the test is taken from it.
+func (s *Session) libraryOrder(v libraryView, filter string) string {
+	s.t.Helper()
+	d, err := db.InitDb(s.ConfDir)
+	var skipped *db.SkippedRecordsError
+	if err != nil && !errors.As(err, &skipped) {
+		s.t.Fatal(err)
+	}
+
+	field, asc := common.FIELD_AUTHOR, true
+	for _, name := range v.Header {
+		for _, column := range app.LibraryColumns() {
+			switch name {
+			case column.Title + libMarkAscending:
+				field, asc = column.Field, true
+			case column.Title + libMarkDescending:
+				field, asc = column.Field, false
+			}
+		}
+	}
+	d.SetSortMode(field, asc)
+	d.SetFilter(filter)
+
+	var titles []string
+	for _, b := range d.FilteredBooks() {
+		titles = append(titles, cut(b.Title, 25))
+	}
+	return strings.Join(titles, ", ")
 }
 
 // libraryCellWidths returns how wide each cell of the header of the library
@@ -688,16 +742,4 @@ func startStandardLibrary(t *testing.T, opts Options) (*library, *Session) {
 		t.Fatalf("the library shows %q, want %q", v.Titles(), libraryStandardOrder)
 	}
 	return lib, s
-}
-
-// shownTime returns a saved time as the library shows it: the date and the
-// time to the minute in the local time zone. The program runs on the machine
-// of the test with its zone (TZ is not read on Windows), so this is what it
-// shows. The exact text in a given zone is the test of the app package.
-func shownTime(saved string) string {
-	at, err := time.Parse(time.RFC3339, saved)
-	if err != nil {
-		return "a time that cannot be read: " + saved
-	}
-	return at.Local().Format("2006-01-02 15:04")
 }

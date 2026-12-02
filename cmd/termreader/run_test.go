@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -398,6 +399,8 @@ func TestRunEnd(t *testing.T) {
 	damagedBook := &app.DamagedBookError{FileName: "cut.fb2", Err: errors.New("unexpected EOF")}
 	otherBook := &app.DamagedBookError{FileName: "other.fb2", Err: errors.New("unexpected EOF")}
 	damagedMsg := "termreader: the book cut.fb2 is damaged and its text ends early: unexpected EOF\n"
+	notMoved := &app.TidyLibraryError{Err: errors.New("cannot move the library record of old.fb2 to /books/old.fb2: read-only")}
+	notMovedMsg := "termreader: cannot move the library record of old.fb2 to /books/old.fb2: read-only"
 
 	tests := []struct {
 		name     string
@@ -421,6 +424,12 @@ func TestRunEnd(t *testing.T) {
 		{"damaged book and a save error", app.JoinErrors(damagedBook, saveErr), false, exitError,
 			"termreader: the book cut.fb2 is damaged and its text ends early: unexpected EOF; " +
 				"cannot save the last file: disk full\n", true},
+		// A record left under its old name is told, and is no failure either.
+		{"record left under its old name", notMoved, false, 0, notMovedMsg + "\n", true},
+		{"record left under its old name and a damaged book", app.JoinErrors(notMoved, damagedBook), false, 0,
+			notMovedMsg + "; the book cut.fb2 is damaged and its text ends early: unexpected EOF\n", true},
+		{"record left under its old name and a save error", app.JoinErrors(notMoved, saveErr), false, exitError,
+			notMovedMsg + "; cannot save the last file: disk full\n", true},
 	}
 
 	for _, test := range tests {
@@ -447,6 +456,115 @@ func TestRunEnd(t *testing.T) {
 			}
 			if ui.started != test.startsUI {
 				t.Errorf("UI started = %v, want %v", ui.started, test.startsUI)
+			}
+		})
+	}
+}
+
+// TestRunEnd hands run a made-up error. Here the error is the one the real
+// session makes, as tui.Run makes it (app.JoinErrors of nothing shown and
+// Session.Finish), from a library whose records cannot be written and that
+// holds the record of the book under an old spelling of its name: the
+// record cannot be moved when the library is opened, nor when the book is
+// saved. Left where it was, the book has nothing to save and the run ends
+// with 0 (issue #152, item 6); moved, its place cannot be saved and the run
+// ends with 1.
+//
+// Goes red if a failure to move the record fails the run (exit 1 when the
+// book was left), and if onlyNotices takes a failure to save the place for
+// a notice (exit 0 when it was moved). Only the records are read-only: the
+// file of the last book is written all the same, so no other failure
+// stands in for these.
+func TestRunEndWithTheLibraryReadOnly(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a directory cannot be made read-only here")
+	}
+	for _, test := range []struct {
+		name    string
+		records int
+		move    bool
+		code    int
+	}{
+		{"book left where it was", 1, false, 0},
+		{"book moved", 1, true, exitError},
+		// The two cannot be merged when the library opens, nor one of them
+		// moved when the book is saved: two messages, and no failure in
+		// either (issue #152).
+		{"two records, book left where it was", 2, false, 0},
+		{"two records, book moved", 2, true, exitError},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			book := sampleBook(t, dir)
+			libDir := filepath.Join(confDir, "book.db", "books")
+			ui := func(move bool) func(*cf.Config, *app.Session, *app.Book) error {
+				return func(_ *cf.Config, s *app.Session, b *app.Book) error {
+					view, err := s.Start(b, 60, 10)
+					if err != nil {
+						return err
+					}
+					if move {
+						s.ReaderMoved(view.Position+1, view.Lines)
+					}
+					return app.JoinErrors(nil, s.Finish())
+				}
+			}
+
+			// a first run puts the book into the library under its stored name
+			var out bytes.Buffer
+			if code := run([]string{"-config-dir", confDir, book}, &out, ui(false)); code != 0 {
+				t.Fatalf("first run: exit code %d, standard error %q", code, out.String())
+			}
+			records, err := filepath.Glob(filepath.Join(libDir, "*.json"))
+			if err != nil || len(records) != 1 {
+				t.Fatalf("records after the first run: %v, %v; want one", records, err)
+			}
+			data, err := os.ReadFile(records[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rec map[string]any
+			if err := json.Unmarshal(data, &rec); err != nil {
+				t.Fatal(err)
+			}
+			stored, _ := rec["FilePath"].(string)
+			if stored == "" {
+				t.Fatalf("the record has no FilePath: %s", data)
+			}
+			// the same file under a name an earlier version could have saved
+			rec["FilePath"] = filepath.Dir(stored) + string(filepath.Separator) + "." +
+				string(filepath.Separator) + filepath.Base(stored)
+			if data, err = json.Marshal(rec); err != nil {
+				t.Fatal(err)
+			}
+			testsupport.WriteFile(t, records[0], data)
+			if test.records == 2 {
+				// a second record of the file under another such name
+				rec["Id"] = "second-record"
+				rec["FilePath"] = filepath.Dir(stored) + string(filepath.Separator) + "." +
+					string(filepath.Separator) + "." + string(filepath.Separator) + filepath.Base(stored)
+				if data, err = json.Marshal(rec); err != nil {
+					t.Fatal(err)
+				}
+				testsupport.WriteFile(t, filepath.Join(libDir, "second-record.json"), data)
+			}
+
+			if err := os.Chmod(libDir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(libDir, 0o755) })
+
+			out.Reset()
+			code := run([]string{"-config-dir", confDir, book}, &out, ui(test.move))
+			if code != test.code {
+				t.Errorf("exit code = %d, want %d; standard error %q", code, test.code, out.String())
+			}
+			if !strings.Contains(out.String(), "cannot move the library record of") {
+				t.Errorf("standard error = %q, want the record that was not moved told", out.String())
+			}
+			if test.records == 2 && !strings.Contains(out.String(), "cannot merge the library records of") {
+				t.Errorf("standard error = %q, want the records that were not merged told", out.String())
 			}
 		})
 	}

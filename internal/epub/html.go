@@ -407,8 +407,7 @@ func (c *converter) text(s string) {
 			} else {
 				c.blank = true
 			}
-		case r < ' ' || (r >= 0x7f && r < 0xa0) || r == 0xad || r == 0x200b || r == 0xfeff:
-			// control characters, soft hyphen, zero-width space, byte order mark
+		case fb2text.Invisible(r):
 		default:
 			c.put(r)
 		}

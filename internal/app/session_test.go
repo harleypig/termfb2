@@ -21,18 +21,6 @@ import (
 // user does. The steps the calls are made of are tested where they are
 // (logic_test.go, book_test.go, bookpath_test.go).
 
-// sessionIn begins a session whose files are in dir, with the library on or
-// off. The library is not opened.
-func sessionIn(t *testing.T, dir string, useDb bool) *Session {
-	t.Helper()
-	conf, err := cf.InitConfigIn(dir)
-	if err != nil {
-		t.Fatalf("InitConfigIn: %v", err)
-	}
-	conf.UseDb = useDb
-	return NewSession(conf)
-}
-
 // A session shows the times of the library in the local time zone of the
 // machine.
 func TestNewSessionShowsLocalTimes(t *testing.T) {
@@ -103,50 +91,6 @@ func TestOpenLibraryReportsDamagedLibrary(t *testing.T) {
 	if err := s.OpenLibrary(); err != nil || s.library != nil {
 		t.Errorf("library off: error %v, library %v; want neither", err, s.library)
 	}
-}
-
-// startSession does what main and the display do to show a book: it begins
-// a session in confDir, chooses the book (argFile, or the last opened one),
-// reads it, opens the library if it is on, and starts in a reader that is 60
-// characters wide.
-func startSession(t *testing.T, confDir, argFile string, useDb bool) (*Session, BookView) {
-	t.Helper()
-	s := sessionIn(t, confDir, useDb)
-	book, err := ReadBook(s.ChooseBook(argFile))
-	if err != nil {
-		t.Fatalf("ReadBook: %v", err)
-	}
-	if err := s.OpenLibrary(); err != nil {
-		t.Fatalf("OpenLibrary: %v", err)
-	}
-	view, err := s.Start(book, 60, 0)
-	if err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	return s, view
-}
-
-// twoBooks puts two copies of the sample book into a new directory and
-// returns their names.
-func twoBooks(t *testing.T) (first, second string) {
-	t.Helper()
-	dir := t.TempDir()
-	first, second = filepath.Join(dir, "first.fb2"), filepath.Join(dir, "second.fb2")
-	copySampleBook(t, first)
-	copySampleBook(t, second)
-	return first, second
-}
-
-// rowOf returns the row of the list of the library that shows a book.
-func rowOf(t *testing.T, s *Session, filePath string) int {
-	t.Helper()
-	for row, b := range s.library.FilteredBooks() {
-		if b.FilePath == filePath {
-			return row
-		}
-	}
-	t.Fatalf("%s is not in the list of the library", filePath)
-	return -1
 }
 
 // A start shows the book from its first line, puts it into the library at

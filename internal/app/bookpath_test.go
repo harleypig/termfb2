@@ -7,36 +7,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"strings"
 	"testing"
 
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/db"
 )
-
-// rawPath joins path elements with the separator of the operating system
-// and, unlike filepath.Join, does not clean the result: "." and ".."
-// elements stay in it.
-func rawPath(elem ...string) string {
-	return strings.Join(elem, string(filepath.Separator))
-}
-
-// copySampleBook copies the sample book to the given path, creating the
-// directories on the way.
-func copySampleBook(t *testing.T, to string) {
-	t.Helper()
-	content, err := os.ReadFile(sampleBook)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(to, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestBookOpenPath(t *testing.T) {
 	binPath := t.TempDir()
@@ -317,13 +293,16 @@ func TestLibraryRecord(t *testing.T) {
 	})
 
 	// A record that cannot be moved keeps its old key, which is returned
-	// with the error, so the progress is saved in it.
+	// with the error, so the progress is saved in it. The error is a
+	// *TidyLibraryError, no failure of the run, as when the library opens.
 	t.Run("record cannot be moved", func(t *testing.T) {
 		moveErr := errors.New("library is read-only")
 		db := &fakeDb{books: library, mergeErr: moveErr}
 		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
-		if key, err := s.libraryRecordKey("relative.fb2"); key != "relative.fb2" || !errors.Is(err, moveErr) {
-			t.Errorf("libraryRecordKey = %q, %v; want the old key and %v", key, err, moveErr)
+		key, err := s.libraryRecordKey("relative.fb2")
+		var tidy *TidyLibraryError
+		if key != "relative.fb2" || !errors.Is(err, moveErr) || !errors.As(err, &tidy) {
+			t.Errorf("libraryRecordKey = %q, %v; want the old key and %v as a *TidyLibraryError", key, err, moveErr)
 		}
 	})
 }
@@ -832,8 +811,26 @@ func TestTidyLibrary(t *testing.T) {
 		mergeErr := errors.New("library is read-only")
 		db := &fakeDb{books: library, mergeErr: mergeErr}
 		s := &Session{conf: cf.Config{BinPath: binPath}, library: db}
-		if err := s.tidyLibrary(); !errors.Is(err, mergeErr) || len(db.merged) != 3 {
+		err := s.tidyLibrary()
+		if !errors.Is(err, mergeErr) || len(db.merged) != 3 {
 			t.Errorf("tidyLibrary: %v after %d merges; want %v after 3", err, len(db.merged), mergeErr)
+		}
+		// each failure is one that does not fail the run, the record kept
+		// under its old name: with the failure to save the book the same
+		// failure of the record of the book is told once (JoinErrors). The
+		// three failures here have one message, which is told once.
+		parts := []error{err}
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			parts = joined.Unwrap()
+		}
+		for _, part := range parts {
+			var tidy *TidyLibraryError
+			if !errors.As(part, &tidy) {
+				t.Errorf("a failure of tidyLibrary is %T, want a *TidyLibraryError", part)
+			}
+		}
+		if again := JoinErrors(err, errors.Unwrap(parts[0])); again.Error() != err.Error() {
+			t.Errorf("joined with one of its parts the error is %q, want %q", again, err)
 		}
 	})
 }

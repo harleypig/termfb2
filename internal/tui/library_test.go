@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The whole screen of the library in a terminal of 60x17: the frame with the
@@ -117,20 +118,21 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	// Foundation's time was saved with an offset; it shows as the same time
 	// saved in UTC would.
 	s.press("Right", "Right", "Right", "Right", "Right")
-	added := shownTime(t, "2023-03-03T10:00:00Z")
+	added := testsupport.ShownTime("2023-03-03T10:00:00Z")
 	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence Genre Added" {
 		t.Errorf("with Added selected the columns are %q", got)
 	}
 	s.wantSelected("1", added, added)
 
 	s.press("Down", "Right")
-	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != shownTime(t, "2020-06-06T10:00:00Z") {
+	if got := strings.Join(s.header(), " "); got != "# Done Sequence Genre Added Completed FilePath" || s.status() != testsupport.ShownTime("2020-06-06T10:00:00Z") {
 		t.Errorf("with Completed selected the columns are %q and the line is %q", got, s.status())
 	}
 	s.checkLaidOutFrame()
 
-	// the name of the file, or as much of it as the 78 cells of the line
-	// hold: the directory of a test has a long name on some systems
+	// the path of the file, without as many of its directories as it takes
+	// for the 78 cells of the line: the directory of a test has a long name
+	// on some systems
 	s.press("Right")
 	file := s.file("zzz.fb2")
 	if got := strings.Join(s.header(), " "); got != "# FilePath" || s.status() != s.underTable(file) {
@@ -154,6 +156,53 @@ func TestLibraryColumnsThatDoNotFit(t *testing.T) {
 	s.press("Home")
 	if got := strings.Join(s.header(), " "); got != first {
 		t.Errorf("after Home the columns are %q", got)
+	}
+}
+
+// A column the arrows select is on the screen in full: the lines between
+// the columns count for the room they take. In 51 columns the table has 47
+// cells for its columns: Author and Title with the line after each leave 4
+// for Done, which is 5 wide, so the table moves by one column.
+func TestLibrarySelectedColumnInFull(t *testing.T) {
+	o := standardLibrary()
+	o.cols, o.rows = 51, 24
+	s := openLibrary(t, o)
+	s.press("Right", "Right")
+	if got := strings.Join(s.header(), " "); got != "# Title Done Sequence" {
+		t.Errorf("with Done selected in 51 columns the names are %q", got)
+	}
+	s.wantSelected("1", "50%", "50%")
+	s.checkLaidOutFrame()
+
+	// and back to the first column, the table with it
+	s.press("Left", "Left")
+	if got := strings.Join(s.header(), " "); !strings.HasPrefix(got, "# Author Title") {
+		t.Errorf("with Author selected again the names are %q", got)
+	}
+}
+
+// A path that is longer than the line under the table keeps the name of its
+// file there: its directories are left out from the front, as many as it
+// takes, the mark of a book whose file is gone staying in front of it.
+func TestLibraryLongPathKeepsTheName(t *testing.T) {
+	deep := strings.Repeat("a-directory-with-a-long-name/", 4) + "the-name-of-the-book.fb2"
+	o := bookOptions{
+		records: []common.BookRecord{
+			{FilePath: filepath.FromSlash(deep), FirstName: "Ann", LastName: "Aaberg", Title: "Deep"},
+			{FilePath: "book.fb2", FirstName: "Jane", LastName: "Doe", Title: "The Long Sample"},
+		},
+		gone: []string{filepath.FromSlash(deep)},
+	}
+	s := openLibrary(t, o)
+	s.press("End")
+
+	sep := string(filepath.Separator)
+	got := s.status()
+	if !strings.HasPrefix(got, app.GoneStatus+"..."+sep) || !strings.HasSuffix(got, sep+"the-name-of-the-book.fb2") {
+		t.Errorf("the line under the table is %q, want the mark, %q and the name of the file", got, "..."+sep)
+	}
+	if width := s.display.cells.StringWidth(got); width > s.display.statusWidth() {
+		t.Errorf("the line under the table is %d cells wide, more than its %d", width, s.display.statusWidth())
 	}
 }
 
@@ -270,7 +319,8 @@ func TestLibraryFilter(t *testing.T) {
 
 // F4 sorts by the selected column: ascending, the second time descending,
 // the third time back to the order without sorting. The name of the column
-// shows the direction, and the selected row has the book that is in it now.
+// shows the direction, ▲ for ascending and ▼ for descending as most programs
+// draw it, and the selected row has the book that is in it now.
 func TestLibrarySort(t *testing.T) {
 	s := openLibrary(t, standardLibrary())
 	marks := func() string {
@@ -285,8 +335,8 @@ func TestLibrarySort(t *testing.T) {
 
 	s.press("Right")
 	for i, step := range []struct{ key, mark, titles string }{
-		{"F4", "Title" + markAscending, "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
-		{"F4", "Title" + markDescending, "War and Peace, Villette, Foundation, Bleak House, Anna Karenina"},
+		{"F4", "Title▲", "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
+		{"F4", "Title▼", "War and Peace, Villette, Foundation, Bleak House, Anna Karenina"},
 		{"F4", "", standardOrder},
 		{"F4", "Title" + markAscending, "Anna Karenina, Bleak House, Foundation, Villette, War and Peace"},
 	} {
@@ -824,7 +874,11 @@ func TestLibraryWideEnoughShowsTheFirstColumn(t *testing.T) {
 	if got := strings.Join(s.header(), " "); got != want {
 		t.Errorf("in 230 columns the names of the columns are %q, want %q", got, want)
 	}
-	s.wantSelected("1", s.file("book.fb2"), s.file("book.fb2"))
+	// the cell holds as much of the path as its column is wide: the
+	// temporary directory of a test has a long name on some systems (macOS)
+	file := s.file("book.fb2")
+	cell, _ := cut(file, libraryColumns[len(libraryColumns)-1].Width, s.display.cells)
+	s.wantSelected("1", cell, s.underTable(file))
 }
 
 // The table shows as many rows as the terminal has room for, and keeps the

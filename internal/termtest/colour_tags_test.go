@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Text that is shaped like a colour tag (issue #93).
@@ -384,26 +385,6 @@ func newTagLibrary(t *testing.T) *tagLibrary {
 	}
 }
 
-// tagGoneMark and tagGoneStatus are what the table shows of the second book
-// of newTagLibrary, whose file is gone (#37): the mark in front of the number
-// of its row, and what the bottom line puts in front of the text of a cell.
-// On Windows its path has a name the system does not take, which is not a
-// file that does not exist: the program marks only a file that the system
-// says does not exist, so that row has no mark there.
-func tagGoneMark() string {
-	if onWindows {
-		return ""
-	}
-	return libMarkGone
-}
-
-func tagGoneStatus() string {
-	if onWindows {
-		return ""
-	}
-	return libStatusGone
-}
-
 // The titles of the library of newTagLibrary as a table that is wide enough
 // shows them, in its order.
 func tagLibraryTitles() string {
@@ -431,8 +412,10 @@ func TestColourTagsInTheLibraryTable(t *testing.T) {
 	for i, want := range [][]string{
 		// the open book fits the window: 100%, as in its title (issue #112)
 		{"1", tagOpenAuthor, cut(tagOpenTitle, 25), "100%", tagOpenSequenceShown, tagOpenGenre},
-		// the books of rows 2 and 3 have no file (see tagGoneMark)
-		{tagGoneMark() + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
+		// the books of rows 2 and 3 have no file; on Windows the name of
+		// the file of row 2 is one the system rejects, which is gone too
+		// (#152)
+		{libMarkGone + "2", cut(tagGoneAuthor, 16), cut(tagGoneTitle, 25), "1%", tagGoneSequence, tagGoneGenre},
 		{libMarkGone + "3", "Long, Bob", cut(tagLongTitle, 25), "1%", "", "prose"},
 		{"4", "Plain, Carl", "Plain", "1%", "", "prose"},
 	} {
@@ -511,10 +494,10 @@ func (lib *tagLibrary) tableProblem(screen []string, added string) string {
 	const colDone, colSequence = 2, 3
 	names := []string{"Author", "Title", "Done", "Sequence", "Genre", "Added", "Completed", "FilePath"}
 	records := [][]string{
-		{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, shownTime(added), "", lib.Open},
-		{tagGoneAuthor, tagGoneTitle, "1%", tagGoneSequence, tagGoneGenre, shownTime("2020-01-01T00:00:00Z"), "", lib.Gone},
-		{"Long, Bob", tagLongTitle, "1%", "", "prose", shownTime("2020-01-01T00:00:00Z"), "", lib.Path("long.fb2")},
-		{"Plain, Carl", "Plain", "1%", "", "prose", shownTime("2020-01-01T00:00:00Z"), "", lib.Path("plain.fb2")},
+		{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, testsupport.ShownTime(added), "", lib.Open},
+		{tagGoneAuthor, tagGoneTitle, "1%", tagGoneSequence, tagGoneGenre, testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Gone},
+		{"Long, Bob", tagLongTitle, "1%", "", "prose", testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Path("long.fb2")},
+		{"Plain, Carl", "Plain", "1%", "", "prose", testsupport.ShownTime("2020-01-01T00:00:00Z"), "", lib.Path("plain.fb2")},
 	}
 
 	text := libraryLines(screen)
@@ -581,7 +564,7 @@ func TestColourTagsInAScrolledLibraryTable(t *testing.T) {
 	if added == "" {
 		t.Fatal("the book that is open has no record")
 	}
-	selected := []string{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, shownTime(added), "", lib.Open}
+	selected := []string{tagOpenAuthor, tagOpenTitle, "100%", tagOpenSequenceShown, tagOpenGenre, testsupport.ShownTime(added), "", lib.Open}
 
 	col := 0
 	check := func(cols int) {
@@ -594,7 +577,9 @@ func TestColourTagsInAScrolledLibraryTable(t *testing.T) {
 			switch {
 			case !ok:
 				problem = "the library is not on the screen"
-			case v.Status != strings.TrimSpace(cut(selected[col], cols-2)):
+			case col == len(selected)-1 && v.Status != libPathStatus(selected[col], cols-2):
+				problem = fmt.Sprintf("the bottom line is %q, want the path of the first row", v.Status)
+			case col < len(selected)-1 && v.Status != strings.TrimSpace(cut(selected[col], cols-2)):
 				problem = fmt.Sprintf("the bottom line is %q, want the text of column %d of the first row", v.Status, col+1)
 			default:
 				problem = lib.tableProblem(screen, added)
@@ -690,7 +675,7 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	status(tagOpenTitle)
 	// the books of the next two rows have no file
 	s.Press("Down")
-	status(tagGoneStatus() + tagGoneTitle)
+	status(libStatusGone + tagGoneTitle)
 
 	// a text that is wider than the line
 	s.Press("Down")
@@ -701,17 +686,18 @@ func TestColourTagsInTheLibraryBottomLine(t *testing.T) {
 	}
 
 	s.Press("Up", "Left")
-	status(tagGoneStatus() + tagGoneAuthor)
+	status(libStatusGone + tagGoneAuthor)
 	s.Press("Right", "Right", "Right")
-	status(tagGoneStatus() + tagGoneSequence)
+	status(libStatusGone + tagGoneSequence)
 	s.Press("Right")
-	status(tagGoneStatus() + tagGoneGenre)
-	// a path is as long as the temporary directory makes it: the line holds
-	// 78 characters of it
+	status(libStatusGone + tagGoneGenre)
+	// a path is as long as the temporary directory makes it: the line
+	// leaves out as many of its directories as it takes for its 78
+	// characters
 	s.Press("Right", "Right", "Right")
-	status(cut(tagGoneStatus()+lib.Gone, 78))
+	status(libPathStatus(libStatusGone+lib.Gone, 78))
 	s.Press("Up")
-	status(cut(lib.Open, 78))
+	status(libPathStatus(lib.Open, 78))
 
 	s.LibraryQuit()
 }

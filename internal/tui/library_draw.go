@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // How the library is drawn: the table, cell for cell, and the line under it.
@@ -20,8 +21,8 @@ const (
 
 	// the mark of the order after the name of the column the list is sorted
 	// by
-	markAscending  = "▼"
-	markDescending = "▲"
+	markAscending  = "▲"
+	markDescending = "▼"
 
 	// a scroll bar: its track, the mark of the selected item, and the arrows
 	// at the ends of the bar of the rows and of the bar of the columns
@@ -190,8 +191,14 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 		screen.set(x+t.width-1, y+t.height-1, " ", 1, lookTerminal)
 	}
 
-	// the line under the table: as much of its text as it holds
-	screen.text(x, d.height-2, d.statusWidth(), plain(l.status), lookTerminal)
+	// the line under the table: as much of its text as it holds. A path
+	// keeps the name of its file: its directories are left out from the
+	// front as far as it takes.
+	status := plain(l.status)
+	if l.col >= 0 && libraryColumns[l.col].Field == common.FIELD_FILEPATH {
+		status = app.ShortenPaths(status, d.statusWidth())
+	}
+	screen.text(x, d.height-2, d.statusWidth(), status, lookTerminal)
 }
 
 // drawColumnLine draws the line between two columns of the table in column x

@@ -3,6 +3,7 @@
 package termtest
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -241,4 +242,67 @@ func TestLibraryBottomLineAfterTheListChanges(t *testing.T) {
 		s.WaitLibrarySelected("2", "Bleak House")
 		s.WaitLibraryStatus("Bleak House")
 	})
+}
+
+// LibraryShows holds a book that the filter finds through its path to the
+// place the order of the library gives it, not to any place: here Beta,
+// whose file name holds the filter, comes before Gamma, by its author. The
+// program is not started; the views are made up.
+func TestLibraryShowsPlacesBooksFoundThroughTheirPath(t *testing.T) {
+	lib := newLibrary(t,
+		libBook{File: "alpha.fb2", First: "A", Last: "Aaa", Title: "Alpha"},
+		libBook{File: "zq-beta.fb2", First: "B", Last: "Bbb", Title: "Beta"},
+		libBook{File: "gamma.fb2", First: "C", Last: "Ccc", Title: "Gamma zq"},
+	)
+	s := &Session{t: t, Dir: lib.Dir, ConfDir: lib.ConfDir}
+	view := func(titles ...string) libraryView {
+		v := libraryView{Title: "Book list [zq]", Header: []string{"#", "Author", "Title"}}
+		for i, title := range titles {
+			v.Rows = append(v.Rows, []string{fmt.Sprint(i + 1), "", title})
+		}
+		return v
+	}
+
+	if !s.LibraryShows(view("Beta", "Gamma zq"), "Gamma zq") {
+		t.Error("the books in the order of the library are not taken")
+	}
+	if s.LibraryShows(view("Gamma zq", "Beta"), "Gamma zq") {
+		t.Error("a book found through its path is taken at the wrong place")
+	}
+	if s.LibraryShows(view("Gamma zq"), "Gamma zq") {
+		t.Error("a list without the book found through its path is taken")
+	}
+	// sorted by title, descending
+	v := view("Gamma zq", "Beta")
+	v.Header[2] = "Title" + libMarkDescending
+	if !s.LibraryShows(v, "Gamma zq") {
+		t.Error("the books in the order of the sorted library are not taken")
+	}
+}
+
+// LibraryShows finds the books whose path holds the filter as the program
+// does, with letter case folded fully (issue #152, item 9): the filter
+// STRASS is in the file name straße.fb2, so the program shows Alpha, which
+// no word of the test names. Goes red if the helper only lowers the case
+// (strings.ToLower keeps ß, so "straße" does not hold "strass"): it would
+// then take Alpha for a book that must not be shown. The program is not
+// started; the view is made up.
+func TestLibraryShowsFoldsCaseAsTheFilterDoes(t *testing.T) {
+	lib := newLibrary(t,
+		libBook{File: "straße.fb2", First: "A", Last: "Aaa", Title: "Alpha"},
+		libBook{File: "beta.fb2", First: "B", Last: "Bbb", Title: "Beta"},
+	)
+	s := &Session{t: t, Dir: lib.Dir, ConfDir: lib.ConfDir}
+	v := libraryView{
+		Title:  "Book list [STRASS]",
+		Header: []string{"#", "Author", "Title"},
+		Rows:   [][]string{{"1", "", "Alpha"}},
+	}
+	if !s.LibraryShows(v, "") {
+		t.Error("a book whose path holds the filter with its case folded is not taken")
+	}
+	v.Rows = append(v.Rows, []string{"2", "", "Beta"})
+	if s.LibraryShows(v, "") {
+		t.Error("a book that the filter does not find is taken")
+	}
 }

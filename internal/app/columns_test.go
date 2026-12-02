@@ -141,6 +141,24 @@ func TestLibraryTimeColumns(t *testing.T) {
 	}
 }
 
+// No zone is the local one: a Session that is a zero value has none, and
+// shows the times as NewSession does.
+func TestLibraryTimeColumnsWithoutZone(t *testing.T) {
+	const saved = "2026-11-30T18:14:45Z"
+	want := shortTime(saved, time.Local)
+	if got := shortTime(saved, nil); got != want {
+		t.Errorf("shortTime(%q, nil) = %q, want %q as in the local zone", saved, got, want)
+	}
+	s := &Session{library: &fakeDb{books: []common.BookRecord{{Title: "A", Added: saved}}}}
+	for col, column := range LibraryColumns() {
+		if column.Field == common.FIELD_ADDED {
+			if got, _ := s.LibraryCell(0, col); got != want {
+				t.Errorf("a zero Session shows %q in Added, want %q", got, want)
+			}
+		}
+	}
+}
+
 // The Sequence column shows the number of the book in its series after the
 // name, as the book gives it, and the name alone if there is no number
 // (#36).

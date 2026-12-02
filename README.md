@@ -84,8 +84,8 @@ Reader:
   Page Down, Space, f, Ctrl+F
                           one page down
   Page Up, b, Ctrl+B      one page up
-  d                       half a page down
-  u                       half a page up
+  d, Ctrl+D               half a page down
+  u, Ctrl+U               half a page up
   Home, g                 the first line
   End, G                  the last page
   F2                      open the library
@@ -137,7 +137,7 @@ A few things the list does not say:
 * Ctrl+Q has to be pressed twice. Any other key after the first Ctrl+Q takes it back; Escape takes it back and does nothing else
 * A key pressed with Alt counts as Escape followed by that key. A character typed with AltGr is typed as it is
 * F2 saves the place in the book to the library before the library is shown, so the book's row shows how much is read, and the book is marked completed if its last line is on the screen (a book that fits the window only once a key has moved, or tried to move, in it)
-* F4 sorts every column by its own value: Sequence by the name of the series and then by the number of the book in it (2 before 10), FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. A marker in the column header shows the order. If sorting is off, the default order is used: by author, title and sequence
+* F4 sorts every column by its own value: Sequence by the name of the series and then by the number of the book in it (2 before 10), FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. A marker in the column header shows the order: ▲ for ascending, ▼ for descending. If sorting is off, the default order is used: by author, title and sequence
 * Pasted text goes into the filter of the library as well
 * Delete removes only the information about the book from the library; the file itself is not deleted. The book that is open in the reader cannot be removed. In the question, **Cancel** is chosen at first
 * In the library a click on a scroll bar moves the selection. A scroll bar is shown only while there is something to scroll: the one at the right while some books have no row on the screen, the one at the bottom while some columns are not on the screen in full

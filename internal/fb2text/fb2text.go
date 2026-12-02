@@ -65,10 +65,13 @@ type BookInfo struct {
 // so it is as large as the largest EPUB book. A variable for the tests.
 var maxBookSize int64 = 256 << 20
 
-var errTooLarge = errors.New("it is too large")
+// ErrTooLarge is the cause, inside a *DamagedError, of a book that is larger
+// than the parsers read (maxBookSize here, and the limits of the EPUB
+// reader, which returns it too): the text up to the limit is returned.
+var ErrTooLarge = errors.New("it is too large")
 
 // limitedReader reads from r until more than left bytes would have been
-// read, and then returns errTooLarge in place of the bytes past the limit.
+// read, and then returns ErrTooLarge in place of the bytes past the limit.
 type limitedReader struct {
 	r    io.Reader
 	left int64
@@ -82,7 +85,7 @@ func (l *limitedReader) Read(p []byte) (int, error) {
 	}
 	n, err := l.r.Read(p)
 	if int64(n) > l.left {
-		return int(l.left), errTooLarge
+		return int(l.left), ErrTooLarge
 	}
 	l.left -= int64(n)
 	return n, err
@@ -248,9 +251,20 @@ func isInside(path []string, sectionName string) bool {
 // an empty line when the tool that made it does not use <empty-line>.
 const noBreakSpace = " "
 
+// Invisible tells whether a character is left out of the text of a book:
+// a control character (C0 and C1, and DEL), the soft hyphen, the zero-width
+// space and the byte order mark. This parser and the EPUB reader leave out
+// the same ones, so the same text is laid out alike from both formats. The
+// white space among the control characters is turned into spaces before
+// this is asked.
+func Invisible(r rune) bool {
+	return r < ' ' || (r >= 0x7f && r < 0xa0) || r == 0xad || r == 0x200b || r == 0xfeff
+}
+
 // squeezeSpaces turns line breaks and tabs into spaces and every run of
-// spaces into a single one. These four characters are all the white space
-// XML knows, and all that is white space to the parser.
+// spaces into a single one, and leaves out the characters that are
+// Invisible. The four white space characters are all the white space XML
+// knows, and all that is white space to the parser.
 func squeezeSpaces(s string) string {
 	var out strings.Builder
 	out.Grow(len(s))
@@ -259,6 +273,9 @@ func squeezeSpaces(s string) string {
 	for _, c := range s {
 		if c == '\n' || c == '\r' || c == '\t' {
 			c = ' '
+		}
+		if Invisible(c) {
+			continue
 		}
 		if c == ' ' {
 			if afterSpace {
@@ -276,8 +293,10 @@ func squeezeSpaces(s string) string {
 
 // lineBuilder collects the line that is being read.
 type lineBuilder struct {
-	kind     LineKind
-	text     string
+	kind LineKind
+	// text grows by appending: a paragraph of many pieces costs no more
+	// than their length (BenchmarkParseLongParagraph)
+	text     []byte
 	emphasis []Span
 
 	// How many emphasis tags are open, and where in the text the outermost
@@ -295,10 +314,10 @@ func (b *lineBuilder) add(s string) {
 	// A line does not begin with a space. And one space is enough where two
 	// pieces of text meet, whatever tags stand between them: an image, the
 	// beginning or the end of emphasis.
-	if b.text == "" || strings.HasSuffix(b.text, " ") {
+	if len(b.text) == 0 || b.text[len(b.text)-1] == ' ' {
 		s = strings.TrimPrefix(s, " ")
 	}
-	b.text += s
+	b.text = append(b.text, s...)
 }
 
 // space adds the white space that is all there is between two tags: one
@@ -306,17 +325,17 @@ func (b *lineBuilder) add(s string) {
 // of a line it is nothing, and at its end it is taken back, as any space
 // is, see content.
 func (b *lineBuilder) space() {
-	if b.text == "" || strings.HasSuffix(b.text, " ") {
+	if len(b.text) == 0 || b.text[len(b.text)-1] == ' ' {
 		return
 	}
-	b.text += " "
+	b.text = append(b.text, ' ')
 }
 
 // content returns the text of the line as it is now: without the space at
 // its end, which is a part of the line only if more text follows. There is
 // one at most, and none at the beginning, see add.
 func (b *lineBuilder) content() string {
-	return strings.TrimSuffix(b.text, " ")
+	return string(bytes.TrimSuffix(b.text, []byte(" ")))
 }
 
 func (b *lineBuilder) emphasisOn() {

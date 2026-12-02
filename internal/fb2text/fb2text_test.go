@@ -241,6 +241,26 @@ func checkLines(t *testing.T, body string, want ...string) {
 	}
 }
 
+// Soft hyphens, zero-width spaces, C1 control characters and the byte order
+// mark are left out of the text, as the EPUB reader leaves them out
+// (Invisible); a space on both sides of one is one space.
+func TestParseBookInvisibleCharacters(t *testing.T) {
+	checkLines(t, "<section><p>soft&#173;hy&#xAD;phen, zero&#8203;width, c1&#x85;&#x9F;end, bom&#xFEFF;end, del&#x7F;end</p></section>",
+		"{{section}}", "softhyphen, zerowidth, c1end, bomend, delend")
+	checkLines(t, "<section><p>one &#8203; space</p></section>", "{{section}}", "one space")
+	checkLines(t, "<section><p>&#173;&#8203;</p><p>Next.</p></section>", "{{section}}", "Next.")
+	for _, r := range "\u00ad\u200b\ufeff\u0085\u007f\u0001" {
+		if !Invisible(r) {
+			t.Errorf("Invisible(%U) = false", r)
+		}
+	}
+	for _, r := range "a \u00a0\u00e9\u2014" {
+		if Invisible(r) {
+			t.Errorf("Invisible(%U) = true", r)
+		}
+	}
+}
+
 // A tag inside a line of text does not break the paragraph it is in: the
 // text before it stays, its own text is in its place, the text after it
 // follows (#61).
@@ -793,7 +813,7 @@ func TestParseBookSizeLimit(t *testing.T) {
 			setMaxBookSize(t, int64(strings.Index(book, "Last paragraph")))
 			info, lines, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true)
 			var damaged *DamagedError
-			if !errors.As(err, &damaged) || !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: it is too large" {
+			if !errors.As(err, &damaged) || !errors.Is(err, ErrTooLarge) || err.Error() != "the book is damaged: it is too large" {
 				t.Fatalf("error = %v, want a DamagedError for a book that is too large", err)
 			}
 			if info != bookInfo {
@@ -813,7 +833,7 @@ func TestParseBookSizeLimit(t *testing.T) {
 
 		t.Run(p.name+", one byte more", func(t *testing.T) {
 			setMaxBookSize(t, int64(len(book)-1))
-			if _, _, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true); !errors.Is(err, errTooLarge) {
+			if _, _, err := ParseBook(testsupport.TempFile(t, p.file, p.pack(book)), true); !errors.Is(err, ErrTooLarge) {
 				t.Errorf("error = %v, want one for a book that is too large", err)
 			}
 		})

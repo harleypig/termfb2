@@ -157,9 +157,8 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	showOldHomeNotice(stderr, conf)
 	if err != nil {
 		code := reportError(stderr, err)
-		if onlyDamagedBooks(err) {
-			// the book was shown: the message is for the reader, not a
-			// failure (issue #117)
+		if onlyNotices(err) {
+			// the message is for the reader, not a failure
 			return 0
 		}
 		return code
@@ -167,16 +166,19 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	return 0
 }
 
-// onlyDamagedBooks tells whether every part of an error of the UI says that
-// a book was shown in part only (*app.DamagedBookError), which is no failure.
-func onlyDamagedBooks(err error) bool {
+// onlyNotices tells whether every part of an error of the UI is no failure:
+// a book that was shown in part only (*app.DamagedBookError, issue #117), or
+// a record of the library that was left under its old name
+// (*app.TidyLibraryError).
+func onlyNotices(err error) bool {
 	parts := []error{err}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		parts = joined.Unwrap()
 	}
 	for _, part := range parts {
 		var damaged *app.DamagedBookError
-		if !errors.As(part, &damaged) {
+		var tidy *app.TidyLibraryError
+		if !errors.As(part, &damaged) && !errors.As(part, &tidy) {
 			return false
 		}
 	}

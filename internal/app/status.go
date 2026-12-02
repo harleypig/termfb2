@@ -17,7 +17,7 @@ import (
 //     the file: "cannot open book: REASON (FILE)". The reader has chosen the
 //     book in the list a moment ago; what is new is the reason.
 //   - If the text is still too long, the file names in it are shortened as
-//     far as it takes, in any message: see shortenPaths.
+//     far as it takes, in any message: see ShortenPaths.
 //   - If a book that cannot be opened is still too long without the
 //     directories of its file, the reason is shortened or left out, so that
 //     the name of the file stays whole: see shortBookError. Some reasons of
@@ -31,7 +31,7 @@ func StatusText(err error, width int) string {
 		return ""
 	}
 
-	text := shortenPaths(statusMessage(err), width)
+	text := ShortenPaths(statusMessage(err), width)
 	if e, ok := err.(*bookOpenError); ok && utf8.RuneCountInString(text) > width {
 		return shortBookError(e, width)
 	}
@@ -62,7 +62,7 @@ const (
 // If not even one character of the name fits, the text without the reason is
 // returned; the line shows its beginning.
 func shortBookError(e *bookOpenError, width int) string {
-	name := shortenPaths(e.fileName, 0)
+	name := ShortenPaths(e.fileName, 0)
 	nameEnd := " (" + name + ")"
 
 	// room for the reason with its ellipsis
@@ -117,7 +117,7 @@ func statusMessage(err error) string {
 // Windows console has that one.
 const pathEllipsis = "..."
 
-// shortenPaths makes a text at most width characters long, as far as leaving
+// ShortenPaths makes a text at most width characters long, as far as leaving
 // out directories of the file names in it can do that. A text that fits is
 // returned as it is.
 //
@@ -133,7 +133,7 @@ const pathEllipsis = "..."
 // end of the text; so a name may have spaces in it. Both kinds of names are
 // found on every system. A name that is relative is not found, and stays as
 // it is.
-func shortenPaths(text string, width int) string {
+func ShortenPaths(text string, width int) string {
 	if utf8.RuneCountInString(text) <= width {
 		return text
 	}

@@ -140,6 +140,43 @@ func TestLibraryGoneOnlyWhenItDoesNotExist(t *testing.T) {
 	}
 }
 
+// A file whose name the system rejects is gone, like one that does not
+// exist: Windows reports ERROR_INVALID_NAME for a path with a character no
+// Windows name can have. Where the system has no such error the test puts
+// one in its place; either way the error is injected, and no run on Windows
+// has seen the system report it.
+func TestLibraryGoneWhenTheNameIsInvalid(t *testing.T) {
+	invalid := nameInvalid
+	t.Cleanup(func() { nameInvalid = invalid })
+	if nameInvalid == nil {
+		nameInvalid = errors.New("the name is not valid")
+	}
+	stat := statFile
+	t.Cleanup(func() { statFile = stat })
+	statFile = func(name string) (os.FileInfo, error) {
+		if filepath.Base(name) == "bad.fb2" {
+			return nil, &fs.PathError{Op: "stat", Path: name, Err: nameInvalid}
+		}
+		return stat(name)
+	}
+
+	s := goneLibrary(t, t.TempDir(), []string{"bad.fb2"})
+	if got := s.LibraryList(); !got.Gone || !s.LibraryGone(0) {
+		t.Errorf("LibraryList = %+v, LibraryGone(0) = %v, want the book gone", got, s.LibraryGone(0))
+	}
+
+	// and when it fails to open from the list
+	path := s.library.Books()[0].FilePath
+	s.bookOpened(path, nil)
+	if s.LibraryGone(0) {
+		t.Fatal("a book that opened is gone")
+	}
+	s.bookOpened(path, &fs.PathError{Op: "open", Path: path, Err: nameInvalid})
+	if !s.LibraryGone(0) {
+		t.Error("a book whose name is rejected when it is opened is not gone")
+	}
+}
+
 // A look at the files that takes long does not make the library wait: the
 // list waits for it once, for a short time, and takes what it found later
 // the next time it is asked for.

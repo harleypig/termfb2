@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
 )
 
@@ -116,18 +116,6 @@ func (s *shown) file(name string) string {
 	return filepath.Join(filepath.Dir(s.path), name)
 }
 
-// shownTime returns a saved time as the library shows it on the machine that
-// runs the test: the date and the time to the minute in its local time zone.
-// The exact text in a given zone is the test of the app package.
-func shownTime(t *testing.T, saved string) string {
-	t.Helper()
-	at, err := time.Parse(time.RFC3339, saved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return at.Local().Format("2006-01-02 15:04")
-}
-
 // underTable returns what the line under the table shows of a text in the
 // size of the window now: its beginning, as much as the line holds. A test
 // that expects the path of a book there needs it, because the temporary
@@ -136,6 +124,7 @@ func shownTime(t *testing.T, saved string) string {
 // path does not fit into 78 cells. cut, which the program draws the line
 // with, has a test of its own.
 func (s *shown) underTable(text string) string {
+	text = app.ShortenPaths(text, s.display.statusWidth())
 	head, _ := cut(text, s.display.statusWidth(), s.display.cells)
 	return strings.TrimRight(head, " ")
 }

@@ -157,8 +157,9 @@ func (s *Session) libraryRecord(name string) (common.BookRecord, bool) {
 // save a second record for it; db.FileDb.MergeBooks says what the merged
 // record keeps. Only the names are compared, the files are not looked at.
 //
-// The error tells what could not be changed; those records stay as they
-// were, and are found under their old names all the same.
+// The error tells what could not be changed, a *TidyLibraryError for each
+// record; those records stay as they were, and are found under their old
+// names all the same.
 func (s *Session) tidyLibrary() error {
 	var groups [][]string
 	group := map[string]int{}
@@ -180,11 +181,31 @@ func (s *Session) tidyLibrary() error {
 		// the group, so MergeBooks can write over it.
 		newPath := BookStoredPath(&s.conf, paths[0])
 		if len(paths) > 1 || paths[0] != newPath {
-			errs = append(errs, s.library.MergeBooks(paths, newPath))
+			if err := s.library.MergeBooks(paths, newPath); err != nil {
+				errs = append(errs, &TidyLibraryError{Err: err})
+			}
 		}
 	}
 
 	return JoinErrors(errs...)
+}
+
+// TidyLibraryError is a record of the library that could not be moved to the
+// stored name of its book, or merged with the other records of the book,
+// when the library was opened (tidyLibrary) or the book saved
+// (libraryRecordKey). It is told, and is no failure of the run: the record
+// is used under its old name, and the next start tries again.
+type TidyLibraryError struct {
+	// Err is the error of db.FileDb.MergeBooks.
+	Err error
+}
+
+func (e *TidyLibraryError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *TidyLibraryError) Unwrap() error {
+	return e.Err
 }
 
 // libraryKey returns a text that is the same for two names, stored or open
@@ -204,8 +225,8 @@ func libraryKey(goos string, conf *cf.Config, name string) string {
 // is moved to the stored name first, so that it is updated and no second
 // record for the same book appears.
 //
-// If the record cannot be moved, its old key is returned with the error, so
-// that the progress can still be saved in it.
+// If the record cannot be moved, its old key is returned with a
+// *TidyLibraryError, so that the progress can still be saved in it.
 func (s *Session) libraryRecordKey(name string) (string, error) {
 	stored := BookStoredPath(&s.conf, name)
 	b, found := s.libraryRecord(name)
@@ -214,7 +235,7 @@ func (s *Session) libraryRecordKey(name string) (string, error) {
 	}
 
 	if err := s.library.MergeBooks([]string{b.FilePath}, stored); err != nil {
-		return b.FilePath, err
+		return b.FilePath, &TidyLibraryError{Err: err}
 	}
 
 	return stored, nil

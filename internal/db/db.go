@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/text/cases"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 )
@@ -242,17 +243,20 @@ func (db *FileDb) bookFilter() []*common.BookRecord {
 		return list
 	}
 
-	flt := strings.ToLower(db.filter)
+	// Letter case is folded fully, so that ß matches SS. A Caser keeps
+	// state, so this one is the filter's own.
+	fold := cases.Fold()
+	flt := fold.String(db.filter)
 	for _, b := range db.books {
 		if db.filter == "" {
 			list = append(list, b)
 		} else {
-			if strings.Contains(strings.ToLower(b.FirstName), flt) ||
-				strings.Contains(strings.ToLower(b.LastName), flt) ||
-				strings.Contains(strings.ToLower(b.Title), flt) ||
-				strings.Contains(strings.ToLower(b.FilePath), flt) ||
-				strings.Contains(strings.ToLower(b.SequenceText()), flt) ||
-				strings.Contains(strings.ToLower(b.Genre), flt) {
+			if strings.Contains(fold.String(b.FirstName), flt) ||
+				strings.Contains(fold.String(b.LastName), flt) ||
+				strings.Contains(fold.String(b.Title), flt) ||
+				strings.Contains(fold.String(b.FilePath), flt) ||
+				strings.Contains(fold.String(b.SequenceText()), flt) ||
+				strings.Contains(fold.String(b.Genre), flt) {
 				list = append(list, b)
 			}
 		}

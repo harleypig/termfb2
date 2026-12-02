@@ -17,23 +17,6 @@ import (
 
 const sampleBook = "testdata/sample.fb2"
 
-func checkSampleInfo(t *testing.T, info fbutils.BookInfo) {
-	t.Helper()
-	want := fbutils.BookInfo{
-		FirstName: "Jane",
-		LastName:  "Doe",
-		Title:     "Sample Book",
-		Sequence:  "Samples",
-		// testdata/sample.fb2 is number 1 of its series
-		SequenceNumber: "1",
-		Language:       "en",
-		Genre:          "sf",
-	}
-	if info != want {
-		t.Errorf("book info = %+v, want %+v", info, want)
-	}
-}
-
 func TestTitleForBook(t *testing.T) {
 	tests := []struct {
 		name string

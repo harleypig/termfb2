@@ -21,8 +21,8 @@ import (
 // not wait for it, and the list waits for it at most fileCheckWait, the
 // first time it is shown. What is found after that is taken the next time
 // the list is asked for. A file is gone only when the system says that it
-// does not exist; a file that cannot be looked at for another reason is not
-// marked.
+// does not exist, or that its name cannot be a name of a file (fileGone); a
+// file that cannot be looked at for another reason is not marked.
 
 // fileCheckWait is how long the list of the library waits for the look at
 // the files, the first time it is shown. A variable so that a test can
@@ -58,14 +58,14 @@ func (s *Session) checkFiles() {
 	for i, path := range paths {
 		opened[i] = BookOpenPath(&s.conf, path)
 	}
-	// taken here, so that a test that changes statFile does not race with
-	// a goroutine of an earlier test
-	stat := statFile
+	// taken here, so that a test that changes statFile or nameInvalid does
+	// not race with a goroutine of an earlier test
+	stat, invalid := statFile, nameInvalid
 	go func() {
 		defer close(found)
 		for i, path := range paths {
 			_, err := stat(opened[i])
-			found <- fileState{path: path, gone: errors.Is(err, fs.ErrNotExist)}
+			found <- fileState{path: path, gone: fileGone(err, invalid)}
 		}
 	}()
 
@@ -114,6 +114,13 @@ func (s *Session) takeFileChecks() {
 	}
 }
 
+// fileGone tells whether the error of a look at a file, or of opening it,
+// says that the file is not there: it does not exist, or the system rejects
+// its name (invalid, which is nameInvalid), so that it can never be opened.
+func fileGone(err, invalid error) bool {
+	return errors.Is(err, fs.ErrNotExist) || (invalid != nil && errors.Is(err, invalid))
+}
+
 // setGone records whether the file of the record with this FilePath is gone.
 func (s *Session) setGone(path string, gone bool) {
 	if !gone {
@@ -133,7 +140,7 @@ func (s *Session) setGone(path string, gone bool) {
 // this later.
 func (s *Session) bookOpened(path string, err error) {
 	s.takeFileChecks()
-	s.setGone(path, errors.Is(err, fs.ErrNotExist))
+	s.setGone(path, fileGone(err, nameInvalid))
 }
 
 // anyGone tells whether the file of a book of the library is gone, whatever

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files with the current output")
@@ -170,8 +171,8 @@ Text without a paragraph around it.
 <p hidden="hidden">Not shown.</p>
 </body></html>`},
 		entry{"EPUB/text/chapter-4.html", `<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1251"></head>
-<body><h2>` + windows1251("Глава четвёртая") + `</h2>
-<p>` + windows1251("Съешь же ещё этих мягких французских булок, да выпей чаю — в другой кодировке, чем остальные главы.") + `</p>
+<body><h2>` + string(testsupport.Windows1251(t, "Глава четвёртая")) + `</h2>
+<p>` + string(testsupport.Windows1251(t, "Съешь же ещё этих мягких французских булок, да выпей чаю — в другой кодировке, чем остальные главы.")) + `</p>
 <p>The last paragraph of the book.</p>
 </body></html>`},
 		entry{"EPUB/text/notes.xhtml", head + `<body>

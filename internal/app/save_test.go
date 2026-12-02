@@ -16,11 +16,6 @@ import (
 // move that is not saved yet (issue #115). The clock of the session is
 // moved by the tests; nothing sleeps.
 
-// clock is a time that a test moves on.
-type clock struct{ at time.Time }
-
-func (c *clock) now() time.Time { return c.at }
-
 // startClocked starts a session on the sample book, like startSession, with
 // a clock that the test moves on.
 func startClocked(t *testing.T, confDir string, useDb bool) (*Session, BookView, *clock) {

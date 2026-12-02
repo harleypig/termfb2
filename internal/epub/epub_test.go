@@ -419,7 +419,7 @@ func TestErrorMessages(t *testing.T) {
 		"the EPUB names no documents to read":                   ErrNoSpine,
 		"the EPUB is protected with DRM and cannot be read":     ErrDRM,
 		"the EPUB lacks the document text/ch2.xhtml":            &MissingFileError{Name: "text/ch2.xhtml"},
-		"the book is damaged: OEBPS/ch1.xhtml: it is too large": damaged("OEBPS/ch1.xhtml", errTooLarge),
+		"the book is damaged: OEBPS/ch1.xhtml: it is too large": damaged("OEBPS/ch1.xhtml", fb2text.ErrTooLarge),
 	} {
 		if err.Error() != want {
 			t.Errorf("message %q, want %q", err, want)
@@ -564,7 +564,7 @@ func TestLimits(t *testing.T) {
 	t.Run("document", func(t *testing.T) {
 		setLimits(t, 1<<20, int64(len(small)), 1<<20)
 		info, lines, err := parse(book)
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		if info != plainInfo {
@@ -577,7 +577,7 @@ func TestLimits(t *testing.T) {
 		// room for two small documents and a bit, but not for three
 		setLimits(t, 1<<20, 1<<20, int64(2*len(small)+10))
 		_, lines, err := parse(book)
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/b.xhtml: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		checkLines(t, lines, "{{section}}", "Small.", "{{section}}", "Small.")
@@ -586,7 +586,7 @@ func TestLimits(t *testing.T) {
 	t.Run("book, exactly full", func(t *testing.T) {
 		setLimits(t, 1<<20, 1<<20, int64(len(small)))
 		_, lines, err := parse(epubOf(t, packageOf(plainMetadata, "a.xhtml", "c.xhtml"), entry{"a.xhtml", small}, entry{"c.xhtml", small}))
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/c.xhtml: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/c.xhtml: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		checkLines(t, lines, "{{section}}", "Small.")
@@ -595,7 +595,7 @@ func TestLimits(t *testing.T) {
 	t.Run("package file", func(t *testing.T) {
 		setLimits(t, 100, 1<<20, 1<<20)
 		info, lines, err := parse(book)
-		if !errors.Is(err, errTooLarge) || err.Error() != "the book is damaged: OEBPS/content.opf: it is too large" {
+		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/content.opf: it is too large" {
 			t.Errorf("error = %v", err)
 		}
 		if len(lines) != 0 || info != (fb2text.BookInfo{}) {
@@ -697,30 +697,6 @@ func TestDRM(t *testing.T) {
 	}
 }
 
-// windows1251 encodes Russian text, as much of it as the tests use.
-func windows1251(s string) string {
-	var out []byte
-	for _, r := range s {
-		switch {
-		case r >= 'А' && r <= 'я':
-			out = append(out, byte(r-'А'+0xc0))
-		case r == 'ё':
-			out = append(out, 0xb8)
-		case r == '—':
-			out = append(out, 0x97)
-		case r == '«':
-			out = append(out, 0xab)
-		case r == '»':
-			out = append(out, 0xbb)
-		case r < 0x80:
-			out = append(out, byte(r))
-		default:
-			panic("windows1251: " + string(r))
-		}
-	}
-	return string(out)
-}
-
 func utf16Of(s string, order binary.AppendByteOrder, bom bool) string {
 	var out []byte
 	if bom {
@@ -749,11 +725,11 @@ func TestEncodings(t *testing.T) {
 		{"UTF-8 with a byte order mark", bom + `<?xml version="1.0" encoding="utf-8"?><html>` + body, russian},
 		{"UTF-8 with a byte order mark, nothing declared", bom + `<html>` + body, russian},
 		{"UTF-8 with a byte order mark and a wrong declaration", bom + `<?xml version="1.0" encoding="windows-1251"?><html>` + body, russian},
-		{"windows-1251 in the XML declaration", windows1251(`<?xml version="1.0" encoding="windows-1251"?><html>` + body), russian},
-		{"windows-1251 in the XML declaration, other form", windows1251("\n <?xml version='1.0' standalone='yes' encoding = 'CP1251' ?><html>" + body), russian},
-		{"windows-1251 in a meta tag", windows1251(`<html><head><meta charset="windows-1251"/></head>` + body), russian},
-		{"windows-1251 in an old meta tag", windows1251(`<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1251"/></head>` + body), russian},
-		{"the XML declaration before the meta tag", windows1251(`<?xml version="1.0" encoding="windows-1251"?><html><head><meta charset="koi8-r"/></head>` + body), russian},
+		{"windows-1251 in the XML declaration", string(testsupport.Windows1251(t, `<?xml version="1.0" encoding="windows-1251"?><html>`+body)), russian},
+		{"windows-1251 in the XML declaration, other form", string(testsupport.Windows1251(t, "\n <?xml version='1.0' standalone='yes' encoding = 'CP1251' ?><html>"+body)), russian},
+		{"windows-1251 in a meta tag", string(testsupport.Windows1251(t, `<html><head><meta charset="windows-1251"/></head>`+body)), russian},
+		{"windows-1251 in an old meta tag", string(testsupport.Windows1251(t, `<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1251"/></head>`+body)), russian},
+		{"the XML declaration before the meta tag", string(testsupport.Windows1251(t, `<?xml version="1.0" encoding="windows-1251"?><html><head><meta charset="koi8-r"/></head>`+body)), russian},
 		{"KOI8-R", "<?xml version=\"1.0\" encoding=\"koi8-r\"?><p>\xf0\xd2\xc9\xd7\xc5\xd4</p>", "Привет"},
 		{"UTF-16, little endian", utf16Of(`<?xml version="1.0" encoding="UTF-16"?><html>`+body, binary.LittleEndian, true), russian},
 		{"UTF-16, big endian", utf16Of(`<html>`+body, binary.BigEndian, true), russian},
@@ -770,8 +746,8 @@ func TestEncodings(t *testing.T) {
 
 	// The package file and the container have encodings as well.
 	t.Run("package file in windows-1251", func(t *testing.T) {
-		opf := windows1251(strings.Replace(packageOf(`<dc:title>Война и мир</dc:title><dc:creator>Лев Толстой</dc:creator>`, "ch1.xhtml"),
-			`encoding="UTF-8"`, `encoding="windows-1251"`, 1))
+		opf := string(testsupport.Windows1251(t, strings.Replace(packageOf(`<dc:title>Война и мир</dc:title><dc:creator>Лев Толстой</dc:creator>`, "ch1.xhtml"),
+			`encoding="UTF-8"`, `encoding="windows-1251"`, 1)))
 		info, _ := mustParse(t, epubOf(t, opf, entry{"ch1.xhtml", page("<p>Text.</p>")}))
 		if want := (fb2text.BookInfo{FirstName: "Лев", LastName: "Толстой", Title: "Война и мир"}); info != want {
 			t.Errorf("info = %+v, want %+v", info, want)

@@ -35,6 +35,8 @@ func TestReaderKeysMoveTheText(t *testing.T) {
 		// half of the 22 rows of text (#112)
 		{"u", start - 11}, {"U", start - 11},
 		{"d", start + 11}, {"D", start + 11},
+		// Ctrl+U and Ctrl+D as u and d, as in less and vi (#152)
+		{"C-u", start - 11}, {"C-d", start + 11},
 		{"Home", 0}, {"g", 0},
 		// the last page: the last line, five empty rows and the marker of
 		// the end fill the 22 rows of text (#112)
@@ -100,7 +102,7 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 				"F3", "F4", "F5", "F10", "F12",
 				"l", "n", "N", "p", "x", "z",
 				"0", "1", "9", "/", ".", ",", "+", "<", ">",
-				"C-a", "C-d", "C-e", "C-j", "C-k", "C-n", "C-u", "C-r", "C-w", "C-s", "C-p", "C-c", "C-h",
+				"C-a", "C-e", "C-j", "C-k", "C-n", "C-r", "C-w", "C-s", "C-p", "C-c", "C-h",
 			) {
 				s.press(key)
 				if !reflect.DeepEqual(s.display, before) {
@@ -169,7 +171,7 @@ func TestReaderKeysOfNewerKeyboardProtocols(t *testing.T) {
 		"Shift+Page Down": "\x1b[6;2~",
 		"Ctrl+j":          "\x1b[106;5u",
 		"Ctrl+Shift+j":    "\x1b[106;6u",
-		"Ctrl+d":          "\x1b[27;5;100~",
+		"Ctrl+e":          "\x1b[27;5;101~",
 		"Shift+Space":     "\x1b[32;2u",
 		"Super+k":         "\x1b[107;9u",
 	} {
@@ -237,9 +239,10 @@ func TestReaderQuitsWithCtrlQTwice(t *testing.T) {
 		}
 	}
 
-	// The other keys that end other programs do not end this one.
+	// The other keys that end other programs do not end this one. Ctrl+D
+	// moves half a page down (#152), and Ctrl+U back up to the top.
 	s = openBook(t, bookOptions{})
-	s.press("Escape", "C-c", "C-d", "Escape", "Escape", "C-z", "C-w", "C-c", "C-x")
+	s.press("Escape", "C-c", "C-d", "C-u", "Escape", "Escape", "C-z", "C-w", "C-c", "C-x")
 	s.wantAt(0)
 }
 

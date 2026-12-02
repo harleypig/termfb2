@@ -53,8 +53,6 @@ var (
 	maxBookSize     int64 = 256 << 20
 )
 
-var errTooLarge = errors.New("it is too large")
-
 func damaged(name string, err error) error {
 	return &fb2text.DamagedError{Err: fmt.Errorf("%s: %w", name, err)}
 }
@@ -131,7 +129,7 @@ func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2te
 		remaining := maxBookSize - total
 		if remaining <= 0 {
 			if firstErr == nil {
-				firstErr = damaged(doc.Name, errTooLarge)
+				firstErr = damaged(doc.Name, fb2text.ErrTooLarge)
 			}
 			break
 		}
@@ -237,7 +235,7 @@ func readFile(f *zip.File, limit int64) ([]byte, error) {
 		return data, err
 	}
 	if int64(len(data)) > limit {
-		return data, errTooLarge
+		return data, fb2text.ErrTooLarge
 	}
 	return data, nil
 }

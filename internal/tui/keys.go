@@ -194,13 +194,13 @@ func isCtrl(key tea.Key, letter rune) bool {
 //	Page Up, b, Ctrl+B       one page up
 //	Page Down, Space, f,
 //	Ctrl+F                   one page down
-//	u                        half a page up
-//	d                        half a page down
+//	u, Ctrl+U                half a page up
+//	d, Ctrl+D                half a page down
 //	Home, g                  the first line
 //	End, G                   the last page
 //
 // A letter counts in either case, but g and G (issue #112). A key that is
-// held with Ctrl or another modifier is another key: Ctrl+D is not d. The
+// held with Ctrl or another modifier is another key: Ctrl+K is not k. The
 // reader has no columns: Left and Right move nothing.
 func readerMoveOf(key tea.Key) move {
 	switch m := moveOf(key); m {
@@ -216,6 +216,10 @@ func readerMoveOf(key tea.Key) move {
 		return movePageDown
 	case isCtrl(key, 'b'):
 		return movePageUp
+	case isCtrl(key, 'd'):
+		return moveHalfDown
+	case isCtrl(key, 'u'):
+		return moveHalfUp
 	}
 
 	letter, capital := letterOf(key)

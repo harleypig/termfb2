@@ -7,6 +7,10 @@
 ## comment; there are no comments at the end of a line. Remove the # in
 ## front of an option to use it; every option left out keeps its default.
 ##
+## In this file a line of explanation starts with ## and an option that is
+## commented out starts with a single #, so that removing one # from every
+## line that has it, and an =, turns on all the options and nothing else.
+##
 ## A line that is not used as written - an option that does not exist, a
 ## value the option does not take, a line that is neither an option nor a
 ## comment - is told about on standard error, with its line number, after
