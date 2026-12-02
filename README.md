@@ -14,7 +14,7 @@ A demo of termreader in action (the application is in portable mode with changed
 * The application tells what a file is from its content, whatever its name is. An FB2 file can be plain, packed with zip or packed with gzip; it is unpacked automatically before reading. A zip file that is not an EPUB book is read as a packed FB2 book: the book is the first file in it whose name ends in `.fb2`. So `book.fb2.zip`, `book.zip` or any other name works, as long as the file inside is named `*.fb2`
 * An FB2 book does not have to be in UTF-8: the reader uses the encoding the first line of the file declares, for example `<?xml version="1.0" encoding="windows-1251"?>`
 * Remembers the last opened file and the position in it (this always works and does not depend on the library). The place is saved while you read, at most 30 seconds after you last moved, and again when the reader closes - also when the terminal window is closed under it on Linux and macOS
-* Optional (enabled by default) library - a book is added to the library as soon as it is opened. The library stores the following information about every book: author, title, sequence (the name of the series and the number of the book in it, if the book gives one; a book that was in the library before the number was kept gets it the next time it is opened), genre, language, date added, date completed (shown to the minute in the local time zone), the last saved position in the book (so you can read a few books in turns and continue every time from the line you stopped at), and the file path (in portable mode, if the book is in the directory of the executable or in one of its sub-directories, the path is relative to that directory, so the whole directory can be moved; in any other case the path is absolute). The Lang column of the list shows the language as the book gives it (`en`, `de-DE`), and is empty for a book that gives none
+* Optional (enabled by default) library - a book is added to the library as soon as it is opened, and books or whole directories can be added without opening them (`-add`, see *Adding books to the library*). The library stores the following information about every book: author, title, sequence (the name of the series and the number of the book in it, if the book gives one; a book that was in the library before the number was kept gets it the next time it is opened), genre, language, date added, date completed (shown to the minute in the local time zone), the last saved position in the book (so you can read a few books in turns and continue every time from the line you stopped at), and the file path (in portable mode, if the book is in the directory of the executable or in one of its sub-directories, the path is relative to that directory, so the whole directory can be moved; in any other case the path is absolute). The Lang column of the list shows the language as the book gives it (`en`, `de-DE`), and is empty for a book that gives none
 * A book is completed when its last line is on the screen: the title and the library show 100%, and the date is saved as Completed. A book that fits the window shows 100% in both as soon as it is open, but is completed only once a key has moved, or tried to move, in it
 * The library has a simple lookup: an incremental filter. Just start typing inside the library and the book list is filtered as you type. You do not need to choose a column to filter by - the application looks for the typed text in the author's first and last name, the title, the sequence with its number (as "Foundation #2"), the genre and the file path at the same time, but not in the language, whose short codes would match almost every book. Upper and lower case letters are the same to the filter
 * A book whose file is gone stays in the library, marked with `!` before its row number; the line under the list starts with `[file not found]` for it. Remove it with Delete if you no longer want it
@@ -66,14 +66,33 @@ To run the cheap checks of CI on each commit (gofmt, `go vet`, `go mod tidy -dif
 # Application arguments
 ```
 termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
+termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
 ```
 
-The reader takes a book file name and two options:
+The reader takes a book file name and three options:
+
+* `-add` adds books to the library without opening them, and ends; see *Adding books to the library* below
 
 * `-config-dir DIR` keeps the settings, the last opened book and the library in DIR (see *Files used and created by the application* below)
 * `-o NAME=VALUE` sets an option of the configuration file for this start, over what the file says: `-o useDb=0`, `-o justify=1`, `-o "textColor=bold white"`. It can be given more than once. An option that does not exist, or a value the option does not take, shows the message and the usage text and ends the reader with exit code 2
 
 `-h` shows the usage text and every key. Only one book can be given, and the options must come before it: a second book, or an option written after the book, shows the usage text and ends the reader with exit code 2. If you start the reader without a file name, it opens the last opened book again, where you left it; if there is no last opened book, it shows the usage text. If you give a file name, the application does the following: first it checks if it is the file that was opened last - in this case it restores the position saved with the last opened book. If it is not the last opened book, the application looks for the book in the library and takes the position from there. If both ways fail, the reader opens the book from the beginning.
+
+## Adding books to the library
+
+A book gets into the library when it is opened, or with `-add`, which adds books without opening them:
+
+```
+termreader -add ~/books novel.fb2
+```
+
+* Every file named, and every file below a directory named, at any depth, is looked at. What a book is, is told from the content of a file, as when it is opened, not from its name. Below a directory, a file that is not a book (a picture, a PDF, a text file) is passed over without a word; a file named on the command line that is not a book is reported. Symbolic links to files are followed, symbolic links to directories are not
+* A book that is in the library already is left as it is: its place, its dates and its record are not changed, and the file is not read again, so adding the same directory again is quick
+* A new book is in the library at its first line, not completed, as if it had been opened and closed at once
+* The reader does not start, and no terminal is needed. Nothing is printed for a book that is added. A file that looks like a book but cannot be read (damaged without any text, protected with DRM, not readable) gets a line with the reason; a book that can be read in part is added and gets a line saying so, as when it is opened. One line at the end gives the counts: `termreader: 12 added, 3 already in the library, 1 could not be read`. All of it goes to standard error, like every other message of the reader
+* Exit code 0 when the library was written, also when some files could not be read; 1 when the library cannot be read or written (the adding stops there) or a name given does not exist; 2 when the library is switched off (`useDb=0`) or no name is given
+* `-config-dir`, the environment variable and portable mode apply as for any start: the books go into the library that the reader would use, and in portable mode a book below the directory of the executable is stored by its relative path
+* A reader that is running while books are added keeps the list it read when it started; the books added are in its list the next time it starts. Nothing it saves is lost, because every book has its own file in the library
 
 # Hotkeys
 `termreader -h` prints this list, and F1 shows the part of it for the view you are in; both are made from one list in the program:

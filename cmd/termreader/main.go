@@ -18,11 +18,16 @@ const (
 )
 
 const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
+       termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
 
 Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
 or gzip, or book.epub. What a file is is told from its content, not from
 its name. Without an argument the last opened book is opened again.
 
+  -add  add the books named, and every book below the directories named,
+        to the library without opening them, and end. A book that is in
+        the library already is left as it is. One line at the end says
+        how many books were added.
   -config-dir DIR
         keep the settings, the last opened book and the library in DIR.
         The environment variable TERMREADER_CONFIG_DIR does the same; the
@@ -83,6 +88,7 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		fmt.Fprint(stderr, usageText)
 	}
 	configDir := flags.String("config-dir", "", "directory of the settings, the last opened book and the library")
+	add := flags.Bool("add", false, "add books to the library without opening them")
 	var options []string
 	flags.Func("o", "an option of the settings, NAME=VALUE", func(opt string) error {
 		options = append(options, opt)
@@ -102,7 +108,12 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		return exitUsage
 	}
 
-	if flags.NArg() > 1 {
+	if *add && flags.NArg() == 0 {
+		fmt.Fprint(stderr, "termreader: -add needs a book or a directory to add\n\n", usageText)
+		return exitUsage
+	}
+
+	if !*add && flags.NArg() > 1 {
 		fmt.Fprint(stderr, "termreader: too many arguments: only one book can be opened\n\n", usageText)
 		return exitUsage
 	}
@@ -118,6 +129,10 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 			fmt.Fprintf(stderr, "termreader: -o %s: %v\n\n%s", opt, err, usageText)
 			return exitUsage
 		}
+	}
+
+	if *add {
+		return runAdd(stderr, conf, flags.Args())
 	}
 
 	// The problems in the configuration are written once, as the program
@@ -162,6 +177,41 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 			return 0
 		}
 		return code
+	}
+	return 0
+}
+
+// runAdd adds the books of paths to the library and returns the exit code:
+// 0 when the library was written, also when some files could not be read;
+// 1 when it could not be read or written, or a name does not exist; 2 when
+// the library is off. Nothing is said for a book that was added: a line for
+// each file that was not, and one at the end with the counts.
+func runAdd(stderr io.Writer, conf *cf.Config, paths []string) int {
+	if !conf.UseDb {
+		showConfigProblems(stderr, conf)
+		fmt.Fprintln(stderr, "termreader: cannot add books: the library is off (useDb)")
+		return exitUsage
+	}
+
+	counts, err := app.AddBooks(conf, paths, func(problem error) {
+		var skipped *db.SkippedRecordsError
+		if errors.As(problem, &skipped) {
+			fmt.Fprintf(stderr, "termreader: warning: %v\n", problem)
+			return
+		}
+		fmt.Fprintf(stderr, "termreader: %v\n", problem)
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "termreader: %v\n", err)
+	}
+
+	fmt.Fprintf(stderr, "termreader: %d added, %d already in the library, %d could not be read\n",
+		counts.Added, counts.Present, counts.Unreadable)
+	showConfigProblems(stderr, conf)
+	showOldHomeNotice(stderr, conf)
+
+	if err != nil || counts.Missing > 0 {
+		return exitError
 	}
 	return 0
 }
