@@ -100,8 +100,8 @@ func TestReadEPUB(t *testing.T) {
 				"              Chapter Two               ",
 				"  The last paragraph.",
 			}
-			if !reflect.DeepEqual(s.lines, want) {
-				t.Errorf("lines:\n%q\nwant:\n%q", s.lines, want)
+			if !reflect.DeepEqual(texts(s.lines), want) {
+				t.Errorf("lines:\n%q\nwant:\n%q", texts(s.lines), want)
 			}
 			if s.book.Info != epubInfo {
 				t.Errorf("info = %+v, want %+v", s.book.Info, epubInfo)
@@ -214,12 +214,12 @@ func TestReadEPUBErrors(t *testing.T) {
 			}
 
 			// The book that is open stays.
-			s := &Session{book: Book{Info: fbutils.BookInfo{Title: "Current"}}, lines: []string{"first"}}
+			s := &Session{book: Book{Info: fbutils.BookInfo{Title: "Current"}}, lines: rowsOf("first")}
 			if err := s.openBook(tt.path, 40); err == nil {
 				t.Error("openBook: no error")
 			}
 			if s.book.Info.Title != "Current" || len(s.lines) != 1 {
-				t.Errorf("the current book was changed: %+v, %q", s.book.Info, s.lines)
+				t.Errorf("the current book was changed: %+v, %q", s.book.Info, texts(s.lines))
 			}
 		})
 	}
@@ -240,7 +240,7 @@ func TestReadEPUBErrors(t *testing.T) {
 		if err := s.setBook(book, 40); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Join(s.lines, "\n"); !strings.Contains(got, "Chapter Two") || strings.Contains(got, "Chapter One") {
+		if got := strings.Join(texts(s.lines), "\n"); !strings.Contains(got, "Chapter Two") || strings.Contains(got, "Chapter One") {
 			t.Errorf("lines:\n%s", got)
 		}
 	})

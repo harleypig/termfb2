@@ -129,9 +129,15 @@ func (db *FileDb) ReadDatabase() error {
 // next opened. bookInfo may be nil for such a book.
 //
 // pos is the line the book is left at, counted from 0, and length the number
-// of its lines. lastShown tells that the reader showed the last line of the
-// book: the record keeps it (common.BookRecord.AtEnd) when that line is
-// below pos, and the book is read to its end. completed tells that the book
+// of its lines; place is the same place at every width
+// (common.BookRecord.Place). A record of an earlier version, which has no
+// place, gets it the next time it is written: when the line, the number of
+// lines or anything else it keeps changes. Saved at the line it has, with
+// nothing else to change, it is not written, as before.
+//
+// lastShown tells that the reader showed the last line of the book: the
+// record keeps it (common.BookRecord.AtEnd) when that line is below pos,
+// and the book is read to its end. completed tells that the book
 // is completed; a book whose position is its last line is completed too.
 // The time this is first seen is saved as Completed, whether the record is
 // new, has just been completed, or was saved at the end earlier without the
@@ -139,7 +145,7 @@ func (db *FileDb) ReadDatabase() error {
 //
 // If the record cannot be written, the error is returned and the library in
 // memory is left as it was, so it never shows progress that was not saved.
-func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, lastShown, completed bool, bookInfo *common.BookRecord) error {
+func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, place common.Place, lastShown, completed bool, bookInfo *common.BookRecord) error {
 	now := db.now().UTC().Format(time.RFC3339)
 	completed = completed || common.LastLine(pos, length)
 	// A record at its last line is at its end without the field, as the
@@ -151,7 +157,8 @@ func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, lastShown, com
 		completeNow := completed && book.Completed == ""
 		newNumber := bookInfo != nil && bookInfo.Sequence == book.Sequence &&
 			bookInfo.SequenceNumber != book.SequenceNumber
-		if book.LineLast == pos && book.LineTotal == length && book.AtEnd == atEnd && !completeNow && !newNumber {
+		samePlace := book.Place == nil || *book.Place == place
+		if book.LineLast == pos && book.LineTotal == length && samePlace && book.AtEnd == atEnd && !completeNow && !newNumber {
 			return nil
 		}
 
@@ -160,6 +167,7 @@ func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, lastShown, com
 		updated := *book
 		updated.LineLast = pos
 		updated.LineTotal = length
+		updated.Place = &place
 		updated.AtEnd = atEnd
 		if completeNow {
 			updated.Completed = now
@@ -190,6 +198,7 @@ func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, lastShown, com
 		book.Added = now
 		book.LineLast = pos
 		book.LineTotal = length
+		book.Place = &place
 		book.AtEnd = atEnd
 		if completed {
 			book.Completed = now
@@ -221,7 +230,7 @@ func (db *FileDb) rebuild() {
 	// a new slice every time, so one they still hold is not changed under them.
 	db.filtered = make([]common.BookRecord, 0, len(db.view))
 	for _, b := range db.view {
-		db.filtered = append(db.filtered, *b)
+		db.filtered = append(db.filtered, recordCopy(b))
 	}
 }
 
@@ -440,7 +449,7 @@ func (db *FileDb) FilteredBooks() []common.BookRecord {
 func (db *FileDb) Books() []common.BookRecord {
 	books := make([]common.BookRecord, 0, len(db.books))
 	for _, b := range db.books {
-		books = append(books, *b)
+		books = append(books, recordCopy(b))
 	}
 	return books
 }
@@ -624,5 +633,17 @@ func (db *FileDb) BookByFilePath(filePath string) (common.BookRecord, bool) {
 	if !found {
 		return common.BookRecord{}, false
 	}
-	return *b, true
+	return recordCopy(b), true
+}
+
+// recordCopy returns a copy of a record of the library that shares nothing
+// with it, its place included, so that a caller cannot change the library
+// through it.
+func recordCopy(b *common.BookRecord) common.BookRecord {
+	c := *b
+	if b.Place != nil {
+		place := *b.Place
+		c.Place = &place
+	}
+	return c
 }

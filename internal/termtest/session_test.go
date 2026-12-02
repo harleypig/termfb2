@@ -444,8 +444,10 @@ func (s *Session) Stderr() string {
 	return string(data)
 }
 
-// LastFile returns the three lines of the "last" file: the book, the line
-// and the number of lines. It fails the test if the file is not there.
+// LastFile returns the first three lines of the "last" file: the book, the
+// line and the number of lines. The place of the book (#118) follows them in
+// two more lines, which are not returned. It fails the test if the file is
+// not there.
 func (s *Session) LastFile() (book string, line, total int) {
 	s.t.Helper()
 	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
@@ -453,8 +455,8 @@ func (s *Session) LastFile() (book string, line, total int) {
 		s.t.Fatalf("no last file: %v", err)
 	}
 	fields := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(fields) != 3 {
-		s.t.Fatalf("last file has %d lines, want 3:\n%s", len(fields), data)
+	if len(fields) != 3 && len(fields) != 5 {
+		s.t.Fatalf("last file has %d lines, want 3, or 5 with the place:\n%s", len(fields), data)
 	}
 	line, err1 := strconv.Atoi(fields[1])
 	total, err2 := strconv.Atoi(fields[2])

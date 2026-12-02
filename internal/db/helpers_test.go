@@ -30,7 +30,7 @@ func openDb(t *testing.T, dir string) *FileDb {
 }
 
 func addBook(d *FileDb, filePath, first, last, title, genre, sequence string, pos, total int) {
-	d.SaveBookPlace(filePath, pos, total, false, false, &common.BookRecord{
+	d.SaveBookPlace(filePath, pos, total, common.Place{}, false, false, &common.BookRecord{
 		FirstName: first,
 		LastName:  last,
 		Title:     title,
@@ -53,7 +53,7 @@ func newLibrary(t *testing.T) string {
 	addBook(d, pathChildhood, "Arthur", "Clarke", "Childhood's End", "sf", "", 10, 100)
 
 	d = openDb(t, dir)
-	d.SaveBookPlace(pathChildhood, 99, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathChildhood, 99, 100, common.Place{}, false, false, &common.BookRecord{})
 
 	return dir
 }
@@ -89,7 +89,7 @@ func writeRecord(t *testing.T, dir string, b common.BookRecord) {
 // addToSeries adds a book of the author Jane Doe to the series name with
 // the number number.
 func addToSeries(d *FileDb, filePath, title, name, number string) {
-	d.SaveBookPlace(filePath, 0, 100, false, false, &common.BookRecord{
+	d.SaveBookPlace(filePath, 0, 100, common.Place{}, false, false, &common.BookRecord{
 		FirstName: "Jane", LastName: "Doe", Title: title,
 		Sequence: name, SequenceNumber: number,
 	})

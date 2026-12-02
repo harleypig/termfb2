@@ -97,7 +97,7 @@ func TestUpdateKeepsSortOrder(t *testing.T) {
 	checkTitles(t, "before update", d.FilteredBooks(), "Dandelion Wine", "Foundation", "Childhood's End")
 
 	// Dandelion Wine goes from 0% to 80%, past Foundation at 50%.
-	d.SaveBookPlace(pathDandelion, 80, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathDandelion, 80, 100, common.Place{}, false, false, &common.BookRecord{})
 	checkTitles(t, "after update", d.FilteredBooks(), "Foundation", "Dandelion Wine", "Childhood's End")
 	if b := d.FilteredBooks()[1]; b.LineLast != 80 {
 		t.Errorf("FilteredBooks position = %d, want 80", b.LineLast)
@@ -105,12 +105,12 @@ func TestUpdateKeepsSortOrder(t *testing.T) {
 
 	// The same holds while a filter is active.
 	d.SetFilter("o") // all three books
-	d.SaveBookPlace(pathFoundation, 90, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathFoundation, 90, 100, common.Place{}, false, false, &common.BookRecord{})
 	checkTitles(t, "after update with a filter", d.FilteredBooks(),
 		"Dandelion Wine", "Foundation", "Childhood's End")
 
 	// An update that changes nothing leaves everything as it was.
-	d.SaveBookPlace(pathFoundation, 90, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathFoundation, 90, 100, common.Place{}, false, false, &common.BookRecord{})
 	checkTitles(t, "after an unchanged update", d.FilteredBooks(),
 		"Dandelion Wine", "Foundation", "Childhood's End")
 }

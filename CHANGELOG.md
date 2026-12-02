@@ -6,6 +6,7 @@ The newest version first; the lines of a version in the order the changes were m
 
 - [*] The program is called termreader, not termfb2: the command, the Go module `github.com/harleypig/termreader`, the settings file termreader.conf, the directories `termreader` in the system's directories for settings and for data, and the environment variable `TERMREADER_CONFIG_DIR`. The files of termfb2 are still found where there is nothing under the new name, and nothing is moved, copied or deleted: `TERMFB2_CONFIG_DIR` when `TERMREADER_CONFIG_DIR` is not set, a termfb2.conf beside the executable for portable mode, termfb2.conf in the directory of the settings, and the directories `termfb2` in the system's directories; `.rionnag/termfb2` in the home directory is used as before
 - [*] Library: a scroll bar is shown only while there is something to scroll - the one at the right while some books have no row, the one at the bottom while some columns are not on the screen in full - and the table takes the row or the column of a bar that is not shown
+- [*] The place in a book is saved as a paragraph and a position in it, so it means the same text at every width: a book opened in a terminal of another width opens at the text it was left at, where before the line was found by proportion and moved a little. The last opened book and the library records of earlier versions are still read, by proportion, and get the new form the next time they are saved
 
 ## 0.8.0 (2026-12-02)
 

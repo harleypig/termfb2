@@ -55,11 +55,11 @@ func ScalePosition(position, total, lines int) int {
 	return int(line)
 }
 
-// restorePosition sets the position to start reading from, scaled to the
-// current number of lines (see ScalePosition). The last opened book
-// continues from the position saved with it. Any other book continues from
-// the position saved in the library; if the library is off or does not have
-// the book, it starts from the beginning.
+// restorePosition sets the position to start reading from, and the place
+// it holds. The last opened book continues from where it was left as the
+// last file says. Any other book continues from where it was left as the
+// library says; if the library is off or does not have the book, it starts
+// from the beginning. The place found is shown, see findPlace.
 //
 // fileName, the name the book was read from, and the name of the last
 // opened book may be open paths or stored names in any spelling: the books
@@ -70,43 +70,94 @@ func ScalePosition(position, total, lines int) int {
 // cleared so that closing the application saves nothing and the progress
 // saved earlier for that book survives.
 func (s *Session) restorePosition(fileName string) {
-	lines := len(s.lines)
-	if lines == 0 {
+	if len(s.lines) == 0 {
 		s.length = 0
 		return
 	}
 
-	position, total := s.saved.Position, s.saved.Length
+	place, position, total := s.saved.Place, s.saved.Position, s.saved.Length
 	if fileName != "" && !SameBook(&s.conf, s.saved.File, s.file) {
 		// not the book the saved position belongs to
-		position, total = 0, 0
+		place, position, total = nil, 0, 0
 		if b, found := s.libraryRecord(fileName); found {
-			position, total = b.LineLast, b.LineTotal
+			place, position, total = b.Place, b.LineLast, b.LineTotal
 		}
 	}
 
-	s.position = ScalePosition(position, total, lines)
-	s.length = lines
+	s.position, s.place = s.findPlace(place, position, total)
+	s.length = len(s.lines)
+}
+
+// findPlace returns the line of the formatted book to show first for a
+// place that was saved, and the place it holds.
+//
+// A saved place (common.Place) is found exactly, at any width
+// (fbutils.RowOf), and stays the place. A place that is not in the book any
+// more - its file has changed since - is the nearest that is, and the place
+// of the line found takes its place then.
+//
+// Without a place - the last file and the records of earlier versions have
+// none - the line is found by proportion from the saved line and number of
+// lines (see ScalePosition), and the place is the one of the line found.
+func (s *Session) findPlace(place *common.Place, position, total int) (int, common.Place) {
+	if place == nil {
+		line := ScalePosition(position, total, len(s.lines))
+		return line, s.rowPlace(line)
+	}
+
+	line := fbutils.RowOf(s.lines, place.Paragraph, place.Offset)
+	if !s.inBook(*place) || s.lines[line].Line != place.Paragraph {
+		return line, s.rowPlace(line)
+	}
+	return line, *place
+}
+
+// inBook tells whether a place is one of the open book: a character of one
+// of its lines, or the end of one.
+func (s *Session) inBook(place common.Place) bool {
+	parsed := s.book.parsed
+	return place.Paragraph >= 0 && place.Paragraph < len(parsed) &&
+		place.Offset >= 0 && place.Offset <= utf8.RuneCountInString(parsed[place.Paragraph].Text)
+}
+
+// currentPlace returns the place the book is read at, to be saved: the
+// place of the session if the line at the top holds it, else the place that
+// line begins at.
+func (s *Session) currentPlace() common.Place {
+	if fbutils.RowOf(s.lines, s.place.Paragraph, s.place.Offset) == s.position {
+		return s.place
+	}
+	return s.rowPlace(s.position)
+}
+
+// rowPlace returns the place a line of the formatted book begins at; the
+// beginning of the book for a line outside it.
+func (s *Session) rowPlace(line int) common.Place {
+	if line < 0 || line >= len(s.lines) {
+		return common.Place{}
+	}
+	return common.Place{Paragraph: s.lines[line].Line, Offset: s.lines[line].Offset}
 }
 
 // prepareLibraryBook opens a book from the library and makes it the current
-// one. It returns the line to show first: the position saved in the library
-// record, scaled to the length of the formatted book (see ScalePosition).
-// The position of the session is not changed; the caller sets it when the
-// book is shown. If the book cannot be read an error is returned and the
-// current book is left as it is.
-func (s *Session) prepareLibraryBook(b common.BookRecord, width int) (int, error) {
+// one. It returns the line to show first, and the place it holds: where the
+// library record says the book was left (see findPlace). The position of the
+// session is not changed; the caller sets it when the book is shown. If the
+// book cannot be read an error is returned and the current book is left as
+// it is.
+func (s *Session) prepareLibraryBook(b common.BookRecord, width int) (int, common.Place, error) {
 	fileName := BookOpenPath(&s.conf, b.FilePath)
 
 	err := s.openBook(fileName, width)
 	s.bookOpened(b.FilePath, err)
 	if err != nil {
-		return 0, err
+		return 0, common.Place{}, err
 	}
 	s.length = len(s.lines)
 	s.file = BookStoredPath(&s.conf, fileName)
 
-	return ScalePosition(b.LineLast, b.LineTotal, s.length), nil
+	position, place := s.findPlace(b.Place, b.LineLast, b.LineTotal)
+	return position, place, nil
 }
 
 // ReaderTitle generates the reader window title for a reader that shows no

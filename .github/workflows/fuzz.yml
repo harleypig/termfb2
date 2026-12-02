@@ -35,6 +35,7 @@ jobs:
         include:
           - { package: ./internal/fb2text, test: FuzzParseBook }
           - { package: ./internal/fb2text, test: FuzzFormatBook }
+          - { package: ./internal/fb2text, test: FuzzPlaceAcrossWidths }
           - { package: ./internal/fb2text, test: FuzzJustify }
           - { package: ./internal/app, test: FuzzScalePosition }
           - { package: ./internal/app, test: FuzzBookPath }

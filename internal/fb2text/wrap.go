@@ -1,5 +1,7 @@
 package fb2text
 
+import "unicode/utf8"
+
 // wrap breaks text into rows at its spaces and returns where each row is in
 // text, in order. The first row has room for first cells, every other row
 // for rest; m measures the text.
@@ -71,24 +73,33 @@ func wrap(text string, first, rest int, m measure) []Span {
 }
 
 // rows breaks text with wrap into rows of first and then rest cells and
-// returns them. With justify set, every row but the last is stretched to
-// its room with Justify. Text without words is one empty row, so that
-// every line of a book has a place on the screen.
-func rows(text string, first, rest int, justify bool) []string {
+// returns them, each with the character of text it begins at as its Offset,
+// but for the first, whose Offset is 0: the spaces text begins with are in
+// no row, and a place among them is in the first. Their Line is left to the
+// caller. With justify set, every row but the last
+// is stretched to its room with Justify. Text without words is one empty row
+// at offset 0, so that every line of a book has a place on the screen.
+func rows(text string, first, rest int, justify bool) []Row {
 	spans := wrap(text, first, rest, TerminalCells)
 	if len(spans) == 0 {
-		return []string{""}
+		return []Row{{}}
 	}
 
-	out := make([]string, len(spans))
+	out := make([]Row, len(spans))
 	room := first
+	// chars is the number of characters of text before byte counted
+	chars, counted := 0, 0
 	for k, sp := range spans {
+		chars += utf8.RuneCountInString(text[counted:sp.Start])
+		counted = sp.Start
+
 		row := text[sp.Start:sp.End]
 		if justify && k < len(spans)-1 {
 			row = Justify(row, room)
 		}
-		out[k] = row
+		out[k] = Row{Text: row, Offset: chars}
 		room = rest
 	}
+	out[0].Offset = 0
 	return out
 }

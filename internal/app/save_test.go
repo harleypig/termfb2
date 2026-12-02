@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -70,8 +71,8 @@ func TestSaveWhileReading(t *testing.T) {
 				t.Errorf("SaveWait when due = %v, %v; want 0, true", wait, ok)
 			}
 			s.SaveIfDue()
-			want := cf.LastFileInfo{File: sampleBookPath(t), Position: 6, Length: view.Lines}
-			if got := s.conf.ReadLastFileInfo(); got != want {
+			want := cf.LastFileInfo{File: sampleBookPath(t), Position: 6, Length: view.Lines, Place: placeOf(s, 6)}
+			if got := s.conf.ReadLastFileInfo(); !reflect.DeepEqual(got, want) {
 				t.Errorf("the last file holds %+v, want %+v", got, want)
 			}
 			if useDb {

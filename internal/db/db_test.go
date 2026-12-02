@@ -85,7 +85,7 @@ func TestUpdateProgressPersists(t *testing.T) {
 	d = openDb(t, dir)
 	original, _ := d.BookByFilePath(pathFoundation)
 	// Metadata passed on update is ignored; only the position changes.
-	d.SaveBookPlace(pathFoundation, 42, 120, false, false, &common.BookRecord{Title: "Other"})
+	d.SaveBookPlace(pathFoundation, 42, 120, common.Place{}, false, false, &common.BookRecord{Title: "Other"})
 
 	d = openDb(t, dir)
 	b, found := d.BookByFilePath(pathFoundation)
@@ -106,7 +106,7 @@ func TestUpdateProgressPersists(t *testing.T) {
 	}
 
 	// Reaching the last line marks the book completed.
-	d.SaveBookPlace(pathFoundation, 119, 120, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathFoundation, 119, 120, common.Place{}, false, false, &common.BookRecord{})
 	d = openDb(t, dir)
 	b, _ = d.BookByFilePath(pathFoundation)
 	if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
@@ -115,9 +115,9 @@ func TestUpdateProgressPersists(t *testing.T) {
 	completed := b.Completed
 
 	// Rereading and finishing again keeps the first completion date.
-	d.SaveBookPlace(pathFoundation, 5, 120, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathFoundation, 5, 120, common.Place{}, false, false, &common.BookRecord{})
 	d = openDb(t, dir)
-	d.SaveBookPlace(pathFoundation, 119, 120, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathFoundation, 119, 120, common.Place{}, false, false, &common.BookRecord{})
 	d = openDb(t, dir)
 	b, _ = d.BookByFilePath(pathFoundation)
 	if b.Completed != completed {
@@ -165,7 +165,7 @@ func TestNewBookVisibleWithoutReopen(t *testing.T) {
 
 func TestUpdateVisibleWithoutReopen(t *testing.T) {
 	d := openDb(t, newLibrary(t))
-	d.SaveBookPlace(pathFoundation, 75, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathFoundation, 75, 100, common.Place{}, false, false, &common.BookRecord{})
 
 	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 75 {
 		t.Errorf("BookByFilePath position = %d, want 75", b.LineLast)
@@ -186,7 +186,7 @@ func TestDeletedBookNotFoundWithoutReopen(t *testing.T) {
 func TestCompletionVisibleWithoutReopen(t *testing.T) {
 	d := openDb(t, newLibrary(t))
 	d.SetSortMode(common.FIELD_COMPLETED, false)
-	d.SaveBookPlace(pathDandelion, 99, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathDandelion, 99, 100, common.Place{}, false, false, &common.BookRecord{})
 
 	b, _ := d.BookByFilePath(pathDandelion)
 	if _, err := time.Parse(time.RFC3339, b.Completed); err != nil {
@@ -207,7 +207,7 @@ func TestDeleteThenAddSamePath(t *testing.T) {
 	checkTitles(t, "after delete", d.FilteredBooks(), "Dandelion Wine", "Childhood's End")
 
 	// Updating another book must not bring the deleted one back.
-	d.SaveBookPlace(pathDandelion, 5, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathDandelion, 5, 100, common.Place{}, false, false, &common.BookRecord{})
 	if n := countRecords(t, dir); n != 2 {
 		t.Errorf("library has %d records after delete, want 2", n)
 	}
@@ -228,7 +228,7 @@ func TestDeleteThenAddSamePath(t *testing.T) {
 	}
 
 	// Later updates go to the new record and do not create another one.
-	d.SaveBookPlace(pathFoundation, 10, 200, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathFoundation, 10, 200, common.Place{}, false, false, &common.BookRecord{})
 	if n := countRecords(t, dir); n != 3 {
 		t.Errorf("library has %d records, want 3", n)
 	}
@@ -251,7 +251,7 @@ func TestReadDatabaseTwice(t *testing.T) {
 	// deleted, and keeps the filter and the sort mode.
 	other := openDb(t, dir)
 	other.DeleteBookByIndex(0) // Foundation
-	other.SaveBookPlace(pathDandelion, 40, 100, false, false, &common.BookRecord{})
+	other.SaveBookPlace(pathDandelion, 40, 100, common.Place{}, false, false, &common.BookRecord{})
 
 	d.SetSortMode(common.FIELD_TITLE, true)
 	d.SetFilter("d")
@@ -265,7 +265,7 @@ func TestReadDatabaseTwice(t *testing.T) {
 	}
 
 	// Changes made after rereading still update one record each.
-	d.SaveBookPlace(pathDandelion, 41, 100, false, false, &common.BookRecord{})
+	d.SaveBookPlace(pathDandelion, 41, 100, common.Place{}, false, false, &common.BookRecord{})
 	if n := countRecords(t, dir); n != 2 {
 		t.Errorf("library has %d records, want 2", n)
 	}
@@ -325,7 +325,7 @@ func TestCorruptRecordIsSkipped(t *testing.T) {
 	}
 
 	// The library works as usual and the damaged file is left for the user.
-	if err := d.SaveBookPlace(pathFoundation, 60, 100, false, false, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 60, 100, common.Place{}, false, false, nil); err != nil {
 		t.Errorf("update next to a corrupt record: %v", err)
 	}
 	if err := d.DeleteBookByIndex(1); err != nil {
@@ -379,7 +379,7 @@ func TestUpdateWhenLibraryCannotBeWritten(t *testing.T) {
 		t.Fatal("InitDb returned no library")
 	}
 
-	err = d.SaveBookPlace(pathFoundation, 0, 100, false, false, &common.BookRecord{Title: "Foundation"})
+	err = d.SaveBookPlace(pathFoundation, 0, 100, common.Place{}, false, false, &common.BookRecord{Title: "Foundation"})
 	if err == nil {
 		t.Fatal("adding a book to a library that cannot be written returned no error")
 	}
@@ -424,7 +424,7 @@ func TestUpdateFailureKeepsMemoryUnchanged(t *testing.T) {
 	}
 
 	// Reaching the last line would also set the completion date.
-	err = d.SaveBookPlace(pathDandelion, 99, 100, false, false, &common.BookRecord{})
+	err = d.SaveBookPlace(pathDandelion, 99, 100, common.Place{}, false, false, &common.BookRecord{})
 	if err == nil {
 		t.Fatal("update that cannot be written returned no error")
 	}
@@ -432,7 +432,7 @@ func TestUpdateFailureKeepsMemoryUnchanged(t *testing.T) {
 		t.Errorf("error %q does not name the book", err)
 	}
 
-	if got, _ := d.BookByFilePath(pathDandelion); got != book {
+	if got, _ := d.BookByFilePath(pathDandelion); !reflect.DeepEqual(got, book) {
 		t.Errorf("record in memory changed after a failed save:\n got  %+v\n want %+v", got, book)
 	}
 	if got := d.FilteredBooks(); !reflect.DeepEqual(got, before) {
@@ -446,7 +446,7 @@ func TestUpdateFailureKeepsMemoryUnchanged(t *testing.T) {
 	if err := os.Remove(recordPath + ".tmp"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.SaveBookPlace(pathDandelion, 99, 100, false, false, &common.BookRecord{}); err != nil {
+	if err := d.SaveBookPlace(pathDandelion, 99, 100, common.Place{}, false, false, &common.BookRecord{}); err != nil {
 		t.Fatalf("update after the disk recovered: %v", err)
 	}
 	if got, _ := openDb(t, dir).BookByFilePath(pathDandelion); got.LineLast != 99 || got.Completed == "" {
@@ -458,7 +458,7 @@ func TestUpdateWithoutBookInfo(t *testing.T) {
 	d := openDb(t, newLibrary(t))
 
 	// A new book cannot be added without its details; this used to panic.
-	if err := d.SaveBookPlace("/books/new.fb2", 1, 10, false, false, nil); err == nil {
+	if err := d.SaveBookPlace("/books/new.fb2", 1, 10, common.Place{}, false, false, nil); err == nil {
 		t.Error("adding a book without details returned no error")
 	}
 	if _, found := d.BookByFilePath("/books/new.fb2"); found {
@@ -469,7 +469,7 @@ func TestUpdateWithoutBookInfo(t *testing.T) {
 	}
 
 	// A book that is in the library does not need them.
-	if err := d.SaveBookPlace(pathFoundation, 51, 100, false, false, nil); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 51, 100, common.Place{}, false, false, nil); err != nil {
 		t.Errorf("update of a known book without details: %v", err)
 	}
 	if b, _ := d.BookByFilePath(pathFoundation); b.LineLast != 51 {
@@ -687,7 +687,7 @@ func TestUnchangedPositionAtTheLastLineIsCompleted(t *testing.T) {
 	writeRecord(t, dir, old)
 
 	d := openDb(t, dir)
-	if err := d.SaveBookPlace(pathFoundation, 99, 100, false, false, &common.BookRecord{}); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 99, 100, common.Place{}, false, false, &common.BookRecord{}); err != nil {
 		t.Fatalf("SaveBookPlace: %v", err)
 	}
 
@@ -698,8 +698,11 @@ func TestUnchangedPositionAtTheLastLineIsCompleted(t *testing.T) {
 		}
 		want := old
 		want.Completed = b.Completed
-		if b != want {
-			t.Errorf("record = %+v, want only Completed set: %+v", b, want)
+		// and the place, which a record of an earlier version gets with
+		// its first save
+		want.Place = &common.Place{}
+		if !reflect.DeepEqual(b, want) {
+			t.Errorf("record = %+v, want only Completed and the place set: %+v", b, want)
 		}
 	}
 }
@@ -721,7 +724,7 @@ func TestCompletedIsNeverChanged(t *testing.T) {
 
 	d := openDb(t, dir)
 	// the same position: nothing to save, the file is not written again
-	if err := d.SaveBookPlace(pathFoundation, 99, 100, false, false, &common.BookRecord{}); err != nil {
+	if err := d.SaveBookPlace(pathFoundation, 99, 100, common.Place{}, false, false, &common.BookRecord{}); err != nil {
 		t.Fatalf("SaveBookPlace: %v", err)
 	}
 	if data, err := os.ReadFile(recordPath); err != nil || string(data) != string(onDisk) {
@@ -731,7 +734,7 @@ func TestCompletedIsNeverChanged(t *testing.T) {
 	for _, step := range []struct{ pos, length int }{
 		{0, 100}, {99, 100}, {40, 80}, {79, 80}, {79, 80}, {10, 80},
 	} {
-		if err := d.SaveBookPlace(pathFoundation, step.pos, step.length, false, false, &common.BookRecord{}); err != nil {
+		if err := d.SaveBookPlace(pathFoundation, step.pos, step.length, common.Place{}, false, false, &common.BookRecord{}); err != nil {
 			t.Fatalf("SaveBookPlace(%d, %d): %v", step.pos, step.length, err)
 		}
 		for _, lib := range []*FileDb{d, openDb(t, dir)} {
@@ -751,7 +754,7 @@ func TestUnfinishedBookIsNotCompleted(t *testing.T) {
 	d := openDb(t, dir)
 	addBook(d, pathFoundation, "Isaac", "Asimov", "Foundation", "sf", "", 0, 100)
 	for _, pos := range []int{0, 50, 98, 98} {
-		if err := d.SaveBookPlace(pathFoundation, pos, 100, false, false, &common.BookRecord{}); err != nil {
+		if err := d.SaveBookPlace(pathFoundation, pos, 100, common.Place{}, false, false, &common.BookRecord{}); err != nil {
 			t.Fatal(err)
 		}
 		if b, _ := openDb(t, dir).BookByFilePath(pathFoundation); b.Completed != "" {
@@ -773,7 +776,7 @@ func TestFailedSaveDoesNotNameTheTemporaryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := d.SaveBookPlace(pathDandelion, 40, 100, false, false, &common.BookRecord{})
+	err := d.SaveBookPlace(pathDandelion, 40, 100, common.Place{}, false, false, &common.BookRecord{})
 	if err == nil {
 		t.Fatal("update that cannot be written returned no error")
 	}
@@ -830,7 +833,7 @@ func TestUpdateGivesARecordItsNumber(t *testing.T) {
 			addToSeries(d, path, "Two", "Foundation", "")
 
 			// the same position: only the number can make it save the record
-			if err := d.SaveBookPlace(path, 0, 100, false, false, test.info); err != nil {
+			if err := d.SaveBookPlace(path, 0, 100, common.Place{}, false, false, test.info); err != nil {
 				t.Fatal(err)
 			}
 			b, _ := openDb(t, dir).BookByFilePath(path)
@@ -852,10 +855,78 @@ func TestUpdateGivesARecordItsNumber(t *testing.T) {
 	if err := os.Remove(record); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.SaveBookPlace(path, 0, 100, false, false, &common.BookRecord{Sequence: "Foundation", SequenceNumber: "2"}); err != nil {
+	if err := d.SaveBookPlace(path, 0, 100, common.Place{}, false, false, &common.BookRecord{Sequence: "Foundation", SequenceNumber: "2"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(record); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the record was written again for the same number: %v", err)
+	}
+}
+
+// The place of a book, the same at every width, is saved beside its line
+// and number of lines and read back (#118). A record of an earlier version
+// has no place; it is read as it is, is not written for a save at the line
+// it has, and gets the place the next time it is written. Once it has it,
+// saving the same place again writes nothing, and another place at the
+// same line is written.
+func TestPlaceIsSavedBesideTheLine(t *testing.T) {
+	dir := t.TempDir()
+	writeRecord(t, dir, common.BookRecord{
+		Id: "00000000-0000-4000-8000-000000000001", FilePath: pathFoundation, Title: "Foundation",
+		Added: "2020-01-02T03:04:05Z", LineLast: 40, LineTotal: 100,
+	})
+	recordPath := filepath.Join(booksDir(dir), "00000000-0000-4000-8000-000000000001.json")
+
+	d := openDb(t, dir)
+	if b, _ := d.BookByFilePath(pathFoundation); b.Place != nil || b.LineLast != 40 || b.LineTotal != 100 {
+		t.Fatalf("record of an earlier version = %+v, want line 40 of 100 and no place", b)
+	}
+	onDisk, err := os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	place := common.Place{Paragraph: 12, Offset: 345}
+	if err := d.SaveBookPlace(pathFoundation, 40, 100, place, false, false, nil); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
+	}
+	if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {
+		t.Errorf("the record of an earlier version was written for a save at its line:\n%s", data)
+	}
+
+	if err := d.SaveBookPlace(pathFoundation, 41, 100, place, false, false, nil); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
+	}
+	for _, lib := range []*FileDb{d, openDb(t, dir)} {
+		b, _ := lib.BookByFilePath(pathFoundation)
+		if b.Place == nil || *b.Place != place || b.LineLast != 41 || b.LineTotal != 100 {
+			t.Errorf("record = %+v (place %v), want line 41 of 100 at %+v", b, b.Place, place)
+		}
+	}
+
+	onDisk, err = os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SaveBookPlace(pathFoundation, 41, 100, place, false, false, nil); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
+	}
+	if data, _ := os.ReadFile(recordPath); string(data) != string(onDisk) {
+		t.Errorf("the same place was written again:\n%s", data)
+	}
+	other := common.Place{Paragraph: 12, Offset: 400}
+	if err := d.SaveBookPlace(pathFoundation, 41, 100, other, false, false, nil); err != nil {
+		t.Fatalf("SaveBookPlace: %v", err)
+	}
+	if b, _ := openDb(t, dir).BookByFilePath(pathFoundation); b.Place == nil || *b.Place != other {
+		t.Errorf("another place at the same line: record has %v, want %+v", b.Place, other)
+	}
+	place = other
+
+	// A copy the library hands out shares nothing with it.
+	b, _ := d.BookByFilePath(pathFoundation)
+	b.Place.Offset = 0
+	if again, _ := d.BookByFilePath(pathFoundation); again.Place.Offset != place.Offset {
+		t.Errorf("a change of a copy changed the library: offset %d", again.Place.Offset)
 	}
 }

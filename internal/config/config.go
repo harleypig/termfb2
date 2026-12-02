@@ -110,6 +110,10 @@ type LastFileInfo struct {
 	// Length the number of lines the book had at the width it was read at.
 	Position int
 	Length   int
+	// Place is where the book was left, the same at every width; nil in a
+	// last file written before the place was kept, which holds only
+	// Position and Length.
+	Place *common.Place
 }
 
 // InitConfigIn finds the directories of the program (see detectPaths) and
@@ -339,6 +343,8 @@ func (conf *Config) SettingsDir() string {
 // ReadLastFileInfo reads the "last file": the book that was open when the
 // program was closed, and where it was left. What is not there, or is not
 // the number it should be, is empty or 0; without the file all of it is.
+// The place is read from the fourth and the fifth line, the paragraph and
+// the offset, and is nil unless both are numbers that are not negative.
 func (conf *Config) ReadLastFileInfo() LastFileInfo {
 	var last LastFileInfo
 
@@ -366,12 +372,30 @@ func (conf *Config) ReadLastFileInfo() LastFileInfo {
 		}
 	}
 
+	var place [2]int
+	for i := range place {
+		if !scanner.Scan() {
+			return last
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(scanner.Text()))
+		if err != nil || n < 0 {
+			return last
+		}
+		place[i] = n
+	}
+	last.Place = &common.Place{Paragraph: place[0], Offset: place[1]}
+
 	return last
 }
 
 // SaveLastFileInfo writes the name and the position of the open book to the
 // "last file", from which the next start restores them. It writes nothing,
 // and returns nil, if no book is open: last has no name or no lines.
+//
+// The file has a line each for the name, the line and the number of lines,
+// as it had before the place was kept, and then, if last has a place, one
+// for its paragraph and one for its offset: a version that reads three lines
+// still reads the file.
 func (conf *Config) SaveLastFileInfo(last LastFileInfo) error {
 	if last.File == "" || last.Length == 0 {
 		return nil
@@ -382,6 +406,9 @@ func (conf *Config) SaveLastFileInfo(last LastFileInfo) error {
 	}
 
 	content := fmt.Sprintf("%v\n%v\n%v\n", last.File, last.Position, last.Length)
+	if last.Place != nil {
+		content += fmt.Sprintf("%v\n%v\n", last.Place.Paragraph, last.Place.Offset)
+	}
 	// Written to a temporary file that then replaces the old one, so that an
 	// interrupted write cannot leave a truncated file behind. 0666 is the
 	// mode os.Create gives a new file.

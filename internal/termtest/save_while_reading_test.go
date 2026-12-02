@@ -3,7 +3,6 @@
 package termtest
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -25,7 +24,7 @@ func TestKilledKeepsThePlaceSavedWhileReading(t *testing.T) {
 	moved := time.Now()
 	program := programOf(t, s)
 	lastFile := filepath.Join(s.ConfDir, "last")
-	want := fmt.Sprintf("%s\n3\n%d\n", book, goldenLines)
+	want := goldenLastFile(t, book, 3)
 
 	// the save is due 30 seconds after the move; a few more for a slow
 	// machine

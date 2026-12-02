@@ -22,7 +22,7 @@ func goneLibrary(t *testing.T, dir string, files []string, present ...string) *S
 	}
 	for i, file := range files {
 		record := common.BookRecord{Title: string(rune('A' + i)), Genre: "prose"}
-		if err := first.library.SaveBookPlace(filepath.Join(dir, file), 0, 10, false, false, &record); err != nil {
+		if err := first.library.SaveBookPlace(filepath.Join(dir, file), 0, 10, common.Place{}, false, false, &record); err != nil {
 			t.Fatal(err)
 		}
 	}

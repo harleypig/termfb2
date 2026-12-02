@@ -18,7 +18,7 @@ func TestRestorePosition(t *testing.T) {
 	// The book is formatted to 200 lines in every case. After the call the
 	// saved length is always those 200 lines: the position is a line of the
 	// book as it is formatted now.
-	lines := make([]string, 200)
+	lines := make([]fbutils.Row, 200)
 	library := []common.BookRecord{
 		{FilePath: "library.fb2", LineLast: 30, LineTotal: 300},
 		{FilePath: "same.fb2", LineLast: 120, LineTotal: 200},
@@ -319,8 +319,7 @@ func TestStartupReopensLastBook(t *testing.T) {
 				t.Fatalf("sample book has only %d lines at width 40", total)
 			}
 			first.file = bookPath
-			first.position = total / 2
-			first.length = total
+			first.ReaderMoved(total/2, total)
 			first.closeBook()
 
 			// Second run, same width.
@@ -348,7 +347,9 @@ func TestStartupReopensLastBook(t *testing.T) {
 			if narrow <= total {
 				t.Fatalf("sample book has %d lines at width 25 and %d at width 40, want more", narrow, total)
 			}
-			if want := (total / 2) * (narrow - 1) / (total - 1); third.position != want {
+			// the line that holds the place saved at width 40 (#118)
+			place := first.rowPlace(total / 2)
+			if want := fbutils.RowOf(third.lines, place.Paragraph, place.Offset); third.position != want {
 				t.Errorf("position at width 25 = %d, want %d", third.position, want)
 			}
 			if third.length != narrow {
@@ -392,7 +393,7 @@ func TestRestorePositionScalesLibraryPosition(t *testing.T) {
 	s := &Session{
 		file:    "library.fb2",
 		saved:   cf.LastFileInfo{File: "last.fb2"},
-		lines:   make([]string, 600),
+		lines:   make([]fbutils.Row, 600),
 		library: &fakeDb{books: []common.BookRecord{{FilePath: "library.fb2", LineLast: 30, LineTotal: 300}}},
 	}
 	s.restorePosition("library.fb2")
@@ -405,7 +406,7 @@ func TestPrepareLibraryBook(t *testing.T) {
 	bookPath := sampleBookPath(t)
 
 	s := &Session{file: "previous.fb2", position: 77, length: 999}
-	pos, err := s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: 3}, 40)
+	pos, _, err := s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: 3}, 40)
 	if err != nil {
 		t.Fatalf("prepareLibraryBook: %v", err)
 	}
@@ -428,17 +429,17 @@ func TestPrepareLibraryBook(t *testing.T) {
 	// A saved position past the end is limited to the last line.
 	total := len(s.lines)
 	for _, saved := range []int{total, total + 100} {
-		pos, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: saved}, 40)
+		pos, _, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: saved}, 40)
 		if err != nil || pos != total-1 {
 			t.Errorf("saved position %d of %d lines: start = %d (error %v), want %d", saved, total, pos, err, total-1)
 		}
 	}
-	if pos, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: total - 1}, 40); err != nil || pos != total-1 {
+	if pos, _, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: total - 1}, 40); err != nil || pos != total-1 {
 		t.Errorf("saved position on the last line: start = %d (error %v), want %d", pos, err, total-1)
 	}
 
 	// A negative saved position starts from the first line.
-	if pos, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: -5}, 40); err != nil || pos != 0 {
+	if pos, _, err = s.prepareLibraryBook(common.BookRecord{FilePath: bookPath, LineLast: -5}, 40); err != nil || pos != 0 {
 		t.Errorf("negative saved position: start = %d (error %v), want 0", pos, err)
 	}
 }
@@ -478,7 +479,7 @@ func TestPrepareLibraryBookScalesPosition(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &Session{file: "previous.fb2", position: 77, length: 999}
 			b := common.BookRecord{FilePath: bookPath, LineLast: tt.lineLast, LineTotal: tt.saved}
-			pos, err := s.prepareLibraryBook(b, 40)
+			pos, _, err := s.prepareLibraryBook(b, 40)
 			if err != nil {
 				t.Fatalf("prepareLibraryBook: %v", err)
 			}
@@ -493,7 +494,7 @@ func TestPrepareLibraryBookScalesPosition(t *testing.T) {
 func TestPrepareLibraryBookMissingFile(t *testing.T) {
 	s := &Session{}
 	missing := filepath.Join(t.TempDir(), "missing.fb2")
-	pos, err := s.prepareLibraryBook(common.BookRecord{FilePath: missing, LineLast: 10}, 40)
+	pos, _, err := s.prepareLibraryBook(common.BookRecord{FilePath: missing, LineLast: 10}, 40)
 	if pos < 0 {
 		t.Errorf("start position = %d, want 0 or more", pos)
 	}
@@ -505,7 +506,7 @@ func TestPrepareLibraryBookMissingFile(t *testing.T) {
 func TestPrepareLibraryBookKeepsCurrentBookOnError(t *testing.T) {
 	bookPath := sampleBookPath(t)
 	s := &Session{}
-	if _, err := s.prepareLibraryBook(common.BookRecord{FilePath: bookPath}, 40); err != nil {
+	if _, _, err := s.prepareLibraryBook(common.BookRecord{FilePath: bookPath}, 40); err != nil {
 		t.Fatalf("prepareLibraryBook: %v", err)
 	}
 	s.position = 4
@@ -516,7 +517,7 @@ func TestPrepareLibraryBookKeepsCurrentBookOnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{filepath.Join(t.TempDir(), "missing.fb2"), t.TempDir(), notBook} {
-		pos, err := s.prepareLibraryBook(common.BookRecord{FilePath: path, LineLast: 10}, 40)
+		pos, _, err := s.prepareLibraryBook(common.BookRecord{FilePath: path, LineLast: 10}, 40)
 		if err == nil || pos != 0 {
 			t.Errorf("%s: start = %d, error = %v; want 0 and an error", path, pos, err)
 		}

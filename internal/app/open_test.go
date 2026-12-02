@@ -112,7 +112,7 @@ func TestOpenBookErrors(t *testing.T) {
 			// A book is open already: a failure must leave it alone.
 			s := &Session{
 				book:  Book{Info: fbutils.BookInfo{Title: "Current"}},
-				lines: []string{"first", "second"},
+				lines: rowsOf("first", "second"),
 			}
 
 			err := s.openBook(tt.path, tt.width)
@@ -125,8 +125,8 @@ func TestOpenBookErrors(t *testing.T) {
 			if tt.path != "" && !strings.Contains(err.Error(), tt.path) {
 				t.Errorf("error = %q, want it to name the file %q", err, tt.path)
 			}
-			if s.book.Info.Title != "Current" || !reflect.DeepEqual(s.lines, []string{"first", "second"}) {
-				t.Errorf("the current book was changed: info %+v, lines %q", s.book.Info, s.lines)
+			if s.book.Info.Title != "Current" || !reflect.DeepEqual(texts(s.lines), []string{"first", "second"}) {
+				t.Errorf("the current book was changed: info %+v, lines %q", s.book.Info, texts(s.lines))
 			}
 		})
 	}
@@ -216,8 +216,8 @@ func TestOpenBookDamaged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a book with readable text was refused: %v", err)
 	}
-	if s.book.Info.Title != "Broken" || !strings.Contains(strings.Join(s.lines, " "), "First paragraph.") {
-		t.Errorf("title %q, lines %q; want what was read before the damage", s.book.Info.Title, s.lines)
+	if s.book.Info.Title != "Broken" || !strings.Contains(strings.Join(texts(s.lines), " "), "First paragraph.") {
+		t.Errorf("title %q, lines %q; want what was read before the damage", s.book.Info.Title, texts(s.lines))
 	}
 
 	path := testsupport.TempFile(t, "cut-early.fb2", []byte(`<FictionBook><description><title-info><book-title>Brok`))
@@ -231,7 +231,7 @@ func TestOpenBookDamaged(t *testing.T) {
 }
 
 func TestBookLine(t *testing.T) {
-	s := &Session{lines: []string{"first", "second"}}
+	s := &Session{lines: rowsOf("first", "second")}
 	tests := []struct {
 		ind  int
 		want string
@@ -264,7 +264,7 @@ func TestOpenBook(t *testing.T) {
 		t.Fatal("openBook produced no lines")
 	}
 	for i, line := range s.lines {
-		if n := utf8.RuneCountInString(line); n > 40 {
+		if n := utf8.RuneCountInString(line.Text); n > 40 {
 			t.Errorf("line %d is %d runes wide, want at most 40", i, n)
 		}
 	}

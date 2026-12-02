@@ -7,6 +7,7 @@ import (
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/db"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
 // Session is the program while it runs, apart from its display: the book
@@ -39,13 +40,20 @@ type Session struct {
 	// ChooseBook.
 	book Book
 	file string
-	// lines are the lines of the book, formatted for the width of the
-	// reader.
-	lines []string
+	// lines are the lines of the book, formatted for width, the width of
+	// the text of the reader.
+	lines []fbutils.Row
+	width int
 	// position is the line at the top of the reader, from 0, and length
 	// the number of lines the book has; 0 as long as no book is shown.
 	position int
 	length   int
+	// place is where the book is read, the same at every width: the place
+	// that is saved, and that the line at the top holds. It follows the
+	// reader when it moves, and stays as it is when the book is formatted
+	// again for another width, so that the text does not move back by a
+	// part of a line with every resize.
+	place common.Place
 	// rows is the number of rows of text the reader shows, as the display
 	// said last (Start, ReaderResized): with position it tells whether the
 	// last line is on the screen.
@@ -141,17 +149,23 @@ type BookView struct {
 	Notice string
 }
 
-// showAt makes position the line the book is read at, and returns what the
-// reader shows then.
-func (s *Session) showAt(position int) BookView {
+// showAt makes position the line the book is read at, and place the place
+// it holds, and returns what the reader shows then.
+func (s *Session) showAt(position int, place common.Place) BookView {
 	s.position = position
+	s.place = place
 	s.length = len(s.lines)
 	s.tried = false
 
+	return s.view()
+}
+
+// view returns what the reader shows of the book at the line it is read at.
+func (s *Session) view() BookView {
 	view := BookView{
 		Lines:    s.length,
-		Position: position,
-		Title:    ReaderPageTitle(position, s.length, s.rows, s.book.Info),
+		Position: s.position,
+		Title:    ReaderPageTitle(s.position, s.length, s.rows, s.book.Info),
 	}
 	if s.book.damage != nil {
 		view.Notice = s.book.damage.Notice()
@@ -174,7 +188,7 @@ func (s *Session) Start(book *Book, width, rows int) (BookView, error) {
 	}
 	// the position is read from the last file and from the library
 	s.restorePosition(book.FileName)
-	view := s.showAt(s.position)
+	view := s.showAt(s.position, s.place)
 
 	s.failures = append(s.failures, s.recordBook())
 
@@ -194,6 +208,7 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 	if topLine != s.position || totalLines != s.length {
 		s.position = topLine
 		s.length = totalLines
+		s.place = s.rowPlace(topLine)
 		if !s.moved {
 			s.moved, s.movedAt = true, s.now()
 		}
@@ -374,7 +389,7 @@ func (s *Session) openLibraryBook(row, width int) LibraryKeyResult {
 	}
 
 	saveErr := s.closeBook()
-	position, err := s.prepareLibraryBook(book, width)
+	position, place, err := s.prepareLibraryBook(book, width)
 	if err != nil {
 		// The current book stays open. If its progress could not be saved
 		// just now, that is told as well, after the reason the user asked
@@ -384,7 +399,7 @@ func (s *Session) openLibraryBook(row, width int) LibraryKeyResult {
 		// save has made good would be a false alarm.
 		return LibraryKeyResult{Action: LibraryKeyHandled, Err: JoinErrors(err, saveErr)}
 	}
-	view := s.showAt(position)
+	view := s.showAt(position, place)
 
 	// a book that cannot be recorded is reported like a failed save
 	saveErr = JoinErrors(saveErr, s.recordBook())
@@ -466,9 +481,15 @@ func (s *Session) SaveIfDue() {
 }
 
 // LastFileInfo returns what the session saves as the last opened book: the
-// stored name of its book, the line it is read at and its number of lines.
+// stored name of its book, the line it is read at, its number of lines, and
+// the place it is read at; no place while no book is shown.
 func (s *Session) LastFileInfo() cf.LastFileInfo {
-	return cf.LastFileInfo{File: s.file, Position: s.position, Length: s.length}
+	last := cf.LastFileInfo{File: s.file, Position: s.position, Length: s.length}
+	if s.length > 0 {
+		place := s.currentPlace()
+		last.Place = &place
+	}
+	return last
 }
 
 // Finish ends the session, after the display has closed: the book that is

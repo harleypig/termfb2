@@ -114,7 +114,7 @@ func TestSetBookErrors(t *testing.T) {
 	}
 
 	// A reader that is too narrow is the one thing only known with the UI.
-	s := &Session{book: Book{Info: fbutils.BookInfo{Title: "Current"}}, lines: []string{"first", "second"}}
+	s := &Session{book: Book{Info: fbutils.BookInfo{Title: "Current"}}, lines: rowsOf("first", "second")}
 	err = s.setBook(book, fbutils.MinWidth-1)
 	if !errors.Is(err, fbutils.ErrTooNarrow) {
 		t.Errorf("error = %v, want ErrTooNarrow", err)
@@ -122,8 +122,8 @@ func TestSetBookErrors(t *testing.T) {
 	if err != nil && !strings.Contains(err.Error(), book.FileName) {
 		t.Errorf("error %q does not name the file", err)
 	}
-	if s.book.Info.Title != "Current" || !reflect.DeepEqual(s.lines, []string{"first", "second"}) {
-		t.Errorf("the current book was changed: info %+v, lines %q", s.book.Info, s.lines)
+	if s.book.Info.Title != "Current" || !reflect.DeepEqual(texts(s.lines), []string{"first", "second"}) {
+		t.Errorf("the current book was changed: info %+v, lines %q", s.book.Info, texts(s.lines))
 	}
 
 	// The justify option of the configuration is used.

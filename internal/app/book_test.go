@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -199,7 +200,7 @@ func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 	if err := s.recordBook(); err != nil {
 		t.Fatalf("second recordBook: %v", err)
 	}
-	if again := savedLibrary(t); len(again) != 1 || again[0] != first {
+	if again := savedLibrary(t); len(again) != 1 || !reflect.DeepEqual(again[0], first) {
 		t.Errorf("recording twice gave %+v, want the one record %+v", again, first)
 	}
 
@@ -214,7 +215,8 @@ func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 	}
 	want := first
 	want.LineLast = 3
-	if closed[0] != want {
+	want.Place = placeOf(s, 3)
+	if !reflect.DeepEqual(closed[0], want) {
 		t.Errorf("record after closing = %+v, want %+v", closed[0], want)
 	}
 }
@@ -237,7 +239,7 @@ func TestRecordBookOfABookFromTheLibrary(t *testing.T) {
 	}
 
 	// the same width, so the book has the same lines
-	position, err := s.prepareLibraryBook(before[0], 60)
+	position, _, err := s.prepareLibraryBook(before[0], 60)
 	if err != nil {
 		t.Fatalf("prepareLibraryBook: %v", err)
 	}
@@ -246,7 +248,7 @@ func TestRecordBookOfABookFromTheLibrary(t *testing.T) {
 		t.Fatalf("recordBook: %v", err)
 	}
 
-	if after := savedLibrary(t); len(after) != 1 || after[0] != before[0] {
+	if after := savedLibrary(t); len(after) != 1 || !reflect.DeepEqual(after[0], before[0]) {
 		t.Errorf("the library after opening its book = %+v, want it unchanged: %+v", after, before)
 	}
 }
@@ -329,7 +331,7 @@ func TestRecordBookReportsFailure(t *testing.T) {
 	s.file = "book.fb2"
 	s.position = 5
 	s.length = 50
-	s.lines = []string{"a line"}
+	s.lines = rowsOf("a line")
 
 	if err := s.recordBook(); !errors.Is(err, libraryErr) {
 		t.Errorf("recordBook error = %v, want the error of the library", err)
@@ -389,7 +391,7 @@ func TestRecordBookGivesAnOldRecordItsNumber(t *testing.T) {
 	// the record as an earlier version saved it: the series without a number
 	old := BookRecordFromInfo(s.book.Info)
 	old.SequenceNumber = ""
-	if err := s.library.SaveBookPlace(s.file, 3, len(s.lines), false, false, &old); err != nil {
+	if err := s.library.SaveBookPlace(s.file, 3, len(s.lines), s.rowPlace(3), false, false, &old); err != nil {
 		t.Fatal(err)
 	}
 	if saved := savedLibrary(t); len(saved) != 1 || saved[0].SequenceNumber != "" {

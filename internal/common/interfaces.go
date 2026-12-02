@@ -8,6 +8,12 @@ type BookRecord struct {
 	Completed string
 	LineLast  int
 	LineTotal int
+	// Place is where the book is read, the same at every width (see
+	// Place): the text at the top of the reader that LineLast is the line
+	// of at the width the book was read at. A record written before the
+	// place was kept has none, and its book is opened by LineLast and
+	// LineTotal then; it gets one when that book's place is next saved.
+	Place *Place `json:",omitempty"`
 	// AtEnd is set when the book was saved with its last line on the
 	// screen, below the line at the top (LineLast): the book is read to its
 	// end (see Percent), whether or not it is Completed. It is not written
@@ -27,6 +33,17 @@ type BookRecord struct {
 	SequenceNumber string `json:",omitempty"`
 	Language       string
 	Genre          string
+}
+
+// Place is a place in a book that means the same text at every width:
+// which line of the book as it was read (a paragraph, a line of a title,
+// and so on), counted from 0, and which character of it, counted in
+// characters (runes) from 0. LineLast and LineTotal of a record, and the
+// line and the number of lines of the last file, say where a book was read
+// only at the width it was read at.
+type Place struct {
+	Paragraph int
+	Offset    int
 }
 
 // SequenceText returns the series of the book as the library shows it: the
@@ -60,7 +77,7 @@ type BookDb interface {
 	FilteredBooks() []BookRecord
 	Books() []BookRecord
 	DeleteBookByIndex(index int) error
-	SaveBookPlace(bookPath string, position, length int, lastShown, completed bool, bookInfo *BookRecord) error
+	SaveBookPlace(bookPath string, position, length int, place Place, lastShown, completed bool, bookInfo *BookRecord) error
 	SetSortMode(field string, asc bool)
 	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)

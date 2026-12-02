@@ -3,7 +3,6 @@
 package termtest
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,7 +47,7 @@ func TestHangupSavesThePlace(t *testing.T) {
 	}
 
 	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
-	if want := fmt.Sprintf("%s\n3\n%d\n", book, goldenLines); err != nil || string(data) != want {
+	if want := goldenLastFile(t, book, 3); err != nil || string(data) != want {
 		t.Errorf("after the hangup the last file is %q (%v), want %q", data, err, want)
 	}
 	if record := OnlySavedRecord(t, s.ConfDir); record.LineLast != 3 {
@@ -85,7 +84,7 @@ func TestHangupCloseWaitsForTheProgram(t *testing.T) {
 		t.Error("the program still ran when Close returned")
 	}
 	data, err := os.ReadFile(filepath.Join(s.ConfDir, "last"))
-	if want := fmt.Sprintf("%s\n1\n%d\n", book, goldenLines); err != nil || string(data) != want {
+	if want := goldenLastFile(t, book, 1); err != nil || string(data) != want {
 		t.Errorf("when Close returned the last file was %q (%v), want %q", data, err, want)
 	}
 }

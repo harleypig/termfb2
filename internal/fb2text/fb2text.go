@@ -626,11 +626,28 @@ func center(s string, width int) string {
 // paragraphIndent begins the first row of a paragraph.
 const paragraphIndent = "  "
 
-// FormatBook turns the lines a parser returns into the text to show: rows
+// FormatBook turns the lines a parser returns into the text to show: the
+// texts of the rows of FormatRows, with the same error.
+func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
+	rows, err := FormatRows(parsed, maxWidth, justify)
+	if err != nil {
+		return nil, err
+	}
+
+	texts := make([]string, len(rows))
+	for i, r := range rows {
+		texts[i] = r.Text
+	}
+	return texts, nil
+}
+
+// FormatRows turns the lines a parser returns into the rows to show: rows
 // that take at most maxWidth cells of a terminal, counted as the terminal
 // draws the characters: a Chinese character takes two cells, a letter with
 // a combining mark one. How each kind of line is formatted is described with
-// the kinds, see LineKind.
+// the kinds, see LineKind. Every row tells where in parsed it comes from
+// (see Row), so a place in the book can be found again at another width
+// (RowOf).
 //
 // With justify set, extra spaces are added between the words of every row
 // of a paragraph but the last, so that they all fill the width.
@@ -639,22 +656,25 @@ const paragraphIndent = "  "
 // shown.
 //
 // ErrTooNarrow is returned if maxWidth is less than MinWidth.
-func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
+func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
 	if maxWidth < MinWidth {
 		return nil, ErrTooNarrow
 	}
 
-	formatted := make([]string, 0)
+	formatted := make([]Row, 0)
 	inEpi := false
 	epiWidth := 0
 
 	for ind, line := range parsed {
+		// the rows of the line, each with its Offset set
+		var made []Row
+
 		switch line.Kind {
 		case SectionStart:
 			// A section that begins the book needs no empty row to set it
 			// apart from what is before it.
 			if len(formatted) > 0 {
-				formatted = append(formatted, "")
+				made = []Row{{}}
 			}
 			inEpi = false
 
@@ -662,9 +682,9 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 			inEpi = false
 			s := line.Text
 			if cellsOf(s, TerminalCells) <= maxWidth {
-				formatted = append(formatted, center(s, maxWidth))
+				made = []Row{{Text: center(s, maxWidth)}}
 			} else {
-				formatted = append(formatted, rows(s, maxWidth, maxWidth, false)...)
+				made = rows(s, maxWidth, maxWidth, false)
 			}
 
 		case Epigraph, EpigraphAuthor:
@@ -676,28 +696,32 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 			s := line.Text
 			if epiWidth <= maxWidth {
 				spNo := maxWidth - epiWidth
-				formatted = append(formatted, strings.Repeat(" ", spNo)+s)
+				made = []Row{{Text: strings.Repeat(" ", spNo) + s}}
 			} else {
 				// A long epigraph takes the right two thirds of the width.
 				mx := maxWidth * 2 / 3
 				shift := strings.Repeat(" ", maxWidth-mx)
-				for _, row := range rows(s, mx, mx, justify) {
-					formatted = append(formatted, shift+row)
+				made = rows(s, mx, mx, justify)
+				for k := range made {
+					made[k].Text = shift + made[k].Text
 				}
 			}
 
 		case EmptyLine:
 			// An empty line inside an epigraph does not end it.
-			formatted = append(formatted, "")
+			made = []Row{{}}
 
 		default:
 			inEpi = false
-			for k, row := range rows(line.Text, maxWidth-len(paragraphIndent), maxWidth, justify) {
-				if k == 0 && row != "" {
-					row = paragraphIndent + row
-				}
-				formatted = append(formatted, row)
+			made = rows(line.Text, maxWidth-len(paragraphIndent), maxWidth, justify)
+			if made[0].Text != "" {
+				made[0].Text = paragraphIndent + made[0].Text
 			}
+		}
+
+		for _, r := range made {
+			r.Line = ind
+			formatted = append(formatted, r)
 		}
 	}
 
