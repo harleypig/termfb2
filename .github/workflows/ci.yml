@@ -127,3 +127,18 @@ jobs:
 
       - name: Check go.mod and go.sum
         run: go mod tidy -diff
+
+  # The checks of .pre-commit-config.yaml, so that a fault in it shows here
+  # rather than on a contributor's commit. Not a required check.
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: pre-commit run --all-files
+        run: pipx run --spec pre-commit==4.6.2 pre-commit run --all-files --show-diff-on-failure
