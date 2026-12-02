@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -372,6 +373,75 @@ func TestMaxWidthEveryColumn(t *testing.T) {
 			if got := clickResult(sel.display, x, 10); got != 0 {
 				t.Errorf("readerMouse = select at %d %q: column %d gives %d", tt.cols, tt.conf, x, got)
 			}
+		}
+	}
+}
+
+// TestMaxWidthResizeKeepsTheTextUneven is TestMaxWidthResizeKeepsTheText
+// with a book that can tell a kept place from a guessed one. That test's
+// paragraphs are all one length, so a resize that places the text by the
+// proportion of lines lands on the same row as one that keeps the place,
+// and the test stays green under that break. Here the paragraphs run from
+// 3 to 51 words, and every word names its paragraph and its number in it
+// (p07w12), so the top row says where the reader is at any width. The
+// reader is moved into a paragraph (its top row does not begin with the
+// paragraph's first word), then resized across the cap and back:
+//   - 200 to 70: the cap no longer bites (the page is 68), so the book is
+//     formatted for another width; the top row still holds the word that
+//     began it;
+//   - 200 to 100, with auto: one page of 80 in 98, the cap still biting;
+//   - back at 200 the top row begins with that word again.
+//
+// Goes red if a resize places the text by the proportion of lines rather
+// than by the place, or if the cap or its removal moves the place.
+//
+// — agent-authored
+func TestMaxWidthResizeKeepsTheTextUneven(t *testing.T) {
+	var paragraphs []string
+	for p := range 40 {
+		var words []string
+		for w := range p%5*12 + 3 {
+			words = append(words, fmt.Sprintf("p%02dw%02d", p, w))
+		}
+		paragraphs = append(paragraphs, strings.Join(words, " "))
+	}
+	firstWord := func(s *shown) string {
+		fields := strings.Fields(s.text()[0])
+		if len(fields) == 0 {
+			return ""
+		}
+		return fields[0]
+	}
+
+	for _, tt := range []struct {
+		conf  string
+		other int
+	}{
+		{"readerPages = one\n", 70},
+		{"", 70},
+		{"", 100},
+	} {
+		s := openBook(t, bookOptions{cols: 200, rows: wideRows, conf: tt.conf + "readerMaxWidth = 80\n", paragraphs: paragraphs})
+		// a row inside a paragraph, past the first few rows of the book
+		s.press("Down", "Down", "Down", "Down", "Down", "Down", "Down")
+		for range 40 {
+			if !strings.HasSuffix(firstWord(s), "w00") {
+				break
+			}
+			s.press("Down")
+		}
+		word := firstWord(s)
+		if word == "" || strings.HasSuffix(word, "w00") {
+			t.Fatalf("%q: no top row inside a paragraph (%q)", tt.conf, word)
+		}
+
+		s.resize(tt.other, wideRows)
+		if !slices.Contains(strings.Fields(s.text()[0]), word) {
+			t.Errorf("%q at %d: the top row is %q, which does not hold %s, the word at the top at 200", tt.conf, tt.other, s.text()[0], word)
+		}
+		s.resize(200, wideRows)
+		if got := firstWord(s); got != word {
+			t.Errorf("%q back at 200 from %d: the top row begins with %s, want %s", tt.conf, tt.other, got, word)
 		}
 	}
 }
