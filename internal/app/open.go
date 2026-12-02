@@ -206,7 +206,7 @@ func ReadBook(fileName string) (*Book, error) {
 
 	isZip, other := sniff(fileName)
 	if other != "" {
-		return nil, bookError(fileName, &UnsupportedFormatError{Format: other})
+		return nil, bookError(fileName, &notBookError{&UnsupportedFormatError{Format: other}})
 	}
 
 	format := "FB2"
@@ -229,15 +229,43 @@ func ReadBook(fileName string) (*Book, error) {
 	if err != nil {
 		var damaged *fbutils.DamagedError
 		if !errors.As(err, &damaged) || len(parsed) == 0 {
-			return nil, bookError(fileName, err)
+			return nil, bookError(fileName, notBook(format, info, err))
 		}
 		damage = &DamagedBookError{FileName: fileName, EPUB: format == "EPUB", Err: damaged.Err}
 	}
 	if len(parsed) == 0 {
-		return nil, bookError(fileName, fmt.Errorf("no %s text found", format))
+		return nil, bookError(fileName, notBook(format, info, fmt.Errorf("no %s text found", format)))
 	}
 
 	return &Book{FileName: fileName, Info: info, parsed: parsed, damage: damage}, nil
+}
+
+// notBookError marks the reason a file cannot be read as a book as one that
+// says it is no book at all, rather than a book that cannot be read: adding
+// a directory (AddBooks) passes over such a file without a word. The message
+// and the chain are those of the reason.
+type notBookError struct {
+	err error
+}
+
+func (e *notBookError) Error() string {
+	return e.err.Error()
+}
+
+func (e *notBookError) Unwrap() error {
+	return e.err
+}
+
+// notBook returns err, the reason a file read with the parser of format
+// gave no text, marked as a *notBookError if nothing shows the file was
+// meant to be a book. A file the EPUB parser took is one; any other file is
+// one if the FB2 parser found any of the description of a book in it. A
+// picture, a text file or an archive of something else has none.
+func notBook(format string, info fbutils.BookInfo, err error) error {
+	if format == "FB2" && info == (fbutils.BookInfo{}) {
+		return &notBookError{err}
+	}
+	return err
 }
 
 // setBook formats a book for the given text width and makes it the book that
