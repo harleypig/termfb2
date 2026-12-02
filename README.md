@@ -26,7 +26,8 @@ A demo of termreader in action (the application is in portable mode with changed
 * The columns of the library show short text, but if you select a cell, the line under the list shows its full value
 * F1 shows the keys of the view you are in, and the bottom line of the frame says so
 * The text follows the terminal: when the terminal is resized, the open book is formatted again for the new width and the text that was at the top of the reader stays at the top. The place in a book is saved as a paragraph and a position in it, so a book opened again in a terminal of another width opens at the same text
-* Mouse support: the mouse wheel and a click scroll the text in the reader; in the library the wheel moves the selection and a click selects a cell or sorts by a column (see *Hotkeys* below). Hold Shift while you drag to select text in the terminal
+* Mouse support: the mouse wheel and a click scroll the text in the reader; in the library the wheel moves the selection and a click selects a cell or sorts by a column (see *Hotkeys* below). Hold Shift while you drag to select text in the terminal, or set `readerMouse=select` to select with a plain drag (see the configuration file below)
+* Copy the text on the screen with `c`: the reader sends it to the terminal's clipboard without the frame, each paragraph on one line (see *Copying text* below)
 
 ## Limitations
 * No colors (besides the text color and the background color, which can be changed in termreader.conf). The reader understands FB2 tags like **strong** and **emphasis** but shows their text as plain text
@@ -89,6 +90,7 @@ Reader:
   End, G                  the last page
   F2                      open the library
   F1, ?, h                show the keys
+  c                       copy the text on the screen, without the frame
   q                       quit
   Wheel                   three lines up or down
   Click                   upper half: a page up; lower half: a page down
@@ -140,6 +142,20 @@ A few things the list does not say:
 * Delete removes only the information about the book from the library; the file itself is not deleted. The book that is open in the reader cannot be removed. In the question, **Cancel** is chosen at first
 * In the library a click on a scroll bar moves the selection. A scroll bar is shown only while there is something to scroll: the one at the right while some books have no row on the screen, the one at the bottom while some columns are not on the screen in full
 
+With `readerMouse=select` the reader's help lists the mouse as `Wheel - up or down, where the terminal sends it as arrow keys` and `Drag - select text in the terminal` instead of the last three lines of the reader above.
+
+# Copying text
+`c` in the reader copies the lines of the book that are on the screen: without the frame, and with the rows of a paragraph joined into one line. The reader sends the text to the terminal with the clipboard escape sequence (OSC 52) and says in the bottom line that it was sent. Whether it arrived, the reader cannot know: not every terminal lets a program write the clipboard, and some ask first or need it switched on in their settings. In tmux, `set -g set-clipboard on` passes the text on to the terminal tmux runs in, and the text is in tmux's paste buffer as well.
+
+To select text with the mouse instead, hold Shift while you drag, or set `readerMouse=select`, which leaves the mouse in the reader to the terminal: a plain drag selects, as in other programs, and a click no longer turns the page. Either way the terminal's own selection copies what is on the screen, the frame included. With `readerMouse=select` the wheel scrolls the reader only where the terminal turns it into arrow keys on the full screen of a program that has not asked for the mouse ("alternate scroll"). Many terminals do so; the reader asks a terminal that has the mode switched off to switch it on while the reader runs. tmux does not do it: there the wheel does nothing in the reader with `readerMouse=select` unless tmux is told to send the arrow keys, for example with these lines in `~/.tmux.conf`, which leave every other program as it was:
+
+```
+bind -n WheelUpPane if -F '#{&&:#{alternate_on},#{==:#{mouse_standard_flag}#{mouse_button_flag}#{mouse_any_flag},000}}' { send-keys -N 3 Up } { if -F '#{||:#{alternate_on},#{pane_in_mode},#{mouse_any_flag}}' { send-keys -M } { copy-mode -e } }
+bind -n WheelDownPane if -F '#{&&:#{alternate_on},#{==:#{mouse_standard_flag}#{mouse_button_flag}#{mouse_any_flag},000}}' { send-keys -N 3 Down } { send-keys -M }
+```
+
+In a terminal where the wheel does not scroll with `readerMouse=select`, leave the option out: the reader then takes the mouse, and the wheel scrolls in every terminal.
+
 # Troubleshooting
 * A line marked `***` where the text ends - the book is damaged, or larger than 256 MiB. Of an FB2 book the reader shows the text up to the damage; of an EPUB book it shows every part it can read, so the missing part may be anywhere. The line says why, and the same message is printed when the reader closes
 * Book does not open - the reader says 'it is a PDF document; termreader reads FB2 and EPUB books' (or a DjVu document, or a Kindle book). The file is not in a format the reader supports: it opens FB2 (plain, zipped or gzipped) and EPUB without DRM
@@ -176,10 +192,11 @@ The files:
 * file **last** (data) - the name of the last opened book and the position in it
 * sub-directory **book.db/books/** (data) - the library, one file per book. The directory is created only if the library is enabled (see the configuration file below)
 * file **old-home-notice** (data) - on Windows only: it records that the note about the old `HOME` directory has been shown, so that it is shown once
-* optional file **termreader.conf** (settings) - the configuration file. It does not exist by default (use termreader.conf.example as an example), and it may start with a byte order mark. The application only reads it and never writes to it. Each option is a line `name = value`; spaces around the name and the value do not matter, and option names can be written in upper or lower case. A line whose first character other than spaces or tabs is `#` or `/` is a comment; there are no comments at the end of a line. A line that is not used as written - an option that does not exist, a value the option does not take, a line that is neither an option nor a comment - is reported on standard error, with its line number, after the reader closes; the reader runs with what it could read, and the exit code does not change. A value an option does not take changes nothing: the option keeps its default, or what an earlier line set it to. At this moment there are 4 options:
+* optional file **termreader.conf** (settings) - the configuration file. It does not exist by default (use termreader.conf.example as an example), and it may start with a byte order mark. The application only reads it and never writes to it. Each option is a line `name = value`; spaces around the name and the value do not matter, and option names can be written in upper or lower case. A line whose first character other than spaces or tabs is `#` or `/` is a comment; there are no comments at the end of a line. A line that is not used as written - an option that does not exist, a value the option does not take, a line that is neither an option nor a comment - is reported on standard error, with its line number, after the reader closes; the reader runs with what it could read, and the exit code does not change. A value an option does not take changes nothing: the option keeps its default, or what an earlier line set it to. At this moment there are 5 options:
   - **useDb** - use the library to keep information about all read books. It is enabled by default; disable it with `useDb=0`. For this option and for **justify**, `1`, `on` and `true` mean on, and `0`, `off` and `false` mean off
   - **textColor** - the color of the text in the reader (the library dialog is not affected by this option). The default value is `default`, which means 'use the default text color of the terminal', so the reader looks right in a light and in a dark terminal. Everything around the text, and the library dialog, always use the default colors of the terminal. Available colors are: black, red, green, yellow, blue, magenta, cyan and white. You can make a color brighter by adding `bold` or `bright` before or after the color name, and you can add `underline`, and `reverse`, which swaps the text and the background colors. Separate the words with spaces, with `+` or with `|`. A word that is not one of these is left out. Examples of correct colors: `textColor=red`, `textColor=white bright`, `textColor=bold red`, `textColor=green+bright`
   - **backColor** - the color of the background in the reader. The default value is `default`: the default background color of the terminal. The two options are independent: if only one is set, the other color stays the terminal's. Please read the details in the **textColor** section. With `bold` or `bright` the background is the lighter variant of the color, on every system
   - **justify** - display justified or uneven lines. The default value is 0 - justification is disabled; `justify=1` enables it
+  - **readerMouse** - what the mouse does in the reader: `page` (the default) - the reader takes the mouse, a click turns the page and the wheel scrolls; `select` - the reader leaves the mouse to the terminal, so that a plain drag selects text, and the wheel scrolls only where the terminal sends arrow keys for it (see *Copying text* above). The library takes the mouse either way
 
 [upstream]: https://github.com/VladimirMarkelov/termfb2

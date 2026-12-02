@@ -154,6 +154,12 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 					t.Errorf("%s did not open the help of the reader", key)
 				}
 			},
+			"copy the text on the screen, without the frame": func(t *testing.T, key string) {
+				s := readerAt(t)
+				if text, ok := clipboardOf(s.pressShown(key)); !ok || text != s.display.screenText() {
+					t.Errorf("%s does not copy the text on the screen", key)
+				}
+			},
 			"quit": func(t *testing.T, key string) {
 				if !quits(readerAt(t).pressShown(key)) {
 					t.Errorf("%s does not end the program", key)

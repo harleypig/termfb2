@@ -19,8 +19,9 @@
 ##
 ## Where this file is decides whether the reader is portable, not what
 ## is in it: a termreader.conf next to the executable makes it portable.
-## Uncommented, the options below turn the library off, justify the text
-## and show white text on a black background.
+## Uncommented, the options below turn the library off, justify the text,
+## show white text on a black background and leave the mouse of the
+## reader to the terminal.
 
 ## save information about all books to the library
 ## The default is on; 1, on or true turn it on, 0, off or false turn it off
@@ -41,3 +42,9 @@
 ## add spaces to make all book lines the same size
 ## The default is off
 #justify = 1
+
+## what the mouse does in the reader: page (the default) - a click turns
+## the page and the wheel scrolls; select - the mouse is left to the
+## terminal, so that a plain drag selects text, and the wheel scrolls only
+## where the terminal sends arrow keys for it (see the README)
+#readerMouse = select
