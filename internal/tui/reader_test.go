@@ -100,8 +100,8 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 			for _, key := range append(keys,
 				"Left", "Right", "Enter", "Tab", "BTab", "Escape", "BSpace", "DC", "IC",
 				"F3", "F4", "F5", "F10", "F12",
-				"l", "n", "N", "p", "x", "z",
-				"0", "1", "9", "/", ".", ",", "+", "<", ">",
+				"l", "p", "x", "z",
+				"0", "1", "9", ".", ",", "+", "<", ">",
 				"C-a", "C-e", "C-j", "C-k", "C-n", "C-r", "C-w", "C-s", "C-p", "C-c", "C-h",
 			) {
 				s.press(key)

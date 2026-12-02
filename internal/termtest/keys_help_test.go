@@ -46,14 +46,14 @@ func TestKeyHintInTheBottomLine(t *testing.T) {
 	s.LibraryQuit()
 }
 
-// F1, ? and h open the help of the reader; Escape, F1 and q close it, and
+// F1 and h open the help of the reader; Escape, F1 and q close it, and
 // the reader is where it was.
 func TestReaderHelp(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	r.Press("Down", "Down")
 	r.WaitAt(2)
 
-	for _, keys := range [][2]string{{"F1", "Escape"}, {"?", "F1"}, {"h", "q"}, {"H", "Escape"}} {
+	for _, keys := range [][2]string{{"F1", "Escape"}, {"h", "F1"}, {"h", "q"}, {"H", "Escape"}} {
 		t.Logf("%s opens, %s closes", keys[0], keys[1])
 		r.Press(keys[0])
 		screen := r.WaitTitle("Keys: Reader")

@@ -78,3 +78,9 @@
 ## "J.Doe: " for a book without an author. On the command line, quote it:
 ##   termreader -o 'readerTopLine=%{title} [%{percent}%%]' book.fb2
 #readerTopLine = percent pages author title
+
+## what a search in the reader (/ and ?) looks for: text (the default) -
+## the text as typed, with letter case ignored; regexp - a regular
+## expression of Go's regexp package, which has no backreferences and runs
+## in time linear in the text (see the README)
+#readerSearch = regexp

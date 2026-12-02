@@ -80,8 +80,13 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"u", "Ctrl+U"}, What: "half a page up"},
 		{Keys: []string{"Home", "g"}, What: "the first line"},
 		{Keys: []string{"End", "G"}, What: "the last page"},
+		{Keys: []string{"/"}, What: "search forward: type, then Enter"},
+		{Keys: []string{"?"}, What: "search backward"},
+		{Keys: []string{"n"}, What: "the next match"},
+		{Keys: []string{"N"}, What: "the match before"},
+		{Keys: []string{"Esc"}, What: "take the marks of the matches away"},
 		{Keys: []string{"F2"}, What: "open the library"},
-		{Keys: []string{"F1", "?", "h"}, What: "show the keys", Hint: "help"},
+		{Keys: []string{"F1", "h"}, What: "show the keys", Hint: "help"},
 		{Keys: []string{"c"}, What: "copy the text on the screen, without the frame"},
 		{Keys: []string{"q"}, What: "quit", Hint: "quit"},
 		{Keys: []string{"Wheel"}, What: "three lines up or down"},
@@ -192,7 +197,7 @@ func KeysText() string {
 		}
 	}
 
-	out.WriteString("\nKeys. A letter works in either case, but g and G.\n")
+	out.WriteString("\nKeys. A letter works in either case, but g and G, n and N.\n")
 	for _, view := range KeyViews {
 		write(KeyViewName(view), viewKeys[view])
 	}
