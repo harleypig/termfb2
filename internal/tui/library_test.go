@@ -38,7 +38,7 @@ func TestLibraryScreen(t *testing.T) {
 		"║                                                         ▼║",
 		"║◄■░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░► ║",
 		"║Asimov, Isaac                                             ║",
-		"╚══════════════════════════════════════════════════════════╝",
+		"╚F1 help  Esc back═════════════════════════════════════════╝",
 	}
 	if got := s.screen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the screen is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -496,14 +496,13 @@ func TestLibraryMouse(t *testing.T) {
 			t.Errorf("a click at %d,%d changed the library", at[0], at[1])
 		}
 	}
-	// the other buttons and the wheel do nothing
+	// the other buttons do nothing; the wheel moves the selection (#112,
+	// TestLibraryWheel)
 	before := s.display
 	s.click(1, 25, 4)
 	s.click(2, 25, 4)
-	s.click(64, 25, 4)
-	s.click(65, 25, 4)
 	if !reflect.DeepEqual(s.display, before) {
-		t.Errorf("another button or the wheel changed the library")
+		t.Errorf("another button changed the library")
 	}
 
 	// the name of a column, and the line under the names

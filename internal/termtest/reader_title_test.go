@@ -69,7 +69,7 @@ func TestReaderTitleAtTheFirstAndTheLastLine(t *testing.T) {
 
 	r.WaitTitle("[0%] [1/121] J.Doe - The Long Sample")
 
-	r.Press("End")
+	r.Press("End", "PageDown")
 	r.WaitTitle("[100%] [121/121] J.Doe - The Long Sample")
 	r.WaitAt(r.Last())
 
@@ -173,9 +173,9 @@ func TestReaderLongTitleDoesNotBreakTheFrame(t *testing.T) {
 					t.Errorf("row %d is not a whole row of the frame: %q", i+2, row)
 				}
 			}
-			bottom := "╚" + strings.Repeat("═", size.cols-2) + "╝"
-			if screen[len(screen)-1] != bottom {
-				t.Errorf("the bottom of the frame is %q, want %q", screen[len(screen)-1], bottom)
+			// the bottom line has the keys of the help (#112)
+			if bottom := screen[len(screen)-1]; utf8.RuneCountInString(bottom) != size.cols || !bottomBorder(bottom) {
+				t.Errorf("the bottom of the frame is %q, want the bottom border", bottom)
 			}
 
 			if code := s.Quit(); code != 0 {

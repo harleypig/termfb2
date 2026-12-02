@@ -14,7 +14,7 @@ func TestStartupTooManyArguments(t *testing.T) {
 	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, first, second)
 
 	s.ExpectCleanFailure(2, "termfb2: too many arguments: only one book can be opened",
-		"Usage: termfb2 [-config-dir DIR] [BOOK]")
+		"Usage: termfb2 [-config-dir DIR] [-o NAME=VALUE]... [BOOK]")
 	expectNothingSaved(t, s.ConfDir)
 	s.ExpectTerminalGivenBack()
 }

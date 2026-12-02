@@ -17,9 +17,10 @@ import (
 // the window follows the terminal to another size.
 //
 // One of the two answers is always the chosen one: its button is drawn in
-// reverse video. Cancel is chosen first. Tab and the arrows up and down
-// choose the other one; Space and Enter give the chosen answer, and Escape
-// cancels (app.HandleConfirmKey says so for the last two). With the mouse a
+// reverse video. Cancel is chosen first. Tab and the four arrows choose the
+// other one (Left and Right since issue #112: the buttons are side by side);
+// Space and Enter give the chosen answer, and Escape cancels
+// (app.HandleConfirmKey says so for the last two). With the mouse a
 // button is pressed by a click on it, and the close button at the end of the
 // title cancels. A click anywhere else does nothing: the question stays
 // until it is answered.
@@ -101,7 +102,8 @@ func (d display) questionPressed(key tea.Key) display {
 	case held == 0 && key.Code == tea.KeySpace:
 		return d.answered(d.question.chosen())
 	case key.Code == tea.KeyTab && (held == 0 || held == tea.ModShift),
-		moveOf(key) == moveLineUp, moveOf(key) == moveLineDown:
+		moveOf(key) == moveLineUp, moveOf(key) == moveLineDown,
+		moveOf(key) == moveLeft, moveOf(key) == moveRight:
 		// there are two answers: the next one and the one before are the
 		// same
 		d.question.remove = !d.question.remove

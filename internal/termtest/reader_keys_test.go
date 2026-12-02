@@ -25,8 +25,11 @@ import (
 var (
 	readerLineDownKeys = []string{"Down", "j", "J"}
 	readerLineUpKeys   = []string{"Up", "k", "K"}
-	readerPageDownKeys = []string{"PageDown", "Space", "d", "D"}
-	readerPageUpKeys   = []string{"PageUp", "u", "U"}
+	readerPageDownKeys = []string{"PageDown", "Space", "f", "F", "C-f"}
+	readerPageUpKeys   = []string{"PageUp", "b", "B", "C-b"}
+	// d and u move by half a page, as in less and vi (#112)
+	readerHalfDownKeys = []string{"d", "D"}
+	readerHalfUpKeys   = []string{"u", "U"}
 )
 
 func TestReaderLineKeys(t *testing.T) {
@@ -82,31 +85,60 @@ func TestReaderPageKeys(t *testing.T) {
 	}
 }
 
-// Home and End are not in the README; they are keys the reader always had.
-func TestReaderHomeAndEnd(t *testing.T) {
+func TestReaderHalfPageKeys(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
-
-	r.Press("End")
-	rows := r.WaitAt(r.Last())
-	if want := "  Paragraph 120 of the long book."; rows[0] != want {
-		t.Errorf("after End the first line is %q, want the last line of the book %q", rows[0], want)
+	if r.HalfPage() != 11 {
+		t.Fatalf("half a page is %d lines, want 11 in a terminal of 24 rows", r.HalfPage())
 	}
 
-	r.Press("Home")
-	r.WaitAt(0)
+	line := 0
+	for _, key := range readerHalfDownKeys {
+		t.Logf("%s: half a page down", key)
+		r.Press(key)
+		line += r.HalfPage()
+		r.WaitAt(line)
+	}
+	for _, key := range readerHalfUpKeys {
+		t.Logf("%s: half a page up", key)
+		r.Press(key)
+		line -= r.HalfPage()
+		r.WaitAt(line)
+	}
+}
 
-	// from the middle as well
-	r.Press("PageDown", "Down")
-	r.WaitAt(r.Page() + 1)
-	r.Press("Home")
-	r.WaitAt(0)
+// Home and g go to the first line; End and G show the last page: the last
+// line, the empty rows after it and the end marker in the last row (#112).
+func TestReaderHomeAndEnd(t *testing.T) {
+	for _, keys := range [][2]string{{"Home", "End"}, {"g", "G"}} {
+		t.Run(keys[0]+" and "+keys[1], func(t *testing.T) {
+			r := openReader(t, "reader-long.fb2", readerOptions{})
+
+			r.Press(keys[1])
+			rows := r.WaitAt(r.LastPage())
+			if want := "  Paragraph 120 of the long book."; rows[len(rows)-1-endMarkerGap-1] != want {
+				t.Errorf("after %s the line above the empty rows is %q, want the last line of the book %q", keys[1], rows[len(rows)-1-endMarkerGap-1], want)
+			}
+			if got := strings.TrimSpace(rows[len(rows)-1]); got != endMarker {
+				t.Errorf("after %s the last row is %q, want the end marker", keys[1], got)
+			}
+
+			r.Press(keys[0])
+			r.WaitAt(0)
+
+			// from the middle as well
+			r.Press("PageDown", "Down")
+			r.WaitAt(r.Page() + 1)
+			r.Press(keys[0])
+			r.WaitAt(0)
+		})
+	}
 }
 
 func TestReaderStopsAtTheFirstLine(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 
 	keys := append(append([]string{}, readerLineUpKeys...), readerPageUpKeys...)
-	keys = append(keys, "Home")
+	keys = append(append(keys, readerHalfUpKeys...), "Home", "g")
 	for _, key := range keys {
 		t.Logf("%s at the first line", key)
 		r.Press(key, "Down")
@@ -126,11 +158,15 @@ func TestReaderStopsAtTheFirstLine(t *testing.T) {
 func TestReaderStopsAtTheLastLine(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	last := r.Last()
+	// End shows the last page; Page Down goes on to the last line, and End
+	// does not move the text back from there (#112).
 	r.Press("End")
+	r.WaitAt(r.LastPage())
+	r.Press("PageDown")
 	r.WaitAt(last)
 
 	keys := append(append([]string{}, readerLineDownKeys...), readerPageDownKeys...)
-	keys = append(keys, "End")
+	keys = append(append(keys, readerHalfDownKeys...), "End", "G")
 	for _, key := range keys {
 		t.Logf("%s at the last line", key)
 		r.Press(key, "Up")
@@ -157,7 +193,7 @@ func TestReaderEndMarker(t *testing.T) {
 
 	// With the last line at the top: five empty rows, then the marker in
 	// the middle of the row, and nothing else.
-	r.Press("End")
+	r.Press("End", "PageDown")
 	rows := r.WaitAt(r.Last())
 	for i, row := range rows {
 		switch {
@@ -254,15 +290,17 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 	r.WaitAt(line)
 
 	// Keys of other readers and pagers, keys next to the ones that are
-	// used, and keys that mean something in the library. Not here: Ctrl+Q,
-	// and Ctrl+S, Ctrl+P and Ctrl+W, which were keys of the first UI library
-	// (see TestReaderKeyAfterAPrefixKeyActsOnce), and F2 (see above).
+	// used, and keys that mean something in the library. Not here: Ctrl+Q
+	// and q, and Ctrl+S, Ctrl+P and Ctrl+W, which were keys of the first UI
+	// library (see TestReaderKeyAfterAPrefixKeyActsOnce), F2 (see above),
+	// and the keys of the help (keys_help_test.go). Ctrl+L draws the screen
+	// again and moves nothing.
 	keys := []string{
 		"Left", "Right", "Enter", "Tab", "BTab", "Escape", "BSpace", "DC", "IC",
-		"F1", "F3", "F4", "F5", "F10", "F12",
-		"h", "l", "g", "G", "q", "Q", "n", "N", "p", "b", "f", "x", "z",
-		"0", "1", "9", "/", "?", ".", ",", "+", "<", ">",
-		"C-a", "C-b", "C-d", "C-e", "C-f", "C-n", "C-u", "C-l", "C-r",
+		"F3", "F4", "F5", "F10", "F12",
+		"l", "n", "N", "p", "x", "z",
+		"0", "1", "9", "/", ".", ",", "+", "<", ">",
+		"C-a", "C-d", "C-e", "C-n", "C-u", "C-l", "C-r",
 	}
 	for _, key := range keys {
 		t.Logf("%s", key)
@@ -314,7 +352,7 @@ func TestReaderKeyAfterAPrefixKeyActsOnce(t *testing.T) {
 			r.Press(prefix, "Space")
 			r.WaitAt(1 + page)
 			r.Press(prefix, "End")
-			r.WaitAt(r.Last())
+			r.WaitAt(r.LastPage())
 			r.Press(prefix, "Home")
 			r.WaitAt(0)
 
@@ -324,7 +362,7 @@ func TestReaderKeyAfterAPrefixKeyActsOnce(t *testing.T) {
 			r.Press("j")
 			r.WaitAt(2)
 			r.Press(prefix, "d")
-			r.WaitAt(2 + page)
+			r.WaitAt(2 + r.HalfPage())
 			r.Press(prefix, "u")
 			r.WaitAt(2)
 
@@ -444,7 +482,7 @@ func TestReaderMouseWheelScrolls(t *testing.T) {
 	r.WaitAt(1)
 
 	// ... and not past the last one.
-	r.Press("End", "Up", "Up")
+	r.Press("End", "PageDown", "Up", "Up")
 	r.WaitAt(r.Last() - 2)
 	readerMouse(r.Session, wheelDown, 40, 20)
 	r.WaitAt(r.Last())

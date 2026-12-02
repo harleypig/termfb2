@@ -31,6 +31,13 @@ func TestReportErrorNoBook(t *testing.T) {
 	if !strings.Contains(usageText, "Usage: termfb2") {
 		t.Errorf("usage text %q does not show how to start the application", usageText)
 	}
+	// the usage line names every option (-o was missing from it)
+	usage, _, _ := strings.Cut(usageText, "\n")
+	for _, option := range []string{"[-config-dir DIR]", "[-o NAME=VALUE]..."} {
+		if !strings.Contains(usage, option) {
+			t.Errorf("the usage line %q does not name %s", usage, option)
+		}
+	}
 
 	// A wrapped error is still recognised.
 	out.Reset()

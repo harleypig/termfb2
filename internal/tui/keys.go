@@ -119,9 +119,13 @@ const (
 	moveLineDown
 	movePageUp
 	movePageDown
+	// moveHalfUp and moveHalfDown move by half a page; only the reader has
+	// such keys.
+	moveHalfUp
+	moveHalfDown
 	// moveHome and moveEnd go to the beginning and to the end: of a book
-	// its first and its last line, of a row of the library its first and
-	// its last column.
+	// its first line and its last page, of a row of the library its first
+	// and its last column.
 	moveHome
 	moveEnd
 	// moveLeft and moveRight go to the column before and after; only the
@@ -160,20 +164,44 @@ func moveOf(key tea.Key) move {
 	return moveNone
 }
 
-// readerMoveOf returns what a key does to the text of the reader. The keys
-// are those the reader always had:
+// letterOf returns the letter a key types, small, if it is a letter that is
+// pressed alone or with Shift, and whether Shift made it a capital. A capital
+// letter comes as the letter with Shift held, the letter itself small or
+// capital depending on how the terminal reports keys. It returns 0 for any
+// other key.
+func letterOf(key tea.Key) (letter rune, capital bool) {
+	held := heldWith(key)
+	if held != 0 && held != tea.ModShift {
+		return 0, false
+	}
+	letter = unicode.ToLower(key.Code)
+	if letter > unicode.MaxRune || !unicode.IsLetter(letter) {
+		return 0, false
+	}
+	return letter, held == tea.ModShift || key.Code != letter
+}
+
+// isCtrl tells whether a key is Ctrl with a letter, given small.
+func isCtrl(key tea.Key, letter rune) bool {
+	return heldWith(key) == tea.ModCtrl && key.Code == letter
+}
+
+// readerMoveOf returns what a key does to the text of the reader (see
+// app.KeysOf for the list the help shows):
 //
-//	Up, k            one line up
-//	Down, j          one line down
-//	Page Up, u       one page up
-//	Page Down, d,
-//	Space            one page down
-//	Home             the first line
-//	End              the last line
+//	Up, k                    one line up
+//	Down, j                  one line down
+//	Page Up, b, Ctrl+B       one page up
+//	Page Down, Space, f,
+//	Ctrl+F                   one page down
+//	u                        half a page up
+//	d                        half a page down
+//	Home, g                  the first line
+//	End, G                   the last page
 //
-// A letter counts in either case. A key that is held with Ctrl or another
-// modifier is another key: Ctrl+D is not d. The reader has no columns: Left
-// and Right move nothing.
+// A letter counts in either case, but g and G (issue #112). A key that is
+// held with Ctrl or another modifier is another key: Ctrl+D is not d. The
+// reader has no columns: Left and Right move nothing.
 func readerMoveOf(key tea.Key) move {
 	switch m := moveOf(key); m {
 	case moveLeft, moveRight:
@@ -183,24 +211,77 @@ func readerMoveOf(key tea.Key) move {
 		return m
 	}
 
-	held := heldWith(key)
-	if held == 0 && key.Code == tea.KeySpace {
+	switch {
+	case heldWith(key) == 0 && key.Code == tea.KeySpace, isCtrl(key, 'f'):
 		return movePageDown
+	case isCtrl(key, 'b'):
+		return movePageUp
 	}
-	// A capital letter comes as the letter with Shift held, the letter
-	// itself small or capital depending on how the terminal reports keys.
-	if held == 0 || held == tea.ModShift {
-		switch unicode.ToLower(key.Code) {
-		case 'k':
-			return moveLineUp
-		case 'j':
-			return moveLineDown
-		case 'u':
-			return movePageUp
-		case 'd':
-			return movePageDown
+
+	letter, capital := letterOf(key)
+	switch letter {
+	case 'k':
+		return moveLineUp
+	case 'j':
+		return moveLineDown
+	case 'b':
+		return movePageUp
+	case 'f':
+		return movePageDown
+	case 'u':
+		return moveHalfUp
+	case 'd':
+		return moveHalfDown
+	case 'g':
+		if capital {
+			return moveEnd
 		}
+		return moveHome
 	}
 
 	return moveNone
+}
+
+// isReaderQuit tells whether a key is q, which ends the program at once in
+// the reader. In the library q is typed into the filter.
+func isReaderQuit(key tea.Key) bool {
+	letter, _ := letterOf(key)
+	return letter == 'q'
+}
+
+// isHelpKey tells whether a key opens the help in a view: F1 in every view,
+// and in the reader ? and h as well. In the library they are typed into the
+// filter.
+func isHelpKey(key tea.Key, view app.KeyView) bool {
+	if heldWith(key) == 0 && key.Code == tea.KeyF1 {
+		return true
+	}
+	if view != app.ViewReader {
+		return false
+	}
+	letter, _ := letterOf(key)
+	return letter == 'h' || key.Text == "?" && heldWith(key)&^tea.ModShift == 0
+}
+
+// isRedraw tells whether a key is Ctrl+L, which draws the whole screen again
+// in every view: the usual cure for a screen that something else has written
+// over.
+func isRedraw(key tea.Key) bool {
+	return isCtrl(key, 'l')
+}
+
+// libraryRowEnd tells whether a key is Ctrl+Home or Ctrl+End, which go to
+// the first and to the last row of the library, and which of them: rows is
+// -1 for the first row and 1 for the last one, 0 for any other key.
+func libraryRowEnd(key tea.Key) (rows int) {
+	if heldWith(key) != tea.ModCtrl {
+		return 0
+	}
+	switch key.Code {
+	case tea.KeyHome, tea.KeyKpHome:
+		return -1
+	case tea.KeyEnd, tea.KeyKpEnd:
+		return 1
+	}
+	return 0
 }

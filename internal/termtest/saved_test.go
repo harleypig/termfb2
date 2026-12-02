@@ -173,7 +173,8 @@ func TestSavedCompletedIsSetAtTheLastLine(t *testing.T) {
 	// Read to the last line.
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
 	second.WaitTitle("[22/33]")
-	second.Press("End")
+	// End shows the last page (#112); Page Down puts the last line at the top
+	second.Press("End", "PageDown")
 	second.WaitTitle("[100%] [33/33] J.Doe - The Golden Sample")
 	if code := second.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
@@ -206,7 +207,7 @@ func TestSavedCompletedIsSetOnTheFirstRun(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle(sampleTitle)
-	s.Press("End")
+	s.Press("End", "PageDown")
 	s.WaitTitle("[100%] [33/33] J.Doe - The Golden Sample")
 	if code := s.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
@@ -363,7 +364,7 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 
 		wide := Start(t, Options{Dir: dir}, book)
 		wide.WaitTitle(sampleTitle)
-		wide.Press("End")
+		wide.Press("End", "PageDown")
 		wide.WaitTitle("[33/33]")
 		if code := wide.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)

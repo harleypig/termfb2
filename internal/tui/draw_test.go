@@ -33,7 +33,7 @@ func TestScreenOfAShortBook(t *testing.T) {
 		"║                            ║",
 		"║                            ║",
 		"║                            ║",
-		"╚════════════════════════════╝",
+		"╚F1 help  q quit═════════════╝",
 	}
 	if got := s.screen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the screen is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -43,8 +43,10 @@ func TestScreenOfAShortBook(t *testing.T) {
 		t.Errorf("the screen selects colours although none is configured: %q", content)
 	}
 
-	// From the last line: the line, five empty rows, the mark.
-	s.press("End")
+	// From the last line: the line, five empty rows, the mark. End shows the
+	// last page, which is the first one in a book this short (#112); Page
+	// Down goes on to the last line.
+	s.press("PageDown")
 	want = []string{
 		"╔[100%] [3/3] A.Bee - C══════╗",
 		"║  Two.                      ║",
@@ -65,7 +67,7 @@ func TestScreenOfAShortBook(t *testing.T) {
 func TestEndMarkerIsCentred(t *testing.T) {
 	for _, cols := range []int{27, 30, 31, 80, 81} {
 		s := openBook(t, bookOptions{cols: cols, rows: 24, paragraphs: []string{"One."}})
-		s.press("End")
+		s.press("PageDown")
 
 		row := strings.TrimSuffix(strings.TrimPrefix(s.screen()[1+1+endMarkerGap], frameVertical), frameVertical)
 		left := len(row) - len(strings.TrimLeft(row, " "))
@@ -224,9 +226,12 @@ func (s *shown) checkLaidOutFrame() {
 			s.t.Errorf("row %d begins with %q and ends with %q, want the border at both ends: %q", y, left, right, s.screen()[y])
 		}
 	}
+	// the bottom line has the keys of the help and of leaving the view
+	// (#112) right after the corner, and the border after them
+	bottom := []rune(s.bottomLine(cols))
 	for x := 1; x < cols-1; x++ {
-		if got := at(x, rows-1); got != lines.horizontal {
-			s.t.Errorf("the cell %d of the bottom line is %q, want the border", x, got)
+		if got := at(x, rows-1); got != string(bottom[x]) {
+			s.t.Errorf("the cell %d of the bottom line is %q, want %q", x, got, string(bottom[x]))
 		}
 	}
 }
@@ -369,8 +374,9 @@ func TestReaderColours(t *testing.T) {
 	} {
 		t.Run(strings.ReplaceAll(strings.TrimSpace(tt.conf), "\n", ", "), func(t *testing.T) {
 			s := openBook(t, bookOptions{conf: tt.conf})
-			// rows with text, empty rows and the mark of the end
-			s.press("End", "Up", "Up")
+			// rows with text, empty rows and the mark of the end: the last
+			// page (#112)
+			s.press("End")
 			if text := strings.Join(s.text(), "\n"); !strings.Contains(text, endMarker) || !strings.Contains(text, "Paragraph 120") {
 				t.Fatalf("the end of the book is not on the screen:\n%s", text)
 			}

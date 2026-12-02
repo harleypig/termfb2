@@ -124,7 +124,7 @@ func TestQuestionScreen(t *testing.T) {
 		"│                                                         ▼│",
 		"│◄■░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░► │",
 		"│Bronte, Charlotte                                         │",
-		"└──────────────────────────────────────────────────────────┘",
+		"└F1 help  Esc cancel───────────────────────────────────────┘",
 	}
 	if got := s.screen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the screen is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -224,7 +224,8 @@ func TestQuestionWithALongTitle(t *testing.T) {
 func TestQuestionKeys(t *testing.T) {
 	s := askAbout(t, 80, 24)
 
-	for i, key := range []string{"Tab", "Tab", "BTab", "BTab", "Down", "Down", "Up", "Up"} {
+	// Left and Right as well, as the buttons are side by side (#112)
+	for i, key := range []string{"Tab", "Tab", "BTab", "BTab", "Down", "Down", "Up", "Up", "Left", "Left", "Right", "Right"} {
 		s.press(key)
 		want := "Remove"
 		if i%2 == 1 {
@@ -236,8 +237,8 @@ func TestQuestionKeys(t *testing.T) {
 	for _, chosen := range []string{"Cancel", "Remove"} {
 		before := s.display
 		for _, key := range []string{
-			"Left", "Right", "Home", "End", "PageUp", "PageDown", "DC", "IC", "BSpace",
-			"F1", "F2", "F3", "F4", "x", "y", "n", "r", "c", "q", "j", "k", "C-u", "C-h", "C-w", "C-c", "C-s", "C-p",
+			"Home", "End", "PageUp", "PageDown", "DC", "IC", "BSpace",
+			"F2", "F3", "F4", "x", "y", "n", "r", "c", "q", "j", "k", "C-u", "C-h", "C-w", "C-c", "C-s", "C-p",
 		} {
 			s.press(key)
 			if !reflect.DeepEqual(s.display, before) {

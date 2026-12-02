@@ -271,9 +271,10 @@ func (s *shown) title() string {
 }
 
 // frame returns the frame the window that fills the terminal must have: the
-// one of a window behind another while the question is asked.
+// one of a window behind another while the question is asked, unless the
+// help is open over it.
 func (s *shown) frame() frame {
-	if s.display.asking {
+	if s.display.asking && !s.display.helpOpen {
 		return frameBehind
 	}
 	return frameOnTop
@@ -339,7 +340,7 @@ func (s *shown) checkFrame(cols, rows int) {
 				s.t.Errorf("the title line is not %s...%s: %q", s.frame().topLeft, s.frame().topRight, line)
 			}
 		case i == rows-1:
-			if want := s.frame().bottomLeft + strings.Repeat(s.frame().horizontal, cols-2) + s.frame().bottomRight; line != want {
+			if want := s.bottomLine(cols); line != want {
 				s.t.Errorf("the last line is %q, want %q", line, want)
 			}
 		default:
@@ -348,6 +349,14 @@ func (s *shown) checkFrame(cols, rows int) {
 			}
 		}
 	}
+}
+
+// bottomLine returns the bottom line of the frame of a terminal that is
+// cols cells wide: the corners, and the keys of the help and of leaving the
+// view that has the keys (app.KeyHint) right after the first one (#112).
+func (s *shown) bottomLine(cols int) string {
+	hint := shortTitle(app.KeyHint(s.display.keyView()), cols-2)
+	return s.frame().bottomLeft + hint + strings.Repeat(s.frame().horizontal, cols-2-len([]rune(hint))) + s.frame().bottomRight
 }
 
 // terminalKeys are what a terminal sends for a key, by the names the

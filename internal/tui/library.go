@@ -145,12 +145,19 @@ func (d display) failed(err error) display {
 // libraryPressed returns the display after a key in the library.
 //
 // The arrows move the selected cell, Page Up and Page Down by a page of
-// rows, Home and End to the first and the last column. Delete asks whether
-// to remove the book of the selected row, and F4 sorts by the selected
-// column. Every other key is the session's: what is typed is the filter,
-// Enter opens the book of the selected row, Escape closes the library.
+// rows, Home and End to the first and the last column, Ctrl+Home and
+// Ctrl+End to the first and the last row. Delete asks whether to remove the
+// book of the selected row, and F4 sorts by the selected column. Every
+// other key is the session's: what is typed is the filter, Enter opens the
+// book of the selected row, Escape and F2 close the library.
 func (d display) libraryPressed(key tea.Key) display {
 	page := d.libraryPage()
+
+	if rows := libraryRowEnd(key); rows != 0 {
+		before := d.library
+		d.library = d.library.rowMoved(rows*d.library.books, page)
+		return d.selectionMoved(before)
+	}
 
 	if m := moveOf(key); m != moveNone {
 		before := d.library
@@ -195,6 +202,20 @@ func (d display) libraryPressed(key tea.Key) display {
 		return d.libraryTyped(text)
 	}
 	return d.libraryKey(known, 0)
+}
+
+// libraryWheeled returns the display after a turn of the mouse wheel in the
+// library, wherever the mouse is: the selected row moves by app.WheelLines
+// rows, as the text of the reader does.
+func (d display) libraryWheeled(button tea.MouseButton) display {
+	before := d.library
+	switch button {
+	case tea.MouseWheelUp:
+		d.library = d.library.rowMoved(-app.WheelLines, d.libraryPage())
+	case tea.MouseWheelDown:
+		d.library = d.library.rowMoved(app.WheelLines, d.libraryPage())
+	}
+	return d.selectionMoved(before)
 }
 
 // selectionMoved returns the display after the selected cell may have

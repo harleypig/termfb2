@@ -61,7 +61,25 @@ func (d display) page() int {
 	return d.textRows() - 1
 }
 
+// halfPage is how many lines a key for half a page moves the text: half of
+// what the reader shows, as in less and vi.
+func (d display) halfPage() int {
+	return max(d.textRows()/2, 1)
+}
+
+// lastPageTop returns the line at the top of the last page of the book: the
+// page that ends with the marker of the end in its last row, or the first
+// line if the book is shorter than that.
+func (d display) lastPageTop() int {
+	return max(d.book.lines+endMarkerGap+1-d.textRows(), 0)
+}
+
 // readerPressed returns the display after a key in the reader.
+//
+// End shows the last page (issue #112), and not the last line alone at the
+// top of an empty page. If the reader is past the top of that page already,
+// End leaves it where it is: End never moves the text back. The keys that
+// move on by a line or a page still go on to the last line.
 func (d display) readerPressed(key tea.Key) display {
 	switch readerMoveOf(key) {
 	case moveLineUp:
@@ -72,10 +90,14 @@ func (d display) readerPressed(key tea.Key) display {
 		return d.scrolled(-d.page())
 	case movePageDown:
 		return d.scrolled(d.page())
+	case moveHalfUp:
+		return d.scrolled(-d.halfPage())
+	case moveHalfDown:
+		return d.scrolled(d.halfPage())
 	case moveHome:
 		return d.scrolled(-d.book.top)
 	case moveEnd:
-		return d.scrolled(d.book.lines)
+		return d.scrolled(max(d.lastPageTop()-d.book.top, 0))
 	}
 
 	// The keys that do not move the text are the session's to give a

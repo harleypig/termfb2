@@ -66,7 +66,7 @@ func runeWidth(r rune) int {
 // of cols x rows cells, or returns "" if the frame is complete: the window
 // fills the terminal, every line is exactly as wide as the terminal, the
 // title line has both corners and no buttons, every other line has the border at
-// both ends, and the last line is the bottom border.
+// both ends, and the last line is the bottom border with the keys of the help.
 func frameProblem(screen []string, cols, rows int) string {
 	if len(screen) != rows {
 		return fmt.Sprintf("the screen has %d lines, want %d", len(screen), rows)
@@ -84,7 +84,7 @@ func frameProblem(screen []string, cols, rows int) string {
 				return fmt.Sprintf("the title line has window buttons: %q", line)
 			}
 		case i == rows-1:
-			if line != "╚"+strings.Repeat("═", cols-2)+"╝" {
+			if !bottomBorder(line) {
 				return fmt.Sprintf("the last line is not the bottom border: %q", line)
 			}
 		default:
@@ -94,6 +94,24 @@ func frameProblem(screen []string, cols, rows int) string {
 		}
 	}
 	return ""
+}
+
+// bottomBorder tells whether a line is the bottom border of a window: the
+// corners, and between them the keys of the help and of leaving a view
+// (app.KeyHint, #112) and the border after them.
+func bottomBorder(line string) bool {
+	inner, left := strings.CutPrefix(line, "╚")
+	inner, right := strings.CutSuffix(inner, "╝")
+	if !left || !right {
+		return false
+	}
+	hint := strings.TrimRight(inner, "═")
+	for _, view := range app.KeyViews {
+		if hint == app.KeyHint(view) && hint != inner {
+			return true
+		}
+	}
+	return false
 }
 
 // checkFrame reports an error if the frame on the screen is not complete.

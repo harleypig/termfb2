@@ -17,7 +17,7 @@ const (
 	exitUsage = 2
 )
 
-const usageText = `Usage: termfb2 [-config-dir DIR] [BOOK]
+const usageText = `Usage: termfb2 [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
 
 Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
 or gzip, or book.epub. What a file is is told from its content, not from
@@ -89,9 +89,12 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		return nil
 	})
 
-	// the flag package has written the message and the usage text already
+	// The flag package has written the message and the usage text already.
+	// Asked for help, the keys follow, from the list the program shows them
+	// from (#112); a usage error shows the usage only.
 	err := flags.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(stderr, app.KeysText())
 		return 0
 	}
 

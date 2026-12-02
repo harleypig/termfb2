@@ -117,14 +117,14 @@ func TestExitEscapeTakesCtrlQBack(t *testing.T) {
 	}
 }
 
-// The keys that close other programs do not close the reader: only Ctrl+Q
-// twice does.
+// The other keys that close other programs do not close the reader: only
+// Ctrl+Q twice does, and q in the reader (#112, TestReaderQuitsWithQ).
 func TestExitOtherKeysDoNotQuit(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle(sampleTitle)
 
-	s.Press("Escape", "q", "C-c", "C-d", "Escape", "Escape", "q", "q")
+	s.Press("Escape", "C-c", "C-d", "Escape", "Escape", "C-x")
 	// The keys are handled in order, so when the line has moved they have
 	// all been handled.
 	s.Press("Down")
