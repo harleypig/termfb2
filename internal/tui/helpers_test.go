@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -49,6 +51,9 @@ type bookOptions struct {
 	// is gone. Every other record has a file, which is empty if others does
 	// not give it a book: it is there, and cannot be opened.
 	gone []string
+	// cut is set for a book whose file ends in the middle of a paragraph
+	// after the paragraphs: a damaged book (issue #117).
+	cut bool
 }
 
 // The book most tests read: longBookParagraphs paragraphs that fit into one
@@ -73,6 +78,10 @@ type shown struct {
 	// reader, and info its description.
 	lines []string
 	info  fb2text.BookInfo
+	// waits are the times the timers of the save while reading were
+	// started for. A timer gives its message at once when its command is
+	// run, and the tests send that message themselves.
+	waits []time.Duration
 }
 
 // writeBook writes a UTF-8 FB2 book and returns its path.
@@ -96,7 +105,11 @@ func writeBook(t *testing.T, dir string, o bookOptions) string {
 	for _, p := range o.paragraphs {
 		fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(p))
 	}
-	b.WriteString("</section></body></FictionBook>\n")
+	if o.cut {
+		b.WriteString("<p>The file ends in the mid")
+	} else {
+		b.WriteString("</section></body></FictionBook>\n")
+	}
 
 	if o.file == "" {
 		o.file = "book.fb2"
@@ -200,10 +213,17 @@ func openBook(t *testing.T, o bookOptions) *shown {
 		t.Fatal(err)
 	}
 	s.display = newDisplay(s.conf, s.session, view, o.cols, o.rows)
+	timer := saveTimer
+	t.Cleanup(func() { saveTimer = timer })
+	saveTimer = func(wait time.Duration) tea.Cmd {
+		s.waits = append(s.waits, wait)
+		return func() tea.Msg { return saveDue{} }
+	}
 
 	var parsed []fb2text.Line
 	s.info, parsed, err = fb2text.ParseBook(s.path, true)
-	if err != nil {
+	var damaged *fb2text.DamagedError
+	if err != nil && !(o.cut && errors.As(err, &damaged)) {
 		t.Fatal(err)
 	}
 	s.lines, err = fb2text.FormatBook(parsed, textWidth(o.cols), s.conf.Justify)
