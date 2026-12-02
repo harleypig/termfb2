@@ -2,7 +2,9 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,5 +108,46 @@ func TestAddBooksOpensAtTheFirstLine(t *testing.T) {
 				t.Errorf("%d pages at width %d, want 2: the case of two pages is not tested", view.Pages, width)
 			}
 		})
+	}
+}
+
+// Whether a book is in the library is decided by the name of its file, and
+// the file is not read: a file replaced by another book under the same name
+// keeps the record of the first, and a record whose file is gone is left
+// as it is, without a word.
+//
+// Goes red if adding reads a file that has a record and writes that record
+// again (the title of the new book in place of the old one), or if a
+// record whose file is gone is removed or told.
+//
+// — agent-authored
+func TestAddBooksDecidesByName(t *testing.T) {
+	_, home := systemDirs(t)
+	conf := addConf(t, filepath.Join(home, "conf"))
+	books := filepath.Join(home, "books")
+	replaced := filepath.Join(books, "replaced.fb2")
+	gone := filepath.Join(books, "gone.fb2")
+	copySampleBook(t, replaced)
+	copySampleBook(t, gone)
+	if counts, told, err := addAll(t, conf, books); err != nil || counts.Added != 2 {
+		t.Fatalf("AddBooks: %+v, %q, %v", counts, told, err)
+	}
+
+	testsupport.WriteFile(t, replaced, testsupport.Zip(t, epubParts(epubChapter1, epubChapter2)...))
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	counts, told, err := addAll(t, conf, books)
+	if err != nil || counts != (AddedBooks{Present: 1}) || len(told) != 0 {
+		t.Errorf("counts %+v, told %q, error %v; want 1 present and nothing told", counts, told, err)
+	}
+	want := map[string]string{gone: "Sample Book", replaced: "Sample Book"}
+	got := map[string]string{}
+	for _, b := range libraryOf(t, conf) {
+		got[b.FilePath] = b.Title
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("library %v, want %v", got, want)
 	}
 }
