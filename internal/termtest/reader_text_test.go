@@ -178,7 +178,7 @@ func TestReaderColours(t *testing.T) {
 			r := openReader(t, "reader-long.fb2", readerOptions{Conf: tt.conf})
 			// to the end, so that rows with text, empty rows and the end
 			// marker are all on the screen
-			r.Press("End", "Up", "Up")
+			r.Press("End", "PageDown", "Up", "Up")
 			r.WaitAt(r.Last() - 2)
 
 			screen := readerCells(r.Session)
@@ -229,7 +229,7 @@ func TestReaderDefaultColours(t *testing.T) {
 	}
 
 	check("reader")
-	r.Press("End", "Up", "Up")
+	r.Press("End", "PageDown", "Up", "Up")
 	r.WaitAt(r.Last() - 2)
 	check("end of the book")
 	r.Press("F2")
@@ -262,7 +262,7 @@ func TestReaderNotesFollowTheBook(t *testing.T) {
 	}
 
 	// With the last line at the top nothing follows it but the end marker.
-	r.Press("End")
+	r.Press("End", "PageDown")
 	rows = r.WaitAt(r.Last())
 	if rows[0] != "  The text of the note." {
 		t.Errorf("the last line of the book is %q, want the text of the note", rows[0])

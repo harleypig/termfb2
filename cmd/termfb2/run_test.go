@@ -89,8 +89,9 @@ func TestRunUsage(t *testing.T) {
 		code   int
 		stderr string
 	}{
-		{"-h", []string{"-h"}, 0, usageText},
-		{"-help", []string{"-help"}, 0, usageText},
+		// help lists the keys after the usage (#112)
+		{"-h", []string{"-h"}, 0, usageText + app.KeysText()},
+		{"-help", []string{"-help"}, 0, usageText + app.KeysText()},
 		{"unknown flag", []string{"-x", "book.fb2"}, exitUsage, "flag provided but not defined: -x\n" + usageText},
 		{"-config-dir without a value", []string{"-config-dir"}, exitUsage,
 			"flag needs an argument: -config-dir\n" + usageText},

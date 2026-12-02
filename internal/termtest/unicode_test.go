@@ -37,21 +37,21 @@ const (
 )
 
 func TestRussianBook(t *testing.T) {
-	for _, size := range []struct{ cols, rows int }{{80, 24}, {40, 24}} {
+	for _, size := range []struct{ cols, rows int }{{80, 24}, {42, 24}} {
 		dir := t.TempDir()
 		book := Book(t, dir, russianBook)
 		opts := Options{Dir: dir, Cols: size.cols, Rows: size.rows}
 		s := Start(t, opts, book)
 
-		// The title line: the author and the title. At 40 columns its 38
+		// The title line: the author and the title. At 42 columns its 40
 		// characters fill the title bar from corner to corner (a title
 		// that does not fit: TestRussianTitleIsShortened). The frame is
 		// whole: no line is shifted by a letter that was counted as two.
-		title := "[9%] [1/11] Л.Толстой - Образец текста"
-		if size.cols == 40 {
-			title = "[6%] [1/15] Л.Толстой - Образец текста"
+		_, lines := readerFormat(t, book, size.cols-2, false)
+		title := positionIn(0, len(lines), size.rows-2) + " Л.Толстой - Образец текста"
+		if size.cols == 42 {
 			if want := "╔" + title + "╗"; s.waitFrame(title, size.cols, size.rows)[0] != want {
-				t.Errorf("40 columns: the title bar is not %q", want)
+				t.Errorf("42 columns: the title bar is not %q", want)
 			}
 		}
 		screen := s.waitFrame(title, size.cols, size.rows)
@@ -107,7 +107,7 @@ func TestRussianTitleIsShortened(t *testing.T) {
 
 	// the title as the program makes it for the text at this width
 	info, lines := readerFormat(t, book, cols-2, false)
-	full := []rune(app.ReaderTitle(0, len(lines), info))
+	full := []rune(app.ReaderPageTitle(0, len(lines), rows-2, info))
 	if len(full) <= cols-2 || !strings.HasSuffix(string(full), "Л.Толстой - Образец текста") {
 		t.Fatalf("the title %q is not a Russian title longer than %d characters", string(full), cols-2)
 	}
@@ -253,7 +253,7 @@ func TestWideCharactersKeepTheFrame(t *testing.T) {
 			dir := t.TempDir()
 			s := Start(t, Options{Dir: dir}, wideBook(t, dir, text.paragraph))
 			screen := s.waitFrame("[1/", 80, 24)
-			if got := titleOf(screen); got != "[20%] [1/5] J.Doe - Wide" {
+			if got := titleOf(screen); got != positionIn(0, 5, goldenRows)+" J.Doe - Wide" {
 				t.Errorf("title = %q", got)
 			}
 			if lines := textOf(screen); lines[2] != "  First plain line." || lines[4] != "  Last plain line." {
@@ -363,7 +363,7 @@ func TestWideCharactersInTheTitle(t *testing.T) {
 	})
 	s := Start(t, Options{Dir: dir}, book)
 	screen := s.waitFrame("[1/", 80, 24)
-	if got, want := titleOf(screen), "[33%] [1/3] 伟.张 - 宽字符"; got != want {
+	if got, want := titleOf(screen), positionIn(0, 3, goldenRows)+" 伟.张 - 宽字符"; got != want {
 		t.Errorf("title = %q, want %q", got, want)
 	}
 	if code := s.Quit(); code != 0 {

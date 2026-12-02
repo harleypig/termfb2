@@ -158,36 +158,42 @@ func TestSavedCompletedIsSetAtTheLastLine(t *testing.T) {
 	dir := t.TempDir()
 	book := Book(t, dir, "english.fb2")
 
-	// Not at the end: not completed.
+	// Not at the end: the last line is one row below the screen, so the
+	// book is not completed.
+	before := goldenLines - goldenRows - 1
 	first := Start(t, Options{Dir: dir}, book)
 	first.WaitTitle(sampleTitle)
-	first.Press("PageDown")
-	first.WaitTitle(goldenPosition(21))
+	for range before {
+		first.Press("Down")
+	}
+	first.WaitTitle(goldenTitle(before))
 	if code := first.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	if record := OnlySavedRecord(t, first.ConfDir); record.Completed != "" {
-		t.Errorf("Completed = %q at line 22 of %d, want it empty", record.Completed, goldenLines)
+		t.Errorf("Completed = %q at line %d of %d, want it empty", record.Completed, before+1, goldenLines)
 	}
 
-	// Read to the last line.
+	// End shows the last page (#112): the last line is on the screen, the
+	// book is completed, and the line saved is the one at the top.
+	lastPage := goldenLines + endMarkerGap + 1 - goldenRows
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
-	second.WaitTitle(goldenPosition(21))
+	second.WaitTitle(goldenTitle(before))
 	second.Press("End")
-	second.WaitTitle(goldenTitle(goldenLines - 1))
+	second.WaitTitle(goldenTitle(lastPage))
 	if code := second.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	record := OnlySavedRecord(t, first.ConfDir)
-	if record.LineLast != goldenLines-1 || record.LineTotal != goldenLines {
-		t.Errorf("library record is at %d/%d, want %d/%d", record.LineLast, record.LineTotal, goldenLines-1, goldenLines)
+	if record.LineLast != lastPage || record.LineTotal != goldenLines {
+		t.Errorf("library record is at %d/%d, want %d/%d", record.LineLast, record.LineTotal, lastPage, goldenLines)
 	}
 	expectRecentTime(t, "Completed", record.Completed, started)
 	completed := record.Completed
 
 	// Reading it again does not change when it was completed.
 	third := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
-	third.WaitTitle(goldenPosition(goldenLines - 1))
+	third.WaitTitle(goldenTitle(lastPage))
 	third.Press("Home")
 	third.WaitTitle(goldenPosition(0))
 	if code := third.Quit(); code != 0 {
@@ -206,7 +212,7 @@ func TestSavedCompletedIsSetOnTheFirstRun(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle(sampleTitle)
-	s.Press("End")
+	s.Press("End", "PageDown")
 	s.WaitTitle(goldenTitle(goldenLines - 1))
 	if code := s.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
@@ -368,7 +374,7 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 
 		wide := Start(t, Options{Dir: dir}, book)
 		wide.WaitTitle(sampleTitle)
-		wide.Press("End")
+		wide.Press("End", "PageDown")
 		wide.WaitTitle(goldenPosition(goldenLines - 1))
 		if code := wide.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)

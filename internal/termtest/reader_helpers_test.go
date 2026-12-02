@@ -138,6 +138,18 @@ func (r *readerView) Last() int {
 	return len(r.Lines) - 1
 }
 
+// LastPage is the line at the top of the last page, which End shows (#112):
+// the last line, the empty rows after it and the end marker fill the rows
+// of the text.
+func (r *readerView) LastPage() int {
+	return max(len(r.Lines)+endMarkerGap+1-r.Height, 0)
+}
+
+// HalfPage is how many lines d and u move: half of what the reader shows.
+func (r *readerView) HalfPage() int {
+	return max(r.Height/2, 1)
+}
+
 // Page is how many lines a page key moves: one less than the reader shows,
 // so that the last visible line becomes the first.
 func (r *readerView) Page() int {
@@ -145,9 +157,9 @@ func (r *readerView) Page() int {
 }
 
 // TitleAt returns the title line the window must have when the line (from 0)
-// is at the top of the reader.
+// is at the top of the reader: 100% when the last line is on the screen.
 func (r *readerView) TitleAt(line int) string {
-	return app.ReaderTitle(line, len(r.Lines), r.Info)
+	return app.ReaderPageTitle(line, len(r.Lines), r.Height, r.Info)
 }
 
 // RowsAt returns the rows the reader must show when the line (from 0) is at

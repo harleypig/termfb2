@@ -28,10 +28,15 @@ func TestReaderKeysMoveTheText(t *testing.T) {
 	}{
 		{"Up", start - 1}, {"k", start - 1}, {"K", start - 1},
 		{"Down", start + 1}, {"j", start + 1}, {"J", start + 1},
-		{"PageUp", start - 21}, {"u", start - 21}, {"U", start - 21},
-		{"PageDown", start + 21}, {"Space", start + 21}, {"d", start + 21}, {"D", start + 21},
-		{"Home", 0},
-		{"End", longBookLines - 1},
+		{"PageUp", start - 21}, {"b", start - 21}, {"B", start - 21}, {"C-b", start - 21},
+		{"PageDown", start + 21}, {"Space", start + 21}, {"f", start + 21}, {"F", start + 21}, {"C-f", start + 21},
+		// half of the 22 rows of text (#112)
+		{"u", start - 11}, {"U", start - 11},
+		{"d", start + 11}, {"D", start + 11},
+		{"Home", 0}, {"g", 0},
+		// the last page: the last line, five empty rows and the marker of
+		// the end fill the 22 rows of text (#112)
+		{"End", longBookLines + endMarkerGap + 1 - 22}, {"G", longBookLines + endMarkerGap + 1 - 22},
 	} {
 		s.press("Home")
 		for range start {
@@ -53,16 +58,20 @@ func TestReaderStopsAtBothEnds(t *testing.T) {
 	s := openBook(t, bookOptions{})
 	last := longBookLines - 1
 
-	for _, key := range []string{"Up", "k", "K", "PageUp", "u", "U", "Home"} {
+	for _, key := range []string{"Up", "k", "K", "PageUp", "b", "C-b", "u", "U", "Home", "g"} {
 		s.press(key)
 		s.wantAt(0)
 	}
 	s.press("Down", "Down", "Down", "PageUp")
 	s.wantAt(0)
 
+	// End shows the last page; the keys that move on go to the last line,
+	// and End does not move the text back from there (#112).
 	s.press("End")
+	s.wantAt(longBookLines + endMarkerGap + 1 - 22)
+	s.press("PageDown")
 	s.wantAt(last)
-	for _, key := range []string{"Down", "j", "J", "PageDown", "Space", "d", "D", "End"} {
+	for _, key := range []string{"Down", "j", "J", "PageDown", "Space", "f", "C-f", "d", "D", "End", "G"} {
 		s.press(key)
 		s.wantAt(last)
 	}
@@ -86,10 +95,10 @@ func TestReaderOtherKeysDoNothing(t *testing.T) {
 			}
 			for _, key := range append(keys,
 				"Left", "Right", "Enter", "Tab", "BTab", "Escape", "BSpace", "DC", "IC",
-				"F1", "F3", "F4", "F5", "F10", "F12",
-				"h", "l", "g", "G", "q", "Q", "n", "N", "p", "b", "f", "x", "z",
-				"0", "1", "9", "/", "?", ".", ",", "+", "<", ">",
-				"C-a", "C-b", "C-d", "C-e", "C-f", "C-j", "C-k", "C-n", "C-u", "C-l", "C-r", "C-w", "C-s", "C-p", "C-c", "C-h",
+				"F3", "F4", "F5", "F10", "F12",
+				"l", "n", "N", "p", "x", "z",
+				"0", "1", "9", "/", ".", ",", "+", "<", ">",
+				"C-a", "C-d", "C-e", "C-j", "C-k", "C-n", "C-u", "C-r", "C-w", "C-s", "C-p", "C-c", "C-h",
 			) {
 				s.press(key)
 				if !reflect.DeepEqual(s.display, before) {
@@ -125,14 +134,15 @@ func TestReaderKeysOfNewerKeyboardProtocols(t *testing.T) {
 		{"Down of the number pad", "\x1b[57420u", 25},
 		{"Page Up of the number pad", "\x1b[57421u", 4},
 		{"Home of the number pad", "\x1b[57423u", 0},
-		{"End of the number pad", "\x1b[57424u", longBookLines - 1},
-		{"Up of the number pad", "\x1b[57419u", longBookLines - 2},
+		// End shows the last page (#112)
+		{"End of the number pad", "\x1b[57424u", longBookLines + endMarkerGap + 1 - 22},
+		{"Up of the number pad", "\x1b[57419u", longBookLines + endMarkerGap - 22},
 		{"Page Down of the number pad", "\x1b[57422u", longBookLines - 1},
 		{"Home", "\x1b[H", 0},
 		// a capital letter, as the letter with Shift and as itself with Shift
 		{"J, the key j with Shift", "\x1b[106;2u", 1},
 		{"J, the character with Shift", "\x1b[27;2;74~", 2},
-		{"D, the character with Shift", "\x1b[27;2;68~", 23},
+		{"D, the character with Shift", "\x1b[27;2;68~", 13},
 		{"U, the key u with Shift", "\x1b[117;2u", 2},
 		{"K, the character with Shift", "\x1b[27;2;75~", 1},
 	} {
@@ -205,7 +215,7 @@ func TestReaderKeysOfNewerKeyboardProtocols(t *testing.T) {
 	}
 }
 
-// Ctrl+Q twice ends the program, and only that.
+// Ctrl+Q twice ends the program, and in the reader q does at once (#112).
 func TestReaderQuitsWithCtrlQTwice(t *testing.T) {
 	s := openBook(t, bookOptions{})
 
@@ -216,9 +226,18 @@ func TestReaderQuitsWithCtrlQTwice(t *testing.T) {
 		t.Fatal("the second Ctrl+Q does not end the program")
 	}
 
-	// The keys that end other programs do not end this one.
+	// q and Q end it at once, also after a Ctrl+Q, as they do in less and
+	// more.
+	for _, keys := range []string{"q", "Q", "\x11q"} {
+		s = openBook(t, bookOptions{})
+		if !quits(s.send(typed(t, keys)...)) {
+			t.Errorf("%q does not end the program", keys)
+		}
+	}
+
+	// The other keys that end other programs do not end this one.
 	s = openBook(t, bookOptions{})
-	s.press("Escape", "q", "C-c", "C-d", "Escape", "Escape", "q", "q", "Q", "C-z", "C-w", "C-c")
+	s.press("Escape", "C-c", "C-d", "Escape", "Escape", "C-z", "C-w", "C-c", "C-x")
 	s.wantAt(0)
 }
 
@@ -229,7 +248,7 @@ func TestReaderKeyBetweenTwoCtrlQ(t *testing.T) {
 		key  string
 		line int // where the reader is after the key
 	}{
-		{"Down", 1}, {"j", 1}, {"PageDown", 21}, {"Space", 21}, {"End", longBookLines - 1},
+		{"Down", 1}, {"j", 1}, {"PageDown", 21}, {"Space", 21}, {"End", longBookLines + endMarkerGap + 1 - 22},
 		{"Up", 0}, {"x", 0}, {"Escape", 0}, {"Enter", 0}, {"F3", 0}, {"Left", 0},
 		{"C-w", 0}, {"C-s", 0}, {"C-p", 0}, {"C-c", 0},
 	} {
@@ -299,7 +318,7 @@ func TestReaderMouseWheel(t *testing.T) {
 	s.click(up, 40, 5)
 	s.wantAt(0)
 
-	s.press("End", "Up", "Up")
+	s.press("End", "PageDown", "Up", "Up")
 	s.click(down, 40, 20)
 	s.wantAt(last)
 	s.click(down, 40, 20)
@@ -430,7 +449,7 @@ func TestReaderResize(t *testing.T) {
 		if s.display.book.top != 3 || s.display.book.lines != total {
 			t.Errorf("at %dx%d the reader is at line %d of %d, want 3 of %d", size.cols, size.rows, s.display.book.top, s.display.book.lines, total)
 		}
-		if got, want := s.title(), shortTitle(app.ReaderTitle(3, total, s.info), size.cols-2); got != want {
+		if got, want := s.title(), shortTitle(app.ReaderPageTitle(3, total, size.rows-2, s.info), size.cols-2); got != want {
 			t.Errorf("at %dx%d the title is %q, want %q", size.cols, size.rows, got, want)
 		}
 

@@ -263,7 +263,7 @@ func TestVeryLargeTerminal(t *testing.T) {
 	s := Start(t, Options{Dir: dir, Cols: cols, Rows: rows}, book)
 
 	// Nothing of the title line is cut.
-	screen := s.waitFrame("[3%] [1/26] J.Doe - The Golden Sample", cols, rows)
+	screen := s.waitFrame(positionIn(0, 26, rows-2)+" J.Doe - The Golden Sample", cols, rows)
 	text := textOf(screen)
 
 	// The title is centred in 298 columns.

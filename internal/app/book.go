@@ -1,13 +1,15 @@
 package app
 
 import (
+	"github.com/harleypig/termfb2/internal/common"
 	fbutils "github.com/harleypig/termfb2/internal/fb2text"
 	"strings"
 	"unicode/utf8"
 )
 
 // recordBook saves the current book and its reading position (the stored
-// name, and the line it is read at of its number of lines) to the library,
+// name, the line it is read at of its number of lines, and whether it is at
+// its end, see atEnd) to the library,
 // adding the book if the library does not have it yet. It does nothing if
 // the library is off or no book is open.
 //
@@ -27,7 +29,16 @@ func (s *Session) recordBook() error {
 	brec := BookRecordFromInfo(s.book.Info)
 	key, keyErr := s.libraryRecordKey(s.file)
 
-	return JoinErrors(keyErr, s.library.UpdateBookInDb(key, s.position, s.length, &brec))
+	return JoinErrors(keyErr, s.library.UpdateBookInDb(key, s.position, s.length, s.atEnd(), &brec))
+}
+
+// atEnd tells whether the book is at its end for the save: the reader
+// shows its last line (common.LastLineShown). A book that fits the reader
+// shows it as soon as it is opened at its first line; it is at its end only
+// once a key has moved or tried to move in it (Session.ReaderMoved), so
+// that opening it and leaving does not complete it.
+func (s *Session) atEnd() bool {
+	return common.LastLineShown(s.position, s.length, s.rows) && (s.position > 0 || s.tried)
 }
 
 // closeBook saves the current reading progress to a database and file. Both

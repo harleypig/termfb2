@@ -59,7 +59,7 @@ func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 	// The book is formatted to fit the width of the reader, which is why the
 	// size of the terminal is known before anything is drawn, and with it
 	// whether the book can be shown at all.
-	view, err := session.Start(book, textWidth(term.width))
+	view, err := session.Start(book, textWidth(term.width), textRowsOf(term.height))
 	if err != nil {
 		return err
 	}

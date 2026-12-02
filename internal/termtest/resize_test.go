@@ -218,7 +218,7 @@ func TestResizeKeepsTheOldLinesOfText(t *testing.T) {
 		t.Errorf("shorter: the text is\n%s\nwant the first 15 lines of\n%s", strings.Join(shorter, "\n"), strings.Join(before, "\n"))
 	}
 	s.Resize(80, 40)
-	taller := textOf(s.waitFrame(position(0, goldenLines), 80, 40))
+	taller := textOf(s.waitFrame(positionIn(0, goldenLines, 38), 80, 40))
 	if strings.Join(taller[:22], "\n") != strings.Join(before, "\n") {
 		t.Errorf("taller: the first lines are\n%s\nwant\n%s", strings.Join(taller[:22], "\n"), strings.Join(before, "\n"))
 	}

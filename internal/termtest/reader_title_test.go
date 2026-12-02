@@ -24,9 +24,10 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 	}
 
 	// The numbers are worked out here, not taken from the program: the
-	// percentage is the share of the lines up to the top one, rounded down.
+	// percentage is the share of the lines up to the top one, rounded down,
+	// and 100% once the last line is on the screen (issue #112).
 	want := func(line int) string {
-		return fmt.Sprintf("[%d%%] [%d/%d] J.Doe - The Golden Sample", (line+1)*100/total, line+1, total)
+		return positionIn(line, total, r.Height) + " J.Doe - The Golden Sample"
 	}
 	check := func(line int) {
 		t.Helper()
@@ -52,8 +53,9 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 	for line, title := range map[int]string{
 		0:  "[3%] [1/32] J.Doe - The Golden Sample",
 		1:  "[6%] [2/32] J.Doe - The Golden Sample",
-		16: "[53%] [17/32] J.Doe - The Golden Sample",
-		30: "[96%] [31/32] J.Doe - The Golden Sample",
+		9:  "[31%] [10/32] J.Doe - The Golden Sample",
+		10: "[100%] [11/32] J.Doe - The Golden Sample",
+		30: "[100%] [31/32] J.Doe - The Golden Sample",
 		31: "[100%] [32/32] J.Doe - The Golden Sample",
 	} {
 		if want(line) != title {
@@ -62,7 +64,8 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 	}
 }
 
-// The first line is [1/total]; only the last line is [100%].
+// The first line is [1/total]; the book is at 100% from where its last line
+// comes onto the screen (issue #112).
 func TestReaderTitleAtTheFirstAndTheLastLine(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	if len(r.Lines) != longSampleLines {
@@ -77,7 +80,7 @@ func TestReaderTitleAtTheFirstAndTheLastLine(t *testing.T) {
 	}
 	r.WaitTitle(first + book)
 
-	r.Press("End")
+	r.Press("End", "PageDown")
 	end := position(last, longSampleLines)
 	if !strings.HasPrefix(end, "[100%] ") {
 		t.Fatalf("the last line is %q, want it at 100%%", end)
@@ -85,13 +88,25 @@ func TestReaderTitleAtTheFirstAndTheLastLine(t *testing.T) {
 	r.WaitTitle(end + book)
 	r.WaitAt(r.Last())
 
-	// one line before the end is not the end
-	r.Press("Up")
-	before := position(last-1, longSampleLines)
-	if !strings.HasPrefix(before, "[99%] ") {
-		t.Fatalf("the line before the last is %q, want it at 99%%", before)
+	// The last line one row below the screen is not the end; one line down
+	// it is.
+	above := last - r.Height
+	ups := make([]string, last-above)
+	for i := range ups {
+		ups[i] = "Up"
+	}
+	r.Press(ups...)
+	before := positionIn(above, longSampleLines, r.Height)
+	if strings.HasPrefix(before, "[100%] ") {
+		t.Fatalf("the last line below the screen is %q, want it under 100%%", before)
 	}
 	r.WaitTitle(before + book)
+	r.WaitAt(above)
+	r.Press("Down")
+	r.WaitTitle(positionIn(above+1, longSampleLines, r.Height) + book)
+	if got := positionIn(above+1, longSampleLines, r.Height); !strings.HasPrefix(got, "[100%] ") {
+		t.Fatalf("the last line in the last row is %q, want it at 100%%", got)
+	}
 
 	r.Press("Home")
 	r.WaitTitle(first + book)
@@ -192,9 +207,9 @@ func TestReaderLongTitleDoesNotBreakTheFrame(t *testing.T) {
 					t.Errorf("row %d is not a whole row of the frame: %q", i+2, row)
 				}
 			}
-			bottom := "╚" + strings.Repeat("═", size.cols-2) + "╝"
-			if screen[len(screen)-1] != bottom {
-				t.Errorf("the bottom of the frame is %q, want %q", screen[len(screen)-1], bottom)
+			// the bottom line has the keys of the help (#112)
+			if bottom := screen[len(screen)-1]; utf8.RuneCountInString(bottom) != size.cols || !bottomBorder(bottom) {
+				t.Errorf("the bottom of the frame is %q, want the bottom border", bottom)
 			}
 
 			if code := s.Quit(); code != 0 {

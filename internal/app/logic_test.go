@@ -93,7 +93,7 @@ func (f *fakeDb) DeleteBookByIndex(index int) error {
 	return f.deleteErr
 }
 
-func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, bookInfo *common.BookRecord) error {
+func (f *fakeDb) UpdateBookInDb(bookPath string, position, length int, atEnd bool, bookInfo *common.BookRecord) error {
 	f.updates++
 	f.lastPath, f.lastPosition, f.lastLength = bookPath, position, length
 	if f.onUpdate != nil {
@@ -969,6 +969,7 @@ func TestHandleLibraryKey(t *testing.T) {
 		{"clear on an empty filter", "", KeyCtrlU, 0, LibraryKeyHandled, "", 0},
 		{"escape keeps the filter", "war", KeyEscape, 0, LibraryKeyClose, "war", 0},
 		{"enter keeps the filter", "war", KeyEnter, 0, LibraryKeyOpen, "war", 0},
+		{"F2 closes and keeps the filter (#37)", "war", KeyF2, 0, LibraryKeyClose, "war", 0},
 		// the keys of the table (the arrows, the sort key, Delete) and
 		// every other key the application has no use for
 		{"unhandled key", "war", KeyOther, 0, LibraryKeyIgnored, "war", 0},

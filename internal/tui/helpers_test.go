@@ -208,7 +208,7 @@ func openBook(t *testing.T, o bookOptions) *shown {
 	s.conf, s.session, book = newSession(t, o)
 	s.path = book.FileName
 
-	view, err := s.session.Start(book, textWidth(o.cols))
+	view, err := s.session.Start(book, textWidth(o.cols), textRowsOf(o.rows))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,22 +303,25 @@ func (s *shown) title() string {
 }
 
 // frame returns the frame the window that fills the terminal must have: the
-// one of a window behind another while the question is asked.
+// one of a window behind another while the question is asked, unless the
+// help is open over it.
 func (s *shown) frame() frame {
-	if s.display.asking {
+	if s.display.asking && !s.display.helpOpen {
 		return frameBehind
 	}
 	return frameOnTop
 }
 
 // wantAt fails the test unless the reader shows the book from a line (from
-// 0): the title names that line, the rows hold the text that belongs there
-// and the session would save that place.
+// 0): the title names that line, and 100% if the last line is on the screen,
+// the rows hold the text that belongs there and the session would save that
+// place.
 func (s *shown) wantAt(line int) {
 	s.t.Helper()
 
 	inner := s.display.width - 2
-	if got, want := s.title(), shortTitle(app.ReaderTitle(line, len(s.lines), s.info), inner); got != want {
+	title := app.ReaderPageTitle(line, len(s.lines), s.display.textRows(), s.info)
+	if got, want := s.title(), shortTitle(title, inner); got != want {
 		s.t.Errorf("title = %q, want %q", got, want)
 	}
 
@@ -371,7 +374,7 @@ func (s *shown) checkFrame(cols, rows int) {
 				s.t.Errorf("the title line is not %s...%s: %q", s.frame().topLeft, s.frame().topRight, line)
 			}
 		case i == rows-1:
-			if want := s.frame().bottomLeft + strings.Repeat(s.frame().horizontal, cols-2) + s.frame().bottomRight; line != want {
+			if want := s.bottomLine(cols); line != want {
 				s.t.Errorf("the last line is %q, want %q", line, want)
 			}
 		default:
@@ -380,6 +383,14 @@ func (s *shown) checkFrame(cols, rows int) {
 			}
 		}
 	}
+}
+
+// bottomLine returns the bottom line of the frame of a terminal that is
+// cols cells wide: the corners, and the keys of the help and of leaving the
+// view that has the keys (app.KeyHint) right after the first one (#112).
+func (s *shown) bottomLine(cols int) string {
+	hint := shortTitle(app.KeyHint(s.display.keyView()), cols-2)
+	return s.frame().bottomLeft + hint + strings.Repeat(s.frame().horizontal, cols-2-len([]rune(hint))) + s.frame().bottomRight
 }
 
 // terminalKeys are what a terminal sends for a key, by the names the

@@ -15,9 +15,9 @@ import (
 func TestReaderStartsTheSaveTimer(t *testing.T) {
 	s := openBook(t, bookOptions{})
 
-	// nothing has moved: no timer
+	// nothing has moved: no timer, the help shown and closed included
 	s.resize(90, 30)
-	s.press("F1")
+	s.press("F1", "Escape")
 	if len(s.waits) != 0 {
 		t.Fatalf("timers were started without a move: %v", s.waits)
 	}

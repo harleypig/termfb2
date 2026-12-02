@@ -31,7 +31,7 @@ func TestOpenBookPageAndQuit(t *testing.T) {
 	// One page down: the last visible line becomes the first.
 	lastVisible := text[len(text)-1]
 	s.Press("PageDown")
-	s.WaitTitle(position(21, goldenLines))
+	s.WaitTitle(goldenPlace(21))
 	if got := s.Text()[0]; got != lastVisible {
 		t.Errorf("after a page down the first line is %q, want the line that was last: %q", got, lastVisible)
 	}

@@ -1,0 +1,238 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/harleypig/termfb2/internal/app"
+)
+
+// The keys on the screen (issue #112), in two places, both made from the one
+// list of the keys (app.KeysOf):
+//
+//   - the bottom line of the frame of every view names the key of the help
+//     and the key that leaves the view, such as "F1 help  q quit"
+//     (app.KeyHint);
+//   - the help, which F1 opens in every view, and ? and h in the reader: a
+//     window that fills the terminal over the view, with the keys of that
+//     view in two columns. What does not fit scrolls.
+//
+//	╔[1-15/20] Keys: Reader═╗
+//	║Down, j    one line down║
+//	║Page Down, one page down║
+//	║Space, f,               ║
+//	║Ctrl+F                  ║
+//	║ ...                    ║
+//	╚Esc close═══════════════╝
+//
+// Nothing in it depends on colour: it is text in the terminal's own colours.
+
+// help is the help while helpOpen is set.
+type help struct {
+	// view is the view whose keys are shown: the one the help was opened in.
+	view app.KeyView
+	// top is the first row of the list that is on the screen, from 0.
+	top int
+}
+
+// keyView returns the view that has the keys now.
+func (d display) keyView() app.KeyView {
+	switch {
+	case d.helpOpen:
+		return app.ViewHelp
+	case d.asking:
+		return app.ViewQuestion
+	case d.libraryOpen:
+		return app.ViewLibrary
+	}
+	return app.ViewReader
+}
+
+// openHelp returns the display with the help of the view that has the keys
+// now, from its first row.
+func (d display) openHelp() display {
+	d.help = help{view: d.keyView()}
+	d.helpOpen = true
+	return d
+}
+
+// helpPressed returns the display after a key while the help is open. The
+// keys with a name scroll it (app.ViewHelp lists them), Escape, F1 and q
+// close it, and every other key does nothing: a key that is pressed to
+// scroll or to leave does not do something else by mistake.
+func (d display) helpPressed(key tea.Key) display {
+	switch moveOf(key) {
+	case moveLineUp:
+		return d.helpScrolled(-1)
+	case moveLineDown:
+		return d.helpScrolled(1)
+	case movePageUp:
+		return d.helpScrolled(-d.helpPage())
+	case movePageDown:
+		return d.helpScrolled(d.helpPage())
+	case moveHome:
+		return d.helpScrolled(-len(d.helpRows()))
+	case moveEnd:
+		return d.helpScrolled(len(d.helpRows()))
+	}
+
+	if letter, _ := letterOf(key); isEscape(key) || isHelpKey(key, app.ViewHelp) || letter == 'q' {
+		d.helpOpen = false
+	}
+	return d
+}
+
+// helpWheeled returns the display after a turn of the mouse wheel while the
+// help is open: it scrolls by app.WheelLines rows.
+func (d display) helpWheeled(button tea.MouseButton) display {
+	switch button {
+	case tea.MouseWheelUp:
+		return d.helpScrolled(-app.WheelLines)
+	case tea.MouseWheelDown:
+		return d.helpScrolled(app.WheelLines)
+	}
+	return d
+}
+
+// helpScrolled returns the display with the help scrolled by a number of
+// rows, down for a number above 0. It stops where the first row is at the
+// top and where the last one is at the bottom.
+func (d display) helpScrolled(rows int) display {
+	d.help.top = min(max(d.help.top+rows, 0), d.helpLastTop())
+	return d
+}
+
+// helpPage is how many rows a page key scrolls the help: one less than it
+// shows, as in the reader.
+func (d display) helpPage() int {
+	return max(d.textRows()-1, 1)
+}
+
+// helpLastTop returns the first row on the screen when the help is scrolled
+// to its end.
+func (d display) helpLastTop() int {
+	return max(len(d.helpRows())-d.textRows(), 0)
+}
+
+// helpRows returns the rows of the help as it is shown inside the frame.
+func (d display) helpRows() []string {
+	return keyRows(app.KeysOf(d.help.view), d.width-2)
+}
+
+// keyRows lays out the lines of a help in rows of at most width characters:
+// the keys in a column at the left, what they do at the right. A text that
+// does not fit into its column goes on in the rows below; the keys are
+// broken between two keys where they can.
+func keyRows(lines []app.KeyHelp, width int) []string {
+	longest := 0
+	for _, line := range lines {
+		longest = max(longest, utf8.RuneCountInString(strings.Join(line.Keys, ", ")))
+	}
+	// The keys get at most two fifths of the width: what they do is the
+	// longer text. A wider window gets a wider gap between the columns.
+	keysWidth := max(min(longest, width*2/5), 1)
+	gap := 1
+	if width >= 40 {
+		gap = 2
+	}
+	whatWidth := max(width-keysWidth-gap, 1)
+
+	var rows []string
+	for _, line := range lines {
+		keys := make([]string, len(line.Keys))
+		for i, key := range line.Keys {
+			if i < len(line.Keys)-1 {
+				key += ","
+			}
+			keys[i] = key
+		}
+		left := wrapUnits(keys, keysWidth)
+		right := wrapUnits(strings.Fields(line.What), whatWidth)
+
+		for i := range max(len(left), len(right)) {
+			var l, r string
+			if i < len(left) {
+				l = left[i]
+			}
+			if i < len(right) {
+				r = right[i]
+			}
+			row := l + strings.Repeat(" ", keysWidth-utf8.RuneCountInString(l)+gap) + r
+			rows = append(rows, strings.TrimRight(row, " "))
+		}
+	}
+	return rows
+}
+
+// wrapUnits joins units with a space into lines of at most width
+// characters, breaking between two units. A unit that is longer than a line
+// is broken at its own spaces, and a word of it that is still too long is
+// cut into pieces. It is for text whose characters take one cell each.
+func wrapUnits(units []string, width int) []string {
+	var lines []string
+	line := ""
+	add := func(unit string) {
+		switch {
+		case line == "":
+			line = unit
+		case utf8.RuneCountInString(line)+1+utf8.RuneCountInString(unit) <= width:
+			line += " " + unit
+		default:
+			lines = append(lines, line)
+			line = unit
+		}
+	}
+
+	for _, unit := range units {
+		if utf8.RuneCountInString(unit) <= width {
+			add(unit)
+			continue
+		}
+		for _, word := range strings.Fields(unit) {
+			for utf8.RuneCountInString(word) > width {
+				add(string([]rune(word)[:width]))
+				word = string([]rune(word)[width:])
+			}
+			add(word)
+		}
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// helpTitle returns the title of the help: whose keys it shows, and before
+// that which of its rows are on the screen if not all of them fit, as the
+// reader shows its place first. A title that is cut keeps the place.
+func (d display) helpTitle() string {
+	title := "Keys: " + app.KeyViewName(d.help.view)
+	rows := len(d.helpRows())
+	if shown := d.textRows(); rows > shown {
+		title = fmt.Sprintf("[%d-%d/%d] %s", d.help.top+1, min(d.help.top+shown, rows), rows, title)
+	}
+	return title
+}
+
+// drawHelp draws the help over the whole screen.
+func (d display) drawHelp(screen *canvas) {
+	screen.fill(0, 0, d.width, d.height, lookTerminal)
+	screen.window(0, 0, d.width, d.height, d.helpTitle(), frameOnTop, false)
+
+	rows := d.helpRows()
+	for row := range d.textRows() {
+		if d.help.top+row < len(rows) {
+			screen.text(1, 1+row, d.width-2, rows[d.help.top+row], lookTerminal)
+		}
+	}
+}
+
+// drawKeyHint draws in the bottom line of the frame, right after the corner,
+// the keys of the view that has the keys that everybody needs first: the
+// help, and how to leave (app.KeyHint).
+func (d display) drawKeyHint(screen *canvas) {
+	room := d.width - 2
+	screen.text(1, d.height-1, room, shownTitle(app.KeyHint(d.keyView()), room, screen.count), lookTerminal)
+}

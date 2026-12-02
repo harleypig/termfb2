@@ -38,7 +38,7 @@ func TestLibraryScreen(t *testing.T) {
 		"║                                                         ▼║",
 		"║◄■░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░► ║",
 		"║Asimov, Isaac                                             ║",
-		"╚══════════════════════════════════════════════════════════╝",
+		"╚F1 help  Esc back═════════════════════════════════════════╝",
 	}
 	if got := s.screen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the screen is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -594,14 +594,13 @@ func TestLibraryMouse(t *testing.T) {
 			t.Errorf("a click at %d,%d changed the library", at[0], at[1])
 		}
 	}
-	// the other buttons and the wheel do nothing
+	// the other buttons do nothing; the wheel moves the selection (#112,
+	// TestLibraryWheel)
 	before := s.display
 	s.click(1, 25, 4)
 	s.click(2, 25, 4)
-	s.click(64, 25, 4)
-	s.click(65, 25, 4)
 	if !reflect.DeepEqual(s.display, before) {
-		t.Errorf("another button or the wheel changed the library")
+		t.Errorf("another button changed the library")
 	}
 
 	// the name of a column, and the line under the names
@@ -824,5 +823,22 @@ func TestRunWithTheLibrary(t *testing.T) {
 	}
 	if _, err := os.Stat(bleak); err != nil {
 		t.Errorf("the book file is gone: %v", err)
+	}
+}
+
+// F2, the key that opens the library, closes it as well, and the reader is
+// where it was (#37). The filter stays, as it does for Escape.
+func TestLibraryF2ClosesIt(t *testing.T) {
+	s := openBook(t, bookOptions{})
+	s.press("Down", "Down", "F2", "a", "b")
+	s.press("F2")
+	if s.display.libraryOpen {
+		t.Fatalf("F2 did not close the library; the title is %q", s.title())
+	}
+	s.wantAt(2)
+
+	s.press("F2")
+	if got := s.title(); got != "Book list [ab]" {
+		t.Errorf("the library opened again with the title %q, want the filter it was left with", got)
 	}
 }

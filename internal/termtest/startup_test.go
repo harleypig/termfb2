@@ -23,7 +23,18 @@ const goldenLines = 33
 // goldenTitle is the title line of the reader at line (from 0) of the
 // sample book in a terminal of 80x24.
 func goldenTitle(line int) string {
-	return position(line, goldenLines) + " J.Doe - The Golden Sample"
+	return goldenPlace(line) + " J.Doe - The Golden Sample"
+}
+
+// goldenRows is the number of rows of text of the reader in a terminal of
+// 80x24.
+const goldenRows = 22
+
+// goldenPlace is how the title line names line (from 0) of the sample book
+// in a terminal of 80x24: "[12%] [4/33]", and 100% when the last line is on
+// the screen.
+func goldenPlace(line int) string {
+	return positionIn(line, goldenLines, goldenRows)
 }
 
 // goldenPosition is how the title line names line (from 0) of the sample
@@ -132,7 +143,7 @@ func TestStartupWithoutArgumentReopensLastBook(t *testing.T) {
 func TestStartupWithoutArgumentAndNothingSaved(t *testing.T) {
 	s := StartProgram(t, ShellOptions{}, binary)
 
-	s.ExpectCleanFailure(2, "termfb2: no book to open", "Usage: termfb2 [-config-dir DIR] [BOOK]")
+	s.ExpectCleanFailure(2, "termfb2: no book to open", "Usage: termfb2 [-config-dir DIR] [-o NAME=VALUE]... [BOOK]")
 	expectNothingSaved(t, s.ConfDir)
 	s.ExpectTerminalGivenBack()
 }

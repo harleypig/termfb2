@@ -19,13 +19,16 @@ import (
 //   - the reader, with the open book (reader.go);
 //   - the library, which F2 opens and which covers the reader (library.go);
 //   - the question whether to remove a book from the library, a small window
-//     over the library (confirm.go).
+//     over the library (confirm.go);
+//   - the help with the keys of the view under it, which F1 opens over any
+//     of them (help.go).
 //
-// The view on top has the keys and the mouse. Two things are the same in
-// every view and are done here: Ctrl+Q twice ends the program, and in a
-// terminal that is too small a notice takes the place of the views until the
-// terminal is large enough again; nothing can be done to what cannot be seen
-// until then.
+// The view on top has the keys and the mouse. A few things are the same in
+// every view and are done here: Ctrl+Q twice ends the program, Ctrl+L draws
+// the screen again, the bottom line of the frame names the keys of the help
+// and of leaving the view, and in a terminal that is too small a notice
+// takes the place of the views until the terminal is large enough again;
+// nothing can be done to what cannot be seen until then.
 //
 // What the views show comes from the session, and the session is told what
 // the user did (app.Session). A display is a value: Update returns the
@@ -61,6 +64,10 @@ type display struct {
 	// set.
 	asking   bool
 	question question
+
+	// help is the help, over the other views, while helpOpen is set.
+	helpOpen bool
+	help     help
 
 	// saving is set while a timer runs for the save of the place in the
 	// book while reading (see Update).
@@ -168,10 +175,12 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // resized returns the display in a terminal of another size. The frames
 // follow the terminal. The text of the book keeps the lines it was given
-// when the book was opened (issue #13); the library shows as many rows as it
-// has room for now.
+// when the book was opened (issue #13), and the session is told how many
+// rows of it are shown, which can bring its last line onto the screen or
+// take it off; the library shows as many rows as it has room for now.
 func (d display) resized(width, height int) display {
 	d.width, d.height = width, height
+	d.book.title = d.session.ReaderResized(d.textRows())
 	if d.libraryOpen {
 		d.library = d.library.fitted(d.libraryPage())
 	}
@@ -209,6 +218,16 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 		return d, nil
 	}
 
+	// q ends the program at once, but only where it types nothing: in the
+	// reader (issue #112). Ctrl+L takes a Ctrl+Q back like any other key.
+	if !d.tooSmall() && d.keyView() == app.ViewReader && isReaderQuit(key) {
+		return d, tea.Quit
+	}
+	if isRedraw(key) {
+		d.quitting = false
+		return d, tea.ClearScreen
+	}
+
 	return d.pressedOne(key), nil
 }
 
@@ -225,6 +244,10 @@ func (d display) pressedOne(key tea.Key) display {
 	}
 
 	switch {
+	case d.helpOpen:
+		return d.helpPressed(key)
+	case isHelpKey(key, d.keyView()):
+		return d.openHelp()
 	case d.asking:
 		return d.questionPressed(key)
 	case d.libraryOpen:
@@ -238,7 +261,7 @@ func (d display) pressedOne(key tea.Key) display {
 // opens no book. In the library it is added to the filter, as far as it is
 // text.
 func (d display) pasted(text string) display {
-	if d.tooSmall() || d.asking || !d.libraryOpen {
+	if d.tooSmall() || d.helpOpen || d.asking || !d.libraryOpen {
 		return d
 	}
 	return d.libraryTyped(plain(text))
@@ -246,8 +269,13 @@ func (d display) pasted(text string) display {
 
 // wheeled returns the display after a turn of the mouse wheel.
 func (d display) wheeled(button tea.MouseButton) display {
-	if d.tooSmall() || d.libraryOpen {
+	switch {
+	case d.tooSmall(), d.asking && !d.helpOpen:
 		return d
+	case d.helpOpen:
+		return d.helpWheeled(button)
+	case d.libraryOpen:
+		return d.libraryWheeled(button)
 	}
 	return d.readerWheeled(button)
 }
@@ -256,7 +284,7 @@ func (d display) wheeled(button tea.MouseButton) display {
 // where the button goes down: moving the mouse with the button held is
 // another message, which no view acts on.
 func (d display) clicked(mouse tea.Mouse) display {
-	if d.tooSmall() || mouse.Button != tea.MouseLeft {
+	if d.tooSmall() || d.helpOpen || mouse.Button != tea.MouseLeft {
 		return d
 	}
 
@@ -272,7 +300,7 @@ func (d display) clicked(mouse tea.Mouse) display {
 // released returns the display after a mouse button was let go. Only the
 // buttons of a question wait for that.
 func (d display) released(mouse tea.Mouse) display {
-	if d.tooSmall() || !d.asking {
+	if d.tooSmall() || d.helpOpen || !d.asking {
 		return d
 	}
 	return d.questionReleased(mouse.X, mouse.Y)
@@ -308,6 +336,10 @@ func (d display) View() tea.View {
 	default:
 		d.drawReader(screen)
 	}
+	if d.helpOpen {
+		d.drawHelp(screen)
+	}
+	d.drawKeyHint(screen)
 	view.SetContent(screen.String())
 
 	return view

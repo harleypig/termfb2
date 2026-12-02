@@ -58,7 +58,15 @@ func textWidth(width int) int {
 // textRows returns the number of rows the text of the reader has: the
 // terminal without the title line and the bottom line of the frame.
 func (d display) textRows() int {
-	return d.height - 2
+	return textRowsOf(d.height)
+}
+
+// textRowsOf returns the number of rows the text of the reader has in a
+// terminal that is height cells high. The session is told it (Start,
+// ReaderResized), as whether the last line of the book is on the screen
+// depends on it.
+func textRowsOf(height int) int {
+	return height - 2
 }
 
 // page is how many lines a page key moves the text: one less than the reader
@@ -68,7 +76,26 @@ func (d display) page() int {
 	return d.textRows() - 1
 }
 
+// halfPage is how many lines a key for half a page moves the text: half of
+// what the reader shows, as in less and vi.
+func (d display) halfPage() int {
+	return max(d.textRows()/2, 1)
+}
+
+// lastPageTop returns the line at the top of the last page of the book: the
+// page that ends with the marker of the end in its last row, below the
+// notice of a damaged book if it has one, or the first line if the book is
+// shorter than that.
+func (d display) lastPageTop() int {
+	return max(d.book.lines+len(d.noticeRows())+endMarkerGap+1-d.textRows(), 0)
+}
+
 // readerPressed returns the display after a key in the reader.
+//
+// End shows the last page (issue #112), and not the last line alone at the
+// top of an empty page. If the reader is past the top of that page already,
+// End leaves it where it is: End never moves the text back. The keys that
+// move on by a line or a page still go on to the last line.
 func (d display) readerPressed(key tea.Key) display {
 	switch readerMoveOf(key) {
 	case moveLineUp:
@@ -79,10 +106,14 @@ func (d display) readerPressed(key tea.Key) display {
 		return d.scrolled(-d.page())
 	case movePageDown:
 		return d.scrolled(d.page())
+	case moveHalfUp:
+		return d.scrolled(-d.halfPage())
+	case moveHalfDown:
+		return d.scrolled(d.halfPage())
 	case moveHome:
 		return d.scrolled(-d.book.top)
 	case moveEnd:
-		return d.scrolled(d.book.lines)
+		return d.scrolled(max(d.lastPageTop()-d.book.top, 0))
 	}
 
 	// The keys that do not move the text are the session's to give a
@@ -96,13 +127,12 @@ func (d display) readerPressed(key tea.Key) display {
 // scrolled returns the display with the text moved by a number of lines:
 // down for a number above 0, up for one below. The text stops at the first
 // and at the last line of the book (app.ScrollTarget). The session is told
-// the new place, and gives the title for it.
+// the place, and gives the title for it, also when the text could not move:
+// a key that tried to move counts for the end of a book that fits the
+// reader (app.Session.ReaderMoved).
 func (d display) scrolled(lines int) display {
-	top := app.ScrollTarget(d.book.top, lines, d.book.lines)
-	if top != d.book.top {
-		d.book.top = top
-		d.book.title = d.session.ReaderMoved(top, d.book.lines)
-	}
+	d.book.top = app.ScrollTarget(d.book.top, lines, d.book.lines)
+	d.book.title = d.session.ReaderMoved(d.book.top, d.book.lines)
 	return d
 }
 

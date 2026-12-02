@@ -46,6 +46,13 @@ type Session struct {
 	// the number of lines the book has; 0 as long as no book is shown.
 	position int
 	length   int
+	// rows is the number of rows of text the reader shows, as the display
+	// said last (Start, ReaderResized): with position it tells whether the
+	// last line is on the screen.
+	rows int
+	// tried is set when a key has moved or tried to move the reader in the
+	// book that is shown (ReaderMoved); see atEnd.
+	tried bool
 
 	// moved is set when the reader moves and cleared when the place is
 	// saved, and movedAt is when it was set: the place is saved while
@@ -139,11 +146,12 @@ type BookView struct {
 func (s *Session) showAt(position int) BookView {
 	s.position = position
 	s.length = len(s.lines)
+	s.tried = false
 
 	view := BookView{
 		Lines:    s.length,
 		Position: position,
-		Title:    ReaderTitle(position, s.length, s.book.Info),
+		Title:    ReaderPageTitle(position, s.length, s.rows, s.book.Info),
 	}
 	if s.book.damage != nil {
 		view.Notice = s.book.damage.Notice()
@@ -152,14 +160,15 @@ func (s *Session) showAt(position int) BookView {
 }
 
 // Start opens the book of ChooseBook, which was read with ReadBook, in a
-// reader whose text is width characters wide, and returns what the reader
-// shows: the book at the line it was left at.
+// reader whose text is width characters wide and rows rows high, and
+// returns what the reader shows: the book at the line it was left at.
 //
 // If the book cannot be formatted an error is returned, and the session has
 // no book to save anything of. A book that is shown is in the library from
 // then on, not only after it is closed; reading goes on if it cannot be put
 // there, and Finish returns why.
-func (s *Session) Start(book *Book, width int) (BookView, error) {
+func (s *Session) Start(book *Book, width, rows int) (BookView, error) {
+	s.rows = rows
 	if err := s.setBook(book, width); err != nil {
 		return BookView{}, err
 	}
@@ -172,20 +181,32 @@ func (s *Session) Start(book *Book, width int) (BookView, error) {
 	return view, nil
 }
 
-// ReaderMoved tells the session that the reader shows another part of the
-// book: topLine is the line at its top, from 0, of totalLines lines. It
-// returns the title of the reader for that line.
+// ReaderMoved tells the session that a key moved the reader, or tried to
+// move it where the text could not go: topLine is the line at its top now,
+// from 0, of totalLines lines. It returns the title of the reader for that
+// line.
 //
-// The new place is saved saveInterval after the first move that is not
-// saved yet, at the latest (see SaveWait); later moves do not put that off.
+// A new place is saved saveInterval after the first move that is not saved
+// yet, at the latest (see SaveWait); later moves do not put that off. A key
+// that did not move the reader has nothing to save.
 func (s *Session) ReaderMoved(topLine, totalLines int) string {
-	s.position = topLine
-	s.length = totalLines
-	if !s.moved {
-		s.moved, s.movedAt = true, s.now()
+	s.tried = true
+	if topLine != s.position || totalLines != s.length {
+		s.position = topLine
+		s.length = totalLines
+		if !s.moved {
+			s.moved, s.movedAt = true, s.now()
+		}
 	}
 
-	return ReaderTitle(topLine, totalLines, s.book.Info)
+	return ReaderPageTitle(topLine, totalLines, s.rows, s.book.Info)
+}
+
+// ReaderResized tells the session that the reader shows rows rows of text
+// from now on. It returns the title of the reader for its line then.
+func (s *Session) ReaderResized(rows int) string {
+	s.rows = rows
+	return ReaderPageTitle(s.position, s.length, rows, s.book.Info)
 }
 
 // ReaderKeyAction tells the reader what a key press resulted in.
