@@ -11,6 +11,16 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Reader: `c` copies the text on the screen to the terminal's clipboard (OSC 52), without the frame and with each paragraph on one line; the bottom line says it was sent
 - [+] Setting `readerMouse = select` (or `-o readerMouse=select`): the reader leaves the mouse to the terminal, so a plain drag selects text; a click no longer turns the page and the wheel scrolls where the terminal sends arrow keys for it. The default `page` keeps today's mouse
 - [*] The reader's help lists `c`, and with `readerMouse = select` a plain drag in place of the click and Shift+drag
+- [*] The library marks a column sorted in ascending order with ▲ and in descending order with ▼
+- [*] A long path in the line under the library keeps the name of its file: directories are left out from the front
+- [*] A column selected in the library is shown in full where the screen has room for it; before, it could lose its last cell
+- [*] A library record whose file name Windows rejects is marked as not found
+- [*] A library record that cannot be moved to its new name is still reported, but the exit code is 0 when nothing else failed, also for a book with two such records
+- [*] A book over the size limit says it is too large to be read whole, not that it is damaged
+- [*] The library filter ignores letter case fully: ß matches SS
+- [*] An FB2 book drops soft hyphens, zero-width spaces and control characters, as an EPUB book does
+- [*] A very long paragraph in an FB2 book no longer takes seconds to read
+- [*] Ctrl+D and Ctrl+U move half a page in the reader, as d and u do; in the library Ctrl+U still clears the filter
 
 ## 0.8.0 (2026-12-02)
 
