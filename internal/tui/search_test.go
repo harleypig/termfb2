@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // The search in the reader (issue #175): /, ?, n and N, the entry line in
@@ -604,5 +605,132 @@ func TestSearchSavesAndResizes(t *testing.T) {
 	s.resize(wideCols, 24)
 	if got := s.markedRows()[1]; got != "Paragraph 077" {
 		t.Errorf("after a resize the top row marks %q", got)
+	}
+}
+
+// numbered returns n paragraphs "<name> paragraph NN.", with word in those
+// that at says.
+func numbered(name string, n int, word string, at ...int) []string {
+	var out []string
+	for p := range n {
+		text := fmt.Sprintf("%s paragraph %02d.", name, p)
+		for _, a := range at {
+			if a == p {
+				text += " " + word
+			}
+		}
+		out = append(out, text)
+	}
+	return out
+}
+
+// A search is made in the text of the book that is open, also after
+// another book was opened from the library in the same run: n there finds
+// the matches of the new book, marks them where they are in it, and says
+// nothing found where the new book has none. The last search is kept for
+// every book (it is not saved), so n works in the new book at once.
+//
+// Goes red if the matcher keeps the lines or the folded text of the first
+// book (n in the second goes to the line of the first book's match, or
+// marks the cells the first book's match had), in either mode.
+func TestSearchInASecondBook(t *testing.T) {
+	for _, conf := range []string{"", "readerSearch = regexp\n"} {
+		t.Run(strings.TrimSpace(conf), func(t *testing.T) {
+			o := bookOptions{
+				conf: conf, first: "Isaac", last: "Asimov", title: "Foundation",
+				paragraphs: numbered("Foundation", 60, "needle", 40),
+				records: []common.BookRecord{
+					{FilePath: "book.fb2", FirstName: "Isaac", LastName: "Asimov", Title: "Foundation", Genre: "sf"},
+					{FilePath: "bleak.fb2", FirstName: "Charles", LastName: "Dickens", Title: "Bleak House", Genre: "prose"},
+				},
+				others: []bookOptions{{file: "bleak.fb2", first: "Charles", last: "Dickens", title: "Bleak House",
+					paragraphs: numbered("Bleak", 60, "xx needle", 7, 25)}},
+			}
+			s := openBook(t, o)
+			s.press("/")
+			s.enter("needle")
+			if line := s.session.BookLine(s.display.book.top); !strings.Contains(line, "Foundation paragraph 40") {
+				t.Fatalf("in the first book the top line is %q", line)
+			}
+
+			s.press("F2")
+			s.typeText("Bleak")
+			s.press("Enter")
+			if s.display.libraryOpen || !strings.Contains(s.title(), "Bleak House") {
+				t.Fatalf("the second book did not open: %q", s.title())
+			}
+			s.press("n")
+			if line := s.session.BookLine(s.display.book.top); !strings.Contains(line, "Bleak paragraph 07") {
+				t.Errorf("n in the second book goes to %q, want its paragraph 07", line)
+			}
+			if got := s.markedRows()[1]; got != "needle" {
+				t.Errorf("n in the second book marks %q on the top row, want needle", got)
+			}
+			s.press("n")
+			if line := s.session.BookLine(s.display.book.top); !strings.Contains(line, "Bleak paragraph 25") {
+				t.Errorf("the second n goes to %q, want paragraph 25", line)
+			}
+
+			// back to the first book, which was left at its match: n goes
+			// round to the same match, in its own text
+			s.press("F2", "C-u")
+			s.typeText("Foundation")
+			s.press("Enter")
+			s.press("n")
+			if line := s.session.BookLine(s.display.book.top); !strings.Contains(line, "Foundation paragraph 40") {
+				t.Errorf("n back in the first book goes to %q, want its paragraph 40", line)
+			}
+			if got := s.bottomText(); got != noticeWrappedForward {
+				t.Errorf("n back in the first book says %q, want %q", got, noticeWrappedForward)
+			}
+
+			s.press("F2", "C-u")
+			s.typeText("Bleak")
+			s.press("Enter")
+			s.press("/")
+			s.enter("Foundation")
+			if got, want := s.bottomText(), noticeNotFound+"Foundation"; got != want {
+				t.Errorf("searching the second book for the first one's word says %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The search runs on text with its letter case folded, and the marks are
+// drawn on the text itself: after a character whose folded form is longer
+// (ß is ss, İ is i and a combining dot, ﬃ is ffi) the marks are still on the
+// characters of the match, also on the second row of a paragraph broken
+// over rows, and that row is put at the top.
+//
+// Goes red if a match's place in the folded text is taken for its place in
+// the text (the marks shift right by what the folding added), or if the row
+// of the match is worked out from the folded offset.
+func TestSearchAfterLongerFoldedCharacters(t *testing.T) {
+	filler := strings.Repeat("ßİﬃ word ", 12)
+	paragraphs := []string{"A first line.", filler + "target here " + filler + "second target end."}
+	s := openBook(t, bookOptions{paragraphs: paragraphs})
+	s.press("/")
+	s.enter("target")
+	top := s.display.book.top
+	if line := s.session.BookLine(top); !strings.Contains(line, "target here") {
+		t.Fatalf("the top line is %q, want the row with the first target", line)
+	}
+	if got := s.markedRows()[1]; got != "target" {
+		t.Errorf("the top row marks %q, want target", got)
+	}
+	s.press("n")
+	if line := s.session.BookLine(s.display.book.top); !strings.Contains(line, "second target") {
+		t.Errorf("n goes to %q, want the row with the second target", line)
+	}
+	if got := s.markedRows()[1]; got != "target" {
+		t.Errorf("after n the top row marks %q, want target", got)
+	}
+
+	// what is typed folds the same way: SS finds ß, and a part of a folded
+	// character marks the whole character
+	s.press("/")
+	s.enter("ffi word target")
+	if got := s.markedRows()[1]; got != "ﬃ word target" {
+		t.Errorf("/ffi word target marks %q", got)
 	}
 }

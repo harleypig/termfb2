@@ -66,8 +66,23 @@ type lastSearch struct {
 	text     string
 	backward bool
 	set      bool
-	// match finds what text matches; nil until it is made.
+	// match finds what text matches in the book whose first line of is;
+	// nil until it is made.
 	match matcher
+	of    *fbutils.Line
+}
+
+// lastMatch returns the matcher of the last search for the open book. A
+// matcher holds the lines of the book it was made for, so after another
+// book is opened it is made again for that one.
+func (s *Session) lastMatch() matcher {
+	if len(s.book.parsed) > 0 && s.search.of != &s.book.parsed[0] {
+		// the text was a valid pattern when it was kept, so it is now
+		if match, err := s.newMatcher(s.search.text); err == nil {
+			s.search.match, s.search.of = match, &s.book.parsed[0]
+		}
+	}
+	return s.search.match
 }
 
 // Search searches the book for text, forward or backward from the line top
@@ -94,6 +109,9 @@ func (s *Session) Search(text string, backward bool, top int) SearchResult {
 		return SearchResult{Outcome: SearchBadPattern, Backward: backward, Text: text, Err: err}
 	}
 	s.search = lastSearch{text: text, backward: backward, set: true, match: match}
+	if len(s.book.parsed) > 0 {
+		s.search.of = &s.book.parsed[0]
+	}
 	return s.runSearch(backward, top)
 }
 
@@ -117,13 +135,13 @@ func (s *Session) runSearch(backward bool, top int) SearchResult {
 	var line, start int
 	var outcome SearchOutcome
 	if backward {
-		line, start, outcome = s.findBackward(s.search.match, s.rowPlace(top).Paragraph, s.lines[min(max(top, 0), len(s.lines)-1)].Offset)
+		line, start, outcome = s.findBackward(s.lastMatch(),s.rowPlace(top).Paragraph, s.lines[min(max(top, 0), len(s.lines)-1)].Offset)
 	} else {
 		from, offset := len(s.book.parsed), 0
 		if next := top + 1; next >= 0 && next < len(s.lines) {
 			from, offset = s.lines[next].Line, s.lines[next].Offset
 		}
-		line, start, outcome = s.findForward(s.search.match, from, offset)
+		line, start, outcome = s.findForward(s.lastMatch(), from, offset)
 	}
 
 	result.Outcome = outcome
@@ -189,11 +207,12 @@ func (s *Session) SearchMarks(top, rows int) [][]bool {
 	marks := make([][]bool, max(end-top, 0))
 	var text []rune
 	var found [][2]int
+	match := s.lastMatch()
 	line := -1
 	for row := top; row < end; row++ {
 		if r := s.lines[row]; r.Line != line {
 			line = r.Line
-			found = s.search.match.all(line)
+			found = match.all(line)
 			if len(found) > 0 {
 				text = []rune(s.book.parsed[line].Text)
 			}
