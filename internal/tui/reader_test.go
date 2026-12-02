@@ -434,14 +434,15 @@ func TestReaderIgnoresPastedText(t *testing.T) {
 // width (#13), and the text at the top stays the text that was there: the
 // line that holds the place the reader was at (#118). The title counts the
 // lines at the new width. However often the width changes, the place does
-// not move: back at the first size the text is what it was.
+// not move: back at the first size the text is what it was. The reader keeps
+// to one page here; two pages are TestTwoPagesResize's.
 func TestReaderResize(t *testing.T) {
 	paragraph := "The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width."
 	var paragraphs []string
 	for i := range 12 {
 		paragraphs = append(paragraphs, fmt.Sprintf("%d. %s", i+1, paragraph))
 	}
-	s := openBook(t, bookOptions{paragraphs: paragraphs})
+	s := openBook(t, bookOptions{paragraphs: paragraphs, conf: "readerPages = one\n"})
 	s.press("Down", "Down", "Down", "Down")
 	s.checkFrame(80, 24)
 	before := s.text()

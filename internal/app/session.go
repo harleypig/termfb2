@@ -40,10 +40,12 @@ type Session struct {
 	// ChooseBook.
 	book Book
 	file string
-	// lines are the lines of the book, formatted for width, the width of
-	// the text of the reader.
+	// lines are the lines of the book, formatted for width, the width of a
+	// page of the reader, and pages the number of pages it shows side by
+	// side (pages.go).
 	lines []fbutils.Row
 	width int
+	pages int
 	// position is the line at the top of the reader, from 0, and length
 	// the number of lines the book has; 0 as long as no book is shown.
 	position int
@@ -54,9 +56,9 @@ type Session struct {
 	// again for another width, so that the text does not move back by a
 	// part of a line with every resize.
 	place common.Place
-	// rows is the number of rows of text the reader shows, as the display
-	// said last (Start, ReaderResized): with position it tells whether the
-	// last line is on the screen.
+	// rows is the number of rows of text a page of the reader has, as the
+	// display said last (Start, ReaderResized): with position and pages it
+	// tells whether the last line is on the screen (shownRows).
 	rows int
 	// tried is set when a key has moved or tried to move the reader in the
 	// book that is shown (ReaderMoved); see completed.
@@ -147,6 +149,12 @@ type BookView struct {
 	// was read only in part (see DamagedBookError.Notice); empty for a
 	// book that was read to its end.
 	Notice string
+	// Pages is the number of pages the reader shows side by side, 1 or 2,
+	// and PageWidth the width of each in characters, which the lines are
+	// formatted for (PageLayout). The text runs down the first page and on
+	// at the top of the next.
+	Pages     int
+	PageWidth int
 }
 
 // showAt makes position the line the book is read at, and place the place
@@ -163,9 +171,11 @@ func (s *Session) showAt(position int, place common.Place) BookView {
 // view returns what the reader shows of the book at the line it is read at.
 func (s *Session) view() BookView {
 	view := BookView{
-		Lines:    s.length,
-		Position: s.position,
-		Title:    ReaderPageTitle(s.position, s.length, s.rows, s.book.Info),
+		Lines:     s.length,
+		Position:  s.position,
+		Title:     ReaderPageTitle(s.position, s.length, s.shownRows(), s.book.Info),
+		Pages:     max(s.pages, 1),
+		PageWidth: s.width,
 	}
 	if s.book.damage != nil {
 		view.Notice = s.book.damage.Notice()
@@ -174,8 +184,10 @@ func (s *Session) view() BookView {
 }
 
 // Start opens the book of ChooseBook, which was read with ReadBook, in a
-// reader whose text is width characters wide and rows rows high, and
-// returns what the reader shows: the book at the line it was left at.
+// reader whose text is width characters wide in all and rows rows high, and
+// returns what the reader shows: the book at the line it was left at. The
+// width is shared by the pages the setting and the width give (PageLayout),
+// and the book is formatted for the width of one.
 //
 // If the book cannot be formatted an error is returned, and the session has
 // no book to save anything of. A book that is shown is in the library from
@@ -183,7 +195,7 @@ func (s *Session) view() BookView {
 // there, and Finish returns why.
 func (s *Session) Start(book *Book, width, rows int) (BookView, error) {
 	s.rows = rows
-	if err := s.setBook(book, width); err != nil {
+	if err := s.setBook(book, s.layout(width)); err != nil {
 		return BookView{}, err
 	}
 	// the position is read from the last file and from the library
@@ -214,14 +226,15 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 		}
 	}
 
-	return ReaderPageTitle(topLine, totalLines, s.rows, s.book.Info)
+	return ReaderPageTitle(topLine, totalLines, s.shownRows(), s.book.Info)
 }
 
 // ReaderResized tells the session that the text of the reader is width
-// characters wide and rows rows high from now on (issue #13), and returns
-// what the reader shows then.
+// characters wide in all and rows rows high from now on (issue #13), and
+// returns what the reader shows then. The width can make one page two, or
+// two pages one (PageLayout).
 //
-// At another width than the one the book is formatted for, the book is
+// At another page width than the one the book is formatted for, the book is
 // formatted again for the new one, and the line at the top is the one that
 // holds the place the book is read at: the same text stays at the top, as
 // near as a line of the new width allows, however often the width changes
@@ -230,7 +243,7 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 // fb2text.MinWidth) leaves the book as it is.
 func (s *Session) ReaderResized(width, rows int) BookView {
 	s.rows = rows
-	if width != s.width && s.length > 0 {
+	if width = s.layout(width); width != s.width && s.length > 0 {
 		if lines, err := fbutils.FormatRows(s.book.parsed, width, s.conf.Justify); err == nil && len(lines) > 0 {
 			s.lines, s.width = lines, width
 			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
@@ -406,7 +419,7 @@ func (s *Session) openLibraryBook(row, width int) LibraryKeyResult {
 	}
 
 	saveErr := s.closeBook()
-	position, place, err := s.prepareLibraryBook(book, width)
+	position, place, err := s.prepareLibraryBook(book, s.layout(width))
 	if err != nil {
 		// The current book stays open. If its progress could not be saved
 		// just now, that is told as well, after the reason the user asked
