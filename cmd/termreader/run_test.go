@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -455,6 +456,96 @@ func TestRunEnd(t *testing.T) {
 			}
 			if ui.started != test.startsUI {
 				t.Errorf("UI started = %v, want %v", ui.started, test.startsUI)
+			}
+		})
+	}
+}
+
+// TestRunEnd hands run a made-up error. Here the error is the one the real
+// session makes, as tui.Run makes it (app.JoinErrors of nothing shown and
+// Session.Finish), from a library whose records cannot be written and that
+// holds the record of the book under an old spelling of its name: the
+// record cannot be moved when the library is opened, nor when the book is
+// saved. Left where it was, the book has nothing to save and the run ends
+// with 0 (issue #152, item 6); moved, its place cannot be saved and the run
+// ends with 1.
+//
+// Goes red if a failure to move the record fails the run (exit 1 when the
+// book was left), and if onlyNotices takes a failure to save the place for
+// a notice (exit 0 when it was moved). Only the records are read-only: the
+// file of the last book is written all the same, so no other failure
+// stands in for these.
+func TestRunEndWithTheLibraryReadOnly(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a directory cannot be made read-only here")
+	}
+	for _, test := range []struct {
+		name string
+		move bool
+		code int
+	}{
+		{"book left where it was", false, 0},
+		{"book moved", true, exitError},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			book := sampleBook(t, dir)
+			libDir := filepath.Join(confDir, "book.db", "books")
+			ui := func(move bool) func(*cf.Config, *app.Session, *app.Book) error {
+				return func(_ *cf.Config, s *app.Session, b *app.Book) error {
+					view, err := s.Start(b, 60, 10)
+					if err != nil {
+						return err
+					}
+					if move {
+						s.ReaderMoved(view.Position+1, view.Lines)
+					}
+					return app.JoinErrors(nil, s.Finish())
+				}
+			}
+
+			// a first run puts the book into the library under its stored name
+			var out bytes.Buffer
+			if code := run([]string{"-config-dir", confDir, book}, &out, ui(false)); code != 0 {
+				t.Fatalf("first run: exit code %d, standard error %q", code, out.String())
+			}
+			records, err := filepath.Glob(filepath.Join(libDir, "*.json"))
+			if err != nil || len(records) != 1 {
+				t.Fatalf("records after the first run: %v, %v; want one", records, err)
+			}
+			data, err := os.ReadFile(records[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rec map[string]any
+			if err := json.Unmarshal(data, &rec); err != nil {
+				t.Fatal(err)
+			}
+			stored, _ := rec["FilePath"].(string)
+			if stored == "" {
+				t.Fatalf("the record has no FilePath: %s", data)
+			}
+			// the same file under a name an earlier version could have saved
+			rec["FilePath"] = filepath.Dir(stored) + string(filepath.Separator) + "." +
+				string(filepath.Separator) + filepath.Base(stored)
+			if data, err = json.Marshal(rec); err != nil {
+				t.Fatal(err)
+			}
+			testsupport.WriteFile(t, records[0], data)
+
+			if err := os.Chmod(libDir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(libDir, 0o755) })
+
+			out.Reset()
+			code := run([]string{"-config-dir", confDir, book}, &out, ui(test.move))
+			if code != test.code {
+				t.Errorf("exit code = %d, want %d; standard error %q", code, test.code, out.String())
+			}
+			if !strings.Contains(out.String(), "cannot move the library record of") {
+				t.Errorf("standard error = %q, want the record that was not moved told", out.String())
 			}
 		})
 	}
