@@ -392,7 +392,6 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 }
 
 func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
-	SkipIfRoot(t)
 	dir := t.TempDir()
 	confDir := filepath.Join(dir, "conf")
 	books := filepath.Join(confDir, "book.db", "books")
@@ -400,10 +399,7 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 	if err := os.MkdirAll(books, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(books, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(books, 0o755) })
+	ReadOnlyDir(t, books)
 
 	// The program still runs: the book is shown, it can be read, and the
 	// library opens, empty.
@@ -422,7 +418,7 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 	}
 	stderr := s.Stderr()
 	if !strings.HasPrefix(stderr, "termreader: cannot add "+book+" to the library: ") ||
-		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
+		!strings.HasSuffix(stderr, accessDenied+"\n") || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("standard error = %q, want one line that says that %s could not be added to the library, and why", stderr, book)
 	}
 	if records := s.LibraryRecords(); len(records) != 0 {
@@ -443,17 +439,13 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 // The other half of a failed save: the library can be written, the last
 // file cannot.
 func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
-	SkipIfRoot(t)
 	dir := t.TempDir()
 	confDir := filepath.Join(dir, "conf")
 	book := Book(t, dir, "english.fb2")
 	if err := os.MkdirAll(filepath.Join(confDir, "book.db", "books"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(confDir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(confDir, 0o755) })
+	ReadOnlyDir(t, confDir)
 
 	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
 	s.WaitTitle(sampleTitle)
@@ -465,7 +457,7 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 	}
 	stderr := s.Stderr()
 	if !strings.HasPrefix(stderr, "termreader: cannot save the last opened book: ") ||
-		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
+		!strings.HasSuffix(stderr, accessDenied+"\n") || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("standard error = %q, want one line that says that the last opened book could not be saved, and why", stderr)
 	}
 	if _, err := os.Stat(filepath.Join(confDir, "last")); err == nil {

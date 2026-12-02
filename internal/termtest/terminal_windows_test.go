@@ -6,11 +6,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 	"unicode/utf8"
 	"unsafe"
@@ -200,31 +202,18 @@ func cmdQuote(s string) (string, error) {
 	return `"` + s + strings.Repeat(`\`, len(s)-len(trimmed)) + `"`, nil
 }
 
-// keyEvent is a key that is pressed and released, in the form that the
-// console host has for a key event as it is (win32-input-mode): the virtual
-// key, the scan code, the character (0 for none) and the state of the keys
-// that change others (8 for Ctrl held, 256 for a key of the block between
-// the letters and the numeric keypad).
-func keyEvent(vk, scan, char, state int) string {
-	return fmt.Sprintf("\x1b[%d;%d;%d;1;%d;1_\x1b[%d;%d;%d;0;%d;1_", vk, scan, char, state, vk, scan, char, state)
-}
-
-// enhancedKey is the state of a key event for the keys between the letters
-// and the numeric keypad (ENHANCED_KEY).
-const enhancedKey = 256
-
 // consoleKeys are the escape sequences a terminal sends for the keys that
 // tmux has names for. The console host turns them into key events.
+//
+// A long run of arrow keys sent without waiting once arrived in part as
+// Escape, "[" and a letter (before keyPace); with keyPace it has not since
+// (TestHarnessLongRunOfArrowKeys; issue #87 counted 0 of 24 runs of 200
+// keys, in this form and as win32-input-mode key events alike).
 var consoleKeys = map[string]string{
-	// The arrow keys go as key events, as Escape does (below). In the form
-	// a terminal sends them, Escape, "[" and a letter, a long run of them
-	// sent without waiting arrived in part as these three keys: in the
-	// library 200 of them closed the dialog (Escape) and left "[" in its
-	// filter (issue #87; TestHarnessLongRunOfArrowKeys).
-	"Up":       keyEvent(0x26, 0x48, 0, enhancedKey),
-	"Down":     keyEvent(0x28, 0x50, 0, enhancedKey),
-	"Right":    keyEvent(0x27, 0x4d, 0, enhancedKey),
-	"Left":     keyEvent(0x25, 0x4b, 0, enhancedKey),
+	"Up":       "\x1b[A",
+	"Down":     "\x1b[B",
+	"Right":    "\x1b[C",
+	"Left":     "\x1b[D",
 	"Home":     "\x1b[H",
 	"End":      "\x1b[F",
 	"IC":       "\x1b[2~",
@@ -248,9 +237,10 @@ var consoleKeys = map[string]string{
 	"Enter":    "\r",
 	// Escape alone is also how the sequence of another key starts, and
 	// before a letter it is Alt with that letter: a terminal can only tell
-	// by waiting. So Escape goes as a key event: virtual key 27, scan code
-	// 1, character 27.
-	"Escape": keyEvent(27, 1, 27, 0),
+	// by waiting. So Escape goes in the form that the console host has for
+	// a key event as it is (win32-input-mode): virtual key 27, scan code 1,
+	// character 27, pressed and then released.
+	"Escape": "\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_",
 	"Space":  " ",
 	"Tab":    "\t",
 	"BTab":   "\x1b[Z",
@@ -271,7 +261,8 @@ func consoleKey(key string) (string, error) {
 	// Ctrl+Backspace for it, not Ctrl+H.
 	if len(key) == 3 && strings.HasPrefix(key, "C-") {
 		if c := key[2] | 0x20; c >= 'a' && c <= 'z' {
-			return keyEvent(int(c-'a'+'A'), 0, int(c-'a'+1), 8), nil
+			vk, char := int(c-'a'+'A'), int(c-'a'+1)
+			return fmt.Sprintf("\x1b[%d;0;%d;1;8;1_\x1b[%d;0;%d;0;8;1_", vk, char, vk, char), nil
 		}
 	}
 	return "", fmt.Errorf("no escape sequence known for the key %q", key)
@@ -580,6 +571,41 @@ const noWrap = "windows: the test starts the program through a POSIX command (en
 
 // noSuchFile is what the system says about a file that is not there.
 const noSuchFile = "The system cannot find the file specified."
+
+// accessDenied is what the system says about a file that may not be
+// written.
+const accessDenied = "Access is denied."
+
+// ReadOnlyDir makes a directory one that the program cannot create files
+// in, until the test ends. The permission bits of chmod do not do that on
+// Windows; an entry of the access control list of the directory that denies
+// the user who runs the tests to add a file or a directory to it (WD, AD)
+// does. The owner of a directory may change its list, so this needs no
+// administrator, and an administrator is stopped by it as well. Reading the
+// directory and writing in its subdirectories stay allowed.
+func ReadOnlyDir(t *testing.T, dir string) {
+	t.Helper()
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatalf("who runs the tests: %v", err)
+	}
+	who := "*" + user.User.Sid.String()
+	icacls := func(args ...string) error {
+		out, err := exec.Command("icacls", append([]string{dir}, args...)...).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("icacls %s %s: %v\n%s", dir, strings.Join(args, " "), err, out)
+		}
+		return nil
+	}
+	if err := icacls("/deny", who+":(WD,AD)"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := icacls("/remove:d", who); err != nil {
+			t.Error(err)
+		}
+	})
+}
 
 // noShell says why a ShellSession cannot be started here, or is empty.
 const noShell = ""

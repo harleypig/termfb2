@@ -229,7 +229,6 @@ func TestExitWarningAboutSkippedRecordsComesAfterTheUI(t *testing.T) {
 }
 
 func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
-	SkipIfRoot(t)
 	dir := t.TempDir()
 	confDir := filepath.Join(dir, "conf")
 	books := filepath.Join(confDir, "book.db", "books")
@@ -237,10 +236,7 @@ func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
 	if err := os.MkdirAll(books, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(books, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(books, 0o755) })
+	ReadOnlyDir(t, books)
 
 	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}, StderrOnScreen: true}, binary, book)
 	s.WaitTitle(sampleTitle)
@@ -248,6 +244,6 @@ func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
 	if code := s.Quit(); code != 1 {
 		t.Errorf("exit code = %d, want 1: the progress was not saved", code)
 	}
-	expectAfterUI(t, s, "termreader: cannot add "+book+" to the library: ", "permission denied")
+	expectAfterUI(t, s, "termreader: cannot add "+book+" to the library: ", accessDenied)
 	s.ExpectTerminalGivenBack()
 }
