@@ -4,6 +4,8 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+## 0.8.0 (2026-12-02)
+
 - [*] The program builds with a current Go release as a Go module; `go install` works from this fork
 - [*] FB2: a book in another encoding than UTF-8 is read in the encoding its first line declares, and the text of every body is read, so the notes follow the book; before, only UTF-8 and only the first body were read
 - [*] The last opened book and its place are restored when the reader is started without a book; before, a place was kept only in the library
