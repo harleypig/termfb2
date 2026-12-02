@@ -334,7 +334,7 @@ func PutFile(t *testing.T, path string, data []byte) string {
 // directory that does not exist yet, and returns the path.
 func PutBook(t *testing.T, name, path string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", name))
+	data, err := os.ReadFile(testdataPath(name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func PutGzip(t *testing.T, path, content string) string {
 // TestdataText returns the content of a file in testdata.
 func TestdataText(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", name))
+	data, err := os.ReadFile(testdataPath(name))
 	if err != nil {
 		t.Fatal(err)
 	}
