@@ -197,6 +197,25 @@ func decodedUTF16(content []byte) string {
 	return string(utf16.Decode(units))
 }
 
+// NotRead is the kinds TestKindsRead skips, and a skip is easy to add and
+// hard to see: CI lists it in a summary nobody has to read. So the set is
+// written here as well. Goes red on a kind added to NotRead, or one taken
+// out, without this test changing with it; changing it is the moment to
+// say in NotRead what reading the kind costs and where else what it shows
+// is tested.
+//
+// — agent-authored
+func TestNotReadIsPinned(t *testing.T) {
+	got := make([]string, 0, len(NotRead))
+	for name := range NotRead {
+		got = append(got, name)
+	}
+	sort.Strings(got)
+	if want := []string{"fb2-too-large"}; !slices.Equal(got, want) {
+		t.Errorf("NotRead holds %q, want %q", got, want)
+	}
+}
+
 // The book over the size limit, which the test of all kinds does not read
 // (NotRead): a gzip stream that unpacks without an error, which checks its
 // checksum and its size, to an FB2 book of a little more than 256 MiB that
