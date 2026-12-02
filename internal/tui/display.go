@@ -72,7 +72,29 @@ type display struct {
 	// saving is set while a timer runs for the save of the place in the
 	// book while reading (see Update).
 	saving bool
+
+	// mouseSelects is set when the reader leaves the mouse to the terminal
+	// (readerMouse = select, issue #147): the program does not ask for it
+	// while the reader has the keys, so that a plain drag selects text, and
+	// the wheel comes as arrow keys where the terminal sends it so. The
+	// library and its question take the mouse in any case.
+	mouseSelects bool
+	// altScrollSet is set when the display switched the terminal's
+	// alternate scroll on (see Update); show switches it off again at the
+	// end.
+	altScrollSet bool
+
+	// copied is set when the copy key has sent the text of the screen to
+	// the clipboard, until the next key, move of the mouse or change of the
+	// terminal: the bottom line of the frame says so meanwhile.
+	copied bool
 }
+
+// altScroll is the mode of a terminal that sends the arrow keys for the
+// wheel on the alternate screen to a program that does not take the mouse:
+// "alternate scroll" (1007), which xterm has and many terminals do by
+// default.
+const altScroll = ansi.DECMode(1007)
 
 // saveDue is the message of the timer of the save while reading.
 type saveDue struct{}
@@ -86,7 +108,7 @@ var saveTimer = func(wait time.Duration) tea.Cmd {
 
 // newDisplay returns the display of a session that shows view, the book as
 // the session opened it, in a terminal of width x height cells. Of the
-// settings it takes the colours of the text.
+// settings it takes the colours of the text and readerMouse.
 func newDisplay(conf *cf.Config, session *app.Session, view app.BookView, width, height int) display {
 	return display{
 		session: session,
@@ -95,6 +117,8 @@ func newDisplay(conf *cf.Config, session *app.Session, view app.BookView, width,
 		height:  height,
 		cells:   ansi.WcWidth,
 		book:    readerOf(view),
+
+		mouseSelects: conf.MouseSelects,
 	}
 }
 
@@ -103,8 +127,13 @@ func (d display) tooSmall() bool {
 	return app.TerminalTooSmall(d.width, d.height)
 }
 
-// Init is part of tea.Model. The display has nothing to start.
+// Init is part of tea.Model. A reader that leaves the mouse to the terminal
+// asks the terminal whether it sends the arrow keys for the wheel (see
+// Update for the answer); otherwise there is nothing to start.
 func (d display) Init() tea.Cmd {
+	if d.mouseSelects {
+		return tea.Raw(ansi.RequestMode(altScroll))
+	}
 	return nil
 }
 
@@ -138,6 +167,11 @@ func (d display) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // update returns the display after a message, apart from the save while
 // reading.
 func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case tea.WindowSizeMsg, tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
+		d.copied = false
+	}
+
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		d = d.resized(msg.Width, msg.Height)
@@ -167,6 +201,15 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Mode == ansi.ModeUnicodeCore &&
 			(msg.Value == ansi.ModeSet || msg.Value == ansi.ModeReset || msg.Value == ansi.ModePermanentlySet) {
 			d.cells = ansi.GraphemeWidth
+		}
+
+		// The answer to Init: a terminal that has alternate scroll and has
+		// it off is asked to switch it on, so that the wheel scrolls the
+		// reader that does not take the mouse. One that has it on already,
+		// or does not answer, is left as it is.
+		if msg.Mode == altScroll && msg.Value == ansi.ModeReset && d.mouseSelects && !d.altScrollSet {
+			d.altScrollSet = true
+			return d, tea.Raw(ansi.SetMode(altScroll))
 		}
 	}
 
@@ -229,6 +272,13 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 	if isRedraw(key) {
 		d.quitting = false
 		return d, tea.ClearScreen
+	}
+
+	// c copies the text on the screen, through the terminal (issue #147).
+	if !d.tooSmall() && d.keyView() == app.ViewReader && isReaderCopy(key) {
+		d.quitting = false
+		d.copied = true
+		return d, tea.SetClipboard(d.screenText())
 	}
 
 	return d.pressedOne(key), nil
@@ -309,6 +359,13 @@ func (d display) released(mouse tea.Mouse) display {
 	return d.questionReleased(mouse.X, mouse.Y)
 }
 
+// leavesMouse tells whether the program leaves the mouse to the terminal
+// now: in the reader, and in the help over it, if the settings say so. The
+// library and its question always take it.
+func (d display) leavesMouse() bool {
+	return d.mouseSelects && !d.libraryOpen && !d.asking
+}
+
 // View is part of tea.Model: what the terminal shows, and how the terminal is
 // used for it.
 func (d display) View() tea.View {
@@ -318,8 +375,12 @@ func (d display) View() tea.View {
 	// it ends. There is no cursor: nothing has one here.
 	view.AltScreen = true
 	// Clicks and the wheel. This is the least Bubble Tea offers; it also
-	// reports the mouse while a button is held, which is not used.
+	// reports the mouse while a button is held, which is not used. A reader
+	// that leaves the mouse to the terminal does not ask for it.
 	view.MouseMode = tea.MouseModeCellMotion
+	if d.leavesMouse() {
+		view.MouseMode = tea.MouseModeNone
+	}
 	// With a keyboard layout that has no Latin letters, a terminal that can
 	// names the key as it is on a US keyboard as well: see isCtrlQ.
 	view.KeyboardEnhancements.ReportAlternateKeys = true

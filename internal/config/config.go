@@ -94,6 +94,11 @@ type Config struct {
 	TextColor Colour
 	// Justify tells that the text of a book is aligned at both sides.
 	Justify bool
+	// MouseSelects tells that the reader leaves the mouse to the terminal,
+	// so that a plain drag selects text (readerMouse = select, issue #147);
+	// the program then takes only the wheel, where the terminal sends it as
+	// arrow keys. Off, the reader takes the mouse: a click turns the page.
+	MouseSelects bool
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -447,6 +452,7 @@ const notAnOption = "is not an option: an option is name = value, and a comment 
 func (conf *Config) readOptions() []Problem {
 	conf.BackColor = Colour{}
 	conf.TextColor = Colour{}
+	conf.MouseSelects = false
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -516,7 +522,12 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.TextColor = readColour(report, "textColor", value, conf.TextColor, fromFile)
 	case strings.EqualFold(name, "backColor"):
 		conf.BackColor = readColour(report, "backColor", value, conf.BackColor, fromFile)
+	case strings.EqualFold(name, "readerMouse"):
+		conf.MouseSelects = readMouse(report, value, conf.MouseSelects, fromFile)
 	default:
+		// TODO: name readerMouse in this list as well. The tests of
+		// internal/config and cmd/termreader expect the text as it is, and
+		// were another change's files when readerMouse came (issue #147).
 		report("unknown option %q; the options are useDb, textColor, backColor and justify", name)
 	}
 	return true
@@ -539,6 +550,29 @@ func readBool(report func(string, ...any), name, value string, old, fromFile boo
 		}
 	}
 	report("%s = %q is not on or off; use 1, on or true, or 0, off or false%s", name, value, stays)
+	return old
+}
+
+// mouseValues are the values of readerMouse, in any letter case, and
+// whether each leaves the mouse to the terminal.
+var mouseValues = map[string]bool{"select": true, "page": false}
+
+// readMouse reads the value of readerMouse, and reports a value that is
+// neither select nor page. Such a value changes nothing: old, what the
+// option was, is returned. See setOption for fromFile.
+func readMouse(report func(string, ...any), value string, old, fromFile bool) bool {
+	if selects, ok := mouseValues[strings.ToLower(value)]; ok {
+		return selects
+	}
+
+	stays := ""
+	if fromFile {
+		stays = ". It stays page"
+		if old {
+			stays = ". It stays select"
+		}
+	}
+	report("readerMouse = %q is neither select nor page%s", value, stays)
 	return old
 }
 

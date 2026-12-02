@@ -249,6 +249,14 @@ func isReaderQuit(key tea.Key) bool {
 	return letter == 'q'
 }
 
+// isReaderCopy tells whether a key is c, which copies the text on the
+// screen in the reader (issue #147). In the library c is typed into the
+// filter.
+func isReaderCopy(key tea.Key) bool {
+	letter, _ := letterOf(key)
+	return letter == 'c'
+}
+
 // isHelpKey tells whether a key opens the help in a view: F1 in every view,
 // and in the reader ? and h as well. In the library they are typed into the
 // filter.

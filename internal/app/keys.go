@@ -82,6 +82,7 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"End", "G"}, What: "the last page"},
 		{Keys: []string{"F2"}, What: "open the library"},
 		{Keys: []string{"F1", "?", "h"}, What: "show the keys", Hint: "help"},
+		{Keys: []string{"c"}, What: "copy the text on the screen, without the frame"},
 		{Keys: []string{"q"}, What: "quit", Hint: "quit"},
 		{Keys: []string{"Wheel"}, What: "three lines up or down"},
 		{Keys: []string{"Click"}, What: "upper half: a page up; lower half: a page down"},
@@ -123,6 +124,27 @@ var viewKeys = map[KeyView][]KeyHelp{
 func KeysOf(view KeyView) []KeyHelp {
 	own := viewKeys[view]
 	return append(own[:len(own):len(own)], everywhereKeys...)
+}
+
+// pagingMouse is how many lines at the end of the keys of the reader in
+// viewKeys are about the mouse the reader takes: the wheel, a click and the
+// terminal's selection with Shift.
+const pagingMouse = 3
+
+// selectingMouse are the lines of the mouse of the reader that leaves the
+// mouse to the terminal (readerMouse = select, issue #147).
+var selectingMouse = []KeyHelp{
+	{Keys: []string{"Wheel"}, What: "up or down, where the terminal sends it as arrow keys"},
+	{Keys: []string{"Drag"}, What: "select text in the terminal"},
+}
+
+// KeysOfSelectingReader returns the lines of the help of the reader when it
+// leaves the mouse to the terminal: those of KeysOf(ViewReader), with
+// selectingMouse in the place of the lines of the mouse.
+func KeysOfSelectingReader() []KeyHelp {
+	own := viewKeys[ViewReader]
+	keys := append(own[:len(own)-pagingMouse:len(own)-pagingMouse], selectingMouse...)
+	return append(keys, everywhereKeys...)
 }
 
 // KeyViewName returns the name of a view as the help shows it: the question

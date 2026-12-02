@@ -41,3 +41,9 @@
 ## add spaces to make all book lines the same size
 ## The default is off
 #justify = 1
+
+## what the mouse does in the reader: page (the default) - a click turns
+## the page and the wheel scrolls; select - the mouse is left to the
+## terminal, so that a plain drag selects text, and the wheel scrolls only
+## where the terminal sends arrow keys for it (see the README)
+#readerMouse = select

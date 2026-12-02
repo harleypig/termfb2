@@ -153,8 +153,14 @@ func (d display) readerWheeled(button tea.MouseButton) display {
 // in the reader, in column x of row y of the terminal.
 //
 // A click on the text turns the page: in the upper half of the text one page
-// back, in the lower half one page on. A click on the frame does nothing.
+// back, in the lower half one page on. A click on the frame does nothing,
+// and so does every click in a reader that leaves the mouse to the terminal:
+// such a terminal sends none, and one that still does is selecting.
 func (d display) readerClicked(x, y int) display {
+	if d.mouseSelects {
+		return d
+	}
+
 	// the text is inside the frame: one cell from every edge
 	row := y - 1
 	if x < 1 || x > d.width-2 || row < 0 || row >= d.textRows() {
@@ -165,6 +171,14 @@ func (d display) readerClicked(x, y int) display {
 		return d.scrolled(-d.page())
 	}
 	return d.scrolled(d.page())
+}
+
+// screenText returns the text the copy key copies: the lines of the book on
+// the screen, without the frame and with the rows of a paragraph joined
+// (app.Session.ScreenText). The notice of a damaged book and the marker of
+// the end are no part of the book and are not copied.
+func (d display) screenText() string {
+	return d.session.ScreenText(d.book.top, d.textRows())
 }
 
 // drawReader draws the reader: the frame with the title, and in it the text

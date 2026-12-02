@@ -118,7 +118,17 @@ func (d display) helpLastTop() int {
 
 // helpRows returns the rows of the help as it is shown inside the frame.
 func (d display) helpRows() []string {
-	return keyRows(app.KeysOf(d.help.view), d.width-2)
+	return keyRows(d.keysOf(d.help.view), d.width-2)
+}
+
+// keysOf returns the lines of the help of a view (app.KeysOf). The reader
+// that leaves the mouse to the terminal has lines of its own for the mouse
+// (app.KeysOfSelectingReader).
+func (d display) keysOf(view app.KeyView) []app.KeyHelp {
+	if view == app.ViewReader && d.mouseSelects {
+		return app.KeysOfSelectingReader()
+	}
+	return app.KeysOf(view)
 }
 
 // keyRows lays out the lines of a help in rows of at most width characters:
@@ -232,7 +242,18 @@ func (d display) drawHelp(screen *canvas) {
 // drawKeyHint draws in the bottom line of the frame, right after the corner,
 // the keys of the view that has the keys that everybody needs first: the
 // help, and how to leave (app.KeyHint).
+//
+// After the copy key it says instead that the text was sent: whether the
+// terminal took it, the program cannot know.
 func (d display) drawKeyHint(screen *canvas) {
 	room := d.width - 2
-	screen.text(1, d.height-1, room, shownTitle(app.KeyHint(d.keyView()), room, screen.count), lookTerminal)
+	hint := app.KeyHint(d.keyView())
+	if d.copied && d.keyView() == app.ViewReader {
+		hint = copiedNotice
+	}
+	screen.text(1, d.height-1, room, shownTitle(hint, room, screen.count), lookTerminal)
 }
+
+// copiedNotice is what the bottom line of the reader says after the copy
+// key.
+const copiedNotice = "text of the screen sent to the clipboard"

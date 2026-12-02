@@ -23,6 +23,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termreader/internal/app"
 	cf "github.com/harleypig/termreader/internal/config"
 )
@@ -34,9 +35,9 @@ var openTerminal = openTTY
 // Run starts the terminal UI, shows the book and returns after the user
 // closes the application. The reading progress is saved before returning.
 // session is the session the UI is the display of; of the settings, conf,
-// the display itself needs the colours only. book is the book to show; it is
-// read before the UI starts (app.ReadBook), its FileName is the open path of
-// the book (see app.Session.ChooseBook).
+// the display itself needs the colours and readerMouse only. book is the
+// book to show; it is read before the UI starts (app.ReadBook), its
+// FileName is the open path of the book (see app.Session.ChooseBook).
 //
 // If there is no usable terminal, an error that wraps app.ErrNoTerminal is
 // returned, the session is as it was and nothing was written to a terminal.
@@ -80,13 +81,13 @@ func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 // out, and returns when the program is closed. Something sent on hangup
 // closes it as well. The error is nil if the user closed it or the program
 // was asked to end; the terminal is as it was before in every case.
-func show(display display, in io.Reader, out io.Writer, hangup <-chan os.Signal) error {
-	program := tea.NewProgram(display,
+func show(start display, in io.Reader, out io.Writer, hangup <-chan os.Signal) error {
+	program := tea.NewProgram(start,
 		tea.WithInput(in),
 		tea.WithOutput(out),
 		// for a terminal that does not tell its size; one that does is asked
 		// again when the program starts
-		tea.WithWindowSize(display.width, display.height),
+		tea.WithWindowSize(start.width, start.height),
 		// The colours of the settings are the sixteen every terminal has, and
 		// they are drawn as they are configured: what the terminal says about
 		// itself, or NO_COLOR, would otherwise take them away.
@@ -107,9 +108,15 @@ func show(display display, in io.Reader, out io.Writer, hangup <-chan os.Signal)
 		}
 	}()
 
-	_, err := program.Run()
+	final, err := program.Run()
 	close(ended)
 	<-watched
+
+	// The terminal's alternate scroll, if the display switched it on, is
+	// switched off again: the terminal had it off before.
+	if shown, ok := final.(display); ok && shown.altScrollSet {
+		io.WriteString(out, ansi.ResetMode(altScroll))
+	}
 
 	// An interrupt from outside (SIGINT; Ctrl+C is a key here) ends the
 	// program like a request to end it (SIGTERM) does: it is no failure of
