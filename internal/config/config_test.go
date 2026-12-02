@@ -1,7 +1,7 @@
 package config
 
 import (
-	"fmt"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,28 +11,16 @@ import (
 	"github.com/harleypig/termfb2/internal/common"
 )
 
-// testHome is a fake home directory shared by the whole package. It is set
-// once because home directory lookups may be cached for the process lifetime.
-var testHome string
-
-func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "termfb2-home-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	testHome = dir
-	os.Setenv("HOME", dir)
-	os.Setenv("USERPROFILE", dir)
-	// a new installation goes to the system's directories: these, not the
-	// ones of the user who runs the tests
-	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
-		os.Setenv(name, filepath.Join(dir, "system", name))
-	}
-
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
+// systemDirs gives the test a directory of the executable and a home
+// directory of its own, through SetSystemDirs, and clears ConfigDirEnv: the
+// directories of the user who runs the tests are not looked at, and no file
+// is written next to the test binary.
+func systemDirs(t *testing.T) (binDir, home string) {
+	t.Helper()
+	binDir, home = t.TempDir(), t.TempDir()
+	t.Cleanup(SetSystemDirs(binDir, home))
+	t.Setenv(ConfigDirEnv, "")
+	return binDir, home
 }
 
 func writeConfig(t *testing.T, dir, content string) {
@@ -223,9 +211,9 @@ func ptr(s string) *string { return &s }
 // whichever dependency provides it.
 
 func TestInitConfigUsesHomeDirectory(t *testing.T) {
-	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	_, home := systemDirs(t)
+	confDir := filepath.Join(home, common.VENDOR, common.APPNAME)
 	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")
-	t.Cleanup(func() { os.Remove(filepath.Join(confDir, common.CONFIGFILE)) })
 
 	conf := mustInitConfigIn(t, "")
 
@@ -242,10 +230,10 @@ func TestInitConfigUsesHomeDirectory(t *testing.T) {
 }
 
 func TestInitConfigRestoresLastFile(t *testing.T) {
-	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	_, home := systemDirs(t)
+	confDir := filepath.Join(home, common.VENDOR, common.APPNAME)
 	saved := &Config{confPath: confDir}
 	saved.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 5, Length: 50})
-	t.Cleanup(func() { os.Remove(filepath.Join(confDir, common.LASTFILE)) })
 
 	conf := mustInitConfigIn(t, "")
 	last := conf.ReadLastFileInfo()
@@ -257,14 +245,11 @@ func TestInitConfigRestoresLastFile(t *testing.T) {
 // Reading the options must not discard the last book: both files are read
 // through the configuration of InitConfigIn and the order must not matter.
 func TestInitConfigRestoresLastFileWithOptions(t *testing.T) {
-	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	_, home := systemDirs(t)
+	confDir := filepath.Join(home, common.VENDOR, common.APPNAME)
 	writeConfig(t, confDir, "justify = 1\nuseDb = 0\n")
 	saved := &Config{confPath: confDir}
 	saved.SaveLastFileInfo(LastFileInfo{File: "book.fb2", Position: 5, Length: 50})
-	t.Cleanup(func() {
-		os.Remove(filepath.Join(confDir, common.CONFIGFILE))
-		os.Remove(filepath.Join(confDir, common.LASTFILE))
-	})
 
 	conf := mustInitConfigIn(t, "")
 	last := conf.ReadLastFileInfo()
@@ -277,10 +262,7 @@ func TestInitConfigRestoresLastFileWithOptions(t *testing.T) {
 }
 
 func TestInitConfigWithoutLastFile(t *testing.T) {
-	confDir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
-	if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
-		t.Fatalf("a last file is left over from another test (stat error: %v)", err)
-	}
+	systemDirs(t)
 
 	conf := mustInitConfigIn(t, "")
 	last := conf.ReadLastFileInfo()
@@ -291,17 +273,8 @@ func TestInitConfigWithoutLastFile(t *testing.T) {
 
 func TestInitConfigPortable(t *testing.T) {
 	// A configuration file next to the executable switches to portable mode.
-	// Here the executable is the test binary.
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	binDir := filepath.Dir(exe)
-	confFile := filepath.Join(binDir, common.CONFIGFILE)
-	if err := os.WriteFile(confFile, []byte("justify = 1\n"), 0o644); err != nil {
-		t.Skipf("cannot write next to the test binary: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(confFile) })
+	binDir, _ := systemDirs(t)
+	writeConfig(t, binDir, "justify = 1\n")
 
 	conf := mustInitConfigIn(t, "")
 
@@ -318,15 +291,10 @@ func TestInitConfigPortable(t *testing.T) {
 
 func TestInitConfigWithoutHomeDirectory(t *testing.T) {
 	// Without a home directory the current directory is used instead.
-	t.Setenv("HOME", "")
-	t.Setenv("USERPROFILE", "")
-	if _, err := os.UserHomeDir(); err == nil {
-		t.Skip("this platform reports a home directory without HOME or USERPROFILE")
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	systemDirs(t)
+	cwd := t.TempDir()
+	swap(t, &userHomeDir, func() (string, error) { return "", errors.New("no home here") })
+	swap(t, &getwd, func() (string, error) { return cwd, nil })
 
 	conf := mustInitConfigIn(t, "")
 
@@ -467,15 +435,8 @@ func TestInitConfigDirectoryFromEnvironment(t *testing.T) {
 }
 
 func TestInitConfigGivenDirectoryWinsOverPortable(t *testing.T) {
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	confFile := filepath.Join(filepath.Dir(exe), common.CONFIGFILE)
-	if err := os.WriteFile(confFile, []byte("justify = 1\n"), 0o644); err != nil {
-		t.Skipf("cannot write next to the test binary: %v", err)
-	}
-	t.Cleanup(func() { os.Remove(confFile) })
+	binDir, _ := systemDirs(t)
+	writeConfig(t, binDir, "justify = 1\n")
 
 	dir := t.TempDir()
 	conf := mustInitConfigIn(t, dir)
@@ -592,6 +553,11 @@ func TestInitConfigDetectsOldHomeOnWindows(t *testing.T) {
 	profile := t.TempDir()
 	t.Setenv("USERPROFILE", profile)
 	t.Setenv("HOME", oldHome)
+	t.Setenv(ConfigDirEnv, "")
+	// a new installation goes to these, not to the ones of the user who
+	// runs the tests
+	t.Setenv("AppData", filepath.Join(profile, "system", "AppData"))
+	t.Setenv("LocalAppData", filepath.Join(profile, "system", "LocalAppData"))
 
 	conf := mustInitConfigIn(t, "")
 

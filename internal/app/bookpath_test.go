@@ -501,35 +501,16 @@ func TestStartupFindsLibraryRecordUnderAnotherSpelling(t *testing.T) {
 	}
 }
 
-// binDirForTest returns the directory of the test binary, which is what the
-// configuration takes for the directory of the executable. The test is
-// skipped if nothing can be written there.
-func binDirForTest(t *testing.T) string {
-	t.Helper()
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	binDir := filepath.Dir(exe)
-
-	probe, err := os.MkdirTemp(binDir, "probe")
-	if err != nil {
-		t.Skipf("cannot write next to the test binary: %v", err)
-	}
-	os.Remove(probe)
-
-	return binDir
-}
-
 // The data of an earlier version keeps working without a migration: a last
 // file and library records with a relative name (saved while running from
 // the directory of the executable) or with an absolute name that is not
 // cleaned. The records are found, not duplicated, and moved to the stored
 // name when their book is saved, with everything else they hold (#42).
 func TestStartupWithOldStyleNames(t *testing.T) {
-	binDir := binDirForTest(t)
+	// What the earlier version left behind.
+	old, confDir := newTestSession(t)
+	binDir := old.conf.BinPath
 	booksDir := filepath.Join(binDir, "old-style-books")
-	t.Cleanup(func() { os.RemoveAll(booksDir) })
 	relBook := filepath.Join(booksDir, "relative.fb2")
 	copySampleBook(t, relBook)
 
@@ -540,8 +521,6 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 	oldRelName := rawPath("old-style-books", "relative.fb2")
 	oldAbsName := rawPath(outside, ".", "x", "..", "absolute.fb2")
 
-	// What the earlier version left behind.
-	old, confDir := newTestSession(t)
 	old.OpenLibrary()
 	if err := old.openBook(relBook, 40); err != nil {
 		t.Fatal(err)
@@ -642,22 +621,12 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 // to the executable, and a book inside its directory tree is stored with a
 // relative name whatever name it was opened with.
 func TestStartupPortable(t *testing.T) {
-	binDir := binDirForTest(t)
+	// nothing may be written to the home directory
+	binDir, home := systemDirs(t)
 	booksDir := filepath.Join(binDir, "portable-books")
-	confFile := filepath.Join(binDir, common.CONFIGFILE)
-	t.Cleanup(func() {
-		os.Remove(confFile)
-		os.Remove(filepath.Join(binDir, common.LASTFILE))
-		os.RemoveAll(filepath.Join(binDir, common.DBFILE))
-		os.RemoveAll(booksDir)
-	})
-	if err := os.WriteFile(confFile, []byte("useDb = 1\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(binDir, common.CONFIGFILE), []byte("useDb = 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// nothing may be written to the home directory
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
 
 	inside := filepath.Join(booksDir, "inside.fb2")
 	copySampleBook(t, inside)

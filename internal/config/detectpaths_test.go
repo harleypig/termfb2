@@ -77,12 +77,12 @@ func TestInitConfigWithoutExecutablePath(t *testing.T) {
 	// next to the executable. Goes red if BinPath becomes "." (the
 	// directory of an empty path) and the current directory is taken for
 	// the directory of the executable.
-	t.Setenv(ConfigDirEnv, "")
+	_, home := systemDirs(t)
 	swap(t, &executable, func() (string, error) { return "", errors.New("no executable path") })
 	cwd := t.TempDir()
 	writeConfig(t, cwd, "justify = 1\n")
 	t.Chdir(cwd)
-	mkOldDir(t)
+	mkOldDir(t, home)
 
 	conf := mustInitConfigIn(t, "")
 
@@ -90,7 +90,7 @@ func TestInitConfigWithoutExecutablePath(t *testing.T) {
 		t.Errorf("BinPath = %q, Portable = %v; want no executable directory and no portable mode",
 			conf.BinPath, conf.Portable)
 	}
-	if want := filepath.Join(testHome, common.VENDOR, common.APPNAME); conf.Dir() != want {
+	if want := filepath.Join(home, common.VENDOR, common.APPNAME); conf.Dir() != want {
 		t.Errorf("Dir() = %q, want %q in the home directory", conf.Dir(), want)
 	}
 	if conf.Justify {
@@ -102,15 +102,14 @@ func TestDirIsTheDirectoryInUse(t *testing.T) {
 	// Dir is where the other packages put the library: it is the directory
 	// the settings were looked for in. Goes red if Dir returns anything
 	// else, such as the directory of the executable.
-	t.Setenv(ConfigDirEnv, "")
-	noPortableExecutable(t)
+	_, home := systemDirs(t)
 
 	given := t.TempDir()
 	if got := mustInitConfigIn(t, given).Dir(); got != given {
 		t.Errorf("with -config-dir: Dir() = %q, want %q", got, given)
 	}
-	home := mkOldDir(t)
-	if got := mustInitConfigIn(t, "").Dir(); got != home {
+	old := mkOldDir(t, home)
+	if got := mustInitConfigIn(t, "").Dir(); got != old {
 		t.Errorf("in the home directory: Dir() = %q, want %q", got, home)
 	}
 }
@@ -143,11 +142,11 @@ func TestSaveLastFileInfoKeepsTheOldFileWhenTheNewOneCannotBeWritten(t *testing.
 	}
 }
 
-// mkOldDir makes the directory of an earlier version in the home directory
-// of the tests, and returns it.
-func mkOldDir(t *testing.T) string {
+// mkOldDir makes the directory of an earlier version in home, and returns
+// it.
+func mkOldDir(t *testing.T, home string) string {
 	t.Helper()
-	dir := filepath.Join(testHome, common.VENDOR, common.APPNAME)
+	dir := filepath.Join(home, common.VENDOR, common.APPNAME)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -298,5 +297,50 @@ func TestSystemDataDir(t *testing.T) {
 				t.Errorf("systemDataDir = %q, %v; want %q and an error %v", got, err, tt.want, tt.err)
 			}
 		})
+	}
+}
+
+// SetSystemDirs puts its directories in place of the system's and gives the
+// system's back when its restore function is called. Goes red if a lookup
+// is left out of either half, or if the default lookup of the directory for
+// data stops asking systemDataDir: no other test runs that default, since
+// every one that starts a configuration sets the directories.
+func TestSetSystemDirs(t *testing.T) {
+	binDir, home := t.TempDir(), t.TempDir()
+	restore := SetSystemDirs(binDir, home)
+	exe, exeErr := executable()
+	gotHome, homeErr := userHomeDir()
+	settings, settingsErr := userConfigDir()
+	data, dataErr := userDataDir(home)
+	restore()
+
+	for _, c := range []struct {
+		name, got, want string
+		err             error
+	}{
+		{"executable", exe, filepath.Join(binDir, common.APPNAME), exeErr},
+		{"userHomeDir", gotHome, home, homeErr},
+		{"userConfigDir", settings, filepath.Join(home, "system", "config"), settingsErr},
+		{"userDataDir", data, filepath.Join(home, "system", "data"), dataErr},
+	} {
+		if c.got != c.want || c.err != nil {
+			t.Errorf("%s while set = %q, %v; want %q", c.name, c.got, c.err, c.want)
+		}
+	}
+
+	// After restore the lookups are the system's again.
+	realExe, _ := os.Executable()
+	if got, _ := executable(); got != realExe {
+		t.Errorf("executable after restore = %q, want %q", got, realExe)
+	}
+	if got, _ := userHomeDir(); got == home {
+		t.Error("userHomeDir after restore still gives the test's home")
+	}
+	if got, _ := userConfigDir(); got == settings {
+		t.Error("userConfigDir after restore still gives the test's directory")
+	}
+	wantData, wantErr := systemDataDir(runtime.GOOS, os.Getenv, home)
+	if got, err := userDataDir(home); got != wantData || (err != nil) != (wantErr != nil) {
+		t.Errorf("userDataDir after restore = %q, %v; want %q, %v", got, err, wantData, wantErr)
 	}
 }

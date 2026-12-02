@@ -138,17 +138,11 @@ func mustNewSession(t *testing.T) *Session {
 }
 
 // newTestSession returns a session whose files live under a temporary home
-// directory, and the directory of its configuration.
+// directory, and the directory of its configuration. The executable is in a
+// temporary directory of its own (conf.BinPath).
 func newTestSession(t *testing.T) (*Session, string) {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	// the system's directories of a new installation, in the test's home
-	// and not in the ones of the user who runs the tests
-	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
-		t.Setenv(name, filepath.Join(home, "system", name))
-	}
+	_, home := systemDirs(t)
 	// an earlier installation, so that all files are in one directory
 	if err := os.MkdirAll(filepath.Join(home, common.VENDOR, common.APPNAME), 0o755); err != nil {
 		t.Fatal(err)
@@ -156,9 +150,22 @@ func newTestSession(t *testing.T) (*Session, string) {
 
 	s := mustNewSession(t)
 	if s.conf.Portable {
-		t.Fatal("test configuration is portable: a termfb2.conf sits next to the test binary")
+		t.Fatal("test configuration is portable: a termfb2.conf sits next to the executable")
 	}
 	return s, filepath.Join(home, common.VENDOR, common.APPNAME)
+}
+
+// systemDirs gives the test a directory of the executable and a home
+// directory of its own (config.SetSystemDirs) and clears the environment
+// variable that names a configuration directory. Nothing is written next to
+// the test binary or below the home directory of the user who runs the
+// tests, and no other environment variable is changed.
+func systemDirs(t *testing.T) (binDir, home string) {
+	t.Helper()
+	binDir, home = t.TempDir(), t.TempDir()
+	t.Cleanup(cf.SetSystemDirs(binDir, home))
+	t.Setenv(cf.ConfigDirEnv, "")
+	return binDir, home
 }
 
 func sampleBookPath(t *testing.T) string {
