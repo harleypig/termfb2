@@ -217,11 +217,28 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 	return ReaderPageTitle(topLine, totalLines, s.rows, s.book.Info)
 }
 
-// ReaderResized tells the session that the reader shows rows rows of text
-// from now on. It returns the title of the reader for its line then.
-func (s *Session) ReaderResized(rows int) string {
+// ReaderResized tells the session that the text of the reader is width
+// characters wide and rows rows high from now on (issue #13), and returns
+// what the reader shows then.
+//
+// At another width than the one the book is formatted for, the book is
+// formatted again for the new one, and the line at the top is the one that
+// holds the place the book is read at: the same text stays at the top, as
+// near as a line of the new width allows, however often the width changes
+// (issue #118). The place itself does not change, so nothing is saved for
+// a resize. A width the book cannot be formatted for (less than
+// fb2text.MinWidth) leaves the book as it is.
+func (s *Session) ReaderResized(width, rows int) BookView {
 	s.rows = rows
-	return ReaderPageTitle(s.position, s.length, rows, s.book.Info)
+	if width != s.width && s.length > 0 {
+		if lines, err := fbutils.FormatRows(s.book.parsed, width, s.conf.Justify); err == nil && len(lines) > 0 {
+			s.lines, s.width = lines, width
+			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
+			s.length = len(lines)
+		}
+	}
+
+	return s.view()
 }
 
 // ReaderKeyAction tells the reader what a key press resulted in.

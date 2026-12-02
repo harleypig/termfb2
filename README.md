@@ -25,6 +25,7 @@ A demo of termreader in action (the application is in portable mode with changed
 * When the text is scrolled by a page up or down, the last or first visible line is kept on the screen to make reading more comfortable
 * The columns of the library show short text, but if you select a cell, the line under the list shows its full value
 * F1 shows the keys of the view you are in, and the bottom line of the frame says so
+* The text follows the terminal: when the terminal is resized, the open book is formatted again for the new width and the text that was at the top of the reader stays at the top. The place in a book is saved as a paragraph and a position in it, so a book opened again in a terminal of another width opens at the same text
 * Mouse support: the mouse wheel and a click scroll the text in the reader; in the library the wheel moves the selection and a click selects a cell or sorts by a column (see *Hotkeys* below). Hold Shift while you drag to select text in the terminal
 
 ## Limitations
@@ -34,7 +35,6 @@ A demo of termreader in action (the application is in portable mode with changed
 * Only FB2 and EPUB books are supported. A PDF, DjVu or Kindle (MOBI, AZW) file is recognised and the reader says what it is instead of opening it
 * An FB2 book of more than 256 MiB, unpacked, is read only up to that size, and the reader says so (see *Troubleshooting*)
 * No search available in reading mode yet
-* Dynamic console resizing is not fully supported: the application windows use the new terminal size, but if a book is already open, its text is not reformatted for the new width. The book must be reopened to fit it to the new terminal width
 * The terminal must be at least 27 columns wide and 17 lines high. In a smaller terminal the reader shows a notice that says so instead of its windows, and goes on when the terminal is made large enough
 * The reader does not use the `TERM` environment variable to learn what the terminal can do. It draws with the escape sequences that today's terminals have in common, whatever `TERM` names. It makes one effort: on Linux and macOS it does not start if `TERM` is `dumb` or not set. Beyond that terminal types are not supported and not checked, because different environments set and handle `TERM` differently; in a terminal that does not understand those sequences the screen may look wrong
 

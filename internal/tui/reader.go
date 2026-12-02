@@ -46,7 +46,8 @@ func readerOf(view app.BookView) reader {
 // textWidth returns the width of the text of the reader, in characters, in a
 // terminal that is width cells wide: the terminal without the frame. A book
 // is formatted for it when it is opened (app.Session.Start, and
-// app.Session.LibraryKey for a book of the library).
+// app.Session.LibraryKey for a book of the library), and again when the
+// terminal changes its width (app.Session.ReaderResized).
 //
 // In a terminal that is too narrow for the program the text gets the width
 // it has in the narrowest one that is not, so that the book is there when

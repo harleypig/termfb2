@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // The keys that move the text, each from the middle of the book, in a
@@ -425,43 +427,68 @@ func TestReaderIgnoresPastedText(t *testing.T) {
 	s.wantAt(0)
 }
 
-// The frame follows the terminal to another size at once. The text does not:
-// it keeps the lines it was given for the width the book was opened at
-// (issue #13), cut at the right edge in a narrower terminal. The place in
-// the book stays.
+// A change of the size of the terminal formats the book again for the new
+// width (#13), and the text at the top stays the text that was there: the
+// line that holds the place the reader was at (#118). The title counts the
+// lines at the new width. However often the width changes, the place does
+// not move: back at the first size the text is what it was.
 func TestReaderResize(t *testing.T) {
 	paragraph := "The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width."
-	s := openBook(t, bookOptions{paragraphs: []string{paragraph, paragraph, paragraph, paragraph, paragraph, paragraph, paragraph, paragraph, paragraph, paragraph, paragraph, paragraph}})
-	s.press("Down", "Down", "Down")
+	var paragraphs []string
+	for i := range 12 {
+		paragraphs = append(paragraphs, fmt.Sprintf("%d. %s", i+1, paragraph))
+	}
+	s := openBook(t, bookOptions{paragraphs: paragraphs})
+	s.press("Down", "Down", "Down", "Down")
 	s.checkFrame(80, 24)
 	before := s.text()
-	total := len(s.lines)
 
-	cut := func(line string, n int) string {
-		if len(line) > n {
-			line = line[:n]
-		}
-		return strings.TrimRight(line, " ")
+	_, parsed, err := fb2text.ParseBook(s.path, true)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, size := range []struct{ cols, rows int }{{120, 24}, {50, 24}, {80, 17}, {80, 40}, {60, 18}, {27, 17}, {300, 80}} {
-		s.resize(size.cols, size.rows)
-		s.checkFrame(size.cols, size.rows)
-		if s.display.book.top != 3 || s.display.book.lines != total {
-			t.Errorf("at %dx%d the reader is at line %d of %d, want 3 of %d", size.cols, size.rows, s.display.book.top, s.display.book.lines, total)
+	formatted := func(cols int) []fb2text.Row {
+		rows, err := fb2text.FormatRows(parsed, textWidth(cols), s.conf.Justify)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got, want := s.title(), shortTitle(app.ReaderPageTitle(3, total, size.rows-2, s.info), size.cols-2); got != want {
+		return rows
+	}
+	place := formatted(80)[4]
+
+	for _, size := range []struct{ cols, rows int }{{120, 24}, {50, 24}, {80, 17}, {80, 40}, {60, 18}, {27, 17}, {300, 80}, {20, 10}} {
+		s.resize(size.cols, size.rows)
+		if app.TerminalTooSmall(size.cols, size.rows) {
+			continue
+		}
+		s.checkFrame(size.cols, size.rows)
+		rows := formatted(size.cols)
+		top := fb2text.RowOf(rows, place.Line, place.Offset)
+		if rows[top].Line != place.Line {
+			t.Fatalf("at %dx%d the place %+v is in no line: %+v", size.cols, size.rows, place, rows[top])
+		}
+		if s.display.book.top != top || s.display.book.lines != len(rows) {
+			t.Errorf("at %dx%d the reader is at line %d of %d, want %d of %d",
+				size.cols, size.rows, s.display.book.top, s.display.book.lines, top, len(rows))
+		}
+		if got, want := s.title(), shortTitle(app.ReaderPageTitle(top, len(rows), size.rows-2, s.info), size.cols-2); got != want {
 			t.Errorf("at %dx%d the title is %q, want %q", size.cols, size.rows, got, want)
 		}
 
-		rows := s.text()
-		if len(rows) != size.rows-2 {
-			t.Fatalf("at %dx%d the text has %d rows, want %d", size.cols, size.rows, len(rows), size.rows-2)
+		text := s.text()
+		if len(text) != size.rows-2 {
+			t.Fatalf("at %dx%d the text has %d rows, want %d", size.cols, size.rows, len(text), size.rows-2)
 		}
-		for i := 0; i < min(len(rows), len(before)); i++ {
-			if want := cut(before[i], size.cols-2); rows[i] != want {
-				t.Errorf("at %dx%d row %d = %q, want the line of the book as it was, %q", size.cols, size.rows, i, rows[i], want)
+		for i := 0; i < len(text) && top+i < len(rows); i++ {
+			if want := strings.TrimRight(rows[top+i].Text, " "); text[i] != want {
+				t.Errorf("at %dx%d row %d = %q, want the line of the book at this width, %q", size.cols, size.rows, i, text[i], want)
 			}
 		}
+	}
+
+	s.resize(80, 24)
+	if got := s.text(); strings.Join(got, "\n") != strings.Join(before, "\n") {
+		t.Errorf("back at 80x24 the text is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(before, "\n"))
 	}
 
 	// A page is what the reader shows now.
@@ -471,11 +498,35 @@ func TestReaderResize(t *testing.T) {
 	if s.display.book.top != 14 {
 		t.Errorf("a page down in 17 rows goes to line %d, want 14", s.display.book.top)
 	}
+}
+
+// A reader that was started in a terminal below the smallest size has its
+// text formatted for the smallest width; once the terminal is large enough
+// the text is formatted for the width it has then (#13).
+func TestReaderStartedTooSmallIsFormattedWhenEnlarged(t *testing.T) {
+	paragraph := "The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width."
+	s := openBook(t, bookOptions{cols: 20, rows: 10, paragraphs: []string{paragraph, paragraph}})
+	if len(s.lines) == 0 || s.display.book.lines != len(s.lines) {
+		t.Fatalf("started with %d lines, the reader has %d", len(s.lines), s.display.book.lines)
+	}
 
 	s.resize(80, 24)
-	s.press("Home", "Down", "Down", "Down")
-	if got := s.text(); strings.Join(got, "\n") != strings.Join(before, "\n") {
-		t.Errorf("back at 80x24 the text is\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(before, "\n"))
+	s.checkFrame(80, 24)
+	_, parsed, err := fb2text.ParseBook(s.path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := fb2text.FormatBook(parsed, textWidth(80), s.conf.Justify)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.display.book.lines != len(want) {
+		t.Errorf("enlarged to 80x24, the book has %d lines, want the %d of width %d", s.display.book.lines, len(want), textWidth(80))
+	}
+	for i, row := range s.text()[:len(want)] {
+		if row != strings.TrimRight(want[i], " ") {
+			t.Errorf("row %d = %q, want %q", i, row, want[i])
+		}
 	}
 }
 
@@ -527,7 +578,7 @@ func TestReaderTooSmall(t *testing.T) {
 			// large enough in between as well
 			s.resize(app.MinTerminalWidth, app.MinTerminalHeight)
 			s.checkFrame(app.MinTerminalWidth, app.MinTerminalHeight)
-			s.wantAt(3)
+			s.wantAt(s.reflowed(80, app.MinTerminalWidth, 3))
 		}
 	}
 
@@ -538,7 +589,7 @@ func TestReaderTooSmall(t *testing.T) {
 
 	s.resize(80, 24)
 	s.checkFrame(80, 24)
-	s.wantAt(3)
+	s.wantAt(s.reflowed(80, 80, 3))
 }
 
 // The notice is in the middle of the terminal, on as many lines as it needs.
@@ -582,7 +633,7 @@ func TestReaderStartsInATerminalThatIsTooSmall(t *testing.T) {
 
 		s.resize(80, 24)
 		s.checkFrame(80, 24)
-		s.wantAt(0)
+		s.wantAt(s.reflowed(size.cols, 80, 0))
 		s.press("Down")
 		s.wantAt(1)
 	}
@@ -608,4 +659,29 @@ func TestReaderViewAsksForTheTerminal(t *testing.T) {
 	if cmd := s.display.Init(); cmd != nil {
 		t.Errorf("Init returns a command")
 	}
+}
+
+// reflowed makes the lines the test expects those of the book in a
+// terminal of toCols columns, as the reader formats it again when the
+// terminal changes its width (#13), and returns the line of them that holds
+// the place line was at in a terminal of fromCols columns.
+func (s *shown) reflowed(fromCols, toCols, line int) int {
+	s.t.Helper()
+	_, parsed, err := fb2text.ParseBook(s.path, true)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	from, err := fb2text.FormatRows(parsed, textWidth(fromCols), s.conf.Justify)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	to, err := fb2text.FormatRows(parsed, textWidth(toCols), s.conf.Justify)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.lines = make([]string, len(to))
+	for i, r := range to {
+		s.lines[i] = r.Text
+	}
+	return fb2text.RowOf(to, from[line].Line, from[line].Offset)
 }

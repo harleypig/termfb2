@@ -3,22 +3,23 @@
 package termtest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // Resizing the terminal while the program runs.
 //
 // What the tests found: the window follows the terminal at once, with a
 // complete frame at the new size, in the reader and in the library dialog.
-// The text does not (issue #13): it stays formatted for the width the book
-// was opened at. In a wider terminal the old lines stand at the left with
-// empty space at the right; in a narrower one they are cut at the right
-// edge. The line the reader is at and the number of lines do not change, so
-// the saved position stays right. A terminal that becomes too small for the
-// windows shows a notice until it is large enough again.
+// The text follows it as well (issue #13): it is formatted again for the new
+// width, and the text at the top stays at the top (issue #118), so the line
+// the reader is at and the number of lines are those of the new width. A
+// terminal that becomes too small for the windows shows a notice until it
+// is large enough again.
 
 // startAtLine4 opens the English book in a terminal of 80x24, goes three
 // lines down and returns the session and the text on the screen.
@@ -49,9 +50,10 @@ func TestResizeWindowFollowsTheTerminal(t *testing.T) {
 	} {
 		s.Resize(size.cols, size.rows)
 		// The frame is complete at the new size and the reader is at the
-		// same line of the same number of lines.
-		screen := s.waitFrame(goldenPosition(3), size.cols, size.rows)
-		if got, want := textOf(screen)[0], cut(before[0], size.cols-2); got != want {
+		// line of the new width that holds the same text.
+		top, total, lines := reflowedAt(t, book, 80, 3, size.cols)
+		screen := s.waitFrame(fmt.Sprintf("[%d/%d]", top+1, total), size.cols, size.rows)
+		if got, want := textOf(screen)[0], cut(lines[top], size.cols-2); got != want {
 			t.Errorf("%s: the first line of text is %q, want %q", size.name, got, want)
 		}
 		if !s.Running() {
@@ -162,16 +164,21 @@ func TestResizeManyTimesAtOnce(t *testing.T) {
 			s.Resize(size[0], size[1])
 		}
 		last := series[len(series)-1]
-		screen := s.waitFrame(goldenPosition(3), last[0], last[1])
-		if got, want := textOf(screen)[0], cut(before[0], last[0]-2); got != want {
+		top, total, lines := reflowedAt(t, book, 80, 3, last[0])
+		screen := s.waitFrame(fmt.Sprintf("[%d/%d]", top+1, total), last[0], last[1])
+		if got, want := textOf(screen)[0], cut(lines[top], last[0]-2); got != want {
 			t.Errorf("series %d: the first line of text is %q, want %q", i, got, want)
 		}
 
 		// a key, and back: the program reads and draws as before
 		s.Press("Down")
-		s.waitFrame(goldenPosition(4), last[0], last[1])
+		s.waitFrame(fmt.Sprintf("[%d/%d]", top+2, total), last[0], last[1])
 		s.Press("Up")
-		s.waitFrame(goldenPosition(3), last[0], last[1])
+		s.waitFrame(fmt.Sprintf("[%d/%d]", top+1, total), last[0], last[1])
+	}
+	s.Resize(80, 24)
+	if after := textOf(s.waitFrame(goldenPosition(3), 80, 24)); strings.Join(after, "\n") != strings.Join(before, "\n") {
+		t.Errorf("back at 80x24 the text is\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
 	}
 
 	if code := s.Quit(); code != 0 {
@@ -183,59 +190,9 @@ func TestResizeManyTimesAtOnce(t *testing.T) {
 	}
 }
 
-// The known limitation of issue #13, as it is today: after a resize the
-// lines of the text are the ones made for the old width. This test pins the
-// details; when the text is formatted again after a resize it has to go, and
-// TestResizeFormatsTheTextAgain takes its place.
-func TestResizeKeepsTheOldLinesOfText(t *testing.T) {
-	dir := t.TempDir()
-	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
-	before := textOf(s.waitFrame(position(0, goldenLines), 80, 24))
-
-	// Wider: the same lines at the left, the new space at the right is
-	// empty, the number of lines is the same.
-	s.Resize(120, 24)
-	wider := textOf(s.waitFrame(position(0, goldenLines), 120, 24))
-	for i, line := range wider {
-		if !strings.HasPrefix(line, before[i]) || len(line) > 78 {
-			t.Errorf("wider, line %d = %q, want the old line %q", i, line, before[i])
-		}
-	}
-
-	// Narrower: the old lines, cut at the right edge.
-	s.Resize(50, 24)
-	narrower := textOf(s.waitFrame(position(0, goldenLines), 50, 24))
-	for i, line := range narrower {
-		if want := cut(before[i], 48); line != want {
-			t.Errorf("narrower, line %d = %q, want the old line cut: %q", i, line, want)
-		}
-	}
-
-	// Shorter and taller: fewer or more of the same lines.
-	s.Resize(80, 17)
-	shorter := textOf(s.waitFrame(position(0, goldenLines), 80, 17))
-	if strings.Join(shorter, "\n") != strings.Join(before[:15], "\n") {
-		t.Errorf("shorter: the text is\n%s\nwant the first 15 lines of\n%s", strings.Join(shorter, "\n"), strings.Join(before, "\n"))
-	}
-	s.Resize(80, 40)
-	taller := textOf(s.waitFrame(positionIn(0, goldenLines, 38), 80, 40))
-	if strings.Join(taller[:22], "\n") != strings.Join(before, "\n") {
-		t.Errorf("taller: the first lines are\n%s\nwant\n%s", strings.Join(taller[:22], "\n"), strings.Join(before, "\n"))
-	}
-	if joined := strings.Join(taller[22:], "\n"); !strings.Contains(joined, "The last paragraph of the book.") || !strings.Contains(joined, "The text of the note.") {
-		t.Errorf("taller: the rest of the book is not in the new lines:\n%s", joined)
-	}
-
-	if code := s.Quit(); code != 0 {
-		t.Errorf("exit code = %d, want 0", code)
-	}
-}
-
-// After a resize the text should be what it is when the book is opened in a
-// terminal of the new size.
+// After a resize the text is what it is when the book is opened in a
+// terminal of the new size (#13).
 func TestResizeFormatsTheTextAgain(t *testing.T) {
-	knownBug(t, "#13: after a resize the text keeps the width the book was opened at")
-
 	for _, size := range []struct {
 		name       string
 		cols, rows int
@@ -282,8 +239,9 @@ func TestResizeTooSmallAndBack(t *testing.T) {
 
 		// Large enough in between as well: the reader comes back each time.
 		if size.cols == 20 && size.rows == 24 {
+			top, total, _ := reflowedAt(t, book, 80, 3, app.MinTerminalWidth)
 			s.Resize(app.MinTerminalWidth, app.MinTerminalHeight)
-			s.waitFrame(goldenPosition(3), app.MinTerminalWidth, app.MinTerminalHeight)
+			s.waitFrame(fmt.Sprintf("[%d/%d]", top+1, total), app.MinTerminalWidth, app.MinTerminalHeight)
 		}
 	}
 
@@ -404,10 +362,11 @@ func TestResizeWithTheLibraryOpen(t *testing.T) {
 	}
 
 	// Closing the dialog shows the reader at the size the terminal has now,
-	// at the same line.
+	// formatted for it, with the same text at the top.
 	s.Press("Escape")
-	screen = s.waitFrame(goldenPosition(3), 50, 18)
-	if got, want := textOf(screen)[0], cut(before[0], 48); got != want {
+	top, total, lines := reflowedAt(t, book, 80, 3, 50)
+	screen = s.waitFrame(fmt.Sprintf("[%d/%d]", top+1, total), 50, 18)
+	if got, want := textOf(screen)[0], cut(lines[top], 48); got != want {
 		t.Errorf("after the dialog the first line of text is %q, want %q", got, want)
 	}
 
@@ -434,5 +393,129 @@ func TestResizeWithTheLibraryOpen(t *testing.T) {
 	}
 	if records := s.LibraryRecords(); len(records) != 1 {
 		t.Errorf("library records = %v, want one", records)
+	}
+}
+
+// reflowedAt returns where the reader is after the terminal changed its
+// width from fromCols to toCols columns while line (from 0) was at the top:
+// the line at the new width that holds the same place in the book (#118),
+// the number of lines at the new width, and the lines. The book is
+// formatted as the program does it, without justification.
+func reflowedAt(t *testing.T, book string, fromCols, line, toCols int) (top, total int, lines []string) {
+	t.Helper()
+	_, parsed, err := fb2text.ParseBook(book, true)
+	if err != nil {
+		t.Fatalf("cannot parse %s: %v", book, err)
+	}
+	from, err := fb2text.FormatRows(parsed, max(fromCols, app.MinTerminalWidth)-2, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := fb2text.FormatRows(parsed, max(toCols, app.MinTerminalWidth)-2, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range to {
+		lines = append(lines, r.Text)
+	}
+	return fb2text.RowOf(to, from[line].Line, from[line].Offset), len(to), lines
+}
+
+// A resize formats the book again for the new width (#13), and the text at
+// the top of the reader stays at the top: the reader shows the line of the
+// new width that holds the place it was at, a line in the middle of a
+// paragraph as well (#118). Back at the first width the text is what it
+// was, however often the width changed in between, and the place saved is
+// the one the reader was at.
+func TestResizeKeepsTheTextAtTheTop(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+
+	// a line in the middle of a paragraph, past the first page
+	_, _, lines80 := reflowedAt(t, book, 80, 0, 80)
+	_, parsed, err := fb2text.ParseBook(book, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows80, err := fb2text.FormatRows(parsed, 78, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := 0
+	for i := 8; i < len(rows80); i++ {
+		if rows80[i].Offset > 0 {
+			line = i
+			break
+		}
+	}
+	if line == 0 {
+		t.Fatal("the sample book has no line in the middle of a paragraph")
+	}
+
+	s := Start(t, Options{Dir: dir}, book)
+	s.WaitTitle(goldenPosition(0))
+	for range line {
+		s.Press("Down")
+	}
+	before := textOf(s.waitFrame(goldenPosition(line), 80, 24))
+	if before[0] != cut(lines80[line], 78) {
+		t.Fatalf("at line %d the first row is %q, want %q", line, before[0], lines80[line])
+	}
+	firstWord := strings.Fields(before[0])[0]
+
+	for _, size := range []struct {
+		name       string
+		cols, rows int
+	}{
+		{"narrower", 50, 24},
+		{"wider", 120, 30},
+		{"narrowest", app.MinTerminalWidth, app.MinTerminalHeight},
+	} {
+		top, total, lines := reflowedAt(t, book, 80, line, size.cols)
+		s.Resize(size.cols, size.rows)
+		screen := s.waitFrame(fmt.Sprintf("[%d/%d]", top+1, total), size.cols, size.rows)
+		got := textOf(screen)[0]
+		if want := cut(lines[top], size.cols-2); got != want {
+			t.Errorf("%s: the first row is %q, want %q", size.name, got, want)
+		}
+		if !strings.Contains(got, firstWord) {
+			t.Errorf("%s: the first row %q does not hold %q, the text that was at the top", size.name, got, firstWord)
+		}
+	}
+
+	s.Resize(80, 24)
+	after := textOf(s.waitFrame(goldenPosition(line), 80, 24))
+	if strings.Join(after, "\n") != strings.Join(before, "\n") {
+		t.Errorf("back at 80x24 the text is\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
+	}
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
+	}
+	if gotBook, gotLine, total := s.LastFile(); gotBook != book || gotLine != line || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q %d/%d", gotBook, gotLine, total, book, line, goldenLines)
+	}
+}
+
+// A reader started in a terminal that is too small has its text formatted
+// for the smallest width; when the terminal is made large enough, the text
+// is formatted for the width it has then, not left at 25 columns (#13).
+func TestResizeStartedTooSmallThenEnlarged(t *testing.T) {
+	dir := t.TempDir()
+	book := Book(t, dir, "english.fb2")
+	s := Start(t, Options{Dir: dir, Cols: 20, Rows: 10}, book)
+	s.waitTooSmall(20, 10)
+
+	s.Resize(80, 24)
+	screen := s.waitFrame(goldenPosition(0), 80, 24)
+	_, _, lines := reflowedAt(t, book, 80, 0, 80)
+	for i, row := range textOf(screen) {
+		if want := cut(lines[i], 78); row != want {
+			t.Errorf("row %d = %q, want the line of a terminal of 80 columns, %q", i, row, want)
+		}
+	}
+
+	if code := s.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
 	}
 }

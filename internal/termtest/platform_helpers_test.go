@@ -27,6 +27,8 @@ const knownBugsEnv = "TERMREADER_KNOWN_BUGS"
 
 // knownBug skips a test that describes how the program should behave but
 // does not behave today.
+//
+//lint:ignore U1000 kept for the next known bug while no test has one
 func knownBug(t *testing.T, what string) {
 	t.Helper()
 	if os.Getenv(knownBugsEnv) == "" {
