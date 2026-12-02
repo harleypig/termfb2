@@ -21,7 +21,7 @@ func TestLibraryColumns(t *testing.T) {
 		{"Author", common.FIELD_AUTHOR, 16, AlignLeft},
 		{"Title", common.FIELD_TITLE, 25, AlignLeft},
 		{"Done", common.FIELD_PERCENT, 5, AlignRight},
-		{"Sequence", common.FIELD_SEQUENCE, 9, AlignLeft},
+		{"Sequence", common.FIELD_SEQUENCE, 17, AlignLeft},
 		{"Genre", common.FIELD_GENRE, 8, AlignLeft},
 		{"Added", common.FIELD_ADDED, 16, AlignLeft},
 		{"Completed", common.FIELD_COMPLETED, 16, AlignLeft},
@@ -148,12 +148,14 @@ func TestLibrarySequenceColumn(t *testing.T) {
 	tests := []struct {
 		name             string
 		sequence, number string
-		want             string
+		want, end        string
 	}{
-		{"name and number", "Foundation", "2", "Foundation #2"},
-		{"a fraction", "Foundation", "1.5", "Foundation #1.5"},
-		{"name alone", "Foundation", "", "Foundation"},
-		{"no series", "", "", ""},
+		{"name and number", "Foundation", "2", "Foundation #2", " #2"},
+		{"a fraction", "Foundation", "1.5", "Foundation #1.5", " #1.5"},
+		{"a name with a number in it", "Book #1 Saga", "3", "Book #1 Saga #3", " #3"},
+		{"name alone", "Foundation", "", "Foundation", ""},
+		{"a number without a name", "", "2", "", ""},
+		{"no series", "", "", "", ""},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -161,6 +163,34 @@ func TestLibrarySequenceColumn(t *testing.T) {
 			if got := GetBookColumnText(book, col, time.UTC); got != test.want {
 				t.Errorf("Sequence = %q, want %q", got, test.want)
 			}
+			// the number is what a cell that is too narrow keeps
+			if got := GetBookColumnEnd(book, col); got != test.end {
+				t.Errorf("the end of Sequence = %q, want %q", got, test.end)
+			}
 		})
+	}
+}
+
+// Only the Sequence column keeps the end of its text in a cell that is too
+// narrow; the others, and a column the library does not have, keep none.
+func TestLibraryColumnEnd(t *testing.T) {
+	book := common.BookRecord{
+		FilePath: "/books/sample.fb2", Added: "2024-01-02T03:04:05Z", LineLast: 25, LineTotal: 200,
+		FirstName: "Jane", LastName: "Doe", Title: "Sample Book", Sequence: "Samples", SequenceNumber: "2", Genre: "sf",
+	}
+	for col, column := range LibraryColumns() {
+		got := GetBookColumnEnd(book, col)
+		want := ""
+		if column.Field == common.FIELD_SEQUENCE {
+			want = " #2"
+		}
+		if got != want {
+			t.Errorf("column %q keeps the end %q, want %q", column.Title, got, want)
+		}
+	}
+	for _, col := range []int{-1, len(LibraryColumns())} {
+		if got := GetBookColumnEnd(book, col); got != "" {
+			t.Errorf("column %d, which the library does not have, keeps the end %q", col, got)
+		}
 	}
 }
