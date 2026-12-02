@@ -75,10 +75,11 @@ func (d display) halfPage() int {
 }
 
 // lastPageTop returns the line at the top of the last page of the book: the
-// page that ends with the marker of the end in its last row, or the first
-// line if the book is shorter than that.
+// page that ends with the marker of the end in its last row, below the
+// notice of a damaged book if it has one, or the first line if the book is
+// shorter than that.
 func (d display) lastPageTop() int {
-	return max(d.book.lines+endMarkerGap+1-d.textRows(), 0)
+	return max(d.book.lines+len(d.noticeRows())+endMarkerGap+1-d.textRows(), 0)
 }
 
 // readerPressed returns the display after a key in the reader.

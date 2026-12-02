@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestReaderShowsTheNoticeOfADamagedBook(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := openBook(t, bookOptions{cols: tt.cols, rows: tt.rows, cut: true, paragraphs: []string{"One.", "Two."}})
-			s.press("End")
+			s.press("PageDown")
 
 			last := len(s.lines) - 1
 			if got, want := s.title(), shortTitle(app.ReaderTitle(last, len(s.lines), s.info), tt.cols-2); got != want {
@@ -62,7 +63,7 @@ func TestReaderShowsTheNoticeOfADamagedBook(t *testing.T) {
 // lines (issue #13): the place in it stays.
 func TestReaderNoticeFollowsTheWidth(t *testing.T) {
 	s := openBook(t, bookOptions{cut: true, paragraphs: []string{"One.", "Two."}})
-	s.press("End")
+	s.press("PageDown")
 	s.resize(40, 24)
 
 	rows := s.text()
@@ -74,10 +75,29 @@ func TestReaderNoticeFollowsTheWidth(t *testing.T) {
 	}
 }
 
+// End shows the last page of a damaged book with the notice on it: the
+// marker of the end is in the last row, below the notice.
+func TestReaderEndShowsTheNotice(t *testing.T) {
+	paragraphs := make([]string, 40)
+	for i := range paragraphs {
+		paragraphs[i] = fmt.Sprintf("Paragraph %d.", i+1)
+	}
+	s := openBook(t, bookOptions{cut: true, paragraphs: paragraphs})
+	s.press("End")
+
+	rows := s.text()
+	if got := strings.TrimSpace(rows[len(rows)-1]); got != endMarker {
+		t.Errorf("the last row after End is %q, want the marker of the end:\n%s", got, strings.Join(rows, "\n"))
+	}
+	if !strings.Contains(strings.Join(rows, "\n"), noticeMark+" The book is damaged") {
+		t.Errorf("End does not show the notice:\n%s", strings.Join(rows, "\n"))
+	}
+}
+
 // A book that was read to its end has no notice.
 func TestReaderWholeBookHasNoNotice(t *testing.T) {
 	s := openBook(t, bookOptions{paragraphs: []string{"One.", "Two."}})
-	s.press("End")
+	s.press("PageDown")
 	if strings.Contains(strings.Join(s.text(), "\n"), noticeMark) {
 		t.Errorf("a whole book shows a notice:\n%s", strings.Join(s.text(), "\n"))
 	}
