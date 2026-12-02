@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"github.com/harleypig/termreader"
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -353,6 +355,71 @@ func (conf *Config) Dir() string {
 // for a new installation that is in the system's directories.
 func (conf *Config) SettingsDir() string {
 	return conf.settingsPath
+}
+
+// SettingsFile returns the path the settings are read from: termreader.conf
+// in SettingsDir, or the termfb2.conf of an earlier version where only that
+// one is there. The file need not exist.
+func (conf *Config) SettingsFile() string {
+	return renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
+}
+
+// SettingsFileExistsError is what WriteSettingsFile returns when there is a
+// settings file already. It matches fs.ErrExist.
+type SettingsFileExistsError struct {
+	// Path is the file that is there, under the new name or the old one.
+	Path string
+}
+
+// Error names the file and says that it is not changed.
+func (e *SettingsFileExistsError) Error() string {
+	return "the settings file " + e.Path + " is there already; it is left as it is"
+}
+
+// Is makes errors.Is(err, fs.ErrExist) true.
+func (e *SettingsFileExistsError) Is(target error) bool {
+	return target == fs.ErrExist
+}
+
+// WriteSettingsFile makes the settings file where this configuration reads
+// it, in SettingsDir, with the text of termreader.conf.example: every option
+// commented out, so the file changes nothing until it is edited. The
+// directory is made if it is not there. It returns the path of the file.
+//
+// A file that is there, under the new name or the old one, is never touched:
+// the error is then a *SettingsFileExistsError with the path of that file.
+// Any other error names the path it is about.
+func (conf *Config) WriteSettingsFile() (string, error) {
+	path := conf.SettingsFile()
+
+	if err := os.MkdirAll(conf.settingsPath, 0755); err != nil {
+		return path, fmt.Errorf("cannot write the settings file %s: %w", path, err)
+	}
+
+	// O_EXCL is what keeps a file that is there from being overwritten,
+	// under either name: SettingsFile names the old one where only it is
+	// there. 0666 is the mode os.Create gives a new file.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0666)
+	if errors.Is(err, fs.ErrExist) {
+		return path, &SettingsFileExistsError{Path: path}
+	}
+
+	if err != nil {
+		return path, fmt.Errorf("cannot write the settings file %s: %w", path, err)
+	}
+
+	_, err = file.WriteString(termreader.ConfigExample)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+
+	if err != nil {
+		// a file cut short would be read as the settings
+		os.Remove(path)
+		return path, fmt.Errorf("cannot write the settings file %s: %w", path, err)
+	}
+
+	return path, nil
 }
 
 // ReadLastFileInfo reads the "last file": the book that was open when the
