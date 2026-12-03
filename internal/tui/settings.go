@@ -99,6 +99,10 @@ type settingsView struct {
 	// - a save that failed, a setting that cannot be changed here - until
 	// the next key; empty for nothing.
 	notice pathNotice
+	// fileSays is, by name, what the settings file sets when the screen was
+	// opened, for each setting it sets to another value than the one the
+	// program runs with (fileSays).
+	fileSays map[string]string
 }
 
 // settingEditable tells whether the screen can change s.
@@ -165,9 +169,37 @@ func (v settingsView) changed(name string) bool {
 func (d display) openSettings() display {
 	base := d.session.Config()
 	list := base.Settings()
-	d.settings = settingsView{base: base, baseList: list, list: list}
+	d.settings = settingsView{base: base, baseList: list, list: list, fileSays: fileSays(base, list)}
 	d.settingsOpen = true
 	return d
+}
+
+// fileSays returns, by name, the value the settings file sets now for each
+// setting of list that the program runs with another value of, where that
+// value is the file's own: the file read at the start, or the default. That
+// happens when another running reader saved since (#160); the screen shows
+// what this reader runs with, and says what the file says. A value given
+// with -o or kept for this run is meant to differ from the file, and is
+// left out.
+func fileSays(base *cf.Config, list []cf.Setting) map[string]string {
+	if base.SettingsDir() == "" {
+		return nil
+	}
+	file, err := cf.InitConfigIn(base.SettingsDir())
+	if err != nil {
+		return nil
+	}
+
+	says := map[string]string{}
+	for _, inFile := range file.Settings() {
+		for _, running := range list {
+			if running.Name == inFile.Name && inFile.Source == cf.SourceFile && inFile.Value != running.Value &&
+				(running.Source == cf.SourceFile || running.Source == cf.SourceDefault) {
+				says[inFile.Name] = inFile.Value
+			}
+		}
+	}
+	return says
 }
 
 // configured returns the display after the running program was given conf

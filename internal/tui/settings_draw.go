@@ -130,6 +130,9 @@ func (d display) settingsHelp(width int) []string {
 	if s.Source == cf.SourceCommandLine {
 		text = append(text, "Given with -o for this start: saved only if changed here.")
 	}
+	if says, ok := d.settings.fileSays[s.Name]; ok && !d.settings.changed(s.Name) {
+		text = append(text, "The settings file now says "+says+"; this reader keeps "+s.Value+" until its next start.")
+	}
 
 	rows := d.settings.notice.rows(width, d.cells)
 	for _, part := range text {
@@ -156,8 +159,9 @@ func (d display) settingsListRows() int {
 }
 
 // settingSource says where the value of a setting comes from: nothing for
-// the default.
-func settingSource(s cf.Setting, changed bool) string {
+// the default. fileValue is what the settings file says now where it says
+// otherwise (settingsView.fileSays), empty for nothing.
+func settingSource(s cf.Setting, changed bool, fileValue string) string {
 	switch {
 	// A line at the top in another order than the screen's is plain to the
 	// reader, but the screen leaves it alone as it does a pattern.
@@ -167,6 +171,8 @@ func settingSource(s cf.Setting, changed bool) string {
 		return "changed here, for the next start"
 	case changed:
 		return "changed here"
+	case fileValue != "":
+		return "the file now says " + fileValue
 	}
 
 	switch s.Source {
@@ -187,7 +193,7 @@ func (d display) settingRow(i int, item settingItem) (label, value, note string)
 	s := d.settings.list[item.setting]
 	first := item.name == "" || i == 0 || d.settings.items()[i-1].setting != item.setting
 	if first {
-		label, note = s.Name, settingSource(s, d.settings.changed(s.Name))
+		label, note = s.Name, settingSource(s, d.settings.changed(s.Name), d.settings.fileSays[s.Name])
 	}
 
 	switch {
