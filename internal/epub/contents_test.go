@@ -147,7 +147,9 @@ func TestContentsEPUB(t *testing.T) {
 		{"both: the navigation document", navOf(`<nav epub:type="toc"><ol><li><a href="../ch2.xhtml">From nav</a></li></ol></nav>`), nestedNCX,
 			"1 From nav -> Two"},
 		{"neither: the headings", "", "", headingsTOC},
-		{"a nav without a type", navOf(`<nav><ol><li><a href="../ch2.xhtml">Untyped</a></li></ol></nav>`), "", "1 Untyped -> Two"},
+		{"a nav without a type, after a page list and landmarks", navOf(`<nav epub:type="page-list"><ol><li><a href="../ch1.xhtml">1</a></li></ol></nav>
+<nav epub:type="landmarks"><ol><li><a href="../ch1.xhtml">Start</a></li></ol></nav>
+<nav><ol><li><a href="../ch2.xhtml">Untyped</a></li></ol></nav>`), "", "1 Untyped -> Two"},
 		{"in the order of the table", navOf(`<nav epub:type="toc"><ol><li><a href="../ch2.xhtml">B</a></li><li><a href="../ch1.xhtml">A</a></li></ol></nav>`), "",
 			"1 B -> Two\n1 A -> One"},
 		{"two at one place", navOf(`<nav epub:type="toc"><ol><li><a href="../ch1.xhtml">A</a><ol><li><a href="../ch1.xhtml">A1</a></li></ol></li></ol></nav>`), "",
