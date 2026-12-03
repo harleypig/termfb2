@@ -27,8 +27,10 @@
 ## Uncommented, the options below turn the library off, justify the text,
 ## show white text on a black background, leave the mouse of the reader
 ## to the terminal, keep the reader to one page, set the text against the
-## frame with no empty row between paragraphs, and put the page counter
-## in the line at the top in place of the line counter.
+## frame with no empty row between paragraphs, put the page counter in
+## the line at the top in place of the line counter, show an author's
+## note without its box, and show all of the text plain, without its
+## styles.
 
 ## save information about all books to the library
 ## The default is on; 1, on or true turn it on, 0, off or false turn it off
