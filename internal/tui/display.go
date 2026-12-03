@@ -400,13 +400,18 @@ func (d display) wheeled(button tea.MouseButton) display {
 		return d.contentsWheeled(button)
 	case d.settingsOpen:
 		return d.settingsWheeled(button)
+	case d.search.entering:
+		return d
 	}
 	return d.readerWheeled(button)
 }
 
 // clicked returns the display after a mouse button was pressed. A click is
 // where the button goes down: moving the mouse with the button held is
-// another message, which no view acts on.
+// another message, which no view acts on. While the entry line of the
+// search is open neither a click nor the wheel moves the book (#160): the
+// line has the keys, and a move under it would change where the search
+// begins.
 func (d display) clicked(mouse tea.Mouse) display {
 	if d.tooSmall() || d.helpOpen || mouse.Button != tea.MouseLeft {
 		return d
@@ -421,6 +426,8 @@ func (d display) clicked(mouse tea.Mouse) display {
 		return d.contentsClicked(mouse.X, mouse.Y)
 	case d.settingsOpen:
 		return d.settingsClicked(mouse.X, mouse.Y)
+	case d.search.entering:
+		return d
 	}
 	return d.readerClicked(mouse.X, mouse.Y)
 }

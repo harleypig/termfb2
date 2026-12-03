@@ -14,6 +14,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A `readerTopLine` that is refused says what to do: a word of a plain list that is no name (`title - author`) is told that text between the values needs the pattern form, as in `%{title} - %{author}`, and `%{ title }` is told that the spaces in the braces are the fault
 - [+] Reader: an empty row between two paragraphs (`readerParagraphSpace`, 0 to 2, default 1) and an empty column between the frame and the text on each side of every page, and between a box's side and its text (`readerMargin`, 0 to 4, default 1); both are in the settings screen. No space is added next to a title, an epigraph or an empty line of the book; a row of space holds no place, is not copied and is never found by a search. This changes how every book looks: set both to 0 (`readerParagraphSpace = 0` and `readerMargin = 0` in the settings file, or on the settings screen) for the look of 0.9.0. A place in a book means the same text with any value
 - [*] Reader: a search for nothing but characters that cannot be seen (a pasted soft hyphen or zero-width space) searches again for the last text, as an empty line does; before, it replaced the last search and said `not found:` with nothing after it
+- [*] Reader: while the line of a search is open, a click on the text and the mouse wheel no longer move the book
 
 ## 0.9.0 (2026-12-02)
 

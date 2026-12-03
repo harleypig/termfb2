@@ -445,6 +445,30 @@ func TestSearchEntryLine(t *testing.T) {
 	}
 }
 
+// While the entry line is open a click on the text and the wheel do not
+// move the book, and the line stays open with what is typed; once it is
+// closed they move it again (#160).
+//
+// Goes red if the reader takes a click or the wheel while the line is open:
+// the page turns, or the text moves by app.WheelLines.
+func TestSearchEntryLineKeepsTheMouse(t *testing.T) {
+	s := readerAt(t)
+	s.press("/")
+	s.typeText("Para")
+	s.click(0, 40, 20)
+	s.click(65, 40, 20)
+	s.click(64, 40, 20)
+	s.click(65, 40, 20)
+	s.wantAt(50)
+	if got := s.bottomText(); !s.display.search.entering || got != "/Para" {
+		t.Errorf("after the mouse the entry line is %q, open %v", got, s.display.search.entering)
+	}
+
+	s.press("Escape")
+	s.click(65, 40, 20)
+	s.wantAt(50 + app.WheelLines)
+}
+
 // What is typed into a long entry line shows its end, and the line keeps
 // the frame's width.
 //
