@@ -153,6 +153,11 @@ type LastFileInfo struct {
 	// last file written before the place was kept, which holds only
 	// Position and Length.
 	Place *common.Place
+
+	// _ makes == on a LastFileInfo fail to compile: with Place a pointer,
+	// == compares addresses, and two records of the same place read apart
+	// would differ. Compare the fields, or with reflect.DeepEqual.
+	_ [0]func()
 }
 
 // InitConfigIn finds the directories of the program (see detectPaths) and
