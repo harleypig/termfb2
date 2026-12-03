@@ -191,7 +191,9 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
-		d.book.placeNotice = ""
+		if !d.tooSmall() {
+			d.book.placeNotice = ""
+		}
 	}
 
 	switch msg := msg.(type) {

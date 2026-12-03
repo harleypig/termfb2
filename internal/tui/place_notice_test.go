@@ -139,6 +139,29 @@ func TestPlaceNoticeGoneAtTheFirstEvent(t *testing.T) {
 	}
 }
 
+// In a terminal that is too small its own notice covers the screen, so the
+// place notice cannot be seen there: a key or a click then does not take it
+// down, and it is still shown when the terminal is large enough again,
+// until the first key after that (issue #160).
+//
+// Goes red if a key or a click in a terminal that is too small takes the
+// place notice down (update without its guard), or if the first key in a
+// terminal that is large enough again leaves it up.
+func TestPlaceNoticeKeptWhileTheTerminalIsTooSmall(t *testing.T) {
+	s := guessedBook(t, true)
+	s.resize(20, 10)
+	if !s.display.tooSmall() {
+		t.Fatal("a terminal of 20x10 is not too small; the test needs one that is")
+	}
+	s.press("Down")
+	s.click(0, 5, 5)
+	s.resize(80, 24)
+	s.wantNotice(true, "after a key and a click in a terminal that is too small")
+
+	s.press("Down")
+	s.wantNotice(false, "after the first key in a terminal that is large enough")
+}
+
 // Goes red if a control character in the notice reaches the terminal: the
 // bottom line shows only what can be printed.
 func TestPlaceNoticeCarriesNoControlCharacter(t *testing.T) {

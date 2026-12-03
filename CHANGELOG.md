@@ -41,6 +41,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Reader: t shows the book's table of contents over the reader, entries indented by depth and the current one selected; Up/Down, Page Up/Down, Home/End and the wheel move, Enter or a click goes to the entry, Escape or t closes it, and a book without a table says so in the bottom line
 - [+] The chapter you are in can be shown in the line at the top of the reader: the name chapter in readerTopLine. It is empty for a book without a table, and not in the default line.
 - [*] The reader's help shows `n` and `N` on one line, so that all of it fits a terminal of 24 rows
+- [*] The bottom line's word that the place a book opened at is a guess is no longer lost to a key, paste or click while the terminal is too small to show it: it is there when the terminal is made large enough, until the first key after that
 
 ## 0.8.0 (2026-12-02)
 
