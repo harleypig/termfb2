@@ -34,6 +34,10 @@
 //     the collection, or calibre:series_index beside calibre:series. It is
 //     kept as the book gives it ("2", or "1.5" from calibre).
 //
+// In each, white space is squeezed and the characters the text leaves out
+// (soft hyphens, zero-width spaces, control characters) are left out, as
+// the FB2 reader does with its description.
+//
 // # The text
 //
 // The spine documents are XHTML, in practice often sloppy HTML. They are read
