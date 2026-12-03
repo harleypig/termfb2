@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // picturesIn writes the pictures of lines in a short form, one picture a
@@ -142,5 +144,61 @@ func TestPicturesOfABook(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("pictures\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Pictures cost what the book is long (#195): thousands of pictures in one
+// paragraph, and thousands waiting between paragraphs for a line, each in
+// a link that lands. Four times the pictures may take at most
+// testsupport.LinearBound times as long; counting the line again for each
+// picture, or carrying a waiting picture by copying the others, would take
+// about sixteen. The offset read here goes red if the count is wrong.
+func TestPicturesCostTheirLength(t *testing.T) {
+	books := map[string]func(n int) string{
+		"in one paragraph": func(n int) string {
+			var body strings.Builder
+			body.WriteString(`<section><p>`)
+			for k := range n {
+				fmt.Fprintf(&body, `漢%d <a l:href="#t"><image l:href="#p"/></a>`, k)
+			}
+			body.WriteString(`.</p><p id="t">T</p></section>`)
+			return body.String()
+		},
+		"waiting between paragraphs": func(n int) string {
+			return `<section><p>One.</p>` + strings.Repeat(`<p><a l:href="#t"><image l:href="#p"/></a></p>`, n) +
+				`<p id="t">T</p></section>`
+		},
+	}
+	for name, book := range books {
+		t.Run(name, func(t *testing.T) {
+			const n = 20_000
+			lines := parseBody(t, book(n))
+			var count, landed int
+			var last Picture
+			for _, l := range lines {
+				for _, p := range l.Pictures {
+					count++
+					last = p
+					if p.Lands && lines[p.Target.Line].Text == "T" {
+						landed++
+					}
+				}
+			}
+			if count != n || landed != n {
+				t.Fatalf("%d pictures, %d landing on T; want %d", count, landed, n)
+			}
+			// in the paragraph, picture k stands after "漢", k's digits
+			// and a space, of 1 to 5 digits
+			if name == "in one paragraph" && last.At != 3*10+4*90+5*900+6*9000+7*10000 {
+				t.Errorf("the last picture stands at %d", last.At)
+			}
+			growth := testsupport.Growth(t, n/2, func(n int) func() {
+				body := book(n)
+				return func() { parseBody(t, body) }
+			})
+			if growth > testsupport.LinearBound {
+				t.Errorf("four times the pictures took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
+			}
+		})
 	}
 }

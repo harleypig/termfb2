@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // epubPictures writes the pictures of lines in a short form, one picture a
@@ -161,5 +162,67 @@ func TestPicturesOfABook(t *testing.T) {
 		"3 after OEBPS/images/cover.png"
 	if got := epubPictures(lines); got != want {
 		t.Errorf("pictures\n%s\nwant\n%s\n%v", strings.ReplaceAll(got, "; ", "\n"), strings.ReplaceAll(want, "; ", "\n"), lines)
+	}
+}
+
+// Pictures cost what the book is long (#195): thousands of pictures in one
+// paragraph, thousands waiting for a line across documents without lines,
+// and thousands of pictures in an svg under thousands of open elements,
+// each in a link that lands. Four times the pictures may take at most
+// testsupport.LinearBound times as long; counting the line again for each
+// picture, carrying a waiting picture by copying the others, or searching
+// the open elements for each svg picture would take about sixteen.
+func TestPicturesCostTheirLength(t *testing.T) {
+	// n is where the square of the work shows past the linear part: a
+	// document per picture costs more than a picture, so fewer are needed
+	books := map[string]struct {
+		n    int
+		book func(n int) []byte
+	}{
+		"in one paragraph": {10_000, func(n int) []byte {
+			var p strings.Builder
+			p.WriteString(`<p>`)
+			for k := range n {
+				fmt.Fprintf(&p, `漢%d <a href="#t"><img src="p.png"/></a>`, k)
+			}
+			p.WriteString(`.</p><p id="t">T</p>`)
+			return pictureBook(t, "one.xhtml", p.String())
+		}},
+		"across documents without lines": {1000, func(n int) []byte {
+			var docs []string
+			for k := range n {
+				docs = append(docs, fmt.Sprintf("p%d.xhtml", k), `<a href="last.xhtml#t"><img src="p.png"/></a>`)
+			}
+			return pictureBook(t, append(docs, "last.xhtml", `<p id="t">T</p>`)...)
+		}},
+		"in an svg under open elements": {20_000, func(n int) []byte {
+			return pictureBook(t, "one.xhtml", strings.Repeat("<div>", n)+`<a href="#t"><svg>`+
+				strings.Repeat(`<image href="p.png"/>`, n)+`</svg></a><p id="t">T</p>`+strings.Repeat("</div>", n))
+		}},
+	}
+	for name, c := range books {
+		t.Run(name, func(t *testing.T) {
+			n, book := c.n, c.book
+			lines := parseData(t, book(n))
+			var count, landed int
+			for _, l := range lines {
+				for _, p := range l.Pictures {
+					count++
+					if p.Lands && lines[p.Target.Line].Text == "T" {
+						landed++
+					}
+				}
+			}
+			if count != n || landed != n {
+				t.Fatalf("%d pictures, %d landing on T; want %d", count, landed, n)
+			}
+			growth := testsupport.Growth(t, n, func(n int) func() {
+				data := book(n)
+				return func() { _, _, _ = Parse(bytes.NewReader(data), int64(len(data)), true) }
+			})
+			if growth > testsupport.LinearBound {
+				t.Errorf("four times the pictures took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
+			}
+		})
 	}
 }
