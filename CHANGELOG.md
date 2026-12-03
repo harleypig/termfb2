@@ -27,6 +27,11 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Library: opening it with F2 saves the place in the open book for the next start as well, and that save counts as the save while reading; before, only the library's row was saved then, and the save while reading wrote the same place again 30 seconds after the last move, with the library open. A save at F2 that fails is still tried again then
 - [*] An FB2 book with thousands of emphasis tags nested in one another and thousands of paragraphs inside them is read in a time that grows with its length; before, every paragraph cost the depth of the emphasis around it, and such a book took seconds to open
 - [*] `-add` of a directory counts and names a zip archive whose `.fb2` file is packed in a way termreader cannot unpack with the books that could not be read, as it does when that archive is named; before, such an archive was passed over in silence as no book
+- [*] EPUB: the title, author, language, genre and series of a book leave out soft hyphens, zero-width spaces and control characters, as those of an FB2 book do
+- [*] EPUB: a reference with a query (`style.css?v=2`) finds its file, for a document of the book, a stylesheet, a link, a picture and an entry of the table of contents alike; before, such a link led nowhere and such a stylesheet drew no box
+- [*] EPUB: a book whose table of contents cannot be used, made of its headings instead, no longer gets the heading of its own contents page ("Contents") as an entry
+- [*] EPUB: a table cell whose text begins with a paragraph or another block, after a cell with text, starts its line with `| `, so that it reads as the next cell and not as more of the one before. This changes the text of those lines: a place saved in such a line by an earlier version opens on the same line, but where the line runs over several rows it can open one row before the saved one, once and without a notice
+- [*] EPUB: the stylesheets of a book are read up to 16 MiB together; a book that links more makes no box from the stylesheets past that, and opens as before otherwise
 
 ## 0.9.0 (2026-12-02)
 

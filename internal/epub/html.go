@@ -174,8 +174,11 @@ type converter struct {
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
 	blank bool
-	// A table cell began after the text of the line.
-	cellSep bool
+	// A table cell began after text of its row: a separator is owed before
+	// the next text, " | " in the line or "| " at the start of one, where a
+	// block in the cell has begun a line (only inside a row). rowText tells
+	// that the open row has text.
+	cellSep, rowText bool
 	// The marker of the list item that has no text yet.
 	marker string
 	// Right after <pre>: a line break here is not a line.
@@ -514,8 +517,10 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		c.flush()
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 		return
+	case "tr":
+		c.cellSep, c.rowText = false, false
 	case "td", "th":
-		if c.hasText {
+		if c.hasText || c.rowText {
 			c.cellSep = true
 		}
 	case "img":
@@ -750,8 +755,13 @@ func (c *converter) text(s string) {
 // put adds a visible character to the line, after everything that was
 // waiting for one.
 func (c *converter) put(r rune) {
+	inRow := c.open["tr"] > 0
 	if !c.hasText {
 		c.hasText = true
+		if c.cellSep && inRow {
+			c.cur.WriteString("| ")
+		}
+		c.cellSep = false
 		switch {
 		case c.title > 0:
 			c.kind = fb2text.Title
@@ -780,6 +790,7 @@ func (c *converter) put(r rune) {
 		}
 	}
 	c.cellSep, c.spaces, c.nbsp = false, 0, 0
+	c.rowText = c.rowText || inRow
 	if c.em > 0 && !c.emOpen {
 		c.emOpen, c.emStart = true, c.cur.Len()
 	}
@@ -862,7 +873,8 @@ func (c *converter) flush() {
 	c.counted, c.runes = 0, 0
 	c.emphasis, c.marks, c.links, c.pictures = nil, nil, nil, nil
 	c.block, c.endBreak = fb2text.PlainBlock, false
-	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
+	// a separator owed stays for the line the cell's text goes on in
+	c.hasText, c.emOpen, c.blank = false, false, false
 	c.spaces, c.nbsp = 0, 0
 }
 
@@ -961,6 +973,9 @@ func (c *converter) findID(name string, attrs map[string]string) {
 // picture of a long paragraph cost their square (#195).
 func (c *converter) nextOffset() int {
 	if !c.hasText {
+		if c.cellSep && c.open["tr"] > 0 {
+			return len("| ")
+		}
 		return 0
 	}
 	c.runes += utf8.RuneCountInString(c.cur.String()[c.counted:])

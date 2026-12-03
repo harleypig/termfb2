@@ -117,7 +117,14 @@ func TestConvertHTML(t *testing.T) {
 			`<tbody><tr><td>Ann</td><td>30</td></tr><tr><td>Bob</td><td></td><td>x</td></tr></tbody></table><p>after</p>`,
 			[]string{"Cap", "Name | Age", "Ann | 30", "Bob | x", "after"}},
 		{"table with white space", "<table>\n <tr>\n  <td> a </td>\n  <td> b </td>\n </tr>\n</table>", []string{"a | b"}},
-		{"cells with blocks", `<table><tr><td><p>a</p><p>b</p></td><td><p>c</p></td><td>d</td></tr></table>`, []string{"a", "b", "c", "d"}},
+		// a cell after one with text keeps its separator where a block has
+		// begun a line of its own (#160); the first cell of a row has none
+		{"cells with blocks", `<table><tr><td><p>a</p><p>b</p></td><td><p>c</p></td><td>d</td></tr></table>`, []string{"a", "b", "| c", "| d"}},
+		{"a block in the second cell", `<table><tr><td>a</td><td><p>b</p>c</td><td>d</td></tr><tr><td><div>e</div></td><td>f</td></tr></table>`,
+			[]string{"a", "| b", "c | d", "e", "| f"}},
+		{"a list in a cell", `<table><tr><td>a</td><td><ul><li>b</li></ul></td></tr></table>`, []string{"a", "| - b"}},
+		{"empty cells owe no separator", `<table><tr><td></td><td><p>a</p></td></tr><tr><td>b</td><td><p></p></td></tr></table><p>after</p>`,
+			[]string{"a", "b", "after"}},
 		{"table without rows closed", `<table><tr><td>a<td>b<tr><td>c</table>`, []string{"a | b", "c"}},
 		{"emphasis ends before the cell separator", `<table><tr><td><b>a</b></td><td>b</td></tr></table>`, []string{on + "a" + off + " | b"}},
 

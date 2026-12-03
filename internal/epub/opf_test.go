@@ -61,6 +61,13 @@ func TestMetadata(t *testing.T) {
 		{"old spelling of the elements", `<dc:Title>T</dc:Title><dc:Creator>A B</dc:Creator><dc:Language>en</dc:Language><dc:Subject>S</dc:Subject>`,
 			fb2text.BookInfo{FirstName: "A", LastName: "B", Title: "T", Language: "en", Genre: "S"}},
 		{"elements inside a title", `<dc:title>A <b>bold</b> title</dc:title>`, fb2text.BookInfo{Title: "A bold title"}},
+		// what the text leaves out (fb2text.Invisible) is left out of the
+		// description too, a control character of the terminal included;
+		// NEL is one, not a space that would split "Doe"
+		{"invisible characters", `<dc:title>Ti&#xAD;t&#x200B;le&#x9B;31m &#xFEFF; End</dc:title>
+			<dc:creator>Ja&#xAD;ne Do&#x85;e</dc:creator><dc:language>e&#x9B;n</dc:language><dc:subject>F&#x200B;</dc:subject>
+			<meta name="calibre:series" content="S&#xAD;eries"/><meta name="calibre:series_index" content="&#xFEFF;2"/>`,
+			fb2text.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Title31m End", Language: "en", Genre: "F", Sequence: "Series", SequenceNumber: "2"}},
 
 		// authors
 		{"name is split at its last space", `<dc:creator>Arthur Conan Doyle</dc:creator>`, fb2text.BookInfo{FirstName: "Arthur Conan", LastName: "Doyle"}},
