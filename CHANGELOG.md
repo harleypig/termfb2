@@ -4,6 +4,8 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+## 0.8.1 (2026-12-02)
+
 - [*] The program is called termreader, not termfb2: the command, the Go module `github.com/harleypig/termreader`, the settings file termreader.conf, the directories `termreader` in the system's directories for settings and for data, and the environment variable `TERMREADER_CONFIG_DIR`. The files of termfb2 are still found where there is nothing under the new name, and nothing is moved, copied or deleted: `TERMFB2_CONFIG_DIR` when `TERMREADER_CONFIG_DIR` is not set, a termfb2.conf beside the executable for portable mode, termfb2.conf in the directory of the settings, and the directories `termfb2` in the system's directories; `.rionnag/termfb2` in the home directory is used as before
 - [*] Library: a scroll bar is shown only while there is something to scroll - the one at the right while some books have no row, the one at the bottom while some columns are not on the screen in full - and the table takes the row or the column of a bar that is not shown
 - [*] The place in a book is saved as a paragraph and a position in it, so it means the same text at every width: a book opened in a terminal of another width opens at the text it was left at, where before the line was found by proportion and moved a little. The last opened book and the library records of earlier versions are still read, by proportion, and get the new form the next time they are saved
@@ -35,9 +37,9 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Searching ignores letter case fully (`strasse` finds `Straße`), finds a phrase the screen breaks over two rows, shows the matches on the screen in reverse video until Escape, and says in the bottom line when it went round the end of the book or found nothing; a soft hyphen or zero-width space in a pasted word does not stop a match
 - [+] Setting `readerSearch = text | regexp` (or `-o readerSearch=…`): `regexp` searches with a regular expression (Go's RE2, letter case ignored a character at a time); `text`, the default, searches for the text as typed. A pattern that is not a regular expression is reported in the bottom line and nothing moves
 - [*] `?` no longer opens the help in the reader, as it searches backward now; F1 and h still open it
-- [*] A book whose file was made again with more text (a web serial with a new chapter) opens where it was left, not in the new chapter; also when a paragraph was added or removed before that place (#173)
-- [*] The library no longer shows 100% for a book whose file has changed since it was read to its end; it shows how far its place is, and does not sort it as finished, until it is opened again (#173)
-- [*] A place saved by v0.8.0 or earlier in a book whose file has changed opens at the same line, not by proportion, and the bottom line says the place is a guess (#173)
+- [*] A book whose file was made again with more text (a web serial with a new chapter) opens where it was left, not in the new chapter; also when a paragraph was added or removed before that place
+- [*] The library no longer shows 100% for a book whose file has changed since it was read to its end; it shows how far its place is, and does not sort it as finished, until it is opened again
+- [*] A place saved by v0.8.0 or earlier in a book whose file has changed opens at the same line, not by proportion, and the bottom line says the place is a guess
 - [+] Reader: t shows the book's table of contents over the reader, entries indented by depth and the current one selected; Up/Down, Page Up/Down, Home/End and the wheel move, Enter or a click goes to the entry, Escape or t closes it, and a book without a table says so in the bottom line
 - [+] The chapter you are in can be shown in the line at the top of the reader: the name chapter in readerTopLine. It is empty for a book without a table, and not in the default line.
 - [*] The reader's help shows `n` and `N` on one line, so that all of it fits a terminal of 24 rows
