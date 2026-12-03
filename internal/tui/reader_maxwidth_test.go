@@ -139,14 +139,6 @@ func TestMaxWidthResizeKeepsTheText(t *testing.T) {
 	}
 }
 
-// wantTop fails the test unless the reader is at line top.
-func (s *shown) wantTop(t *testing.T, top int, what string, col int) {
-	t.Helper()
-	if s.display.book.top != top {
-		t.Errorf("%s %d: the reader is at line %d, want %d", what, col, s.display.book.top, top)
-	}
-}
-
 // c copies the lines on the capped pages, as they are shown.
 func TestMaxWidthCopy(t *testing.T) {
 	s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, conf: "readerMaxWidth = 80\n"})
