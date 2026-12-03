@@ -391,11 +391,40 @@ func (conf *Config) SettingsFile() string {
 type SettingsFileExistsError struct {
 	// Path is the file that is there, under the new name or the old one.
 	Path string
+	// Target is what Path leads to when it is a symbolic link that leads
+	// nowhere (see LinkNowhere); empty otherwise.
+	Target string
 }
 
 // Error names the file and says that it is not changed.
 func (e *SettingsFileExistsError) Error() string {
+	if e.Target != "" {
+		return "the settings file " + e.Path + " is " + LinkNowhereText(e.Target) + "; it is left as it is"
+	}
 	return "the settings file " + e.Path + " is there already; it is left as it is"
+}
+
+// LinkNowhere reports whether path is a symbolic link whose target is not
+// there, and returns the target as the link names it.
+func LinkNowhere(path string) (target string, ok bool) {
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		return "", false
+	}
+
+	target, err = os.Readlink(path)
+	return target, err == nil
+}
+
+// LinkNowhereText says of a link that leads nowhere what it is, in the
+// words both -paths and -write-config use: "a link to TARGET, which does
+// not exist".
+func LinkNowhereText(target string) string {
+	return "a link to " + target + ", which does not exist"
 }
 
 // Is makes errors.Is(err, fs.ErrExist) true.
@@ -423,7 +452,10 @@ func (conf *Config) WriteSettingsFile() (string, error) {
 	// there. 0666 is the mode os.Create gives a new file.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0666)
 	if errors.Is(err, fs.ErrExist) {
-		return path, &SettingsFileExistsError{Path: path}
+		// A link that leads nowhere is refused too, as O_EXCL refuses it:
+		// writing through it would make a file wherever it points.
+		target, _ := LinkNowhere(path)
+		return path, &SettingsFileExistsError{Path: path, Target: target}
 	}
 
 	if err != nil {

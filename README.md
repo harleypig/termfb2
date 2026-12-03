@@ -117,7 +117,7 @@ termreader -paths
 ```
 
 * `-write-config` writes termreader.conf where this start of the reader reads it: `-config-dir`, the environment variable and the other places of *Files used and created by the application* apply. The file is the example of the version that wrote it: every option is commented out and explained, so it changes nothing until you edit it. The directory is made if it is not there
-* It never changes a file that is there: if termreader.conf, or termfb2.conf of an earlier version, is in that directory, it names the file, leaves it as it is and ends with exit code 1. A directory that cannot be made or written to gets a message with the path, and exit code 1
+* It never changes a file that is there: if termreader.conf, or termfb2.conf of an earlier version, is in that directory, it names the file, leaves it as it is and ends with exit code 1. A termreader.conf that is a symbolic link to a file that is not there is left as it is too, and called "a link to …, which does not exist", here and by `-paths`. A directory that cannot be made or written to gets a message with the path, and exit code 1
 * It does not write the file beside the executable, which would make the reader portable, unless that directory is asked for with `-config-dir` or the environment variable
 * It prints the path of the file it wrote alone on a line of standard output, so you can open it at once: `vi "$(termreader -write-config)"`
 * `-paths` prints, on standard output, the configuration file, the library and the file of the last opened book that this start would use, whether each exists, and whether the reader is portable. It writes nothing. For example:
