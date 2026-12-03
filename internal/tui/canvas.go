@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // What is drawn is drawn on a canvas: the cells of the terminal, each with a
@@ -37,6 +38,9 @@ const (
 	// visible whatever they are.
 	lookMatch
 
+	// lookCount is the number of the looks above. The looks after them are
+	// those of the styles of the text of a book (#191), a look for each
+	// way of drawing it the canvas has been asked for (styled).
 	lookCount
 )
 
@@ -56,9 +60,12 @@ type canvas struct {
 	cells []cell
 	// count is how the terminal counts the cells of a character.
 	count ansi.Method
-	// styles are the looks as escape sequences. The style of lookTerminal
-	// is none.
-	styles [lookCount]ansi.Style
+	// styles are the looks as escape sequences, the looks of styles of the
+	// text after the fixed ones. The style of lookTerminal is none.
+	styles []ansi.Style
+	// textLooks are the looks of the styles of the text so far, by how
+	// they are drawn.
+	textLooks map[cf.Look]look
 }
 
 // newCanvas returns an empty canvas of width x height cells: every cell is
@@ -71,12 +78,55 @@ func newCanvas(width, height int, count ansi.Method, text ansi.Style) *canvas {
 		c.cells[i].text = " "
 	}
 
+	c.styles = make([]ansi.Style, lookCount)
 	c.styles[lookText] = text
 	c.styles[lookSelected] = ansi.Style{}.Reverse(true)
 	c.styles[lookBookTitle] = ansi.Style{}.Bold().ForegroundColor(ansi.Green)
 	c.styles[lookMatch] = slices.Clone(text).Reverse(true)
 
 	return c
+}
+
+// styled returns the look of text of a book drawn in a style of its own
+// (readerStyles, #191): the style of the text with the attributes of the
+// style, and its colour in the place of the text's where it has one. The
+// background stays the text's. A plain style is lookText.
+func (c *canvas) styled(style cf.Look) look {
+	if style.Plain() {
+		return lookText
+	}
+	if l, ok := c.textLooks[style]; ok {
+		return l
+	}
+
+	// a copy: the style of the text is shared with lookText and lookMatch
+	s := slices.Clone(c.styles[lookText])
+	if style.Bold {
+		s = s.Bold()
+	}
+	if style.Dim {
+		s = s.Faint()
+	}
+	if style.Italic {
+		s = s.Italic(true)
+	}
+	if style.Underline {
+		s = s.Underline(true)
+	}
+	if style.Strike {
+		s = s.Strikethrough(true)
+	}
+	if colour, ok := terminalColour(style.Colour); ok {
+		s = s.ForegroundColor(colour)
+	}
+
+	if c.textLooks == nil {
+		c.textLooks = map[cf.Look]look{}
+	}
+	l := look(len(c.styles))
+	c.styles = append(c.styles, s)
+	c.textLooks[style] = l
+	return l
 }
 
 // at returns the cell in column x of row y, both from 0, or nil if there is
@@ -148,6 +198,37 @@ func (c *canvas) text(x, y, width int, text string, l look) int {
 // character drawn as one with the characters after it is marked if any of
 // them is.
 func (c *canvas) mark(x, y, width int, text string, marked []bool, l look) {
+	c.relook(x, y, width, text, func(char, chars int) (look, bool) {
+		for k := char; k < char+chars && k < len(marked); k++ {
+			if marked[k] {
+				return l, true
+			}
+		}
+		return 0, false
+	})
+}
+
+// paint gives the cells of the characters of a text the looks of looks, one
+// entry for each character (rune) of text, where it is not lookTerminal:
+// text as text drew it at the same place in the same width, as mark. A
+// character drawn as one with the characters after it takes the look of
+// the first of them that has one.
+func (c *canvas) paint(x, y, width int, text string, looks []look) {
+	c.relook(x, y, width, text, func(char, chars int) (look, bool) {
+		for k := char; k < char+chars && k < len(looks); k++ {
+			if looks[k] != lookTerminal {
+				return looks[k], true
+			}
+		}
+		return 0, false
+	})
+}
+
+// relook walks a text as text drew it from column x of row y in width
+// cells, and gives the cells of each character drawn the look lookOf
+// returns for it, where it returns one. lookOf is given the first character
+// (rune) drawn in the cells, counted from 0, and the number of them.
+func (c *canvas) relook(x, y, width int, text string, lookOf func(char, chars int) (look, bool)) {
 	width = min(width, c.width-x)
 
 	used, char := 0, 0
@@ -159,13 +240,11 @@ func (c *canvas) mark(x, y, width int, text string, marked []bool, l look) {
 			return
 		}
 
-		on := false
-		for k := char; k < char+chars && k < len(marked); k++ {
-			on = on || marked[k]
-		}
-		for col := used; on && col < used+w; col++ {
-			if cell := c.at(x+col, y); cell != nil {
-				cell.look = l
+		if l, ok := lookOf(char, chars); ok {
+			for col := used; col < used+w; col++ {
+				if cell := c.at(x+col, y); cell != nil {
+					cell.look = l
+				}
 			}
 		}
 		used, char = used+w, char+chars
