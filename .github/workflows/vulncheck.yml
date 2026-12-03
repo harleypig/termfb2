@@ -6,7 +6,7 @@ name: Vulnerabilities
 
 on:
   push:
-    branches: [harleypig, master]
+    branches: [master]
   pull_request:
   schedule:
     - cron: "17 6 * * 1"
