@@ -365,11 +365,24 @@ func (a *archive) find(name string) *zip.File {
 }
 
 // findRef returns the file a reference in an EPUB means: an IRI, which is
-// relative to the directory dir and may be percent-encoded.
+// relative to the directory dir, may be percent-encoded and may have a
+// query ("style.css?v=2"), which names no other file. A file whose name
+// holds the "?" itself is found first.
 func (a *archive) findRef(dir, ref string) *zip.File {
 	if i := strings.IndexByte(ref, '#'); i >= 0 {
 		ref = ref[:i]
 	}
+	if f := a.findPath(dir, ref); f != nil {
+		return f
+	}
+	if i := strings.IndexByte(ref, '?'); i >= 0 {
+		return a.findPath(dir, ref[:i])
+	}
+	return nil
+}
+
+// findPath is findRef for a reference without a fragment, taken whole.
+func (a *archive) findPath(dir, ref string) *zip.File {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return nil

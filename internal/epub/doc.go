@@ -140,9 +140,11 @@
 //     empty line that is dropped and past a document without lines, and
 //     after the last line at the end of the book. A Ref that names a file
 //     of the archive (relative to its document, percent-encoded or not, in
-//     any letter case) is that file's name in the archive, so a picture
-//     carried into another document is still found; one with a scheme
-//     (data:, https:) or naming no file is as the book gives it. A hidden
+//     any letter case, with a query or not) is that file's name in the
+//     archive, so a picture carried into another document is still found;
+//     one with a scheme (data:, https:) or naming no file is as the book
+//     gives it, relative to its own document even when it is carried on:
+//     it names nothing in the archive from any document. A hidden
 //     img, or one in skipped content, is not a picture.
 //
 // What is not handed on, and why:
@@ -218,8 +220,10 @@
 //   - names in container.xml and the manifest that differ from the names in
 //     the archive in the case of letters, that use backslashes, that begin
 //     with "/" or "./", that are percent-encoded or not, that have a
-//     fragment, or that are relative to the root of the archive instead of
-//     the directory of the package file;
+//     fragment or a query ("style.css?v=2"; a file whose name holds the
+//     "?" is found first), or that are relative to the root of the archive
+//     instead of the directory of the package file; so are references in
+//     the documents, to a stylesheet, a picture or another document;
 //   - byte order marks, UTF-16, and other encodings in every file;
 //   - XML in the package file that is not well-formed in ways the lenient
 //     mode of the XML decoder accepts, and HTML entities in it;

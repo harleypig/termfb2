@@ -71,9 +71,9 @@ func TestBoxStylesheetLinks(t *testing.T) {
 		{"percent-encoded", `<link rel="stylesheet" href="st%79le.css"/>`, []entry{{"style.css", rule}}, true},
 		{"from the root of the archive", `<link rel="stylesheet" href="/OEBPS/style.css"/>`, []entry{{"style.css", rule}}, true},
 		{"the rel in capitals", `<link rel="StyleSheet" href="style.css"/>`, []entry{{"style.css", rule}}, true},
-		// no file of the archive has that name: the query is not taken
-		// off, as no other reference of the book has it taken off
-		{"a query", `<link rel="stylesheet" href="style.css?v=2"/>`, []entry{{"style.css", rule}}, false},
+		// no file of the archive has that name: the query is taken off, as
+		// for every other reference of the book (#160)
+		{"a query", `<link rel="stylesheet" href="style.css?v=2"/>`, []entry{{"style.css", rule}}, true},
 		// a name outside the archive finds nothing in it
 		{"outside the archive", `<link rel="stylesheet" href="../../../../etc/passwd"/>`, []entry{{"style.css", rule}}, false},
 		// the document read as a stylesheet holds no rule for .n
