@@ -76,7 +76,8 @@
 //   - li starts with a marker: "- " in ul, the number and a dot in ol (the
 //     start attribute is honoured). Nested lists are not indented.
 //   - A table row is one paragraph, its cells separated by " | ". A cell
-//     that holds blocks is split into the paragraphs of these blocks.
+//     that holds blocks is split into the paragraphs of these blocks; a
+//     cell after one with text that begins a line so begins it with "| ".
 //   - pre keeps its lines and its spaces; a tab is four spaces.
 //   - An element is an epigraph (fb2text.Epigraph) if one of its classes or
 //     one of the words of its epub:type is "epigraph" or begins or ends with
