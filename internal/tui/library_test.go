@@ -715,6 +715,27 @@ func TestLibraryMouse(t *testing.T) {
 	}
 }
 
+// The last cell of the table in 80 columns, column 79, is the line after
+// Genre, and no cell of Lang is on the screen. A click there is one on Genre,
+// the column it shows the end of; it does not select Lang, which no cell
+// shows, and the table does not move.
+func TestLibraryClickAfterTheLastColumnShown(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	const left = 0
+	const shown = "# Author Title Done Sequence Genre"
+
+	s.click(left, 79, 4)
+	s.wantSelected("1", "sf", "sf")
+	if got := strings.Join(s.header(), " "); got != shown {
+		t.Errorf("after a click on the last cell of a row the names of the columns are %q, want %q", got, shown)
+	}
+
+	s.click(left, 79, 2)
+	if got := s.header(); got[len(got)-1] != "Genre"+markAscending {
+		t.Errorf("after a click on the last cell of the names the names are %q", got)
+	}
+}
+
 // The scroll bar of the rows, in a list that is longer than the window and
 // with the scroll bar of the columns too: it is in column 79, from row 2 to
 // row 21, and the corner between the two bars is at 79,22. The arrows move

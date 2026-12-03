@@ -5,6 +5,7 @@ The newest version first; the lines of a version in the order the changes were m
 ## Unreleased
 
 - [*] The project is no longer a fork of termfb2 on GitHub but a repository of its own, still based on termfb2 and crediting its author, Vladimir Markelov, in the README and the licence; nothing in the program changes
+- [*] Library: a click on the line at the right edge of the table, after the last column shown, selects that column; before, it selected the next column, which no cell showed, and moved the table to it
 
 ## 0.9.0 (2026-12-02)
 

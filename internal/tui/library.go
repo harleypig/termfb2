@@ -528,7 +528,7 @@ func (d display) libraryClicked(x, y int) display {
 
 	case y < tableHeaderRows:
 		// the names of the columns and the line under them
-		if col := l.colAt(x); col >= 0 {
+		if col := l.colAt(x, width); col >= 0 {
 			return d.sortedBy(col)
 		}
 
@@ -538,7 +538,7 @@ func (d display) libraryClicked(x, y int) display {
 			break
 		}
 		l.row = row
-		if col := l.colAt(x); col >= 0 {
+		if col := l.colAt(x, width); col >= 0 {
 			l = l.colMoved(col, width)
 		}
 	}
@@ -547,10 +547,11 @@ func (d display) libraryClicked(x, y int) display {
 	return d.selectionMoved(before)
 }
 
-// colAt returns the column that is at cell x of the table, from its left
-// edge; -1 for the numbers of the rows. What is right of the last column
-// belongs to it.
-func (l library) colAt(x int) int {
+// colAt returns the column that is at cell x of a table that has width
+// cells for the numbers of the rows and the columns, from its left edge; -1
+// for the numbers of the rows. What is right of the last column belongs to
+// it.
+func (l library) colAt(x, width int) int {
 	at := l.numberWidth() + 1
 	if x < at {
 		return -1
@@ -558,10 +559,12 @@ func (l library) colAt(x int) int {
 
 	for col := l.left; col < len(libraryColumns)-1; col++ {
 		at += libraryColumns[col].Width
-		if x < at {
+		// The line between two columns belongs to the one after it, but for
+		// a line in the last cell: no cell of the next column is on the
+		// screen, and a click would select a column nothing shows.
+		if x < at || x == at && at+1 >= width {
 			return col
 		}
-		// the line between two columns belongs to the one after it
 		at++
 	}
 	return len(libraryColumns) - 1
