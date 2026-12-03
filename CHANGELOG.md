@@ -4,6 +4,8 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+- [*] The project is no longer a fork of termfb2 on GitHub but a repository of its own, still based on termfb2 and crediting its author, Vladimir Markelov, in the README and the licence; nothing in the program changes
+
 ## 0.9.0 (2026-12-02)
 
 - [+] Settings screen: s in the reader lists the plain settings with their values and where each comes from, shows a change at once in the reader behind it, and on leaving asks whether to save the changes to the settings file, keep them for this run only, or drop them

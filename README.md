@@ -1,7 +1,7 @@
 # termreader
 It is a simple FB2 and EPUB reader for terminals. The reader does not support all FB2 and EPUB features, but it lets you quickly open and read any FB2 or EPUB file without running a graphical desktop - all you need is a terminal (on Linux and macOS) or cmd (on Windows).
 
-This is a maintained fork of [VladimirMarkelov/termfb2][upstream]; it was called termfb2 here too up to version 0.8.0. What changed here is listed in [CHANGELOG.md](CHANGELOG.md).
+termreader is its own project, based on [termfb2][termfb2] by Vladimir Markelov. The work here started from that code in 2026 and has gone its own way since, reading EPUB as well as FB2 and taking the name termreader from version 0.8.1; up to version 0.8.0 it was called termfb2 here too. What changed is listed in [CHANGELOG.md](CHANGELOG.md).
 
 A demo of termreader in action (the application is in portable mode with changed text and background colors):
 
@@ -291,4 +291,4 @@ The files:
   - **readerSearch** - what a search in the reader (`/` and `?`) looks for: `text` (the default) - the text as typed, with letter case folded fully, so that `ß` matches `SS`; `regexp` - a regular expression in the syntax of Go's `regexp` package (RE2), with letter case ignored a character for a character, so there `ß` does not match `SS`. That syntax has no backreferences and runs in time linear in the text, so no pattern can make a search hang on a large book. A pattern that is not a regular expression is reported in the bottom line, and nothing moves. With either value a match lies within one paragraph (or one line of a title, or one note), whatever rows the screen breaks it into: in a regular expression `^` and `$` are the beginning and the end of the paragraph, and nothing reaches into the next one. A match must hold at least one character: a pattern that matches only empty text, such as `x*` where there is no `x`, finds nothing. Example: `readerSearch=regexp`
   - **readerBoxes** - whether the reader shows a block of an EPUB book in a box, as an author's note of a book made from a web serial: a block that the book's own stylesheet gives a border on all four sides, and a block with a class that common tools give an author's note (`webToEpub-author-note`, `author-note`) where the stylesheet says nothing of its border. The box is a frame of single lines as wide as the page, the text one column in from each side; on a page narrower than 24 columns it is a line above and a line below the block, without sides. It is on by default; `readerBoxes=0` switches it off, and the text is then shown as it is without boxes, in the same places. It takes the same values as **useDb**
 
-[upstream]: https://github.com/VladimirMarkelov/termfb2
+[termfb2]: https://github.com/VladimirMarkelov/termfb2
