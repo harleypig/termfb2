@@ -232,12 +232,6 @@ func (d display) drawContents(screen *canvas) {
 	}
 
 	if d.contentsBar() {
-		bar := d.width - 2
-		screen.run(bar, 1, page, scrollTrack, true)
-		screen.set(bar, 1, scrollUp, 1, lookTerminal)
-		screen.set(bar, page, scrollDown, 1, lookTerminal)
-		if mark := thumbPosition(c.row, len(c.entries), page); mark >= 0 && mark < page-2 {
-			screen.set(bar, 2+mark, scrollMark, 1, lookTerminal)
-		}
+		screen.scrollBar(d.width-2, 1, page, true, c.row, len(c.entries))
 	}
 }
