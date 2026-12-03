@@ -147,7 +147,7 @@ func TestSettingsNotWrittenUnlessSaved(t *testing.T) {
 			dir := t.TempDir()
 			confDir := filepath.Join(dir, "conf")
 			path := agedSettingsConf(t, confDir, "termreader.conf", conf)
-			s := Start(t, Options{Dir: dir, ConfDir: confDir}, settingsScreenBook(t, dir))
+			s := Start(t, Options{Dir: dir, ConfDir: confDir, Spaced: true}, settingsScreenBook(t, dir))
 			s.WaitTitle("Settings Sample")
 
 			settingsChangeJustify(s, "on")
@@ -233,7 +233,7 @@ func TestSettingsSaveKeepsEveryOtherByte(t *testing.T) {
 			dir := t.TempDir()
 			confDir := filepath.Join(dir, "conf")
 			path := agedSettingsConf(t, confDir, f.file, f.before)
-			s := Start(t, Options{Dir: dir, ConfDir: confDir}, settingsScreenBook(t, dir))
+			s := Start(t, Options{Dir: dir, ConfDir: confDir, Spaced: true}, settingsScreenBook(t, dir))
 			s.WaitTitle("Settings Sample")
 
 			// The start read the file as the test says it does: a test of a
@@ -282,8 +282,8 @@ func TestSettingsTwoReadersOneFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := Start(t, Options{Dir: dirA, ConfDir: confDir}, settingsScreenBook(t, dirA))
-	b := Start(t, Options{Dir: dirB, ConfDir: confDir}, settingsScreenBook(t, dirB))
+	a := Start(t, Options{Dir: dirA, ConfDir: confDir, Spaced: true}, settingsScreenBook(t, dirA))
+	b := Start(t, Options{Dir: dirB, ConfDir: confDir, Spaced: true}, settingsScreenBook(t, dirB))
 	a.WaitTitle("Settings Sample")
 	b.WaitTitle("Settings Sample")
 
@@ -339,7 +339,7 @@ func TestSettingsTwoReadersOneFile(t *testing.T) {
 // moves the place in the book.
 func TestSettingsDropPutsTheWholeScreenBack(t *testing.T) {
 	s, book, _ := settingsScreenStart(t, "")
-	wide := settingsScreenFormat(t, book, 78, false)
+	wide := settingsScreenFormat(t, book, settingsScreenWidth, false)
 	s.Press("/")
 	s.Type("Paragraph 05")
 	s.Press("Enter")
@@ -419,7 +419,7 @@ func TestSettingsSaveWhereTheSettingsAre(t *testing.T) {
 				"XDG_DATA_HOME=" + filepath.Join(home, "xdgdata"),
 			}
 			book := settingsScreenBook(t, dir)
-			s := Start(t, Options{Dir: dir, ConfDir: confDir, Env: env}, append(p.args(home), book)...)
+			s := Start(t, Options{Dir: dir, ConfDir: confDir, Env: env, Spaced: true}, append(p.args(home), book)...)
 			s.WaitTitle("Settings Sample")
 
 			settingsChangeJustify(s, "on")
@@ -437,7 +437,7 @@ func TestSettingsSaveWhereTheSettingsAre(t *testing.T) {
 			s.Quit()
 
 			// -paths of a start with the same environment names that file
-			sp := Start(t, Options{Dir: dir, ConfDir: confDir, Env: env}, append(p.args(home), "-paths")...)
+			sp := Start(t, Options{Dir: dir, ConfDir: confDir, Env: env, Spaced: true}, append(p.args(home), "-paths")...)
 			sp.WaitExit()
 			if out := strings.Join(sp.Screen(), ""); !strings.Contains(withoutSpace(out), withoutSpace(path)) {
 				t.Errorf("-paths does not name %s:\n%s", path, strings.Join(sp.Screen(), "\n"))

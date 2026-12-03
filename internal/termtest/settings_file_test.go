@@ -59,7 +59,7 @@ func TestWriteConfigOutputRedirected(t *testing.T) {
 			want := filepath.Join(confDir, "termreader.conf")
 			out := filepath.Join(dir, "output")
 
-			s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}},
+			s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir, Spaced: true}},
 				shellLine(binary, "-write-config")+test.redirect(out))
 			if code := s.WaitExit(); code != 0 {
 				t.Errorf("-write-config: exit code = %d, want 0", code)
@@ -77,7 +77,7 @@ func TestWriteConfigOutputRedirected(t *testing.T) {
 				t.Errorf("the settings file was not written: %v", err)
 			}
 
-			s = StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}},
+			s = StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir, Spaced: true}},
 				shellLine(binary, "-paths")+test.redirect(out))
 			if code := s.WaitExit(); code != 0 {
 				t.Errorf("-paths: exit code = %d, want 0", code)
@@ -109,7 +109,7 @@ func TestWriteConfigRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}}, shellLine(binary, "-write-config"))
+		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir, Spaced: true}}, shellLine(binary, "-write-config"))
 		s.ExpectCleanFailure(1, "the settings file "+path+" is there already")
 		if data, _ := os.ReadFile(path); string(data) != "justify = 1\n" {
 			t.Errorf("the settings file was changed: %q", data)
@@ -124,7 +124,7 @@ func TestWriteConfigRefused(t *testing.T) {
 		}
 		ReadOnlyDir(t, confDir)
 
-		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}}, shellLine(binary, "-write-config"))
+		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir, Spaced: true}}, shellLine(binary, "-write-config"))
 		s.ExpectCleanFailure(1, "cannot write the settings file "+filepath.Join(confDir, "termreader.conf")+": ", accessDenied)
 		if entries, _ := os.ReadDir(confDir); len(entries) != 0 {
 			t.Errorf("left in a directory that cannot be written: %v", entries)

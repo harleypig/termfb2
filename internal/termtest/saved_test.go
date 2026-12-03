@@ -73,14 +73,19 @@ func TestSavedLastFileAndLibraryRecord(t *testing.T) {
 	}
 	expectRecentTime(t, "Added", record.Added, started)
 
-	// Nothing else is left behind: no temporary files, no settings file.
+	// Nothing else is left behind: no temporary files, no settings file but
+	// the one Start wrote, as Start wrote it.
+	if data, err := os.ReadFile(filepath.Join(s.ConfDir, "termreader.conf")); err != nil || string(data) != unspacedConf {
+		t.Errorf("the settings file Start wrote = %q (%v), want %q", data, err, unspacedConf)
+	}
 	for _, d := range []string{s.ConfDir, filepath.Join(s.ConfDir, "book.db"), filepath.Join(s.ConfDir, "book.db", "books")} {
 		entries, err := os.ReadDir(d)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, e := range entries {
-			if name := e.Name(); name != "last" && name != "book.db" && name != "books" && name != record.Id+".json" {
+			if name := e.Name(); name != "last" && name != "book.db" && name != "books" && name != record.Id+".json" &&
+				(d != s.ConfDir || name != "termreader.conf") {
 				t.Errorf("unexpected file %s in %s", name, d)
 			}
 		}
@@ -447,6 +452,9 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(confDir, "book.db", "books"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Start cannot write the settings file into a directory that is read
+	// only, so it is written first
+	pinUnspaced(t, confDir)
 	ReadOnlyDir(t, confDir)
 
 	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
