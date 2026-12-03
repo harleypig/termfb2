@@ -124,7 +124,7 @@ func settingsScreenRow(line string) (name, value, source string) {
 		from, to = min(from, len(cells)), min(to, len(cells))
 		return strings.TrimSpace(strings.TrimSuffix(string(cells[from:to]), "║"))
 	}
-	return column(0, 16), column(16, 30), column(30, len(cells))
+	return column(0, 21), column(21, 35), column(35, len(cells))
 }
 
 // waitSettingsRow waits until the settings screen shows a setting with this
