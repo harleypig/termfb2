@@ -316,7 +316,10 @@ const (
 // now and not where the book was opened: "Done", "Completed" if the reader
 // is at the end, and the place of the row in a list sorted by them. That is
 // the save while reading too: none falls due while the library is shown,
-// where the reader does not move.
+// where the reader does not move. Without a move since the last save only
+// the library is asked, which writes nothing for a row that has not
+// changed, and the last file is left alone: F2 pressed again and again
+// writes nothing.
 //
 // If the save fails the row shows the place that was saved last. That is
 // not told now: the save while reading is still due, and its timer can
@@ -325,7 +328,9 @@ const (
 // fails too.
 func (s *Session) ReaderKey(key Key) ReaderKeyAction {
 	if key == KeyF2 && s.library != nil {
-		if s.savePlace() == nil {
+		if !s.moved {
+			_ = s.recordBook()
+		} else if s.savePlace() == nil {
 			s.moved = false
 		}
 		return ReaderKeyLibrary
