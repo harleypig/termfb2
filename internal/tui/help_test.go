@@ -152,20 +152,15 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 				s.enter("paragraph 040")
 				s.wantAt(39)
 			},
-			"the next match": func(t *testing.T, key string) {
+			// one line of the help, so that the reader's help fits a
+			// terminal of 24 rows with the table of contents' key (#166)
+			"the next match, the match before": func(t *testing.T, key string) {
 				s := readerAt(t)
 				s.press("/")
 				s.enter("0 of")
 				s.wantAt(59)
 				s.pressShown(key)
-				s.wantAt(69)
-			},
-			"the match before": func(t *testing.T, key string) {
-				s := readerAt(t)
-				s.press("/")
-				s.enter("0 of")
-				s.pressShown(key)
-				s.wantAt(49)
+				s.wantAt(map[string]int{"n": 69, "N": 49}[key])
 			},
 			"take the marks of the matches away": func(t *testing.T, key string) {
 				s := readerAt(t)

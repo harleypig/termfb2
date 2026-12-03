@@ -140,8 +140,7 @@ Reader:
   End, G                  the last page
   /                       search forward: type, then Enter
   ?                       search backward
-  n                       the next match
-  N                       the match before
+  n, N                    the next match, the match before
   Esc                     take the marks of the matches away
   F2                      open the library
   t                       show the table of contents
