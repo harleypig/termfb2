@@ -734,3 +734,69 @@ func TestSearchAfterLongerFoldedCharacters(t *testing.T) {
 		t.Errorf("/ffi word target marks %q", got)
 	}
 }
+
+// A character two cells wide is marked on both of its cells, inside a match
+// and at either edge of it, and the characters after it in the row are
+// marked on their own cells; right-to-left text is marked as the characters
+// are stored, which is how the reader draws it.
+//
+// Goes red if mark counts a cell for each character (the marks after a wide
+// one shift left by one cell for each), or marks one cell of a wide one.
+func TestSearchMarksWideCharacters(t *testing.T) {
+	paragraphs := []string{"A first line.", "漢字 target 漢字 word", "שלום target עולם"}
+	s := openBook(t, bookOptions{paragraphs: paragraphs})
+	for _, tt := range []struct{ find, marked string }{
+		{"字 t", "字 t"},
+		{"target 漢", "target 漢"},
+		{"漢字 word", "漢字 word"},
+		{"שלום", "שלום"},
+	} {
+		s.press("/")
+		s.enter(tt.find)
+		marked := strings.Join(s.markedRows(), "")
+		if marked != tt.marked {
+			t.Errorf("/%s marks %q, want %q", tt.find, marked, tt.marked)
+		}
+	}
+	// the cells: 漢 and 字 are two each, so the second 漢字 begins after the
+	// indent and "漢字 target " (2+4+1+6+1 cells), and 漢字 word is 4+1+4
+	s.press("/")
+	s.enter("漢字 word")
+	screen := newCanvas(s.display.width, s.display.height, s.display.cells, s.display.style)
+	s.display.drawReader(screen)
+	left := s.display.pageLeft(0) + 2 + 4 + 1 + 6 + 1
+	for col := left; col < left+4+1+4; col++ {
+		if screen.at(col, 1).look != lookMatch {
+			t.Errorf("column %d of 漢字 word is not marked", col)
+		}
+	}
+	if screen.at(left-1, 1).look == lookMatch || screen.at(left+9, 1).look == lookMatch {
+		t.Error("a cell next to 漢字 word is marked")
+	}
+}
+
+// The entry line stays open, with what is typed, when the terminal changes
+// its size and when it is too small for a while; Enter then searches from
+// where the reader is.
+//
+// Goes red if a resize or the notice of a terminal too small closes the
+// line or drops what is typed.
+func TestSearchEntryLineOverAResize(t *testing.T) {
+	s := readerAt(t)
+	s.press("/")
+	s.typeText("Paragraph 07")
+	s.resize(120, 30)
+	if got := s.bottomText(); got != "/Paragraph 07" {
+		t.Errorf("after a resize the bottom line is %q", got)
+	}
+	s.resize(20, 8)
+	s.resize(80, 24)
+	if got := s.bottomText(); got != "/Paragraph 07" {
+		t.Errorf("after a terminal too small the bottom line is %q", got)
+	}
+	s.typeText("3")
+	s.press("Enter")
+	if line := s.session.BookLine(s.display.book.top); !strings.Contains(line, "Paragraph 073") {
+		t.Errorf("the search after the resizes goes to %q", line)
+	}
+}
