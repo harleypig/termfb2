@@ -669,8 +669,10 @@ func (b *lineBuilder) markedParts() []Mark {
 //
 // The other FB2 tags that sit inside a line of text (a, sub, sup,
 // strikethrough, code, style) leave only their text, in its place: a
-// footnote reference [1] stays where the author put it. An image inside a
-// paragraph leaves nothing.
+// footnote reference [1] stays where the author put it. What they are is
+// beside the text, in Marks and Links, with the rest the parser hands on
+// (see the package documentation). An image inside a paragraph leaves
+// nothing.
 func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 	return parseBook(fileName, parseBody, nil)
 }
