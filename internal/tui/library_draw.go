@@ -103,7 +103,7 @@ func (c *canvas) placed(x, y, room int, text string, align app.Align, l look) {
 // the line under it.
 func (d display) drawLibrary(screen *canvas, lines frame) {
 	t := d.layout()
-	l := d.library.scrolledBack(t)
+	l := d.library.fittedSideways(t)
 	screen.window(0, 0, d.width, d.height, l.title, lines, false)
 
 	// the table is inside the frame, from its top left corner on

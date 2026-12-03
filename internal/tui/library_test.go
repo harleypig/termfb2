@@ -911,6 +911,42 @@ func TestLibraryWideEnoughShowsTheFirstColumn(t *testing.T) {
 	s.wantSelected("1", cell, s.underTable(file))
 }
 
+// The selected column stays on the screen in full when the scroll bar of the
+// rows comes and takes a cell from the columns. At 80x25 the 19 books have a
+// row each, and Genre, the last column with room, fills the table to its
+// last cell; at 80x24 they do not, and the bar of the rows is there. A
+// filter that lets through fewer books takes the bar away again, and
+// clearing it brings it back.
+func TestLibrarySelectedColumnInFullWhenTheBarComes(t *testing.T) {
+	o := manyBooks(19)
+	o.cols, o.rows = 80, 25
+	s := openLibrary(t, o)
+	s.press("Right", "Right", "Right", "Right")
+	const genre = "# Author Title Done Sequence Genre"
+	if got := strings.Join(s.header(), " "); got != genre {
+		t.Fatalf("with Genre selected at 80x25 the names of the columns are %q, want %q", got, genre)
+	}
+
+	// Genre in full, the table moved by one column for it, and Added cut
+	const moved = "# Title Done Sequence Genre Lang Added"
+	s.resize(80, 24)
+	if got := strings.Join(s.header(), " "); got != moved {
+		t.Errorf("with the bar of the rows at 80x24 the names of the columns are %q, want %q", got, moved)
+	}
+
+	// Tale 10 to Tale 19 have a row each at 80x24, and Genre fills the table
+	// again; the filter cleared, the bar is back
+	s.typeText("Tale 1")
+	s.press("Home", "Right", "Right", "Right", "Right")
+	if got := strings.Join(s.header(), " "); got != genre || s.display.library.books != 10 {
+		t.Fatalf("filtered to %d books the names of the columns are %q, want %q", s.display.library.books, got, genre)
+	}
+	s.press("BSpace", "BSpace", "BSpace", "BSpace", "BSpace", "BSpace")
+	if got := strings.Join(s.header(), " "); got != moved || s.display.library.books != 19 {
+		t.Errorf("with the filter cleared, %d books, the names of the columns are %q, want %q", s.display.library.books, got, moved)
+	}
+}
+
 // The table shows as many rows as the terminal has room for, and keeps the
 // selected row on the screen when the terminal gets another size.
 func TestLibraryResize(t *testing.T) {

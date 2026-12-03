@@ -149,15 +149,19 @@ func (d display) tableHeight() int {
 	return d.height - 2 - 1
 }
 
-// scrolledBack returns the library with its first column on the screen if
-// the table has no scroll bar of the columns: a table that was moved
-// sideways in a narrower terminal shows all of its columns in one that is
-// wide enough for them.
-func (l library) scrolledBack(t tableLayout) library {
+// fittedSideways returns the library with the columns on the screen that a
+// table laid out as t shows. Without a scroll bar of the columns that is
+// all of them from the first: a table that was moved sideways in a narrower
+// terminal shows all of its columns in one that is wide enough for them.
+// With one, the selected column stays in full as colMoved put it, also when
+// the scroll bar of the rows has come since and taken a cell, after a resize
+// or a change of the filter.
+func (l library) fittedSideways(t tableLayout) library {
 	if !t.colsBar {
 		l.left = 0
+		return l
 	}
-	return l
+	return l.colMoved(l.col, t.columnsWidth())
 }
 
 // statusWidth returns the width of the line under the table.
@@ -238,7 +242,7 @@ func (d display) failed(err error) display {
 // book of the selected row, Escape and F2 close the library.
 func (d display) libraryPressed(key tea.Key) display {
 	t := d.layout()
-	d.library = d.library.scrolledBack(t)
+	d.library = d.library.fittedSideways(t)
 	page, width := d.pageWith(t.colsBar), t.columnsWidth()
 
 	if rows := libraryRowEnd(key); rows != 0 {
@@ -489,7 +493,7 @@ func (d display) libraryClicked(x, y int) display {
 		return d
 	}
 
-	d.library = d.library.scrolledBack(t)
+	d.library = d.library.fittedSideways(t)
 	l := d.library
 	page, width := d.pageWith(t.colsBar), t.columnsWidth()
 	before := l

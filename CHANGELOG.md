@@ -6,6 +6,7 @@ The newest version first; the lines of a version in the order the changes were m
 
 - [*] The project is no longer a fork of termfb2 on GitHub but a repository of its own, still based on termfb2 and crediting its author, Vladimir Markelov, in the README and the licence; nothing in the program changes
 - [*] Library: a click on the line at the right edge of the table, after the last column shown, selects that column; before, it selected the next column, which no cell showed, and moved the table to it
+- [*] Library: the selected column stays on the screen in full when the scroll bar at the right appears after a resize or a change of the filter; before, it could lose its last cell until the selection moved
 
 ## 0.9.0 (2026-12-02)
 
