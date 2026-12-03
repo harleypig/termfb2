@@ -152,3 +152,22 @@ func TestBoxMarginOnTheScreen(t *testing.T) {
 		})
 	}
 }
+
+// The settings screen at 80 columns shows the name of every setting in
+// full, readerParagraphSpace (20 characters) the longest, with its value
+// after a space.
+//
+// Goes red if the column of the names is narrower than the longest name
+// and a space: with the column of 16 the screen had before #187 the row
+// read "readerParagraph 1" and the name could not be told.
+func TestSettingsNamesInFull(t *testing.T) {
+	s := openBook(t, bookOptions{conf: "readerParagraphSpace = 2\n", cols: 80, rows: 40})
+	s.press("s")
+	if !s.display.settingsOpen {
+		t.Fatal("s did not open the settings")
+	}
+	s.selectSetting("readerParagraphSpace", "")
+	if line := s.settingLine("readerParagraphSpace"); !strings.Contains(line, "readerParagraphSpace 2") {
+		t.Errorf("the row of readerParagraphSpace is %q", line)
+	}
+}

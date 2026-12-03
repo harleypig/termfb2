@@ -225,3 +225,89 @@ func TestSpacingSearch(t *testing.T) {
 		}
 	}
 }
+
+// A row of space is no text of the book where it ends a screen either: a
+// screen whose last row is a row of space copies the paragraphs above it
+// and nothing after them. With one row of space between one-row
+// paragraphs every other row is one, so a screen of an even number of
+// rows from a paragraph ends on a row of space, as the reader at 80x24
+// with the defaults does.
+//
+// Goes red if a row of space is counted as text (Frame.IsRule leaves out
+// Space): the row then starts a line of its own whose part of the
+// paragraph below is empty, and the copy ends in an empty line.
+// TestSpacingScreenText does not see this, as a row of space it does not
+// skip is copied with the paragraph it stands in front of whenever that
+// paragraph's rows follow it on the screen.
+func TestSpacingCopyEndsOnASpaceRow(t *testing.T) {
+	_, confDir := newTestSession(t)
+	s, _ := spacedSession(t, confDir, unevenBook(t), "readerParagraphSpace = 1\nreaderMargin = 0\n", 80)
+
+	// "Short paragraph 1." and the rows of space between the short ones
+	first := rowWith(t, s, "Short paragraph 1.")
+	end := spaceRow(t, s, first+4)
+	text := s.ScreenText(first, end-first+1)
+	if strings.HasSuffix(text, "\n") || strings.Contains(text, "\n\n") {
+		t.Errorf("rows %d to %d, the last a row of space, copy %q", first, end, text)
+	}
+	if want := 1 + (end-first)/2; strings.Count(text, "\n")+1 != want {
+		t.Errorf("rows %d to %d copy %d lines, want %d: %q", first, end, strings.Count(text, "\n")+1, want, text)
+	}
+	// a screen of nothing but a row of space copies nothing
+	if text := s.ScreenText(end, 1); text != "" {
+		t.Errorf("a row of space alone copies %q", text)
+	}
+}
+
+// The table of contents with space and margin: going to an entry puts its
+// title at the top, as without them (TestGoToEntry runs unspaced), the
+// place is the entry's, and the entry is the current one; a row of space
+// at the top is in the entry of the paragraph below it.
+//
+// Goes red if a row of space is put before a title or before the start of
+// its section (seen red with the space put after a paragraph before any
+// line but an empty one). Where the space goes, a section always begins
+// with its own start and its title, so the rows of space never stand at
+// an entry's edge: no break of the place of a row of space moves an entry
+// or CurrentEntry, and the test pins rather than guards those.
+func TestSpacingContents(t *testing.T) {
+	for _, conf := range []string{"readerParagraphSpace = 1\nreaderMargin = 1\n", "readerParagraphSpace = 2\nreaderMargin = 0\n"} {
+		t.Run(strings.ReplaceAll(conf, "\n", " "), func(t *testing.T) {
+			_, confDir := newTestSession(t)
+			s, _ := spacedSession(t, confDir, chaptersBook(t), conf, 80)
+			entries := s.Contents()
+			if len(entries) < 3 {
+				t.Fatalf("%d entries, want the chapters of chaptersBook", len(entries))
+			}
+			for i, entry := range entries {
+				view := s.GoToEntry(i)
+				row := s.lines[view.Position]
+				if row.Frame.IsRule() || strings.TrimSpace(s.BookLine(view.Position)) != entry.Title {
+					t.Errorf("entry %d %q: the top row is %+v %q", i, entry.Title, row, s.BookLine(view.Position))
+				}
+				if s.CurrentEntry() != i {
+					t.Errorf("entry %d %q: CurrentEntry = %d", i, entry.Title, s.CurrentEntry())
+				}
+				if s.place != entry.place {
+					t.Errorf("entry %d %q: the place is %+v, want %+v", i, entry.Title, s.place, entry.place)
+				}
+				// the empty rows above the title, the start of its section
+				// among them, are the book's, not rows of space
+				for p := view.Position - 1; p >= 0 && s.lines[p].Text == ""; p-- {
+					if f := s.lines[p].Frame; f == fbutils.Space || f == fbutils.FrameSpace {
+						t.Errorf("entry %d %q: a row of space, row %d, above the title", i, entry.Title, p)
+					}
+				}
+			}
+
+			// the first row of space after the title of entry 1: the
+			// paragraph below it is that entry's
+			s.GoToEntry(1)
+			space := spaceRow(t, s, s.position)
+			s.ReaderMoved(space, len(s.lines))
+			if s.CurrentEntry() != 1 {
+				t.Errorf("a row of space at the top, row %d, is in entry %d, want 1", space, s.CurrentEntry())
+			}
+		})
+	}
+}
