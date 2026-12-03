@@ -101,6 +101,20 @@ type settingsView struct {
 	notice pathNotice
 }
 
+// settingEditable tells whether the screen can change s.
+func settingEditable(s cf.Setting) bool {
+	return !s.Expressive && (s.Kind != cf.KindNames || topLineEditable(s))
+}
+
+// notChangeableWhere says where a value the screen cannot change was set:
+// with -o for this start, or in the file.
+func notChangeableWhere(s cf.Setting) string {
+	if s.Source == cf.SourceCommandLine {
+		return "set with -o"
+	}
+	return "set in the file"
+}
+
 // topLineEditable tells whether the screen can turn the values of
 // readerTopLine on and off: its value is the plain form with the names in
 // topLineOrder.
@@ -274,8 +288,8 @@ func (v settingsView) shown(rows int) settingsView {
 // in the file in a form the screen cannot show is not changed.
 func (d display) settingStepped(step int) display {
 	s, item := d.settings.selected()
-	if s.Expressive || (s.Kind == cf.KindNames && item.name == "") {
-		d.settings.notice = pathNotice{before: s.Name + " is set in the file in a form this screen cannot change"}
+	if !settingEditable(s) {
+		d.settings.notice = pathNotice{before: s.Name + " is " + notChangeableWhere(s) + " in a form this screen cannot change"}
 		return d
 	}
 
@@ -465,9 +479,9 @@ func (d display) saveFailed(err error) display {
 		d = d.configured(conf)
 	}
 
-	// A refusal before anything is written, as a line put in a form the
-	// list cannot show meanwhile, leaves the file as it is too, and the
-	// changes are kept just the same.
+	// A refusal before anything is written - a line put meanwhile in a form
+	// the list cannot show - leaves the file as it is too; the changes are
+	// kept for this run where the running program could take them.
 	d.settings.notice = pathNotice{before: err.Error() + "; the file is not changed"}
 	if keepErr == nil {
 		d.settings.notice.before += "; the changes are kept for this run"

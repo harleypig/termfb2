@@ -322,30 +322,47 @@ func TestSettingsKindsAtTheirBounds(t *testing.T) {
 	})
 }
 
-// A setting in a form the screen cannot show is listed as set in the file
-// and is not changed; so is a line at the top in another order.
+// A setting in a form the screen cannot show is listed as set where it was
+// set, in the file or with -o, and is not changed; so is a line at the top
+// in another order.
 //
-// Goes red if such a setting can be changed from the screen, or its row
-// does not say that it is set in the file.
+// Goes red if such a setting can be changed from the screen, or its row,
+// the notice or the help does not say where it was set.
 func TestSettingsExpressiveNotChangeable(t *testing.T) {
-	s := openBook(t, bookOptions{conf: "textColor = bold white\nreaderTopLine = title percent\n"})
-	s.press("s")
-	for _, name := range []string{"textColor", "readerTopLine"} {
-		s.selectSetting(name, "")
-		before := s.setting(name).Value
-		s.press("Right", "Enter", "Left")
-		if got := s.setting(name).Value; got != before || len(s.display.settings.changes) > 0 {
-			t.Errorf("%s changed to %q", name, got)
-		}
-		if !strings.Contains(strings.Join(s.screen(), " "), name+" is set in the file in a form this screen cannot change") {
-			t.Errorf("the screen does not say why %s did not change", name)
-		}
-		if !strings.Contains(s.settingLine(name), "set in the file") {
-			t.Errorf("row %q does not say set in the file", s.settingLine(name))
-		}
-	}
-	if !strings.Contains(strings.Join(s.screen(), "\n"), "cannot change") {
-		t.Error("the screen does not say why nothing changed")
+	for _, c := range []struct {
+		name, conf, option, where, help string
+	}{
+		{"textColor", "textColor = bold white\n", "", "set in the file", "Set in the file as bold white"},
+		{"readerTopLine", "readerTopLine = title percent\n", "", "set in the file", "Set in the file as title percent"},
+		{"textColor", "", "textColor=bold red", "set with -o", "Set with -o as bold red"},
+		{"readerTopLine", "", "readerTopLine=title percent", "set with -o", "Set with -o as title percent"},
+	} {
+		t.Run(c.name+" "+c.where, func(t *testing.T) {
+			s := openBook(t, bookOptions{conf: c.conf, cols: 80, rows: 40})
+			if c.option != "" {
+				if err := s.conf.SetOption(c.option); err != nil {
+					t.Fatal(err)
+				}
+				s.display = s.display.configured(s.conf)
+			}
+			s.press("s")
+			s.selectSetting(c.name, "")
+			before := s.setting(c.name).Value
+			s.press("Right", "Enter", "Left")
+			if got := s.setting(c.name).Value; got != before || len(s.display.settings.changes) > 0 {
+				t.Errorf("%s changed to %q", c.name, got)
+			}
+			screen := strings.Join(s.screen(), " ")
+			if !strings.Contains(screen, c.name+" is "+c.where+" in a form this screen cannot change") {
+				t.Errorf("the screen does not say why %s did not change:\n%s", c.name, strings.Join(s.screen(), "\n"))
+			}
+			if !strings.Contains(s.settingLine(c.name), c.where) {
+				t.Errorf("row %q does not say %s", s.settingLine(c.name), c.where)
+			}
+			if !strings.Contains(screen, c.help+"; change it there.") {
+				t.Errorf("the help does not say %q:\n%s", c.help, strings.Join(s.screen(), "\n"))
+			}
+		})
 	}
 }
 

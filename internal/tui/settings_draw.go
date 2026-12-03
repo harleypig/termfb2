@@ -108,12 +108,16 @@ func (d display) settingsWindow() (y, height int) {
 // settingsHelp returns the rows below the list: what went wrong, and what
 // the selected setting does, in rows of width characters.
 func (d display) settingsHelp(width int) []string {
-	s, item := d.settings.selected()
+	s, _ := d.settings.selected()
 	text := []string{strings.ReplaceAll(s.Help, "\n", " ")}
 
 	switch {
-	case s.Expressive || (s.Kind == cf.KindNames && item.name == ""):
-		text = append(text, "Set in the file as "+s.Value+"; change it there.")
+	case !settingEditable(s):
+		where := "Set in the file as "
+		if s.Source == cf.SourceCommandLine {
+			where = "Set with -o as "
+		}
+		text = append(text, where+s.Value+"; change it there.")
 	case s.Kind == cf.KindNames:
 		text = append(text, "Each value on or off; the line shows them in this order.")
 	case s.Kind == cf.KindNumber:
@@ -156,8 +160,8 @@ func settingSource(s cf.Setting, changed bool) string {
 	switch {
 	// A line at the top in another order than the screen's is plain to the
 	// reader, but the screen leaves it alone as it does a pattern.
-	case s.Expressive, s.Kind == cf.KindNames && !topLineEditable(s):
-		return "set in the file"
+	case !settingEditable(s):
+		return notChangeableWhere(s)
 	case changed && s.NextStart:
 		return "changed here, for the next start"
 	case changed:
