@@ -136,6 +136,8 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 
 	// a stylesheet is read once however many documents link to it
 	sheets := map[*zip.File]*styleSheet{}
+	// and what matching them costs is bounded for the whole book
+	var styleWork int
 	var lines []fb2text.Line
 	var total int64
 	for _, doc := range docs {
@@ -161,7 +163,7 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 		}
 		var finder *boxFinder
 		if boxes {
-			finder = &boxFinder{styles: a.styleSheets(path.Dir(normalName(doc.Name)), sheets)}
+			finder = &boxFinder{styles: a.styleSheets(path.Dir(normalName(doc.Name)), sheets), work: &styleWork}
 		}
 		if text := convertDocument(decode(data), wanted, finder); len(text.lines) > 0 {
 			lines = append(lines, fb2text.Line{Kind: fb2text.SectionStart})

@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"math/bits"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,15 +70,26 @@ type styleSheet struct {
 	rules []styleRule
 }
 
+// maxStyleWork bounds the work of matching the rules of the stylesheets to
+// the blocks of one book, counted in comparisons (*work). A stylesheet is
+// content from anywhere: one of as many rules as fit in maxStyleSize, each
+// matching every paragraph, costs about 1.5 ms a paragraph, minutes for a
+// large document. An ordinary stylesheet costs a few hundred a block, so a
+// book of a few hundred thousand blocks stays well inside it. Past it the
+// stylesheets are not read any more and only noteClasses make a box.
+const maxStyleWork = 1 << 28
+
 // matches tells whether the rule applies to an element of this name with
-// these classes.
-func (r *styleRule) matches(name string, classes []string) bool {
+// these classes, and adds the comparisons that took to *work.
+func (r *styleRule) matches(name string, classes []string, work *int) bool {
+	*work++
 	if r.element != "" && r.element != name {
 		return false
 	}
 	for _, want := range r.classes {
 		found := false
 		for _, c := range classes {
+			*work++
 			if c == want {
 				found = true
 				break
@@ -291,9 +303,11 @@ func isBorder(value string) bool {
 // boxFinder tells which blocks of a book's documents are boxes. styles
 // returns the stylesheet a link of the current document names, nil for one
 // that cannot be read; it may be nil itself, and then only the classes of
-// noteClasses make a box.
+// noteClasses make a box. work counts what matching rules has cost the
+// book so far (maxStyleWork); nil, it is not counted.
 type boxFinder struct {
 	styles func(href string) *styleSheet
+	work   *int
 }
 
 // isBox tells whether an element of this name, with these attributes (as
@@ -305,15 +319,24 @@ func (f *boxFinder) isBox(name string, attrs map[string]string, sheets []*styleS
 	}
 	classes := strings.Fields(attrs["class"])
 
+	work := f.work
+	if work == nil {
+		work = new(int)
+	}
+	if *work > maxStyleWork {
+		sheets = nil
+	}
+
 	// in the order written, which the stable sort keeps at one specificity
 	var matched []*styleRule
 	for _, sheet := range sheets {
 		for i := range sheet.rules {
-			if r := &sheet.rules[i]; r.matches(name, classes) {
+			if r := &sheet.rules[i]; r.matches(name, classes, work) {
 				matched = append(matched, r)
 			}
 		}
 	}
+	*work += len(matched) * bits.Len(uint(len(matched)))
 	sort.SliceStable(matched, func(i, j int) bool { return matched[i].specificity < matched[j].specificity })
 
 	var sides [4]side
