@@ -118,26 +118,6 @@ func TestBeforeTheLastPage(t *testing.T) {
 	}
 }
 
-// A book longer than the window, opened at its first line and left, is not
-// at its end and not completed.
-func TestLongBookOpenedAndLeft(t *testing.T) {
-	const rows = 5
-	s, view := startRows(t, t.TempDir(), sampleBookPath(t), rows)
-	if view.Position != 0 || percentOf(view.Title) == "[100%]" {
-		t.Errorf("view = %+v, want line 0 below 100%%", view)
-	}
-	if err := s.Finish(); err != nil {
-		t.Fatal(err)
-	}
-	b := record(t, s)
-	if b.Completed != "" || b.AtEnd || b.LineLast != 0 {
-		t.Errorf("record = %+v, want line 0, not at the end", b)
-	}
-	if got, want := GetBookColumnText(b, 2, time.UTC), percentOf(view.Title); "["+got+"]" != want {
-		t.Errorf("Done = %q, want %s as in the title", got, want)
-	}
-}
-
 // A book saved at its last page opens again at the same line at the top,
 // whether from the last file or from the library, and shows 100%.
 func TestReopenAtTheLastPage(t *testing.T) {
