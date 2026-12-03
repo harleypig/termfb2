@@ -186,9 +186,11 @@ func TestPlaceNoticeCarriesNoControlCharacter(t *testing.T) {
 // first key, paste or mouse event, whatever that is, and not again after
 // it. A resize is no key.
 //
-// Goes red if the place notice outranks the entry line or a search notice,
-// comes back once the first key has been pressed, is taken down by a
-// resize, or if a resize closes the entry line.
+// Goes red if the place notice comes back once the first key has been
+// pressed, is taken down by a resize, or if a resize closes the entry line.
+// The order of the two in drawKeyHint is not seen here, since the first key
+// takes the place notice down before the line is drawn: TestKeyHintOrder
+// pins it.
 func TestPlaceNoticeAndSearch(t *testing.T) {
 	t.Run("slash first shows the entry line", func(t *testing.T) {
 		s := guessedBook(t, true)
