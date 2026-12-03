@@ -49,7 +49,8 @@
 //
 //   - Every spine document that has any text starts a section
 //     (fb2text.SectionStart). A document without text, such as a cover page
-//     that only shows a picture, leaves nothing at all.
+//     that only shows a picture, leaves no line; its picture goes on to the
+//     next line of the book (Pictures, below).
 //   - h1 to h6 are title lines (fb2text.Title). A heading that is not at
 //     the beginning of its document starts a section of its own first, so
 //     that chapters that share a file are set apart like chapters in files
@@ -84,7 +85,8 @@
 //   - q puts its text in straight quotation marks.
 //   - a, span, sub, sup, code and every other inline or unknown element keep
 //     their text in place.
-//   - head, title, script, style, svg, math, images, audio, video, object,
+//   - img leaves no text (it is a picture, below). head, title, script,
+//     style, svg (but for a picture in it), math, audio, video, object,
 //     iframe, form controls, and anything with the attribute hidden or the
 //     style display:none leave nothing. So do page break markers
 //     (epub:type="pagebreak") and the page-list and landmarks of a
@@ -126,15 +128,32 @@
 //   - Note: a line inside an element with an id whose epub:type has the
 //     word footnote, endnote, rearnote or note, or whose role is
 //     doc-footnote or doc-endnote.
+//   - Pictures: an img, with its src as Ref and its alt and title, and an
+//     image in an svg, with its href (or xlink:href) as Ref, as a cover
+//     page often holds; each with the a it stands in, which lands as a
+//     link does. Its place is that of fb2text.Picture.Place: in the line
+//     after text, else before the next line of the book, also past an
+//     empty line that is dropped and past a document without lines, and
+//     after the last line at the end of the book. A Ref that names a file
+//     of the archive (relative to its document, percent-encoded or not, in
+//     any letter case) is that file's name in the archive, so a picture
+//     carried into another document is still found; one with a scheme
+//     (data:, https:) or naming no file is as the book gives it. A hidden
+//     img, or one in skipped content, is not a picture.
 //
 // What is not handed on, and why:
 //
-//   - Pictures (img, and an image in svg): their src, alt and title are not
-//     read yet, and a document that holds only a picture (a cover) leaves
-//     nothing. Not a decision: the work was handed on from #195.
-//   - A link with no text of its own that stands where no line has text yet
-//     (a link around a picture alone in a block): it has no place in a
-//     line. A link without text inside a line is handed on.
+//   - A picture's bytes: no text the parser can name, and found in the
+//     archive by its Ref. A picture in a book with no line at all is lost
+//     with the book's text.
+//   - The rest of an svg (its drawing, its title, the text it draws, also
+//     in an svg that holds no picture), srcset and the sources of a picture
+//     element, and a picture shown by object, embed or CSS: one reference
+//     per picture is what a caller can use; the rest is drawing or styling.
+//   - A link with no text of its own and no picture in it that stands where
+//     no line has text yet: it has no place in a line. A link around a
+//     picture is carried by the picture, and a link without text inside a
+//     line is handed on.
 //   - A mark inside 16 open marks of which one is of its own kind, and a
 //     link inside 16 open links: its text stays, the mark or link is not
 //     handed on. A mark of a kind not open yet is handed on at any depth,
@@ -148,7 +167,9 @@
 //     border: #190's.
 //   - var, dfn, abbr and its title, big, bdi, bdo, font, ruby as such, lang
 //     and dir: no caller asks for them yet; each is a kind of mark or a
-//     field to add the way the others were.
+//     field to add the way the others were. Of a ruby, the text of rt stays
+//     in the line after the text it stands over, and rp (the brackets a
+//     reader that shows no ruby puts around it) is left out.
 //   - The heading level of a title line (kept for the table of contents
 //     only), and that an empty line was an hr.
 //   - A list item's marker, the " | " between table cells and the quotation
@@ -157,11 +178,13 @@
 //     place and fingerprint in such a line, so it waits for an issue that
 //     moves the places with it.
 //   - What skipTags and hidden elements hold (script, math, audio, video,
-//     object, iframe, form controls, page break markers, a navigation
-//     document's page list and landmarks): no text the parser can name, or
-//     text the book itself does not show. A page break marker is the page
-//     number of a print edition; carrying it would be a field on every line
-//     for a number no caller asks for.
+//     object, iframe, canvas, map, template, noscript, noembed, noframes,
+//     form controls, page break markers, a navigation document's page list
+//     and landmarks): no text the parser can name, or text the book itself
+//     does not show. A page break marker is the page number of a print
+//     edition; carrying it would be a field on every line for a number no
+//     caller asks for: a string is 16 bytes a line, 1.6 MB of the 102,003
+//     lines of the large book BenchmarkParseLargeBook reads.
 //   - Documents outside the reading order, and linear="no" ones while
 //     linear ones exist.
 //
@@ -210,8 +233,8 @@
 //
 // # Not supported
 //
-// Images, style sheets (other than display:none in a style attribute),
-// fonts, tables as tables, ruby annotations as such, footnotes as pop-ups,
-// the table of contents as navigation, fixed-layout books, and books with
-// DRM.
+// Showing pictures, style sheets (other than display:none in a style
+// attribute), fonts, tables as tables, ruby annotations as such, footnotes
+// as pop-ups, the table of contents as navigation, fixed-layout books, and
+// books with DRM.
 package epub
