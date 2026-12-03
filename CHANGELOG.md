@@ -27,6 +27,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Settings screen: where another running reader has saved the settings file since this one started, a setting still shows the value this reader runs with, and says what the file now says (`the file now says red`) in place of `from the file`; before, it said `from the file` for a value the file no longer had
 - [*] Settings screen: the notice of a save that went wrong says the changes are kept for this run only where they are, and that the file is not changed only where it is not
 - [*] Settings screen: a path too long for a row of the screen's notice is cut to the room after the words before it, so the notice of a file that cannot be saved takes a row less; the help, the settings screen and its question wrap text by the cells of the terminal, so a row of two-cell characters is no longer wider than the screen
+- [*] Reader: the empty line of `?` reads "the help is F1 - search backward", and only "the help is F1" where the whole does not fit, so that the narrowest terminal still names F1
 
 ## 0.9.0 (2026-12-02)
 
