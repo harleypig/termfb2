@@ -34,6 +34,7 @@ var topLineValues = []struct{ name, plain string }{
 	{"pages", "[%{pages}]"},
 	{"author", "%{author}"},
 	{"title", "%{title}"},
+	{"chapter", "%{chapter}"},
 }
 
 // authorTitle is how the plain form shows an author directly followed by

@@ -182,7 +182,7 @@ func (s *Session) view() BookView {
 	view := BookView{
 		Lines:     s.length,
 		Position:  s.position,
-		Title:     ReaderTopLine(s.conf.TopLine, s.position, s.length, s.shownRows(), s.book.Info),
+		Title:     s.topLine(s.position, s.length),
 		Pages:     max(s.pages, 1),
 		PageWidth: s.width,
 	}
@@ -236,7 +236,7 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 		}
 	}
 
-	return ReaderTopLine(s.conf.TopLine, topLine, totalLines, s.shownRows(), s.book.Info)
+	return s.topLine(topLine, totalLines)
 }
 
 // ReaderResized tells the session that the text of the reader is width

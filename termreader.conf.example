@@ -65,10 +65,12 @@
 #readerMaxWidth = 80
 
 ## what the line at the top of the reader shows: a list of percent, lines,
-## pages, author and title in the order you want them, separated by spaces
-## or commas. The default is: percent lines author title
+## pages, author, title and chapter in the order you want them, separated
+## by spaces or commas. The default is: percent lines author title
 ## and shows [35%] [56/160] J.Doe - The Golden Sample. pages is the screen
-## you are on out of all screens at this size, [5/12]
+## you are on out of all screens at this size, [5/12]; chapter is the title
+## of the entry of the book's table of contents you are in, empty for a
+## book without one
 ##
 ## For more, write a pattern as the status line of vim is written: %{title}
 ## is a value, %% a percent sign, and %( %) a group that is left out when
