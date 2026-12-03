@@ -25,17 +25,46 @@ repos:
         args: [--assume-in-merge]
       - id: check-added-large-files
       - id: check-yaml
+      # Changes reach master through a pull request. It refuses on master
+      # whatever the files, so CI's pre-commit job, which runs on pushes to
+      # master, skips it (SKIP in ci.yml).
+      - id: no-commit-to-branch
+        args: [--branch, master]
+
+  # Secrets (keys, tokens, passwords) in the files of the commit; in CI, in
+  # every tracked file. Not the history. The hook's own entry scans only
+  # the staged diff, which is empty under --all-files, so this one copies
+  # the files it is handed into a directory of its own and scans that.
+  # pipefail: without it the copy's status is the extracting tar's, so a
+  # handed file tar cannot read is left out and the scan passes.
+  # gitleaks is built with Go on first use. To turn it off, delete this
+  # entry.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        entry: >-
+          bash -c 'set -o pipefail;
+          scan=$(mktemp -d) || exit 1;
+          trap "rm -rf -- \"$scan\"" EXIT;
+          tar -cf - -- "$@" | tar -xf - -C "$scan" || exit 1;
+          cd "$scan" && gitleaks dir --redact --no-banner --verbose .' --
+        pass_filenames: true
 
   # The Go toolchain on the machine, as CI's setup-go provides it there.
   - repo: local
     hooks:
       # CI: Test / Format. CI's gofmt -l . on the files git tracks only, so
       # an untracked Go file cannot refuse a commit that CI would pass.
+      # pipefail and the || exit: gofmt failing (a file it cannot parse)
+      # prints nothing on stdout, which would otherwise read as "all
+      # formatted".
       - id: gofmt
         name: gofmt
         language: system
         entry: >-
-          bash -c 'unformatted=$(git ls-files -z -- "*.go" | xargs -0 -r gofmt -l);
+          bash -c 'set -o pipefail;
+          unformatted=$(git ls-files -z -- "*.go" | xargs -0 -r gofmt -l) || exit 1;
           if [ -n "$unformatted" ]; then
           echo "These files need gofmt:"; echo "$unformatted"; exit 1;
           fi'

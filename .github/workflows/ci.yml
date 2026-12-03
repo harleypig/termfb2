@@ -33,7 +33,9 @@ jobs:
 
       - name: Format
         run: |
-          unformatted=$(gofmt -l .)
+          # gofmt failing (a file it cannot parse) prints nothing on stdout;
+          # the || exit fails the step on it without relying on bash -e.
+          unformatted=$(gofmt -l .) || exit 1
           if [ -n "$unformatted" ]; then
             echo "These files need gofmt:"
             echo "$unformatted"
@@ -140,5 +142,9 @@ jobs:
         with:
           go-version: stable
 
+      # no-commit-to-branch refuses on master, where this job runs after a
+      # merge; on a pull request it would pass without checking anything.
       - name: pre-commit run --all-files
+        env:
+          SKIP: no-commit-to-branch
         run: pipx run --spec pre-commit==4.6.2 pre-commit run --all-files --show-diff-on-failure
