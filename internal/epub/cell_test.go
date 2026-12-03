@@ -2,6 +2,8 @@ package epub
 
 import (
 	"testing"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A block in a table cell after one with text begins its line with the
@@ -12,7 +14,7 @@ import (
 // if an offset at the start of the line leaves it out (the links to b
 // would land at 0, on "|").
 func TestCellSeparatorBeforeABlock(t *testing.T) {
-	data := bookOf(t, `<table><tr><td>A</td><td><p id="b">B. <span id="c">C</span></p></td><td><p><a href="#b">D</a></p></td></tr></table>`+
+	data := testsupport.Bodies(t, plainMetadata, `<table><tr><td>A</td><td><p id="b">B. <span id="c">C</span></p></td><td><p><a href="#b">D</a></p></td></tr></table>`+
 		`<p><a href="#b">to b</a> <a href="#c">to c</a></p>`)
 	const want = "section\nparagraph |A|\nparagraph || B. C|\nparagraph || D|\nparagraph |to b to c|"
 	if got := boxLines(t, data); got != want {

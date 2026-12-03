@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/harleypig/termreader/internal/fb2text"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A book whose own text looks like the marks the lines once carried inside
@@ -13,7 +15,7 @@ import (
 // the mark stood for, and after emphasised text everything up to a "}}" was
 // lost, a single "}" right behind it as well.
 func TestBracketsInText(t *testing.T) {
-	_, lines := mustParse(t, bookOf(t, `<h1>{{title}}Templates: {{name}}</h1>
+	_, lines := mustParse(t, testsupport.Bodies(t, plainMetadata, `<h1>{{title}}Templates: {{name}}</h1>
 <div class="epigraph"><p>{{epi}}An epigraph, {{x}}</p><p class="attribution">{{epiauth}}Its author</p></div>
 <p>Hello, {{name}}, and {{emon}}this{{emoff}} too.</p>
 <p>{{title}}Not a title</p>
