@@ -43,7 +43,7 @@ func TestLinksLandOnTheirCharacter(t *testing.T) {
 	if got, want := lines[3].Text, "漢字 e"+acute+" jump x 字y up two no gone z"; got != want {
 		t.Fatalf("text %q, want %q\n%v", got, want, lines)
 	}
-	want := "jump>#here@3:11 up>one.xhtml#top@1:0 two>#two@3:14 no>#none@3:0 gone>three.xhtml"
+	want := "jump>#here@3:11 up>one.xhtml#top@1:0 two>#two@3:14 no>#none@3:0? gone>three.xhtml"
 	if got := epubLinks(lines[3]); got != want {
 		t.Errorf("links\n%s\nwant\n%s", got, want)
 	}
@@ -141,10 +141,31 @@ func TestDeepMarksAndLinksBounded(t *testing.T) {
 		}
 	}
 	// a mark the bound leaves out is still emphasis, and still text
-	lines = convertHTML([]byte("<p>" + strings.Repeat("<u>", maxOpen) + "a <b>deep</b> z" + strings.Repeat("</u>", maxOpen) + "</p>"))
+	lines = convertHTML([]byte("<p>" + strings.Repeat("<b>", maxOpen) + "a <b>deep</b> z" + strings.Repeat("</b>", maxOpen) + "</p>"))
 	if len(lines) != 1 || lines[0].Text != "a deep z" || len(lines[0].Marks) != maxOpen ||
-		lines[0].Marks[0].Kind != fb2text.Underlined || lines[0].String() != `paragraph |a deep z| [2:6 "deep"]` {
+		lines[0].String() != `paragraph |a deep z| [0:8 "a deep z"]` {
 		t.Errorf("lines %v, marks %v", lines, lines[0].Marks)
+	}
+	// past the bound a mark of a kind not open is handed on, so no kind on
+	// the text is lost, and the marks open stay under the bound and the
+	// kinds: n marks of every kind in turn around n line breaks
+	kinds := []string{"em", "i", "strong", "b", "u", "s", "del", "ins", "code", "sub", "sup", "cite", "small", "mark"}
+	var open, shut strings.Builder
+	for i := range n {
+		k := kinds[i%len(kinds)]
+		open.WriteString("<" + k + ">")
+		shut.WriteString("</" + kinds[(n-1-i)%len(kinds)] + ">")
+	}
+	lines = convertHTML([]byte("<div>" + open.String() + strings.Repeat("l<br/>", n) + shut.String() + "</div>"))
+	for i, l := range lines {
+		if len(l.Marks) > maxOpen+len(kinds) {
+			t.Fatalf("line %d: %d marks, more than %d", i, len(l.Marks), maxOpen+len(kinds))
+		}
+	}
+	lines = convertHTML([]byte("<p>" + strings.Repeat("<u>", maxOpen) + "a <b>deep</b> z" + strings.Repeat("</u>", maxOpen) + "</p>"))
+	if len(lines) != 1 || len(lines[0].Marks) != maxOpen+1 || lines[0].Marks[maxOpen].Kind != fb2text.Bold ||
+		epubMarks(lines[0])[len(epubMarks(lines[0]))-len("bold:deep"):] != "bold:deep" {
+		t.Errorf("a bold part inside %d underlines: marks %v", maxOpen, lines[0].Marks)
 	}
 }
 

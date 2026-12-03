@@ -61,10 +61,21 @@ var markTags = map[string]fb2text.MarkKind{
 }
 
 // maxOpen is how many marks, and how many links, may be open at once and
-// handed on; one nested deeper keeps its text and is not handed on. No book
-// meant to be read nests so deep; a hostile one nesting thousands deep over
-// thousands of line breaks took a gigabyte without the bound (#195).
+// handed on; a link nested deeper, or a mark nested deeper inside a mark of
+// its own kind, keeps its text and is not handed on. No book meant to be
+// read nests so deep; a hostile one nesting thousands deep over thousands
+// of line breaks took a gigabyte without the bound (#195).
 const maxOpen = 16
+
+// markOpen tells whether a mark of the kind is open.
+func (c *converter) markOpen(kind fb2text.MarkKind) bool {
+	for _, m := range c.openMarks {
+		if m.kind == kind {
+			return true
+		}
+	}
+	return false
+}
 
 // openMark is a mark whose element is open: its kind, and its index in the
 // marks of the line, -1 until the line has a character of it.
@@ -498,9 +509,12 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		return
 	case markTags[name] != 0:
 		// A mark open over a line break is noted again in every line, so
-		// marks nested without bound would cost depth times lines; past
-		// maxOpen the mark is not handed on (see the package documentation).
-		if len(c.openMarks) < maxOpen {
+		// marks nested without bound would cost depth times lines. Past
+		// maxOpen a mark is handed on only if no mark of its kind is open,
+		// so every kind on the text reaches the caller and no more than
+		// maxOpen plus the kinds are ever open (see the package
+		// documentation).
+		if len(c.openMarks) < maxOpen || !c.markOpen(markTags[name]) {
 			flags |= fMark
 			c.openMarks = append(c.openMarks, openMark{kind: markTags[name], at: -1})
 		}

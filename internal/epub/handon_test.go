@@ -87,6 +87,9 @@ func epubLinks(l fb2text.Line) string {
 		if k.Lands {
 			s += fmt.Sprintf("@%d:%d", k.Target.Line, k.Target.Offset)
 		}
+		if k.Fallback {
+			s += "?"
+		}
 		out = append(out, s)
 	}
 	return strings.Join(out, " ")
@@ -109,7 +112,7 @@ func TestLinksCarryTheirAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "1>two.xhtml#n1!@5:0 the site>https://example.org later>#later@2:5 two>two.xhtml@4:0 gone>missing.xhtml#x here>#nowhere!@1:0"
+	want := "1>two.xhtml#n1!@5:0 the site>https://example.org later>#later@2:5 two>two.xhtml@4:0 gone>missing.xhtml#x here>#nowhere!@1:0?"
 	if got := epubLinks(lines[1]); got != want {
 		t.Errorf("links\n%s\nwant\n%s\n(lines %v)", got, want, lines)
 	}

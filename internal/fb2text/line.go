@@ -186,8 +186,12 @@ type Link struct {
 	// or to an id that is in no element, does not land; one to a document
 	// of an EPUB without a fragment, or with one that is in no element of
 	// it, lands on the document's first line.
-	Lands  bool
-	Target Place
+	Lands bool
+	// Fallback tells that the link lands on the first line of an EPUB
+	// document because its fragment is in no element of it: a broken
+	// fragment, which a caller may follow or report.
+	Fallback bool
+	Target   Place
 }
 
 // MarkKind is what a mark on a part of a line says about it, as the book

@@ -180,6 +180,8 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 		if at, ok := toc.find(l.file, l.fragment); ok {
 			link := &lines[l.line].Links[l.link]
 			link.Lands, link.Target = true, fb2text.Place{Line: at.line, Offset: at.offset}
+			_, found := toc.ids[l.file][l.fragment]
+			link.Fallback = l.fragment != "" && !found
 		}
 	}
 	return info, lines, firstErr
