@@ -86,3 +86,9 @@
 ## expression of Go's regexp package, which has no backreferences and runs
 ## in time linear in the text (see the README)
 #readerSearch = regexp
+
+## whether an author's note of an EPUB book is shown in a box: 1 (the
+## default) - a block the book's stylesheet gives a border on all four
+## sides, or one marked as an author's note by the tool that made the
+## book, is framed; 0 - the text runs on as it is, without boxes
+#readerBoxes = 0

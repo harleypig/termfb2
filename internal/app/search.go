@@ -135,10 +135,15 @@ func (s *Session) runSearch(backward bool, top int) SearchResult {
 	var line, start int
 	var outcome SearchOutcome
 	if backward {
-		line, start, outcome = s.findBackward(s.lastMatch(), s.rowPlace(top).Paragraph, s.lines[min(max(top, 0), len(s.lines)-1)].Offset)
+		from, offset := s.rowPlace(top).Paragraph, s.lines[min(max(top, 0), len(s.lines)-1)].Offset
+		if top >= 0 && top < len(s.lines) && belowBox(s.lines[top].Frame) {
+			// the last row of the box is above the screen: its text counts
+			from, offset = s.placeAfterBox(top)
+		}
+		line, start, outcome = s.findBackward(s.lastMatch(), from, offset)
 	} else {
 		from, offset := len(s.book.parsed), 0
-		if next := top + 1; next >= 0 && next < len(s.lines) {
+		if next := s.pastBoxEnd(top + 1); next >= 0 && next < len(s.lines) {
 			from, offset = s.lines[next].Line, s.lines[next].Offset
 		}
 		line, start, outcome = s.findForward(s.lastMatch(), from, offset)
