@@ -381,7 +381,14 @@ func TestSettingsScreenCannotSave(t *testing.T) {
 	waitReaderRows(s, "the justified text behind the settings", justified, 0)
 	settingsScreenAnswer(s, 0)
 
-	for _, want := range []string{"cannot save the settings to " + confPath + ": ", accessDenied, "the changes are kept for this run"} {
+	// The path, with the colon after it, keeps one row of the 78 inside the
+	// frame, cut at its start where it is longer, as a temporary directory
+	// on Windows is.
+	pathRow := []rune(confPath + ":")
+	if len(pathRow) > 78 {
+		pathRow = append([]rune("..."), pathRow[len(pathRow)-75:]...)
+	}
+	for _, want := range []string{"cannot save the settings to " + string(pathRow), accessDenied, "the changes are kept for this run"} {
 		s.waitFor(fmt.Sprintf("%q on the settings screen", want), func(screen []string) bool {
 			return strings.Contains(withoutSpace(strings.Join(textOf(screen), "")), withoutSpace(want))
 		})
