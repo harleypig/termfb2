@@ -29,6 +29,9 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] `termreader -add FILE|DIR...` adds books, and every book below a directory, to the library without opening them. A book already in the library under its file name is left as it is and not read, a file below a directory that is no book is passed over, and one line at the end says how many books were added, were in the library already and could not be read
 - [+] Setting `readerTopLine = <what>` (or `-o readerTopLine=…`) chooses what the line at the top of the reader shows: a plain list of `percent`, `lines`, `pages`, `author` and `title` in any order, separated by spaces or commas (`readerTopLine = pages title`), or a pattern written like vim's status line (`%{title}` is a value, `%%` a percent sign, and `%(` … `%)` a group that is left out when its values are empty). Without the setting the line is as before. A name it does not know, or a `%{` or `%(` that is not closed, is reported with the character it is at and changes nothing
 - [+] Reader: a page counter for the top line, `pages`: the screen you are on out of all screens at this size, where a screen is one press of a page key; it reaches its last screen when the percent reaches 100
+- [*] A book whose file was made again with more text (a web serial with a new chapter) opens where it was left, not in the new chapter; also when a paragraph was added or removed before that place (#173)
+- [*] The library no longer shows 100% for a book whose file has changed since it was read to its end; it shows how far its place is, and does not sort it as finished, until it is opened again (#173)
+- [*] A place saved by v0.8.0 or earlier in a book whose file has changed opens at the same line, not by proportion, and the bottom line says the place is a guess (#173)
 
 ## 0.8.0 (2026-12-02)
 
