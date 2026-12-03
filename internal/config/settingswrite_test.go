@@ -9,7 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/harleypig/termreader"
 	"github.com/harleypig/termreader/internal/common"
@@ -519,4 +521,127 @@ func TestSaveSettingsTwoWritersAtOnce(t *testing.T) {
 			t.Fatalf("%d files in the directory, want the settings alone", len(entries))
 		}
 	}
+}
+
+// A rename refused with one of renameInUse, as Windows refuses one while
+// another save has the file open, is tried again for renameRetryFor; any
+// other error is not, and on a system other than Windows no error is.
+//
+// Goes red if a save fails on a refusal that ends within the bound, if a
+// refusal that lasts past it is not told as before with nothing left beside
+// the file and the file unchanged, or if another error, or any error on a
+// system other than Windows, is tried again.
+func TestSaveSettingsRenameRefusedWhileInUse(t *testing.T) {
+	inUse := errors.New("in use by another process")
+	// refuse makes renameFile refuse with refusal its first refusals times
+	// and then rename; it returns the count of calls.
+	refuse := func(t *testing.T, refusals int, refusal error) *int {
+		calls := 0
+		saved := renameFile
+		renameFile = func(from, to string) error {
+			calls++
+			if calls <= refusals {
+				return &os.LinkError{Op: "rename", Old: from, New: to, Err: refusal}
+			}
+			return os.Rename(from, to)
+		}
+		t.Cleanup(func() { renameFile = saved })
+		return &calls
+	}
+	inUseIs := func(t *testing.T, errs ...error) {
+		saved := renameInUse
+		renameInUse = errs
+		t.Cleanup(func() { renameInUse = saved })
+	}
+	savesTwo := func(t *testing.T, conf *Config, dir string) {
+		t.Helper()
+		if _, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}}); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(got) != "readerPages = two\n" {
+			t.Errorf("file %q after the save", got)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+			t.Errorf("%d files in the directory, want the settings alone", len(entries))
+		}
+	}
+
+	t.Run("refused a few times, then free", func(t *testing.T) {
+		dir := t.TempDir()
+		writeConfig(t, dir, "readerPages = one\n")
+		inUseIs(t, inUse)
+		calls := refuse(t, 3, inUse)
+		savesTwo(t, mustInitConfigIn(t, dir), dir)
+		if *calls != 4 {
+			t.Errorf("%d renames, want 4", *calls)
+		}
+	})
+
+	t.Run("refused for longer than the bound", func(t *testing.T) {
+		dir := t.TempDir()
+		writeConfig(t, dir, "readerPages = one\n")
+		inUseIs(t, inUse)
+		saved := renameRetryFor
+		renameRetryFor = 30 * time.Millisecond
+		t.Cleanup(func() { renameRetryFor = saved })
+		calls := refuse(t, 1<<30, inUse)
+
+		start := time.Now()
+		assertSaveFails(t, mustInitConfigIn(t, dir), dir)
+		// The waits double, so the tries take about half the bound or more;
+		// a quarter keeps the check off that edge.
+		if *calls < 2 || time.Since(start) < renameRetryFor/4 {
+			t.Errorf("%d renames in %v, want more than one for about %v", *calls, time.Since(start), renameRetryFor)
+		}
+		_, _, err := mustInitConfigIn(t, dir).SaveSettings([]Change{{"readerPages", "two"}})
+		if !errors.Is(err, inUse) || !strings.HasSuffix(err.Error(), inUse.Error()+"; the file is not changed") {
+			t.Errorf("err = %v, want the refusal and that the file is not changed", err)
+		}
+	})
+
+	t.Run("another error", func(t *testing.T) {
+		dir := t.TempDir()
+		writeConfig(t, dir, "readerPages = one\n")
+		inUseIs(t, inUse)
+		calls := refuse(t, 1, fs.ErrPermission)
+		assertSaveFails(t, mustInitConfigIn(t, dir), dir)
+		if *calls != 1 {
+			t.Errorf("%d renames, want 1", *calls)
+		}
+	})
+
+	t.Run("the errors of this system", func(t *testing.T) {
+		dir := t.TempDir()
+		writeConfig(t, dir, "readerPages = one\n")
+		conf := mustInitConfigIn(t, dir)
+		// ERROR_ACCESS_DENIED and ERROR_SHARING_VIOLATION on Windows; EIO
+		// and EPIPE elsewhere, which are not tried again.
+		accessDenied, sharingViolation := syscall.Errno(5), syscall.Errno(32)
+		if runtime.GOOS != "windows" {
+			calls := refuse(t, 1, accessDenied)
+			assertSaveFails(t, conf, dir)
+			if *calls != 1 {
+				t.Errorf("%d renames, want 1", *calls)
+			}
+			return
+		}
+
+		calls := 0
+		saved := renameFile
+		renameFile = func(from, to string) error {
+			calls++
+			switch calls {
+			case 1:
+				return &os.LinkError{Op: "rename", Old: from, New: to, Err: accessDenied}
+			case 2:
+				return &os.LinkError{Op: "rename", Old: from, New: to, Err: sharingViolation}
+			}
+			return os.Rename(from, to)
+		}
+		t.Cleanup(func() { renameFile = saved })
+		savesTwo(t, conf, dir)
+		if calls != 3 {
+			t.Errorf("%d renames, want 3", calls)
+		}
+	})
 }

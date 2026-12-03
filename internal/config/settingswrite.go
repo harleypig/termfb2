@@ -8,7 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -128,6 +130,32 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 // renameFile is os.Rename, a variable so that a test can make it fail.
 var renameFile = os.Rename
 
+// renameRetryFor is how long a rename refused with one of renameInUse is
+// tried again: the 2 seconds the go command waits out the same refusal
+// (cmd/internal/robustio). Another save holds the file for the
+// milliseconds it takes to read and replace it; a refusal that lasts is
+// told after the wait, as a file held open in an editor or one the user
+// may not replace, which Windows refuses with the same error.
+var renameRetryFor = 2 * time.Second
+
+// renameWhenFree is renameFile, tried again for renameRetryFor, at growing
+// intervals, while it is refused with one of renameInUse; the last error
+// is returned.
+func renameWhenFree(from, to string) error {
+	deadline := time.Now().Add(renameRetryFor)
+	wait := time.Millisecond
+	for {
+		err := renameFile(from, to)
+		inUse := slices.ContainsFunc(renameInUse, func(e error) bool { return errors.Is(err, e) })
+		if err == nil || !inUse || time.Now().Add(wait).After(deadline) {
+			return err
+		}
+
+		time.Sleep(wait)
+		wait = min(2*wait, 100*time.Millisecond)
+	}
+}
+
 // replaceFile writes data to a new file beside path, the file a symbolic
 // link path leads to, and moves it onto that file with its permission bits.
 // A file without the owner's right to write is not replaced.
@@ -160,7 +188,7 @@ func replaceFile(path string, data []byte) error {
 		err = closeErr
 	}
 	if err == nil {
-		err = renameFile(tmp.Name(), path)
+		err = renameWhenFree(tmp.Name(), path)
 	}
 
 	if err != nil {
