@@ -56,14 +56,25 @@ func TestKeysOfHalfAPage(t *testing.T) {
 	}
 }
 
+// TestKeyHint and TestKeyViewName go over the program's own list of views
+// (KeyViews), so a view added to it with no hint or name written here goes
+// red, rather than being left out of both tests.
 func TestKeyHint(t *testing.T) {
-	for view, want := range map[KeyView]string{
-		ViewReader:   "F1 help  q quit",
-		ViewLibrary:  "F1 help  Esc back",
-		ViewQuestion: "F1 help  Esc cancel",
-		ViewHelp:     "Esc close",
-		ViewContents: "F1 help  Esc back",
-	} {
+	hints := map[KeyView]string{
+		ViewReader:        "F1 help  q quit",
+		ViewLibrary:       "F1 help  Esc back",
+		ViewQuestion:      "F1 help  Esc cancel",
+		ViewHelp:          "Esc close",
+		ViewContents:      "F1 help  Esc back",
+		ViewSettings:      "F1 help  Esc back",
+		ViewLeaveSettings: "F1 help  Esc back",
+	}
+	for _, view := range KeyViews {
+		want, ok := hints[view]
+		if !ok {
+			t.Errorf("the %s (view %d) has no hint in this test", KeyViewName(view), view)
+			continue
+		}
 		if got := KeyHint(view); got != want {
 			t.Errorf("the hint of the %s is %q, want %q", KeyViewName(view), got, want)
 		}
@@ -74,11 +85,25 @@ func TestKeyHint(t *testing.T) {
 	}
 }
 
+// A view that KeyViewName does not know is named "Reader"; the names of all
+// views being different catches that even where the name below is wrong.
 func TestKeyViewName(t *testing.T) {
-	for view, want := range map[KeyView]string{ViewReader: "Reader", ViewLibrary: "Library", ViewQuestion: "Remove book", ViewHelp: "Help", ViewContents: "Contents"} {
-		if got := KeyViewName(view); got != want {
+	names := map[KeyView]string{
+		ViewReader: "Reader", ViewLibrary: "Library", ViewQuestion: "Remove book", ViewHelp: "Help",
+		ViewContents: "Contents", ViewSettings: "Settings", ViewLeaveSettings: "Settings changed",
+	}
+	seen := map[string]KeyView{}
+	for _, view := range KeyViews {
+		got := KeyViewName(view)
+		if want, ok := names[view]; !ok {
+			t.Errorf("view %d (%q) has no name in this test", view, got)
+		} else if got != want {
 			t.Errorf("KeyViewName(%d) = %q, want %q", view, got, want)
 		}
+		if other, ok := seen[got]; ok {
+			t.Errorf("views %d and %d are both named %q", other, view, got)
+		}
+		seen[got] = view
 	}
 }
 

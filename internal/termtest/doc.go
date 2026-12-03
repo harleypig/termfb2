@@ -60,11 +60,6 @@
 // imported by terminal_windows_test.go only: the program does not depend on
 // them.
 //
-// One more kind of test is skipped, on every system: a test that describes
-// how the program should behave but does not behave today, with a reason
-// that starts with "known bug:" and names the issue (knownBug in
-// platform_helpers_test.go).
-//
 // Most of the tests were written against the display the program was first
 // drawn with, clui on termbox-go, which the display written with Bubble Tea
 // replaced (issue #19); the one that draws now passes them as they were.
@@ -76,9 +71,4 @@
 //
 //   - TERMREADER_BIN: a termreader binary to test. Without it the tests build one
 //     with the Go toolchain.
-//   - TERMREADER_KNOWN_BUGS: if set, the tests that are skipped because of a
-//     known bug run as well, to see whether the bug is still there.
-//
-// scripts/terminal-tests.sh hands the second over to the Linux subsystem
-// when it runs the tests there.
 package termtest
