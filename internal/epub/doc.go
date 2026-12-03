@@ -194,6 +194,14 @@
 //     lines of the large book BenchmarkParseLargeBook reads.
 //   - Documents outside the reading order, and linear="no" ones while
 //     linear ones exist.
+//   - The playOrder of an NCX file's entries: the order of the entries in
+//     the file is the order of the table (ParseBookContents). By the NCX
+//     specification (ANSI/NISO Z39.86-2005, 8.4.3) playOrder is where an
+//     entry's target stands in the reading order, numbered with the page
+//     list's; it says nothing about the table that the target itself does
+//     not, and every entry lands where its src leads. Sorting by it would
+//     take a nested entry away from the entry it is inside where the two
+//     disagree.
 //
 // # Errors
 //
