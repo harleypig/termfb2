@@ -1,0 +1,345 @@
+package epub
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Which blocks of a document are shown in a box (#172): a block that the
+// book's stylesheet gives a border on all four sides, as FBReader frames it,
+// or, where the stylesheet says nothing about its border, a block with a
+// class the common tools give an author's note.
+//
+// Only as much of a stylesheet is read as that needs: rules whose selector
+// is a class or classes, alone or after an element name (".note",
+// "div.note", "div.a.b"), and in them the properties border, border-top,
+// border-right, border-bottom and border-left. Every other selector - an
+// id, a descendant or child, an attribute, a pseudo-class - is passed over,
+// as are at-rules and everything inside them, and declarations marked
+// !important. A style attribute on the element is read as well, the same
+// properties, after every rule.
+//
+// The cascade is followed that far: of the rules that match the element,
+// each side takes the value of the last declaration for it, the rules taken
+// in the order of their specificity (classes count before an element name)
+// and, at one specificity, in the order they are written - the stylesheets
+// in the order the document links them - and the style attribute last. So a
+// later or more specific rule can take a border away again. Inheritance,
+// border-style and border-width, and the other properties are not read.
+
+// noteClasses are the classes the common tools give an author's note, in
+// lower case: WebToEpub's two, on the note and on its text.
+var noteClasses = []string{"webtoepub-author-note", "author-note"}
+
+// boxTags are the elements that can be a box: blocks that hold text, not a
+// table or a part of one, a list or a heading.
+var boxTags = map[string]bool{
+	"address": true, "article": true, "aside": true, "blockquote": true,
+	"center": true, "details": true, "dialog": true, "div": true,
+	"fieldset": true, "figure": true, "footer": true, "header": true,
+	"main": true, "p": true, "section": true,
+}
+
+// maxStyleSize is the largest stylesheet that is read; a larger one is
+// passed over as one that cannot be read.
+const maxStyleSize = 1 << 20
+
+// side is what a stylesheet says about one side of an element's border.
+type side uint8
+
+const (
+	sideUnset side = iota
+	sideBorder
+	sideNone
+)
+
+// styleRule is one selector of a rule and what its declarations say about
+// the four sides (top, right, bottom, left).
+type styleRule struct {
+	element string
+	classes []string
+	// specificity orders the rules: two for each class, one for an element
+	specificity int
+	sides       [4]side
+}
+
+// styleSheet is what is read of a stylesheet.
+type styleSheet struct {
+	rules []styleRule
+}
+
+// matches tells whether the rule applies to an element of this name with
+// these classes.
+func (r *styleRule) matches(name string, classes []string) bool {
+	if r.element != "" && r.element != name {
+		return false
+	}
+	for _, want := range r.classes {
+		found := false
+		for _, c := range classes {
+			if c == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// parseStyleSheet reads the rules of a stylesheet that the boxes need. It
+// reads whatever it is given to its end: what it cannot make sense of is
+// passed over.
+func parseStyleSheet(text string) *styleSheet {
+	text = stripComments(text)
+	sheet := &styleSheet{}
+	for len(text) > 0 {
+		open := strings.IndexAny(text, "{;")
+		if open < 0 {
+			break
+		}
+		prelude := strings.TrimSpace(text[:open])
+		if text[open] == ';' {
+			// an at-rule without a block, such as @import, or stray text
+			text = text[open+1:]
+			continue
+		}
+		body, rest := block(text[open+1:])
+		text = rest
+		if strings.HasPrefix(prelude, "@") {
+			continue
+		}
+
+		sides := declarationSides(body)
+		if sides == [4]side{} {
+			continue
+		}
+		for _, sel := range strings.Split(prelude, ",") {
+			element, classes, ok := classSelector(strings.ToLower(strings.TrimSpace(sel)))
+			if !ok {
+				continue
+			}
+			spec := 2 * len(classes)
+			if element != "" {
+				spec++
+			}
+			sheet.rules = append(sheet.rules, styleRule{element: element, classes: classes, specificity: spec, sides: sides})
+		}
+	}
+	return sheet
+}
+
+// stripComments removes the comments from a stylesheet.
+func stripComments(text string) string {
+	var out strings.Builder
+	for {
+		start := strings.Index(text, "/*")
+		if start < 0 {
+			out.WriteString(text)
+			return out.String()
+		}
+		out.WriteString(text[:start])
+		end := strings.Index(text[start+2:], "*/")
+		if end < 0 {
+			return out.String()
+		}
+		out.WriteByte(' ')
+		text = text[start+2+end+2:]
+	}
+}
+
+// block returns the text of a block whose opening brace is just before
+// text, up to its matching closing brace, and what follows it. Braces inside
+// quotes do not count; a block that is not closed goes to the end.
+func block(text string) (body, rest string) {
+	depth := 0
+	var quote byte
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '{':
+			depth++
+		case c == '}':
+			if depth == 0 {
+				return text[:i], text[i+1:]
+			}
+			depth--
+		}
+	}
+	return text, ""
+}
+
+// classSelector reads a selector in lower case that is classes, alone or
+// after an element name or "*", and returns the element ("" for any) and the
+// classes; ok is false for any other selector.
+func classSelector(sel string) (element string, classes []string, ok bool) {
+	parts := strings.Split(sel, ".")
+	element = parts[0]
+	if element == "*" {
+		element = ""
+	}
+	if len(parts) < 2 || !isName(element, true) {
+		return "", nil, false
+	}
+	for _, c := range parts[1:] {
+		if !isName(c, false) {
+			return "", nil, false
+		}
+		classes = append(classes, c)
+	}
+	return element, classes, true
+}
+
+// isName tells whether s is an element name or a class name without
+// escapes; an element name may be empty where emptyOK.
+func isName(s string, emptyOK bool) bool {
+	if s == "" {
+		return emptyOK
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r > 0x7f) {
+			return false
+		}
+	}
+	return true
+}
+
+// sideProperties are the properties that are read, and the sides each sets:
+// top, right, bottom, left.
+var sideProperties = map[string][]int{
+	"border": {0, 1, 2, 3}, "border-top": {0}, "border-right": {1},
+	"border-bottom": {2}, "border-left": {3},
+}
+
+// declarationSides returns what the declarations of a rule, or of a style
+// attribute, say about the four sides; the last declaration of a side wins.
+func declarationSides(body string) [4]side {
+	var sides [4]side
+	for _, decl := range strings.Split(body, ";") {
+		name, value, found := strings.Cut(decl, ":")
+		if !found {
+			continue
+		}
+		set := sideProperties[strings.ToLower(strings.TrimSpace(name))]
+		value = strings.ToLower(value)
+		if set == nil || strings.Contains(value, "!important") {
+			continue
+		}
+		s := sideNone
+		if isBorder(value) {
+			s = sideBorder
+		}
+		for _, k := range set {
+			sides[k] = s
+		}
+	}
+	return sides
+}
+
+// borderStyles are the values of a border's style that draw a line.
+var borderStyles = map[string]bool{
+	"solid": true, "dashed": true, "dotted": true, "double": true,
+	"groove": true, "ridge": true, "inset": true, "outset": true,
+}
+
+// isBorder tells whether the value of a border property, in lower case,
+// draws a border: it names a style that draws a line, and no width of 0.
+// Without a style there is no border, as in CSS; none, hidden and a width of
+// 0 are none, as are inherit, initial and the like.
+func isBorder(value string) bool {
+	// what is inside rgb() and the like is no width
+	var plain strings.Builder
+	depth := 0
+	for _, r := range value {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')':
+			depth = max(depth-1, 0)
+		case depth == 0:
+			plain.WriteRune(r)
+		}
+	}
+
+	styled := false
+	for _, word := range strings.Fields(plain.String()) {
+		if borderStyles[word] {
+			styled = true
+		}
+		if word == "none" || word == "hidden" {
+			return false
+		}
+		number := strings.TrimRight(word, "abcdefghijklmnopqrstuvwxyz%")
+		if n, err := strconv.ParseFloat(number, 64); err == nil && n == 0 && number != "" {
+			return false
+		}
+	}
+	return styled
+}
+
+// boxFinder tells which blocks of a book's documents are boxes. styles
+// returns the stylesheet a link of the current document names, nil for one
+// that cannot be read; it may be nil itself, and then only the classes of
+// noteClasses make a box.
+type boxFinder struct {
+	styles func(href string) *styleSheet
+}
+
+// isBox tells whether an element of this name, with these attributes (as
+// tagOf returns them), is a box, the stylesheets of its document being
+// sheets.
+func (f *boxFinder) isBox(name string, attrs map[string]string, sheets []*styleSheet) bool {
+	if !boxTags[name] {
+		return false
+	}
+	classes := strings.Fields(attrs["class"])
+
+	// in the order written, which the stable sort keeps at one specificity
+	var matched []*styleRule
+	for _, sheet := range sheets {
+		for i := range sheet.rules {
+			if r := &sheet.rules[i]; r.matches(name, classes) {
+				matched = append(matched, r)
+			}
+		}
+	}
+	sort.SliceStable(matched, func(i, j int) bool { return matched[i].specificity < matched[j].specificity })
+
+	var sides [4]side
+	apply := func(from [4]side) {
+		for k, s := range from {
+			if s != sideUnset {
+				sides[k] = s
+			}
+		}
+	}
+	for _, r := range matched {
+		apply(r.sides)
+	}
+	if style := attrs["style"]; style != "" {
+		apply(declarationSides(style))
+	}
+
+	if sides != [4]side{} {
+		return sides == [4]side{sideBorder, sideBorder, sideBorder, sideBorder}
+	}
+	for _, c := range classes {
+		for _, note := range noteClasses {
+			if c == note {
+				return true
+			}
+		}
+	}
+	return false
+}

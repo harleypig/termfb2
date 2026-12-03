@@ -58,7 +58,7 @@ func ParseBookContents(fileName string) (fb2text.BookInfo, []fb2text.Line, []fb2
 // itself.
 func ParseContents(r io.ReaderAt, size int64) (fb2text.BookInfo, []fb2text.Line, []fb2text.ContentsEntry, error) {
 	toc := &contents{}
-	info, lines, err := readBook(r, size, true, toc)
+	info, lines, err := readBook(r, size, true, toc, true)
 	return info, lines, toc.entries(), err
 }
 

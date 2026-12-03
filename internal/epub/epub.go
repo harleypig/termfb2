@@ -82,12 +82,14 @@ func ParseBook(fileName string, parseBody bool) (fb2text.BookInfo, []fb2text.Lin
 
 // Parse is ParseBook for an EPUB that is not a file by itself.
 func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2text.Line, error) {
-	return readBook(r, size, parseBody, nil)
+	return readBook(r, size, parseBody, nil, true)
 }
 
 // readBook is Parse, and collects what the table of contents is made of
-// into toc if it is not nil (ParseContents).
-func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents) (fb2text.BookInfo, []fb2text.Line, error) {
+// into toc if it is not nil (ParseContents). With boxes the blocks that are
+// shown in a box are marked (style.go); without, the lines are the same but
+// for the marks.
+func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bool) (fb2text.BookInfo, []fb2text.Line, error) {
 	var info fb2text.BookInfo
 
 	// Names that would be unsafe to unpack to are reported with a usable
@@ -132,6 +134,8 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents) (fb2text
 		toc.readTables(a, pkg, path.Dir(normalName(opfFile.Name)))
 	}
 
+	// a stylesheet is read once however many documents link to it
+	sheets := map[*zip.File]*styleSheet{}
 	var lines []fb2text.Line
 	var total int64
 	for _, doc := range docs {
@@ -155,7 +159,11 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents) (fb2text
 		if toc != nil {
 			wanted = toc.wanted[doc]
 		}
-		if text := convertDocument(decode(data), wanted); len(text.lines) > 0 {
+		var finder *boxFinder
+		if boxes {
+			finder = &boxFinder{styles: a.styleSheets(path.Dir(normalName(doc.Name)), sheets)}
+		}
+		if text := convertDocument(decode(data), wanted, finder); len(text.lines) > 0 {
 			lines = append(lines, fb2text.Line{Kind: fb2text.SectionStart})
 			if toc != nil {
 				toc.addDocument(doc, len(lines), text)
@@ -165,6 +173,28 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents) (fb2text
 	}
 
 	return info, lines, firstErr
+}
+
+// styleSheets returns what reads the stylesheet a link of a document in the
+// directory dir names, keeping each in read: nil for a stylesheet that is
+// not in the archive, cannot be read or is too large, which changes
+// nothing.
+func (a *archive) styleSheets(dir string, read map[*zip.File]*styleSheet) func(string) *styleSheet {
+	return func(href string) *styleSheet {
+		f := a.findRef(dir, href)
+		if f == nil {
+			return nil
+		}
+		if sheet, ok := read[f]; ok {
+			return sheet
+		}
+		var sheet *styleSheet
+		if data, err := readFile(f, maxStyleSize); err == nil {
+			sheet = parseStyleSheet(string(bytes.ToValidUTF8(bytes.TrimPrefix(data, utf8BOM), nil)))
+		}
+		read[f] = sheet
+		return sheet
+	}
 }
 
 // archive finds the files of a zip archive by the names an EPUB uses for

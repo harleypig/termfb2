@@ -209,12 +209,12 @@ func TestContentsEPUBDocumentStart(t *testing.T) {
 // at its first element.
 func TestConvertDocumentIDs(t *testing.T) {
 	d := convertDocument([]byte(page(`<p id="a">One <b id="b">two</b></p><hr id="c"/><p>Three <a name="d">x</a></p><p id="a">Again</p>`)),
-		map[string]bool{"a": true, "b": true, "c": true, "d": true, "e": true})
+		map[string]bool{"a": true, "b": true, "c": true, "d": true, "e": true}, nil)
 	want := map[string]textPlace{"a": {0, 0}, "b": {0, 4}, "c": {2, 0}, "d": {2, 6}}
 	if fmt.Sprint(d.ids) != fmt.Sprint(want) {
 		t.Errorf("ids = %v, want %v (lines %v)", d.ids, want, d.lines)
 	}
-	if plain := convertDocument([]byte(page(`<p id="a">One</p>`)), nil); plain.ids != nil {
+	if plain := convertDocument([]byte(page(`<p id="a">One</p>`)), nil, nil); plain.ids != nil {
 		t.Errorf("ids without wanted ones: %v", plain.ids)
 	}
 }
