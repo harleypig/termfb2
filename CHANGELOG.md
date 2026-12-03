@@ -22,6 +22,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] EPUB: a reference with a query (`style.css?v=2`) finds its file, for a document of the book, a stylesheet, a link, a picture and an entry of the table of contents alike; before, such a link led nowhere and such a stylesheet drew no box
 - [*] EPUB: a book whose table of contents cannot be used, made of its headings instead, no longer gets the heading of its own contents page ("Contents") as an entry
 - [*] EPUB: a table cell whose text begins with a paragraph or another block, after a cell with text, starts its line with `| `, so that it reads as the next cell and not as more of the one before; a place saved in such a line may be found as a guess once
+- [*] EPUB: the stylesheets of a book are read up to 16 MiB together; a book that links more makes no box from the stylesheets past that, and opens as before otherwise
 
 ## 0.9.0 (2026-12-02)
 

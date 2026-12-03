@@ -238,7 +238,9 @@
 // Nothing is unpacked to disk. To stay safe with archives that unpack to far
 // more than their size, a package file of more than 16 MiB, a document of
 // more than 32 MiB and a book of more than 256 MiB of documents are treated
-// as damaged.
+// as damaged. A stylesheet of more than 1 MiB is not read, nor are the
+// stylesheets of a book past 16 MiB together: the one that would go past
+// it and every one after it make no box, and the book is not damaged.
 //
 // # Not supported
 //
