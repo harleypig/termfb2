@@ -21,6 +21,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Library: Remove removes the book the question named, also when the rows of a list sorted by Done move while the question is open (a save of the open book that falls due then); before, it removed the book that was in that row by then, which could be the open book or another. A book that is no longer in the list is not removed, and the line under the table says so
 - [*] Settings screen: the help of `textColor` names only the colours the screen offers; that the settings file also takes bold, bright, underline and reverse is said in a paragraph of its own there
 - [*] Settings screen: where another running reader has saved the settings file since this one started, a setting still shows the value this reader runs with, and says what the file now says (`the file now says red`) in place of `from the file`; before, it said `from the file` for a value the file no longer had
+- [*] Settings screen: the notice of a save that went wrong says the changes are kept for this run only where they are, and that the file is not changed only where it is not
 
 ## 0.9.0 (2026-12-02)
 

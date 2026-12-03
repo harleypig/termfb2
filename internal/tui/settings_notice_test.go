@@ -102,7 +102,7 @@ func TestSettingsCannotSaveNamesThePathOnce(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := leavingAt(t)
-			d := s.display.saveFailed(&cf.SettingsWriteError{Path: longConfPath, Err: reason})
+			d := s.display.saveFailed(&cf.SettingsWriteError{Path: longConfPath, Err: reason}, false)
 			got := d.settings.notice.text()
 			want := "cannot save the settings to " + longConfPath + ": permission denied; the file is not changed; the changes are kept for this run"
 			if got != want {
