@@ -16,6 +16,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: a search for nothing but characters that cannot be seen (a pasted soft hyphen or zero-width space) searches again for the last text, as an empty line does; before, it replaced the last search and said `not found:` with nothing after it
 - [*] Reader: while the line of a search is open, a click on the text and the mouse wheel no longer move the book
 - [*] Reader: a notice in the bottom line (of a search, of the copy key, of a guessed place) stays up through Ctrl+L, which draws the same screen again, and through Shift or Ctrl pressed alone, which some terminals report as keys
+- [+] Reader: the empty line that `?` opens for a backward search says that the help is F1, for whoever presses `?` for the help as in earlier versions
 
 ## 0.9.0 (2026-12-02)
 
