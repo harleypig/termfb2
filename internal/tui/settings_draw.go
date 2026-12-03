@@ -121,7 +121,7 @@ func (d display) settingsHelp(width int) []string {
 	case s.Kind == cf.KindNames:
 		text = append(text, "Each value on or off; the line shows them in this order.")
 	case s.Kind == cf.KindNumber:
-		text = append(text, fmt.Sprintf("Left and Right step by %d; or type a number and Enter.", numberStep))
+		text = append(text, fmt.Sprintf("Left and Right step by %d; or type a number and Enter.", stepOf(s)))
 	}
 	if s.NextStart {
 		text = append(text, "A change takes effect at the next start.")

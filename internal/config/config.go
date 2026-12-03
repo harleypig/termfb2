@@ -108,6 +108,13 @@ type Config struct {
 	// MaxPageWidth is the greatest width of a page of the reader, in
 	// characters (readerMaxWidth, issue #163); 0 for no limit.
 	MaxPageWidth int
+	// ParagraphSpace is the number of empty rows between two paragraphs in
+	// the reader (readerParagraphSpace, issue #187), 0 to MaxParagraphSpace.
+	ParagraphSpace int
+	// Margin is the number of empty columns between the frame and the text
+	// of the reader, on each side of a page, and between a box's side and
+	// its text (readerMargin, issue #187), 0 to MaxMargin.
+	Margin int
 	// TopLine is what the line at the top of the reader shows
 	// (readerTopLine, issue #165); the zero value is the default line.
 	TopLine TopLine
@@ -563,6 +570,8 @@ func (conf *Config) readOptions() []Problem {
 	conf.MouseSelects = false
 	conf.Pages = PagesAuto
 	conf.MaxPageWidth = 0
+	conf.ParagraphSpace = DefaultParagraphSpace
+	conf.Margin = DefaultMargin
 	conf.TopLine = TopLine{}
 	conf.SearchRegexp = false
 	conf.NoBoxes = false
@@ -641,6 +650,10 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.Pages = readPages(report, value, conf.Pages, fromFile)
 	case strings.EqualFold(name, "readerMaxWidth"):
 		conf.MaxPageWidth = readMaxWidth(report, value, conf.MaxPageWidth, fromFile)
+	case strings.EqualFold(name, "readerParagraphSpace"):
+		conf.ParagraphSpace = readCount(report, "readerParagraphSpace", value, conf.ParagraphSpace, MaxParagraphSpace, fromFile)
+	case strings.EqualFold(name, "readerMargin"):
+		conf.Margin = readCount(report, "readerMargin", value, conf.Margin, MaxMargin, fromFile)
 	case strings.EqualFold(name, "readerTopLine"):
 		conf.TopLine = readTopLine(report, value, conf.TopLine, fromFile)
 	case strings.EqualFold(name, "readerSearch"):
@@ -648,7 +661,7 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 	case strings.EqualFold(name, "readerBoxes"):
 		conf.NoBoxes = !readBool(report, "readerBoxes", value, !conf.NoBoxes, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerTopLine, readerSearch and readerBoxes", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch and readerBoxes", name)
 	}
 	return true
 }
@@ -775,6 +788,30 @@ func readMaxWidth(report func(string, ...any), value string, old int, fromFile b
 		}
 	}
 	report("readerMaxWidth = %q is neither 0 nor a width of %d or more%s", value, fb2text.MinWidth, stays)
+	return old
+}
+
+// The bounds and defaults of readerParagraphSpace and readerMargin.
+const (
+	MaxParagraphSpace     = 2
+	DefaultParagraphSpace = 1
+	MaxMargin             = 4
+	DefaultMargin         = 1
+)
+
+// readCount reads the value of an option that is a number from 0 to most,
+// and reports any other value. Such a value changes nothing: old, what the
+// option was, is returned. See setOption for fromFile.
+func readCount(report func(string, ...any), name, value string, old, most int, fromFile bool) int {
+	if n, err := strconv.Atoi(value); err == nil && n >= 0 && n <= most {
+		return n
+	}
+
+	stays := ""
+	if fromFile {
+		stays = fmt.Sprintf(". It stays %d", old)
+	}
+	report("%s = %q is not a number from 0 to %d%s", name, value, most, stays)
 	return old
 }
 

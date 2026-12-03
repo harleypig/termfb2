@@ -755,7 +755,38 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 // book without boxes has rows exactly as it had before boxes were known.
 //
 // ErrTooNarrow is returned if maxWidth is less than MinWidth.
+//
+// FormatRows lays the rows out as they were before Layout had more than a
+// width and justification: no space between paragraphs, and the least
+// margin in a box. FormatLayout takes the rest.
 func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
+	return FormatLayout(parsed, Layout{Width: maxWidth, Justify: justify})
+}
+
+// Layout is how FormatLayout lays the lines of a book out.
+type Layout struct {
+	// Width is the greatest number of cells a row takes, at least MinWidth.
+	Width int
+	// Justify stretches the rows of a paragraph as FormatRows says.
+	Justify bool
+	// Space is the number of empty rows between two paragraphs (#187): Space
+	// rows, or FrameSpace rows inside a box with sides. There is no space
+	// next to a line of another kind (a title, an epigraph, an empty line,
+	// the start of a section), nor where a box begins or ends between the
+	// two. 0 or less is none.
+	Space int
+	// BoxMargin is the number of empty cells between a side of a box and its
+	// text, on each side; less than 1 counts as 1, the one space a box had
+	// before the margin was known. The box has sides where the width less
+	// the sides and the margins is at least MinWidth.
+	BoxMargin int
+}
+
+// FormatLayout is FormatRows with the space between paragraphs and the
+// margin in a box of the layout. A layout of the zero Space and BoxMargin
+// gives the rows of FormatRows.
+func FormatLayout(parsed []Line, layout Layout) ([]Row, error) {
+	maxWidth, justify := layout.Width, layout.Justify
 	if maxWidth < MinWidth {
 		return nil, ErrTooNarrow
 	}
@@ -764,7 +795,8 @@ func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
 	inEpi := false
 	epiWidth := 0
 
-	inner := maxWidth - 2*FrameIndent
+	indent := 1 + max(layout.BoxMargin, 1)
+	inner := maxWidth - 2*indent
 	sides := inner >= MinWidth
 	inBox := false
 	closeBox := func() {
@@ -777,9 +809,14 @@ func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
 		inBox, inEpi = false, false
 	}
 
+	// the line before is a paragraph, and no box began or ended after it
+	afterParagraph := false
+
 	for ind, line := range parsed {
+		edge := false
 		if inBox && (line.Box == 0 || line.Box&BoxStart != 0) {
 			closeBox()
+			edge = true
 		}
 		if !inBox && line.Box != 0 {
 			top := Row{Line: ind, Frame: FrameTop}
@@ -787,7 +824,16 @@ func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
 				top.Frame = RuleAbove
 			}
 			formatted = append(formatted, top)
-			inBox, inEpi = true, false
+			inBox, inEpi, edge = true, false, true
+		}
+		if afterParagraph && !edge && line.Kind == Paragraph {
+			frame := Space
+			if inBox && sides {
+				frame = FrameSpace
+			}
+			for range layout.Space {
+				formatted = append(formatted, Row{Line: ind, Frame: frame})
+			}
 		}
 		width := maxWidth
 		if inBox && sides {
@@ -796,12 +842,14 @@ func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
 		rows := formatLine(parsed, ind, width, justify, len(formatted) > 0, &inEpi, &epiWidth)
 		if inBox && sides {
 			for k := range rows {
-				rows[k].Frame, rows[k].Indent = FrameText, FrameIndent
+				rows[k].Frame, rows[k].Indent = FrameText, indent
 			}
 		}
 		formatted = append(formatted, rows...)
+		afterParagraph = line.Kind == Paragraph
 		if inBox && line.Box&BoxEnd != 0 {
 			closeBox()
+			afterParagraph = false
 		}
 	}
 	if inBox {

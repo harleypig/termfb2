@@ -29,10 +29,11 @@ func (d display) bookRow(row int) fb2text.Row {
 
 // drawBoxRow draws what a row of a page shows of the frame of a box: the
 // top or the bottom line of the frame, with its corners; the two sides of a
-// row of text inside it, in the first and the last cell of the page; a line
-// across the page above or below a box on a page too narrow for sides; and
-// nothing for a row in no box. The page is width cells wide from column x
-// of row y. The frame is in the colours of the text it is part of.
+// row of text or of space inside it, in the first and the last cell of the
+// page; a line across the page above or below a box on a page too narrow
+// for sides; and nothing for a row in no box. The page is width cells wide
+// from column x of row y. The frame is in the colours of the text it is
+// part of.
 func drawBoxRow(screen *canvas, x, y, width int, f fb2text.Frame) {
 	across := strings.Repeat(boxLines.horizontal, max(width-2, 0))
 
@@ -43,7 +44,7 @@ func drawBoxRow(screen *canvas, x, y, width int, f fb2text.Frame) {
 	case fb2text.FrameBottom:
 		screen.text(x, y, width, boxLines.bottomLeft+across+boxLines.bottomRight, lookText)
 
-	case fb2text.FrameText:
+	case fb2text.FrameText, fb2text.FrameSpace:
 		screen.set(x, y, boxLines.vertical, 1, lookText)
 		screen.set(x+width-1, y, boxLines.vertical, 1, lookText)
 

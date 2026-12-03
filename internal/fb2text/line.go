@@ -179,9 +179,10 @@ type Row struct {
 	// Frame says what the row is to the frame of a box (Line.Box).
 	Frame Frame
 	// Indent is the number of cells left of the row's text that the display
-	// keeps for the frame: FrameIndent on a FrameText row, else 0. The
-	// display draws Text from that cell on, so the cell of Text's character
-	// k is Indent plus the cells of the characters before it.
+	// keeps for the frame: on a FrameText row the side and the box's margin
+	// (Layout.BoxMargin), else 0. The display draws Text from that cell on,
+	// so the cell of Text's character k is Indent plus the cells of the
+	// characters before it, and keeps as many cells right of the text.
 	Indent int
 }
 
@@ -193,20 +194,24 @@ type Frame uint8
 // sides (less than MinWidth cells inside them) as a RuleAbove row, its rows
 // of text as ordinary rows at the full width, and a RuleBelow row.
 //
+// A row of space between two paragraphs (Layout.Space, #187) is a Space
+// row, or a FrameSpace row inside a box with sides.
+//
 // The four rows of a frame line (FrameTop, FrameBottom, RuleAbove,
-// RuleBelow) hold no text of the book: Text is empty. Their Line and Offset
-// are those of the row of text next to them, the one below for FrameTop and
-// RuleAbove and the one above for FrameBottom and RuleBelow, and RowOf never
-// returns one of them; see IsRule.
+// RuleBelow) and the two rows of space hold no text of the book: Text is
+// empty. Their Line and Offset are those of the row of text next to them,
+// the one below for FrameTop, RuleAbove and a row of space, and the one
+// above for FrameBottom and RuleBelow, and RowOf never returns one of them;
+// see IsRule.
 const (
 	// NoFrame is a row in no box.
 	NoFrame Frame = iota
 	// FrameTop is the top line of a frame: a corner, a line across, a
 	// corner.
 	FrameTop
-	// FrameText is a row of text inside a frame: a side, a space, the text
-	// formatted for the width less 2*FrameIndent cells, and a space and a
-	// side at the right edge of the width.
+	// FrameText is a row of text inside a frame: a side, the box's margin,
+	// the text formatted for the width less 2*Indent cells, and the margin
+	// and a side at the right edge of the width.
 	FrameText
 	// FrameBottom is the bottom line of a frame.
 	FrameBottom
@@ -215,21 +220,28 @@ const (
 	RuleAbove
 	// RuleBelow is a line across the width below such a box.
 	RuleBelow
+	// Space is an empty row between two paragraphs.
+	Space
+	// FrameSpace is an empty row between two paragraphs inside a frame: its
+	// two sides and nothing between them.
+	FrameSpace
 )
 
 // FrameIndent is the number of cells a side of a frame takes on each side
-// of the text in a box: the side and one space.
+// of the text in a box with the least margin: the side and one space.
 const FrameIndent = 2
 
-// IsRule tells whether a row of this kind is a line of a frame, which holds
-// no text of the book.
+// IsRule tells whether a row of this kind holds no text of the book: a line
+// of a frame, or a row of space between two paragraphs.
 func (f Frame) IsRule() bool {
-	return f == FrameTop || f == FrameBottom || f == RuleAbove || f == RuleBelow
+	return f == FrameTop || f == FrameBottom || f == RuleAbove || f == RuleBelow ||
+		f == Space || f == FrameSpace
 }
 
-// isAbove tells whether a row of this kind is a line above a box.
+// isAbove tells whether a row of this kind has the place of the row of text
+// below it: a line above a box, or a row of space.
 func (f Frame) isAbove() bool {
-	return f == FrameTop || f == RuleAbove
+	return f == FrameTop || f == RuleAbove || f == Space || f == FrameSpace
 }
 
 // RowOf returns the index of the row of rows that holds the place the given

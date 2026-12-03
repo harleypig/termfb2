@@ -323,12 +323,24 @@ func (d display) settingStepped(step int) display {
 	return d
 }
 
+// stepOf returns how much Left and Right change a number setting:
+// numberStep, or 1 for a setting whose numbers are fewer than that, as the
+// space between paragraphs (issue #187).
+func stepOf(s cf.Setting) int {
+	if s.Max > 0 && s.Max-s.Min < numberStep {
+		return 1
+	}
+	return numberStep
+}
+
 // steppedNumber returns the number after n for a number setting (step 1), or
-// the one before (step -1): the next multiple of numberStep, not below Min,
-// and 0 below Min where 0 means something. It stops at its bounds.
+// the one before (step -1): the next multiple of its step (stepOf), not
+// below Min, and 0 below Min where 0 means something. It stops at its
+// bounds.
 func steppedNumber(s cf.Setting, n, step int) int {
+	by := stepOf(s)
 	if step > 0 {
-		next := max((n/numberStep+1)*numberStep, s.Min)
+		next := max((n/by+1)*by, s.Min)
 		if s.Max > 0 {
 			next = min(next, s.Max)
 		}
@@ -341,7 +353,7 @@ func steppedNumber(s cf.Setting, n, step int) int {
 		}
 		return s.Min
 	}
-	before := (n - 1) / numberStep * numberStep
+	before := (n - 1) / by * by
 	if before < s.Min {
 		before = s.Min
 	}

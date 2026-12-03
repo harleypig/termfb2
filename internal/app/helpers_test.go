@@ -135,6 +135,7 @@ func mustNewSession(t *testing.T) *Session {
 	if err != nil {
 		t.Fatalf("InitConfigIn: %v", err)
 	}
+	unspaced(conf)
 	return NewSession(conf)
 }
 
@@ -276,7 +277,25 @@ func sessionIn(t *testing.T, dir string, useDb bool) *Session {
 		t.Fatalf("InitConfigIn: %v", err)
 	}
 	conf.UseDb = useDb
+	unspaced(conf)
 	return NewSession(conf)
+}
+
+// unspaced sets readerParagraphSpace and readerMargin to 0, the look of the
+// reader before they were known (#187), where the settings file does not
+// set them: the tests that pin rows and widths pin them for that look.
+func unspaced(conf *cf.Config) {
+	for _, s := range conf.Settings() {
+		if s.Source != cf.SourceDefault {
+			continue
+		}
+		switch s.Name {
+		case "readerParagraphSpace":
+			conf.ParagraphSpace = 0
+		case "readerMargin":
+			conf.Margin = 0
+		}
+	}
 }
 
 // startSession does what main and the display do to show a book: it begins

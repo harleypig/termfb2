@@ -11,3 +11,4 @@ mustInitConfigIn  cmd/termreader and config: the tests of config cannot import a
 newLibrary  two jobs: a library directory in db, a library of books on the screen in termtest
 writeBook   two books: tui's from bookOptions, a long book by default, possibly cut, with no title at the top of its text; termtest's from a bookSource, with a heading in a <title> of its body
 systemDirs  app and config: the tests of config cannot import a package that imports config
+unspaced    app and tui: it sets a config.Config, and the tests of config import internal/testsupport, so testsupport cannot import config
