@@ -523,6 +523,9 @@ func (d display) saveFailed(err error, saved bool) display {
 		d.settings.base, d.settings.changes = conf, nil
 		d.settings.list = conf.Settings()
 		d.settings.baseList = d.settings.list
+		// what the file says is worked out again: a setting kept for this
+		// run is meant to differ from it
+		d.settings.fileSays = fileSays(conf, d.settings.list)
 		d = d.configured(conf)
 	}
 

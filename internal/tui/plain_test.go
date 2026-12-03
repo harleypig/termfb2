@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // shy is a soft hyphen, built from its number.
@@ -35,5 +37,16 @@ func TestSoftHyphenIsDrawnAsNothing(t *testing.T) {
 	l.typeText("a" + shy + "b")
 	if strings.Contains(strings.Join(l.screen(), "\n"), shy) {
 		t.Errorf("the library shows a soft hyphen:\n%s", strings.Join(l.screen(), "\n"))
+	}
+
+	// A paste gives the filter the word without it, so a soft hyphen pasted
+	// inside a word finds what the word does: the screen alone would not
+	// tell, as plain leaves it out of the title of the window either way.
+	// Not covered: a soft hyphen that arrives as a key, which goes to the
+	// filter as it is.
+	l = openLibrary(t, standardLibrary())
+	l.send(tea.PasteStartMsg{}, tea.PasteMsg{Content: "Ble" + shy + "ak"}, tea.PasteEndMsg{})
+	if got := l.display.session.LibraryList(); got.Title != "Book list [Bleak]" || got.Books != 1 {
+		t.Errorf("with a soft hyphen in Bleak the filter is %q and finds %d books, want Bleak and 1", got.Title, got.Books)
 	}
 }
