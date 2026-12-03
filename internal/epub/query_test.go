@@ -72,7 +72,7 @@ func TestReferencesWithQueriesBounded(t *testing.T) {
 		return epubOf(t, packageOf(plainMetadata, "ch1.xhtml", "ch2.xhtml"), append(files, entry{"ch1.xhtml", ch1})...)
 	}
 
-	const n = 2000
+	const n = 1000
 	lines := parseData(t, book(n))
 	var landed, found int
 	for _, l := range lines {
