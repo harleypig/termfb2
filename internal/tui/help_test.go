@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termreader/internal/app"
 )
 
@@ -514,7 +515,7 @@ func TestHelpScreen(t *testing.T) {
 	s.wantAt(1)
 
 	t.Run("one row too long", func(t *testing.T) {
-		all := helpText(app.KeysOf(app.ViewReader), cols-2)
+		all := helpText(app.KeysOf(app.ViewReader), cols-2, ansi.GraphemeWidth)
 		// the frame takes two rows: one row of the help has no room
 		short := len(all) + 1
 		s := openBook(t, bookOptions{cols: cols, rows: short})
@@ -567,7 +568,7 @@ func TestHelpInTheSmallestTerminal(t *testing.T) {
 			}
 			s.press("F1")
 
-			all := helpText(app.KeysOf(view), cols-2)
+			all := helpText(app.KeysOf(view), cols-2, ansi.GraphemeWidth)
 			var seen []string
 			for {
 				s.checkFrame(cols, rows)
@@ -756,14 +757,14 @@ func TestKeyRows(t *testing.T) {
 		{80, []string{"Page Down, Space, f, Ctrl+F  one page down", "x                            a longer text than fits"}},
 		{25, []string{"Page Down, one page down", "Space, f,", "Ctrl+F", "x          a longer text", "           than fits"}},
 	} {
-		if got := keyRows(lines, tt.width); !reflect.DeepEqual(got, tt.want) {
+		if got := keyRows(lines, tt.width, ansi.GraphemeWidth); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("at %d columns the rows are\n%q\nwant\n%q", tt.width, got, tt.want)
 		}
 	}
 
 	// far narrower than any terminal the program allows: words are cut, and
 	// no row is wider all the same
-	for _, row := range keyRows(lines, 5) {
+	for _, row := range keyRows(lines, 5, ansi.GraphemeWidth) {
 		if len([]rune(row)) > 5 {
 			t.Errorf("at 5 columns the row %q is wider", row)
 		}

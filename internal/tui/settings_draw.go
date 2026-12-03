@@ -77,11 +77,13 @@ func (n pathNotice) line(room int, cells ansi.Method) string {
 }
 
 // rows returns the notice in rows of width cells: the words wrapped, and
-// the path, with what is joined to its end, kept in one row and cut at its
-// start where it is longer than a row.
+// the path, with what is joined to its end, kept in one row. A path longer
+// than a row is cut at its start to the room after the words before it,
+// where the name of the file fits there, and to a row of its own where it
+// does not.
 func (n pathNotice) rows(width int, cells ansi.Method) []string {
 	if n.path == "" {
-		return wrapUnits(strings.Fields(plain(n.text())), width)
+		return wrapUnits(strings.Fields(plain(n.text())), width, cells)
 	}
 
 	units := strings.Fields(plain(n.before))
@@ -90,12 +92,28 @@ func (n pathNotice) rows(width int, cells ansi.Method) []string {
 		// what is joined to the path, such as a colon, stays with it
 		path, after = path+joined, rest
 	}
-	if _, used := cut(path, math.MaxInt, cells); used > width && width > len(titleEllipsis) {
-		path, _ = cutEnd(path, width-len(titleEllipsis), cells)
-		path = titleEllipsis + path
+	if cellsOf(path, cells) <= width || width <= len(titleEllipsis) {
+		return wrapUnits(append(append(units, path), strings.Fields(after)...), width, cells)
 	}
-	units = append(units, path)
-	return wrapUnits(append(units, strings.Fields(after)...), width)
+
+	rows := wrapUnits(units, width, cells)
+	last, room := "", width
+	if len(rows) > 0 {
+		last, room = rows[len(rows)-1], width-cellsOf(rows[len(rows)-1], cells)-1
+	}
+	name := path[strings.LastIndexAny(path, `/\`)+1:]
+	if room < len(titleEllipsis)+cellsOf(name, cells) {
+		last, room = "", width
+	} else if len(rows) > 0 {
+		rows = rows[:len(rows)-1]
+	}
+	tail, _ := cutEnd(path, room-len(titleEllipsis), cells)
+	shown := titleEllipsis + tail
+	if last != "" {
+		shown = last + " " + shown
+	}
+	rows = append(rows, shown)
+	return append(rows, wrapUnits(strings.Fields(after), width, cells)...)
 }
 
 // settingsWindow returns the top row of the window of the settings screen
@@ -107,7 +125,7 @@ func (d display) settingsWindow() (y, height int) {
 }
 
 // settingsHelp returns the rows below the list: what went wrong, and what
-// the selected setting does, in rows of width characters.
+// the selected setting does, in rows of width cells.
 func (d display) settingsHelp(width int) []string {
 	s, _ := d.settings.selected()
 	text := []string{strings.ReplaceAll(s.Help, "\n", " ")}
@@ -134,7 +152,7 @@ func (d display) settingsHelp(width int) []string {
 	rows := d.settings.notice.rows(width, d.cells)
 	for _, part := range text {
 		if part != "" {
-			rows = append(rows, wrapUnits(strings.Fields(plain(part)), width)...)
+			rows = append(rows, wrapUnits(strings.Fields(plain(part)), width, d.cells)...)
 		}
 	}
 	return rows
@@ -266,7 +284,7 @@ func (d display) drawSettings(screen *canvas) {
 // corner, its size, and the question in lines.
 func (d display) leaveLayout() (x, y, width, height int, lines []string) {
 	width = min(d.width-2, leaveWidth)
-	lines = wrapUnits(strings.Fields(leaveQuestion), width-4)
+	lines = wrapUnits(strings.Fields(leaveQuestion), width-4, d.cells)
 	// the frame, an empty row, the question, an empty row, the buttons, an
 	// empty row
 	height = min(len(lines)+6, d.height)
