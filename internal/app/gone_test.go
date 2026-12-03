@@ -216,6 +216,35 @@ func TestLibraryGoneOnASlowDrive(t *testing.T) {
 	}
 }
 
+// DelayFileChecks, for the tests of a display: what the look at the files
+// finds is not in the list that is shown first, and it is in the next list
+// once release has returned.
+func TestDelayFileChecks(t *testing.T) {
+	dir := t.TempDir()
+	goneLibrary(t, dir, []string{"a.fb2", "b.fb2"}, "a.fb2")
+
+	release, restore := DelayFileChecks()
+	t.Cleanup(restore)
+	s := sessionIn(t, dir, true)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatal(err)
+	}
+	s.library.SetSortMode(common.FIELD_TITLE, true)
+	if list := s.LibraryList(); list.Gone {
+		t.Errorf("the first list = %+v, want none gone yet", list)
+	}
+
+	release()
+	if list := s.LibraryList(); !list.Gone || !s.LibraryGone(1) || s.LibraryGone(0) {
+		t.Errorf("after release: LibraryList = %+v, LibraryGone = %v, %v; want the second book gone", list, s.LibraryGone(0), s.LibraryGone(1))
+	}
+
+	restore()
+	if fileCheckWait != time.Second {
+		t.Errorf("after restore the list waits %v for the look, want 1s", fileCheckWait)
+	}
+}
+
 // Opening a book of the list tells about its file again: a file that is
 // gone is marked when it fails to open, and a file that is back is no longer
 // marked when it opens.
