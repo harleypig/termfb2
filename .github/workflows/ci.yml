@@ -5,7 +5,7 @@ name: CI
 
 on:
   push:
-    branches: [harleypig]
+    branches: [harleypig, master]
   pull_request:
 
 permissions:

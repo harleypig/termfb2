@@ -8,7 +8,7 @@ name: Terminal tests
 
 on:
   push:
-    branches: [harleypig]
+    branches: [harleypig, master]
   pull_request:
   workflow_dispatch:
 
