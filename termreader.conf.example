@@ -67,8 +67,9 @@
 #readerMaxWidth = 80
 
 ## the number of empty rows between two paragraphs in the reader: 0 to 2,
-## 1 by default. There is no space next to a title, an epigraph or an
-## empty line of the book, nor where a box begins or ends
+## 1 by default. There is no space next to a title, an epigraph, a
+## subtitle or an empty line of the book, between the lines of a poem or
+## of a paragraph split by a line break, nor where a box begins or ends
 #readerParagraphSpace = 0
 
 ## the number of empty columns between the frame and the text of the

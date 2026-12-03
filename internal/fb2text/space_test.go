@@ -83,6 +83,52 @@ func TestSpaceBetweenParagraphs(t *testing.T) {
 	}
 }
 
+// No space between a poem's verses, next to a subtitle, or between the
+// parts of a paragraph a line break split; space again between the
+// paragraphs around them that are none of these. Two stanzas run on into
+// each other, since nothing marks where the second begins.
+//
+// Each case goes red if its part of the rule in joined is taken out.
+func TestNoSpaceInsideABlock(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		lines []Line
+		want  []string
+	}{
+		{name: "verses", lines: []Line{
+			{Text: "Before."},
+			{Kind: Title, Text: "The poem"},
+			{Text: "Verse one,", Block: VerseBlock},
+			{Text: "verse two.", Block: VerseBlock},
+			{Text: "Verse three,", Block: VerseBlock},
+			{Text: "A poet", Block: AuthorBlock},
+			{Text: "After."},
+		}, want: []string{
+			"Before.", "The poem", "Verse one,", "verse two.", "Verse three,",
+			"A poet", "space", "After.",
+		}},
+		{name: "a subtitle", lines: []Line{
+			{Text: "Before."},
+			{Text: "A subtitle", Block: SubtitleBlock},
+			{Text: "After."},
+			{Text: "Last."},
+		}, want: []string{"Before.", "A subtitle", "After.", "space", "Last."}},
+		{name: "a line break", lines: []Line{
+			{Text: "First."},
+			{Text: "Broken here", Break: true},
+			{Text: "and here", Break: true},
+			{Text: "and ended."},
+			{Text: "Last."},
+		}, want: []string{"First.", "space", "Broken here", "and here", "and ended.", "space", "Last."}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := frames(layoutRows(t, c.lines, Layout{Width: 40, Space: 1})); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("rows\n%q\nwant\n%q", got, c.want)
+			}
+		})
+	}
+}
+
 // Two rows of space where two are asked for; none for 0, which is today's
 // look row for row.
 func TestSpaceCount(t *testing.T) {

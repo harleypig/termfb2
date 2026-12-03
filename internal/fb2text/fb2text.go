@@ -1013,7 +1013,8 @@ type Layout struct {
 	// rows, or FrameSpace rows inside a box with sides. There is no space
 	// next to a line of another kind (a title, an epigraph, an empty line,
 	// the start of a section), nor where a box begins or ends between the
-	// two. 0 or less is none.
+	// two, nor next to a verse or a subtitle, nor after a line a line break
+	// ended. 0 or less is none.
 	Space int
 	// BoxMargin is the number of empty cells between a side of a box and its
 	// text, on each side; less than 1 counts as 1, the one space a box had
@@ -1066,7 +1067,7 @@ func FormatLayout(parsed []Line, layout Layout) ([]Row, error) {
 			formatted = append(formatted, top)
 			inBox, inEpi, edge = true, false, true
 		}
-		if afterParagraph && !edge && line.Kind == Paragraph {
+		if afterParagraph && !edge && line.Kind == Paragraph && !joined(parsed[ind-1], line) {
 			frame := Space
 			if inBox && sides {
 				frame = FrameSpace
@@ -1097,6 +1098,15 @@ func FormatLayout(parsed []Line, layout Layout) ([]Row, error) {
 	}
 
 	return formatted, nil
+}
+
+// joined tells that two paragraphs in a row take no space between them
+// (#187): the first ended at a line break inside its block, or either is a
+// verse or a subtitle. Nothing marks where a stanza begins, so a poem's
+// verses run on through it, as they did before the space.
+func joined(before, line Line) bool {
+	verseOrSubtitle := func(b Block) bool { return b == VerseBlock || b == SubtitleBlock }
+	return before.Break || verseOrSubtitle(before.Block) || verseOrSubtitle(line.Block)
 }
 
 // formatLine returns the rows of the line ind of parsed for the width
