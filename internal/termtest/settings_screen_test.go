@@ -13,6 +13,7 @@ import (
 	"github.com/harleypig/termreader"
 	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The settings screen (issue #168) through the real program: s in the
@@ -384,7 +385,7 @@ func TestSettingsScreenCannotSave(t *testing.T) {
 	const conf = "justify = 0\n"
 	s, book, confPath := settingsScreenStart(t, conf)
 	justified := settingsScreenFormat(t, book, settingsScreenWidth, true)
-	ReadOnlyDir(t, s.ConfDir)
+	testsupport.ReadOnlyDir(t, s.ConfDir)
 
 	openSettingsScreen(s)
 	settingsSelect(s, settingsRowJustify)

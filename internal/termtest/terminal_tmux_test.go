@@ -4,6 +4,7 @@ package termtest
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,16 +30,111 @@ func noTerminal() string {
 	return ""
 }
 
-// setUp prepares the machine for the tests; there is nothing to do here.
+// setUp makes sure that no tmux server of the tests outlives the run that
+// started it, however the run ends.
+//
+// A tmux server leaves the process that starts it: when the test process is
+// killed (a timeout, Ctrl+C, kill -9), nothing of the test runs any more,
+// and the server and the program in it went on running, holding the binary
+// in the temporary directory, until somebody stopped them. So the sockets of
+// the servers are all in runDir, and a watcher, a process of its own,
+// reads a pipe that only the test process writes to. When the test process
+// ends, in whatever way, the system closes the pipe; the watcher then stops
+// every server whose socket is in runDir and removes runDir. A run that
+// ends as it should has closed every terminal before, and the watcher finds
+// nothing to stop.
+//
+// The watcher is in a process group of its own, so that a Ctrl+C in the
+// terminal of the tests, which goes to the whole group, does not stop it
+// with the tests. What it cannot outlive is a kill of its own, or of every
+// process of the user; reapRuns, at the start of the next run, is for that.
 func setUp() (cleanup func(), err error) {
-	return func() {}, nil
+	reapRuns()
+
+	watcher := exec.Command("sh", "-c", watcherScript, "watcher", runDir)
+	watcher.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	pipe, err := watcher.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := watcher.Start(); err != nil {
+		return nil, fmt.Errorf("cannot start the watcher of the tmux servers: %v", err)
+	}
+	return func() {
+		pipe.Close()
+		watcher.Wait()
+	}, nil
+}
+
+// watcherScript waits for the end of its standard input, then stops every
+// tmux server whose socket is in the directory $1, and removes the
+// directory.
+const watcherScript = `cat >/dev/null
+for s in "$1"/tmux-*; do
+  [ -S "$s" ] && tmux -S "$s" kill-server 2>/dev/null
+done
+rm -rf "$1"`
+
+// reapRuns stops what earlier runs of the tests left behind and no watcher
+// stopped: the directory of a run whose process is gone (runDirName), with
+// the tmux servers whose sockets are in it, and the tmux servers that runs
+// before the directories existed started with "tmux -L" under the name
+// termreader-test-<process>-<n>.
+//
+// A run whose process is gone is one whose number no process has. Should
+// the system have given the number to a new process since, the leftovers of
+// that run stay until that process has ended too.
+func reapRuns() {
+	runs, _ := filepath.Glob(filepath.Join(os.TempDir(), runDirPrefix+"*"))
+	for _, dir := range runs {
+		if !processGone(strings.TrimPrefix(filepath.Base(dir), runDirPrefix)) {
+			continue
+		}
+		sockets, _ := filepath.Glob(filepath.Join(dir, "tmux-*"))
+		for _, socket := range sockets {
+			exec.Command("tmux", "-S", socket, "kill-server").Run()
+		}
+		os.RemoveAll(dir)
+	}
+
+	// The sockets of "tmux -L name" are in tmux-<uid> in TMUX_TMPDIR, or
+	// in /tmp. tmux leaves the socket file when its server ends, so most
+	// of these are files only: a socket that nothing answers on is removed
+	// without starting tmux for it.
+	tmpdir := os.Getenv("TMUX_TMPDIR")
+	if tmpdir == "" {
+		tmpdir = "/tmp"
+	}
+	old, _ := filepath.Glob(filepath.Join(tmpdir, fmt.Sprintf("tmux-%d", os.Getuid()), "termreader-test-*-*"))
+	for _, socket := range old {
+		pid, _, _ := strings.Cut(strings.TrimPrefix(filepath.Base(socket), "termreader-test-"), "-")
+		if !processGone(pid) {
+			continue
+		}
+		if conn, err := net.Dial("unix", socket); err == nil {
+			conn.Close()
+			exec.Command("tmux", "-S", socket, "kill-server").Run()
+		}
+		os.Remove(socket)
+	}
+}
+
+// processGone tells whether no process has the number pid, written in
+// decimal. Not a number is not gone: it is nothing of the tests.
+func processGone(pid string) bool {
+	n, err := strconv.Atoi(pid)
+	if err != nil || n <= 0 {
+		return false
+	}
+	return syscall.Kill(n, 0) == syscall.ESRCH
 }
 
 var tmuxCounter atomic.Int64
 
 type tmuxTerminal struct {
-	// socket names the private tmux server of this terminal, so that it
-	// never touches a tmux the developer is using.
+	// socket is the path of the private tmux server of this terminal, in
+	// runDir, so that it never touches a tmux the developer is using and
+	// the watcher of setUp finds it.
 	socket string
 	// exitFile is where the shell in the terminal writes the exit code of
 	// the command.
@@ -48,7 +144,8 @@ type tmuxTerminal struct {
 }
 
 func startTerminal(c command) (terminal, error) {
-	run, err := os.MkdirTemp("", "termreader-run-")
+	// in runDir, so that a run that is cut off leaves none of these
+	run, err := os.MkdirTemp(runDir, "run-")
 	if err != nil {
 		return nil, err
 	}
@@ -74,10 +171,10 @@ func startTerminal(c command) (terminal, error) {
 // write the exit code of what it runs to exitFile, and must not end.
 func startTmux(cols, rows int, env []string, script, exitFile string) (*tmuxTerminal, error) {
 	t := &tmuxTerminal{
-		socket:   fmt.Sprintf("termreader-test-%d-%d", os.Getpid(), tmuxCounter.Add(1)),
+		socket:   filepath.Join(runDir, fmt.Sprintf("tmux-%d", tmuxCounter.Add(1))),
 		exitFile: exitFile,
 	}
-	cmd := exec.Command("tmux", "-L", t.socket, "-f", "/dev/null",
+	cmd := exec.Command("tmux", "-S", t.socket, "-f", "/dev/null",
 		"new-session", "-d", "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows),
 		"sh", "-c", script)
 	cmd.Env = env
@@ -88,7 +185,7 @@ func startTmux(cols, rows int, env []string, script, exitFile string) (*tmuxTerm
 }
 
 func (t *tmuxTerminal) tmux(args ...string) (string, error) {
-	out, err := exec.Command("tmux", append([]string{"-L", t.socket}, args...)...).CombinedOutput()
+	out, err := exec.Command("tmux", append([]string{"-S", t.socket}, args...)...).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("tmux %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
@@ -207,7 +304,9 @@ func (t *tmuxTerminal) Exit() (code int, ended bool, err error) {
 
 func (t *tmuxTerminal) Close() {
 	running := t.processes()
-	exec.Command("tmux", "-L", t.socket, "kill-server").Run()
+	exec.Command("tmux", "-S", t.socket, "kill-server").Run()
+	// tmux leaves the socket file when its server ends
+	os.Remove(t.socket)
 	// A program that is still running gets a hangup and saves the place in
 	// its book before it ends (issue #115). It is waited for, so that it
 	// does not write into the directories of the test while they are
@@ -260,20 +359,6 @@ const noProgramBytes = ""
 // accessDenied is what the system says about a file that may not be
 // written.
 const accessDenied = "permission denied"
-
-// ReadOnlyDir makes a directory one that the program cannot create files
-// in, until the test ends: its permission bits allow no writing. The
-// administrator may write everywhere, so the test is skipped for one.
-func ReadOnlyDir(t *testing.T, dir string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("file permissions do not stop the administrator")
-	}
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-}
 
 // quote makes a string a single word for the shell.
 func quote(s string) string {

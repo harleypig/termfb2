@@ -236,7 +236,7 @@ func TestExitFailedSaveComesAfterTheUI(t *testing.T) {
 	if err := os.MkdirAll(books, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ReadOnlyDir(t, books)
+	testsupport.ReadOnlyDir(t, books)
 
 	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir}, StderrOnScreen: true}, binary, book)
 	s.WaitTitle(sampleTitle)

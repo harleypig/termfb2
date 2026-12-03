@@ -25,6 +25,18 @@ const (
 // binary is the termreader program under test, set by TestMain.
 var binary string
 
+// runDir is the directory of this run of the tests, set by TestMain.
+var runDir string
+
+// runDirName is the name of the directory of the run of the tests in the
+// process pid, in the temporary directory of the system. A later run knows
+// such a directory by its name, and the process it belongs to by the number.
+func runDirName(pid int) string {
+	return runDirPrefix + strconv.Itoa(pid)
+}
+
+const runDirPrefix = "termreader-tests-"
+
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }
@@ -35,6 +47,20 @@ func runTests(m *testing.M) int {
 		return 0
 	}
 
+	// Everything the run makes outside a test's own directories goes in one
+	// directory named for this process (runDirName): the binary, the
+	// system's directories below, and on Linux and macOS the sockets of the
+	// tmux servers. A run that is cut off before it can clean up leaves
+	// that one directory, and the tmux side stops its servers and removes
+	// it by itself (setUp in terminal_tmux_test.go).
+	runDir = filepath.Join(os.TempDir(), runDirName(os.Getpid()))
+	os.RemoveAll(runDir) // of an earlier process that had this number
+	if err := os.Mkdir(runDir, 0o700); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer os.RemoveAll(runDir)
+
 	cleanup, err := setUp()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -44,12 +70,11 @@ func runTests(m *testing.M) int {
 
 	binary = os.Getenv("TERMREADER_BIN")
 	if binary == "" {
-		dir, err := os.MkdirTemp("", "termreader-bin-")
-		if err != nil {
+		dir := filepath.Join(runDir, "bin")
+		if err := os.Mkdir(dir, 0o700); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		defer os.RemoveAll(dir)
 
 		binary = filepath.Join(dir, "termreader"+exeSuffix)
 		build := exec.Command("go", "build", "-o", binary, "../../cmd/termreader")
@@ -63,12 +88,7 @@ func runTests(m *testing.M) int {
 	// installation in the system's directories: these, in place of the ones
 	// of the user who runs the tests. Set after the build, which reads the
 	// go command's own settings from there.
-	system, err := os.MkdirTemp("", "termreader-system-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer os.RemoveAll(system)
+	system := filepath.Join(runDir, "system")
 	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "AppData", "LocalAppData"} {
 		os.Setenv(name, filepath.Join(system, name))
 	}
