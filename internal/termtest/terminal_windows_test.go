@@ -729,6 +729,10 @@ func terminalOutput(s *ShellSession) (string, bool) {
 // the console for one of its frames is among the bytes it wrote.
 const uiFrame = "╔║╚═╗╝"
 
+// leaveUI is what a terminal is sent to leave the alternate screen. The
+// console host hands this one on (messageAfterUIProblem).
+const leaveUI = "\x1b[?1049l"
+
 // uiStartedProblem tells, from what was written for the terminal until the
 // command line ended, why the UI was started, or returns "".
 //
@@ -769,26 +773,39 @@ func uiLeftProblem(raw string) string {
 // raw is what the console host wrote until the command line ended.
 //
 // What the program writes while its UI is shown lands on the alternate
-// screen, and the console host draws it there before the UI is drawn over
-// it: so the message must come after the last character of the frame that
-// was written, and not before. The console host wraps the line at the width
-// of the terminal and may move the cursor inside it, so only its first
-// words are looked for, and not whether it is one line.
+// screen. The console host writes it for the terminal there, often after
+// the last frame of the UI, since the UI is not drawn again; and it is lost
+// when the console goes back to the normal screen. So the message must come
+// after the console host wrote that it left the alternate screen (leaveUI),
+// and not before. The last leaveUI counts: a message before it was written
+// while some UI was shown.
+//
+// Seen on the console host of the Windows Server 2025 runner (#160, run
+// 47002320829): it hands on leaveUI, though not the switch to the
+// alternate screen, and a warning written 300 ms into the UI came before
+// leaveUI, where the earlier check, "after the last character of the
+// frame", passed it. A console host that does not hand on leaveUI fails
+// here, saying so, rather than letting the order go unchecked.
+//
+// The console host wraps the line at the width of the terminal and may
+// move the cursor inside it, so only its first words are looked for, and
+// not whether it is one line.
 func messageAfterUIProblem(raw, beginning, end string) string {
 	firstWords := beginning[:min(len(beginning), 30)]
-	last := -1
-	for _, r := range uiFrame {
-		last = max(last, strings.LastIndex(raw, string(r)))
-	}
-	if last < 0 {
+	if !strings.ContainsAny(raw, uiFrame) {
 		return fmt.Sprintf("the console host never wrote the frame of a window; written:\n%q", raw)
 	}
-	if strings.Contains(raw[:last], firstWords) {
+	left := strings.LastIndex(raw, leaveUI)
+	if left < 0 {
+		return fmt.Sprintf("the console host did not write that the alternate screen was left (%q), so the order of the message and the UI cannot be told; the end of what it wrote:\n%q",
+			leaveUI, raw[max(0, len(raw)-300):])
+	}
+	if strings.Contains(raw[:left], firstWords) {
 		return "the message was written while the UI was shown"
 	}
-	if !strings.Contains(raw[last:], firstWords) {
+	if !strings.Contains(raw[left:], firstWords) {
 		return fmt.Sprintf("after the UI was closed the console host wrote %q, want the message %q ... %q",
-			raw[last:], beginning, end)
+			raw[left:], beginning, end)
 	}
 	return ""
 }

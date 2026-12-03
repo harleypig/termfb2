@@ -122,6 +122,11 @@ func TestTwoPagesRightPageContinuesTheLeft(t *testing.T) {
 // A page key moves by both pages less one line: the last line of the right
 // page is the first of the left one then. A line key moves the whole text by
 // a line, and half a page is half of both pages.
+//
+// Each key that moves back starts from further on than it moves, so it
+// cannot stop at the first line by running into it: an Up that moved two
+// lines, or a page key back that moved by one page, ends somewhere else
+// than the line wanted, and goes red.
 func TestTwoPagesKeys(t *testing.T) {
 	s := openWide(t, "")
 	both := 2 * wideRowsOfText
@@ -132,19 +137,27 @@ func TestTwoPagesKeys(t *testing.T) {
 	if got := s.pageText(0)[0]; got != lastRight {
 		t.Errorf("after a page down the left page begins with %q, want the last line of the right page, %q", got, lastRight)
 	}
+	s.press("Down", "Down", "Down")
+	s.wantPages(both + 2)
 	s.press("PageUp")
-	s.wantPages(0)
+	s.wantPages(3)
 
-	s.press("Down")
+	s.press("Up")
+	s.wantPages(2)
+	s.press("Up")
 	s.wantPages(1)
 	s.press("Up")
 	s.wantPages(0)
 
-	s.press("d")
+	s.press("d", "d")
+	s.wantPages(both)
+	s.press("u")
 	s.wantPages(wideRowsOfText)
 	s.press("u")
 	s.wantPages(0)
-	s.press("C-d")
+	s.press("C-d", "C-d")
+	s.wantPages(both)
+	s.press("C-u")
 	s.wantPages(wideRowsOfText)
 	s.press("C-u")
 	s.wantPages(0)
