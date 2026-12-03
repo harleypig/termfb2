@@ -14,9 +14,6 @@ import (
 
 // The table of contents in the session (issue #166).
 
-// tocTitles are the entries of chaptersBook, by index.
-var tocTitles = []string{"Chapter 1", "Part 1.1", "Chapter 2", "%{title} 100%"}
-
 // chaptersBook writes an FB2 book with an untitled opening, then Chapter 1
 // with Part 1.1 inside it, Chapter 2, and a short last chapter whose title
 // looks like the pattern of the top line. Each paragraph is a line at any

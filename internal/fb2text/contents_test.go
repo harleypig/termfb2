@@ -8,8 +8,8 @@ import (
 	"github.com/harleypig/termreader/internal/testsupport"
 )
 
-// contentsOf parses an FB2 book and returns its lines and its table.
-func contentsOf(t *testing.T, data []byte) ([]Line, []ContentsEntry) {
+// fb2Contents parses an FB2 book and returns its lines and its table.
+func fb2Contents(t *testing.T, data []byte) ([]Line, []ContentsEntry) {
 	t.Helper()
 	_, lines, toc, err := ParseBookContents(testsupport.TempFile(t, "book.fb2", data))
 	if err != nil {
@@ -18,8 +18,8 @@ func contentsOf(t *testing.T, data []byte) ([]Line, []ContentsEntry) {
 	return lines, toc
 }
 
-// tocText is a table as "depth title" lines, indented by depth.
-func tocText(toc []ContentsEntry) string {
+// fb2TOCText is a table as "depth title" lines, indented by depth.
+func fb2TOCText(toc []ContentsEntry) string {
 	var out []string
 	for _, e := range toc {
 		out = append(out, fmt.Sprintf("%s%d %s", strings.Repeat("  ", e.Depth-1), e.Depth, e.Title))
@@ -79,8 +79,8 @@ func TestContentsFB2(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lines, toc := contentsOf(t, testsupport.FB2(t, tt.book))
-			if got := tocText(toc); got != tt.want {
+			lines, toc := fb2Contents(t, testsupport.FB2(t, tt.book))
+			if got := fb2TOCText(toc); got != tt.want {
 				t.Errorf("table:\n%s\nwant:\n%s", got, tt.want)
 			}
 			checkPlaces(t, lines, toc)
@@ -105,8 +105,8 @@ func TestContentsFB2Titles(t *testing.T) {
 <body name="notes"><section id="n1"><title><p>1</p></title><p>Note.</p></section></body>
 </FictionBook>
 `
-	lines, toc := contentsOf(t, []byte(book))
-	if got, want := tocText(toc), "1 Chapter 1 The Storm\n1 Inner"; got != want {
+	lines, toc := fb2Contents(t, []byte(book))
+	if got, want := fb2TOCText(toc), "1 Chapter 1 The Storm\n1 Inner"; got != want {
 		t.Errorf("table:\n%s\nwant:\n%s", got, want)
 	}
 	checkPlaces(t, lines, toc)
@@ -120,7 +120,7 @@ func TestContentsFB2Damaged(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error for a damaged book")
 	}
-	if got, want := tocText(toc), "1 Chapter One\n1 Chapter Two"; got != want {
+	if got, want := fb2TOCText(toc), "1 Chapter One\n1 Chapter Two"; got != want {
 		t.Errorf("table:\n%s\nwant:\n%s", got, want)
 	}
 	checkPlaces(t, lines, toc)
