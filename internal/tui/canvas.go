@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -30,6 +32,10 @@ const (
 	// lookBookTitle is the look of the title of a book in a question about
 	// it.
 	lookBookTitle
+	// lookMatch is the look of a match of the search in the text of a book
+	// (issue #175): the colours of the text in reverse video, which is
+	// visible whatever they are.
+	lookMatch
 
 	lookCount
 )
@@ -68,6 +74,7 @@ func newCanvas(width, height int, count ansi.Method, text ansi.Style) *canvas {
 	c.styles[lookText] = text
 	c.styles[lookSelected] = ansi.Style{}.Reverse(true)
 	c.styles[lookBookTitle] = ansi.Style{}.Bold().ForegroundColor(ansi.Green)
+	c.styles[lookMatch] = slices.Clone(text).Reverse(true)
 
 	return c
 }
@@ -133,6 +140,36 @@ func (c *canvas) text(x, y, width int, text string, l look) int {
 		used += w
 	}
 	return used
+}
+
+// mark gives the cells of the characters of a text that marked says, one
+// entry for each character (rune) of text, another look: text as text drew
+// it at the same place in the same width, which mark walks the same way. A
+// character drawn as one with the characters after it is marked if any of
+// them is.
+func (c *canvas) mark(x, y, width int, text string, marked []bool, l look) {
+	width = min(width, c.width-x)
+
+	used, char := 0, 0
+	for len(text) > 0 {
+		cluster, w := ansi.FirstGraphemeCluster(text, c.count)
+		text = text[len(cluster):]
+		chars := utf8.RuneCountInString(cluster)
+		if used+w > width {
+			return
+		}
+
+		on := false
+		for k := char; k < char+chars && k < len(marked); k++ {
+			on = on || marked[k]
+		}
+		for col := used; on && col < used+w; col++ {
+			if cell := c.at(x+col, y); cell != nil {
+				cell.look = l
+			}
+		}
+		used, char = used+w, char+chars
+	}
 }
 
 // fill clears a rectangle: every cell of it is a space with this look.

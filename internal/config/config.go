@@ -111,6 +111,10 @@ type Config struct {
 	// TopLine is what the line at the top of the reader shows
 	// (readerTopLine, issue #165); the zero value is the default line.
 	TopLine TopLine
+	// SearchRegexp tells that what is typed into the search of the reader is
+	// a regular expression (readerSearch = regexp, issue #175); off, it is
+	// plain text.
+	SearchRegexp bool
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -533,6 +537,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.Pages = PagesAuto
 	conf.MaxPageWidth = 0
 	conf.TopLine = TopLine{}
+	conf.SearchRegexp = false
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -610,8 +615,10 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.MaxPageWidth = readMaxWidth(report, value, conf.MaxPageWidth, fromFile)
 	case strings.EqualFold(name, "readerTopLine"):
 		conf.TopLine = readTopLine(report, value, conf.TopLine, fromFile)
+	case strings.EqualFold(name, "readerSearch"):
+		conf.SearchRegexp = readSearch(report, value, conf.SearchRegexp, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth and readerTopLine", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerTopLine and readerSearch", name)
 	}
 	return true
 }
@@ -656,6 +663,29 @@ func readMouse(report func(string, ...any), value string, old, fromFile bool) bo
 		}
 	}
 	report("readerMouse = %q is neither select nor page%s", value, stays)
+	return old
+}
+
+// searchValues are the values of readerSearch, in any letter case, and
+// whether each makes what is typed a regular expression.
+var searchValues = map[string]bool{"text": false, "regexp": true}
+
+// readSearch reads the value of readerSearch, and reports a value that is
+// neither text nor regexp. Such a value changes nothing: old, what the
+// option was, is returned. See setOption for fromFile.
+func readSearch(report func(string, ...any), value string, old, fromFile bool) bool {
+	if regexp, ok := searchValues[strings.ToLower(value)]; ok {
+		return regexp
+	}
+
+	stays := ""
+	if fromFile {
+		stays = ". It stays text"
+		if old {
+			stays = ". It stays regexp"
+		}
+	}
+	report("readerSearch = %q is neither text nor regexp%s", value, stays)
 	return old
 }
 

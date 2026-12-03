@@ -140,6 +140,46 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 			"half a page up":   readerLine(at(39)),
 			"the first line":   readerLine(at(0)),
 			"the last page":    readerLine(at(lastPage)),
+			"search forward: type, then Enter": func(t *testing.T, key string) {
+				s := readerAt(t)
+				s.pressShown(key)
+				s.enter("Paragraph 060")
+				s.wantAt(59)
+			},
+			"search backward": func(t *testing.T, key string) {
+				s := readerAt(t)
+				s.pressShown(key)
+				s.enter("paragraph 040")
+				s.wantAt(39)
+			},
+			"the next match": func(t *testing.T, key string) {
+				s := readerAt(t)
+				s.press("/")
+				s.enter("0 of")
+				s.wantAt(59)
+				s.pressShown(key)
+				s.wantAt(69)
+			},
+			"the match before": func(t *testing.T, key string) {
+				s := readerAt(t)
+				s.press("/")
+				s.enter("0 of")
+				s.pressShown(key)
+				s.wantAt(49)
+			},
+			"take the marks of the matches away": func(t *testing.T, key string) {
+				s := readerAt(t)
+				s.press("/")
+				s.enter("Paragraph 060")
+				if s.markedText() == "" {
+					t.Fatal("the match is not marked")
+				}
+				s.pressShown(key)
+				if got := s.markedText(); got != "" {
+					t.Errorf("after %s the screen marks %q", key, got)
+				}
+				s.wantAt(59)
+			},
 			"open the library": func(t *testing.T, key string) {
 				s := readerAt(t)
 				s.pressShown(key)
@@ -419,7 +459,7 @@ func TestEveryKeyOfTheHelp(t *testing.T) {
 // the whole screen. In a large terminal all of it fits.
 func TestHelpScreen(t *testing.T) {
 	s := openBook(t, bookOptions{})
-	s.press("Down", "?")
+	s.press("Down", "h")
 	s.checkFrame(80, 24)
 	if got := s.title(); got != "Keys: Reader" {
 		t.Errorf("the title is %q, want Keys: Reader", got)

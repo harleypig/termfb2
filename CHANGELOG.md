@@ -31,6 +31,10 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] `termreader -write-config` writes the settings file where the reader reads it, with every option explained and switched off, prints its path, and never changes a settings file that is there
 - [+] `termreader -paths` shows where the settings file, the library and the last opened book are, whether each exists, and whether the reader is portable
 - [+] Reader: a page counter for the top line, `pages`: the screen you are on out of all screens at this size, where a screen is one press of a page key; it reaches its last screen when the percent reaches 100
+- [+] Reader: search in the text of the book. `/` searches forward and `?` backward, typed in the bottom line (Backspace and Ctrl+U edit it, Enter searches, Escape leaves); `n` goes to the next match and `N` to the one before. The row of the match becomes the top row, and Enter on an empty line searches again for the last text
+- [+] Searching ignores letter case fully (`strasse` finds `Straße`), finds a phrase the screen breaks over two rows, shows the matches on the screen in reverse video until Escape, and says in the bottom line when it went round the end of the book or found nothing; a soft hyphen or zero-width space in a pasted word does not stop a match
+- [+] Setting `readerSearch = text | regexp` (or `-o readerSearch=…`): `regexp` searches with a regular expression (Go's RE2, letter case ignored a character at a time); `text`, the default, searches for the text as typed. A pattern that is not a regular expression is reported in the bottom line and nothing moves
+- [*] `?` no longer opens the help in the reader, as it searches backward now; F1 and h still open it
 
 ## 0.8.0 (2026-12-02)
 
