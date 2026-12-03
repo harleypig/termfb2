@@ -170,22 +170,10 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 	// from the names of the columns down, and the one of the columns under
 	// the table. The cell where they meet is empty.
 	if t.rowsBar {
-		bar, length := x+t.width-1, t.rowsHeight()
-		screen.run(bar, y, length, scrollTrack, true)
-		screen.set(bar, y, scrollUp, 1, lookTerminal)
-		screen.set(bar, y+length-1, scrollDown, 1, lookTerminal)
-		if mark := thumbPosition(l.row, l.books, length); mark >= 0 && mark < length-2 {
-			screen.set(bar, y+1+mark, scrollMark, 1, lookTerminal)
-		}
+		screen.scrollBar(x+t.width-1, y, t.rowsHeight(), true, l.row, l.books)
 	}
 	if t.colsBar {
-		bottom, length := y+t.height-1, t.columnsWidth()
-		screen.run(x, bottom, length, scrollTrack, false)
-		screen.set(x, bottom, scrollLeft, 1, lookTerminal)
-		screen.set(x+length-1, bottom, scrollRight, 1, lookTerminal)
-		if mark := thumbPosition(l.col, len(libraryColumns), length); mark >= 0 && mark < length-2 {
-			screen.set(x+1+mark, bottom, scrollMark, 1, lookTerminal)
-		}
+		screen.scrollBar(x, y+t.height-1, t.columnsWidth(), false, l.col, len(libraryColumns))
 	}
 	if t.rowsBar && t.colsBar {
 		screen.set(x+t.width-1, y+t.height-1, " ", 1, lookTerminal)
@@ -199,6 +187,25 @@ func (d display) drawLibrary(screen *canvas, lines frame) {
 		status = app.ShortenPaths(status, d.statusWidth())
 	}
 	screen.text(x, d.height-2, d.statusWidth(), status, lookTerminal)
+}
+
+// scrollBar draws a scroll bar length cells long from column x of row y on,
+// downwards if down is set and to the right if not: its track, an arrow at
+// each end, and between them the mark of item number item of count items
+// (thumbPosition). The library and the table of contents draw theirs with
+// it.
+func (c *canvas) scrollBar(x, y, length int, down bool, item, count int) {
+	first, last, dx, dy := scrollLeft, scrollRight, 1, 0
+	if down {
+		first, last, dx, dy = scrollUp, scrollDown, 0, 1
+	}
+
+	c.run(x, y, length, scrollTrack, down)
+	c.set(x, y, first, 1, lookTerminal)
+	c.set(x+dx*(length-1), y+dy*(length-1), last, 1, lookTerminal)
+	if mark := thumbPosition(item, count, length); mark >= 0 && mark < length-2 {
+		c.set(x+dx*(1+mark), y+dy*(1+mark), scrollMark, 1, lookTerminal)
+	}
 }
 
 // drawColumnLine draws the line between two columns of the table in column x
