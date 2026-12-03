@@ -62,6 +62,7 @@ func TestKeyHint(t *testing.T) {
 		ViewLibrary:  "F1 help  Esc back",
 		ViewQuestion: "F1 help  Esc cancel",
 		ViewHelp:     "Esc close",
+		ViewContents: "F1 help  Esc back",
 	} {
 		if got := KeyHint(view); got != want {
 			t.Errorf("the hint of the %s is %q, want %q", KeyViewName(view), got, want)
@@ -74,7 +75,7 @@ func TestKeyHint(t *testing.T) {
 }
 
 func TestKeyViewName(t *testing.T) {
-	for view, want := range map[KeyView]string{ViewReader: "Reader", ViewLibrary: "Library", ViewQuestion: "Remove book", ViewHelp: "Help"} {
+	for view, want := range map[KeyView]string{ViewReader: "Reader", ViewLibrary: "Library", ViewQuestion: "Remove book", ViewHelp: "Help", ViewContents: "Contents"} {
 		if got := KeyViewName(view); got != want {
 			t.Errorf("KeyViewName(%d) = %q, want %q", view, got, want)
 		}

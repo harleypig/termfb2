@@ -82,6 +82,12 @@ func ParseBook(fileName string, parseBody bool) (fb2text.BookInfo, []fb2text.Lin
 
 // Parse is ParseBook for an EPUB that is not a file by itself.
 func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2text.Line, error) {
+	return readBook(r, size, parseBody, nil)
+}
+
+// readBook is Parse, and collects what the table of contents is made of
+// into toc if it is not nil (ParseContents).
+func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents) (fb2text.BookInfo, []fb2text.Line, error) {
 	var info fb2text.BookInfo
 
 	// Names that would be unsafe to unpack to are reported with a usable
@@ -122,6 +128,9 @@ func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2te
 	if a.hasDRM(docs) {
 		return info, nil, ErrDRM
 	}
+	if toc != nil {
+		toc.readTables(a, pkg, path.Dir(normalName(opfFile.Name)))
+	}
 
 	var lines []fb2text.Line
 	var total int64
@@ -142,9 +151,16 @@ func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2te
 		}
 		total += int64(len(data))
 
-		if text := convertHTML(decode(data)); len(text) > 0 {
+		var wanted map[string]bool
+		if toc != nil {
+			wanted = toc.wanted[doc]
+		}
+		if text := convertDocument(decode(data), wanted); len(text.lines) > 0 {
 			lines = append(lines, fb2text.Line{Kind: fb2text.SectionStart})
-			lines = append(lines, text...)
+			if toc != nil {
+				toc.addDocument(doc, len(lines), text)
+			}
+			lines = append(lines, text.lines...)
 		}
 	}
 

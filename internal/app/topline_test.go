@@ -127,7 +127,7 @@ func TestPageCounter(t *testing.T) {
 
 // Every name of the setting has a value.
 func TestTopLineValuesHasEveryName(t *testing.T) {
-	values := topLineValues(0, 10, 20, fbutils.BookInfo{})
+	values := topLineValues(0, 10, 20, fbutils.BookInfo{}, "")
 	for _, name := range cf.TopLineNames() {
 		if _, ok := values[name]; !ok {
 			t.Errorf("%s has no value", name)

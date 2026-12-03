@@ -10,7 +10,7 @@ import (
 // sampleValues are the values of a book with an author at its fifth screen.
 var sampleValues = map[string]string{
 	"percent": "35", "lines": "56/160", "pages": "5/12",
-	"author": "J.Doe", "title": "The Golden Sample",
+	"author": "J.Doe", "title": "The Golden Sample", "chapter": "Chapter Three",
 }
 
 // noAuthor are sampleValues of a book without an author.
@@ -52,6 +52,9 @@ func TestTopLinePlain(t *testing.T) {
 		{"pages", "pages", sampleValues, "[5/12]"},
 		{"author", "author", sampleValues, "J.Doe"},
 		{"title", "title", sampleValues, "The Golden Sample"},
+		{"chapter", "chapter", sampleValues, "Chapter Three"},
+		{"title and chapter", "percent title chapter", sampleValues, "[35%] The Golden Sample Chapter Three"},
+		{"an empty chapter is left out", "percent chapter pages", map[string]string{"percent": "1", "pages": "1/2"}, "[1%] [1/2]"},
 		{"the default", DefaultTopLine, sampleValues, "[35%] [56/160] J.Doe - The Golden Sample"},
 		{"another order", "title, pages percent", sampleValues, "The Golden Sample [5/12] [35%]"},
 		{"title before author has no dash", "title author", sampleValues, "The Golden Sample J.Doe"},
@@ -96,6 +99,8 @@ func TestTopLinePattern(t *testing.T) {
 		{"the default as a pattern, no author", "[%{percent}%%] [%{lines}] %{author} - %{title}", noAuthor, "[35%] [56/160]  - The Golden Sample"},
 		{"a group stays with its value", "%(%{author}: %)%{title}", sampleValues, "J.Doe: The Golden Sample"},
 		{"a group goes with its empty value", "%(%{author}: %)%{title}", noAuthor, "The Golden Sample"},
+		{"the chapter in a group", "%{title}%( / %{chapter}%)", sampleValues, "The Golden Sample / Chapter Three"},
+		{"a group goes without a chapter", "%{title}%( / %{chapter}%)", map[string]string{"title": "T"}, "T"},
 		{"a group with one value of two present stays", "%(%{author} %{title}%)!", noAuthor, " The Golden Sample!"},
 		{"a group in a group", "%(<%(%{author}%)>%)%{title}", noAuthor, "The Golden Sample"},
 		{"a group without values stays", "%(text%)%{title}", sampleValues, "textThe Golden Sample"},
@@ -157,10 +162,10 @@ func TestTopLineForms(t *testing.T) {
 // What is wrong with a value is told with where it is, counted in
 // characters from 1.
 func TestTopLineProblems(t *testing.T) {
-	names := "percent, lines, pages, author and title"
+	names := "percent, lines, pages, author, title and chapter"
 	tests := []struct{ value, want string }{
 		{"percent titel", `"titel" is none of ` + names},
-		{"percent, Chapter", `"Chapter" is none of ` + names},
+		{"percent, Chapters", `"Chapters" is none of ` + names},
 		{"[%{percent}%%] %{titel}", "at character 16, %{titel} is none of " + names},
 		{"%{}", "at character 1, %{} is none of " + names},
 		{"ж %{title", "at character 3, %{ is not closed with }"},
@@ -258,7 +263,7 @@ func TestReaderTopLineSetOption(t *testing.T) {
 // Every name has a look in the plain form; TopLineNames is what package app
 // gives a value for.
 func TestTopLineNames(t *testing.T) {
-	want := []string{"percent", "lines", "pages", "author", "title"}
+	want := []string{"percent", "lines", "pages", "author", "title", "chapter"}
 	if got := TopLineNames(); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("TopLineNames() = %v, want %v", got, want)
 	}
@@ -302,7 +307,7 @@ func TestTopLinePlainEdges(t *testing.T) {
 		})
 	}
 
-	names := "percent, lines, pages, author and title"
+	names := "percent, lines, pages, author, title and chapter"
 	for value, want := range map[string]string{
 		"page":            `"page" is none of ` + names,
 		"titles":          `"titles" is none of ` + names,
@@ -348,7 +353,7 @@ func TestTopLinePatternEdges(t *testing.T) {
 		t.Error("a pattern without a value was read as a list")
 	}
 
-	names := "percent, lines, pages, author and title"
+	names := "percent, lines, pages, author, title and chapter"
 	for value, want := range map[string]string{
 		"%{title} %":    "at character 10, the pattern ends in a single %; write %% for a percent sign",
 		"%)%{title}":    "at character 1, %) closes no group",

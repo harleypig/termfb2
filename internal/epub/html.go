@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 
@@ -97,6 +98,45 @@ type converter struct {
 	marker string
 	// Right after <pre>: a line break here is not a line.
 	preStart bool
+
+	// What the table of contents needs (contents.go). wanted are the ids
+	// of the elements to find, nil for none; ids is where each one found
+	// is, and pending those found that wait for the line they are in.
+	wanted  map[string]bool
+	ids     map[string]textPlace
+	pending []pendingID
+	// headings are the headings of the document, and level is that of the
+	// heading being read, 1 to 6.
+	headings []heading
+	level    int
+}
+
+// textPlace is a place in the lines of a document: a line and a character
+// of it, counted in runes.
+type textPlace struct {
+	line, offset int
+}
+
+// pendingID is an element with a wanted id whose line is not there yet, and
+// the character of that line it begins at.
+type pendingID struct {
+	id     string
+	offset int
+}
+
+// heading is a heading of a document as the table of contents uses it: the
+// first line of its text, its level, and its text, the lines of a heading of
+// several lines joined with a space.
+type heading struct {
+	line, level int
+	title       string
+}
+
+// document is what convertDocument finds in an HTML document.
+type document struct {
+	lines    []fb2text.Line
+	ids      map[string]textPlace
+	headings []heading
 }
 
 // convertHTML returns the text of an HTML document as lines for
@@ -104,7 +144,16 @@ type converter struct {
 // reads to the end whatever the document looks like: the tokenizer knows no
 // error but the end of its input, which is in memory here.
 func convertHTML(data []byte) []fb2text.Line {
-	c := &converter{open: map[string]int{}}
+	return convertDocument(data, nil).lines
+}
+
+// convertDocument is convertHTML, and finds as well where in the lines the
+// elements with the wanted ids are and what the headings are. An element
+// with a wanted id is at the first character of its text, or, if it has
+// none, at the beginning of the next line with text. An id is found once,
+// at its first element.
+func convertDocument(data []byte, wanted map[string]bool) document {
+	c := &converter{open: map[string]int{}, wanted: wanted}
 
 	z := html.NewTokenizer(bytes.NewReader(data))
 	z.AllowCDATA(true)
@@ -113,7 +162,7 @@ func convertHTML(data []byte) []fb2text.Line {
 		case html.ErrorToken:
 			c.flush()
 			c.trimEmpty()
-			return c.lines
+			return document{lines: c.lines, ids: c.ids, headings: c.headings}
 
 		case html.TextToken:
 			if c.skip == 0 {
@@ -121,26 +170,27 @@ func convertHTML(data []byte) []fb2text.Line {
 			}
 
 		case html.StartTagToken:
-			name, attrs := tagOf(z)
+			name, attrs := tagOf(z, wanted != nil)
 			c.start(name, attrs, false)
 
 		case html.SelfClosingTagToken:
-			name, attrs := tagOf(z)
+			name, attrs := tagOf(z, wanted != nil)
 			// <title/> and <script/> are complete in XHTML; the tokenizer
 			// would take all that follows for their content.
 			z.NextIsNotRawText()
 			c.start(name, attrs, true)
 
 		case html.EndTagToken:
-			name, _ := tagOf(z)
+			name, _ := tagOf(z, false)
 			c.end(name)
 		}
 	}
 }
 
 // tagOf returns the name of the tag the tokenizer is at, without a namespace
-// prefix, and the attributes that matter.
-func tagOf(z *html.Tokenizer) (string, map[string]string) {
+// prefix, and the attributes that matter: with withID the id, and the name
+// of an old <a name>, as well.
+func tagOf(z *html.Tokenizer, withID bool) (string, map[string]string) {
 	raw, hasAttr := z.TagName()
 	name := string(raw)
 	if i := strings.LastIndexByte(name, ':'); i >= 0 {
@@ -157,6 +207,14 @@ func tagOf(z *html.Tokenizer) (string, map[string]string) {
 				attrs = map[string]string{}
 			}
 			attrs[k] = strings.ToLower(string(val))
+		case "id", "name":
+			// an id is matched as it is written
+			if withID {
+				if attrs == nil {
+					attrs = map[string]string{}
+				}
+				attrs[k] = string(val)
+			}
 		}
 	}
 	return name, attrs
@@ -272,6 +330,9 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		}
 		c.flush()
 	}
+	if c.wanted != nil {
+		c.findID(name, attrs)
+	}
 
 	switch name {
 	case "br":
@@ -302,6 +363,9 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		c.em++
 	case len(name) == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6':
 		flags |= fTitle
+		if c.title == 0 {
+			c.level = int(name[1] - '0')
+		}
 		c.title++
 	case name == "pre":
 		flags |= fPre
@@ -509,8 +573,59 @@ func (c *converter) emit(line fb2text.Line) {
 			c.trimEmpty()
 			c.lines = append(c.lines, fb2text.Line{Kind: fb2text.SectionStart})
 		}
+		// The lines of a heading follow each other; a heading of another
+		// level right after it is a heading of its own.
+		if n := len(c.headings); last == fb2text.Title && n > 0 && c.headings[n-1].level == c.level {
+			c.headings[n-1].title += " " + line.Text
+		} else {
+			c.headings = append(c.headings, heading{line: len(c.lines), level: c.level, title: line.Text})
+		}
+	}
+	if line.Kind != fb2text.EmptyLine && len(c.pending) > 0 {
+		if c.ids == nil {
+			c.ids = map[string]textPlace{}
+		}
+		for _, p := range c.pending {
+			c.ids[p.id] = textPlace{line: len(c.lines), offset: p.offset}
+		}
+		c.pending = c.pending[:0]
 	}
 	c.lines = append(c.lines, line)
+}
+
+// findID notes an element whose id is wanted, if it is the first with
+// that id (see convertDocument). An old <a name> is an id as well.
+func (c *converter) findID(name string, attrs map[string]string) {
+	id := attrs["id"]
+	if id == "" && name == "a" {
+		id = attrs["name"]
+	}
+	if id == "" || !c.wanted[id] {
+		return
+	}
+	if _, found := c.ids[id]; found {
+		return
+	}
+	for _, p := range c.pending {
+		if p.id == id {
+			return
+		}
+	}
+
+	// at the character put writes next, after what waits for it
+	offset := 0
+	if c.hasText {
+		offset = utf8.RuneCountInString(c.cur.String())
+		switch {
+		case c.cellSep:
+			offset += len(" | ")
+		case c.spaces > 0:
+			offset += c.spaces
+		default:
+			offset += c.nbsp
+		}
+	}
+	c.pending = append(c.pending, pendingID{id: id, offset: offset})
 }
 
 // trimEmpty removes empty lines from the end of the result.

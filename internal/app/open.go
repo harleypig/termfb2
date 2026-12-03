@@ -83,6 +83,9 @@ type Book struct {
 	parsed []fbutils.Line
 	// damage is why the text is not all of the book; nil if it is
 	damage *DamagedBookError
+	// toc is the table of contents (contents.go); empty for a book that
+	// has none
+	toc bookContents
 }
 
 // DamagedBookError says that a book is shown in part only: it is damaged, or
@@ -212,12 +215,13 @@ func ReadBook(fileName string) (*Book, error) {
 	format := "FB2"
 	var info fbutils.BookInfo
 	var parsed []fbutils.Line
+	var toc []fbutils.ContentsEntry
 	err := epub.ErrNotEPUB
 	if isZip {
-		info, parsed, err = epub.ParseBook(fileName, true)
+		info, parsed, toc, err = epub.ParseBookContents(fileName)
 	}
 	if errors.Is(err, epub.ErrNotEPUB) {
-		info, parsed, err = fbutils.ParseBook(fileName, true)
+		info, parsed, toc, err = fbutils.ParseBookContents(fileName)
 		if errors.Is(err, fbutils.ErrNoBookInArchive) {
 			err = fmt.Errorf("%w and is not an EPUB book", err)
 		}
@@ -237,7 +241,7 @@ func ReadBook(fileName string) (*Book, error) {
 		return nil, bookError(fileName, notBook(format, fileName, fmt.Errorf("no %s text found", format)))
 	}
 
-	return &Book{FileName: fileName, Info: info, parsed: parsed, damage: damage}, nil
+	return &Book{FileName: fileName, Info: info, parsed: parsed, damage: damage, toc: contentsOf(toc)}, nil
 }
 
 // notBookError marks the reason a file cannot be read as a book as one that

@@ -12,10 +12,23 @@ import (
 // ReaderTopLine returns the line at the top of the reader as the setting
 // line (readerTopLine, issue #165) has it: topLine is the line at the top of
 // the text, from 0, of totalLines, and rows the number of rows of text the
-// reader shows on all of its pages, 0 while it shows none.
+// reader shows on all of its pages, 0 while it shows none. The chapter is
+// empty: the session gives it (Session.topLine).
 func ReaderTopLine(line cf.TopLine, topLine, totalLines, rows int, info fbutils.BookInfo) string {
-	values := topLineValues(topLine, totalLines, rows, info)
+	return readerTopLine(line, topLine, totalLines, rows, info, "")
+}
+
+// readerTopLine is ReaderTopLine with chapter, the title of the entry of
+// the table of contents the top line is in (Session.CurrentEntry).
+func readerTopLine(line cf.TopLine, topLine, totalLines, rows int, info fbutils.BookInfo, chapter string) string {
+	values := topLineValues(topLine, totalLines, rows, info, chapter)
 	return line.Render(func(name string) string { return values[name] })
+}
+
+// topLine returns the line at the top of the reader for the line at the
+// top of the text, of totalLines, with the chapter the reader is in.
+func (s *Session) topLine(topLine, totalLines int) string {
+	return readerTopLine(s.conf.TopLine, topLine, totalLines, s.shownRows(), s.book.Info, s.chapter())
 }
 
 // topLineValues returns the value of every name of cf.TopLineNames, as the
@@ -25,8 +38,8 @@ func ReaderTopLine(line cf.TopLine, topLine, totalLines, rows int, info fbutils.
 // (common.LastLineShown), and else common.PercentRead of the top line, the
 // same as in the library; the line counter is the top line out of all.
 // Without a book (no lines) both are 0. The author is empty for a book
-// without one.
-func topLineValues(topLine, totalLines, rows int, info fbutils.BookInfo) map[string]string {
+// without one, and the chapter is the one given.
+func topLineValues(topLine, totalLines, rows int, info fbutils.BookInfo, chapter string) map[string]string {
 	percent, lines := 0, "0/0"
 	if totalLines > 0 {
 		percent = common.PercentRead(topLine, totalLines)
@@ -42,6 +55,7 @@ func topLineValues(topLine, totalLines, rows int, info fbutils.BookInfo) map[str
 		"pages":   pageCounter(topLine, totalLines, rows),
 		"author":  authorForBook(info),
 		"title":   info.Title,
+		"chapter": chapter,
 	}
 }
 

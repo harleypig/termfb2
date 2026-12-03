@@ -246,6 +246,14 @@ func readerMoveOf(key tea.Key) move {
 	return moveNone
 }
 
+// isContentsKey tells whether a key is t, which opens the table of contents
+// in the reader and closes it again (issue #166). In the library t is typed
+// into the filter.
+func isContentsKey(key tea.Key) bool {
+	letter, _ := letterOf(key)
+	return letter == 't'
+}
+
 // isReaderQuit tells whether a key is q, which ends the program at once in
 // the reader. In the library q is typed into the filter.
 func isReaderQuit(key tea.Key) bool {

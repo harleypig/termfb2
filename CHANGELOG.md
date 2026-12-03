@@ -38,6 +38,9 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A book whose file was made again with more text (a web serial with a new chapter) opens where it was left, not in the new chapter; also when a paragraph was added or removed before that place (#173)
 - [*] The library no longer shows 100% for a book whose file has changed since it was read to its end; it shows how far its place is, and does not sort it as finished, until it is opened again (#173)
 - [*] A place saved by v0.8.0 or earlier in a book whose file has changed opens at the same line, not by proportion, and the bottom line says the place is a guess (#173)
+- [+] Reader: t shows the book's table of contents over the reader, entries indented by depth and the current one selected; Up/Down, Page Up/Down, Home/End and the wheel move, Enter or a click goes to the entry, Escape or t closes it, and a book without a table says so in the bottom line
+- [+] The chapter you are in can be shown in the line at the top of the reader: the name chapter in readerTopLine. It is empty for a book without a table, and not in the default line.
+- [*] The reader's help shows `n` and `N` on one line, so that all of it fits a terminal of 24 rows
 
 ## 0.8.0 (2026-12-02)
 

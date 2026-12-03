@@ -493,6 +493,15 @@ func (b *lineBuilder) line() Line {
 // footnote reference [1] stays where the author put it. An image inside a
 // paragraph leaves nothing.
 func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
+	return parseBook(fileName, parseBody, nil)
+}
+
+// parseBook is ParseBook, and collects the table of contents into toc if it
+// is not nil (ParseBookContents).
+func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo, []Line, error) {
+	if toc == nil {
+		toc = &contentsBuilder{}
+	}
 	lines := make([]Line, 0)
 	var binfo BookInfo
 	tags := make([]string, 0, 10)
@@ -535,6 +544,7 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 					kind := EmptyLine
 					if se.Name.Local == "section" {
 						kind = SectionStart
+						toc.startSection()
 					}
 					lines = append(lines, Line{Kind: kind})
 				}
@@ -577,6 +587,16 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 					curr.reset(Paragraph)
 				}
 			}
+			switch {
+			case se.Name.Local == "body":
+				named := false
+				for _, a := range se.Attr {
+					named = named || a.Name.Local == "name" && strings.TrimSpace(a.Value) != ""
+				}
+				toc.startBody(named)
+			case se.Name.Local == "title" && len(tags) > 0 && tags[len(tags)-1] == "section" && isInBookContent(tags):
+				toc.startTitle()
+			}
 			tags = append(tags, se.Name.Local)
 		case xml.EndElement:
 			// No input reaches this: the strict decoder refuses an end tag
@@ -586,6 +606,14 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 				return binfo, lines, &DamagedError{Err: fmt.Errorf("unexpected end tag </%s>", se.Name.Local)}
 			}
 			tags = tags[:len(tags)-1]
+			if isInBookContent(tags) {
+				switch se.Name.Local {
+				case "section":
+					toc.endSection()
+				case "title":
+					toc.endTitle()
+				}
+			}
 			if isInline(se.Name.Local) {
 				// the block the tag is in ends the line
 			} else if isInBookInfo(tags) {
@@ -620,6 +648,9 @@ func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 					// A tag without text is no line, unless it asks for an
 					// empty one.
 					if line := curr.line(); line.Text != "" || line.Kind == EmptyLine {
+						if line.Kind == Title {
+							toc.titleLine(len(lines), line.Text)
+						}
 						lines = append(lines, line)
 					}
 					curr.reset(Paragraph)

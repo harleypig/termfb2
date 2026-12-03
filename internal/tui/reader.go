@@ -153,6 +153,9 @@ func (d display) readerPressed(key tea.Key) display {
 		d.search.marked = false
 		return d
 	}
+	if isContentsKey(key) {
+		return d.openContents()
+	}
 
 	// The keys that do not move the text are the session's to give a
 	// meaning.
