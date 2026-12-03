@@ -94,6 +94,9 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 		switch {
 		case err == nil:
 			created = true
+		case errors.As(err, &there) && there.Target != "":
+			// a link that leads nowhere, which -write-config refuses too
+			return fail(errors.New("it is " + LinkNowhereText(there.Target)))
 		case errors.As(err, &there):
 			// made by somebody else meanwhile: it is changed as it is
 		default:

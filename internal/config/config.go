@@ -405,20 +405,45 @@ func (e *SettingsFileExistsError) Error() string {
 	return "the settings file " + e.Path + " is there already; it is left as it is"
 }
 
-// LinkNowhere reports whether path is a symbolic link whose target is not
-// there, and returns the target as the link names it.
+// LinkNowhere reports whether path is a symbolic link that leads to nothing,
+// itself or through other links, and returns the name that is not there:
+// the target as path names it, or, past a link to another link, the last
+// link's target with that link's directory in front of a relative one, as
+// it is read from there and not from path's directory.
 func LinkNowhere(path string) (target string, ok bool) {
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		return "", false
 	}
 
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&fs.ModeSymlink == 0 {
-		return "", false
-	}
+	// 40 links is where Linux stops following; Stat above already ended a
+	// loop with an error that is not ErrNotExist.
+	link := path
+	for range 40 {
+		next, err := os.Readlink(link)
+		if err != nil {
+			return "", false
+		}
 
-	target, err = os.Readlink(path)
-	return target, err == nil
+		resolved := next
+		if !filepath.IsAbs(next) {
+			resolved = filepath.Join(filepath.Dir(link), next)
+		}
+		if link == path {
+			target = next
+		} else {
+			target = resolved
+		}
+
+		info, err := os.Lstat(resolved)
+		if errors.Is(err, fs.ErrNotExist) {
+			return target, true
+		}
+		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+			return "", false
+		}
+		link = resolved
+	}
+	return "", false
 }
 
 // LinkNowhereText says of a link that leads nowhere what it is, in the
