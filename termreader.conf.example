@@ -1,6 +1,6 @@
 ## The application changes this file only when you save from its settings
 ## screen, and then only the lines of the options you changed there, so
-## everything else you add to the file is preserved.
+## everything else you add to the file is kept.
 ##
 ## Each option is one line, name = value. Spaces around the name and the
 ## value do not matter, and the name can be written in any letter case.
@@ -9,12 +9,13 @@
 ## front of an option to use it; every option left out keeps its default.
 ##
 ## In this file a line of explanation starts with ## and an option that is
-## commented out starts with a single #, so that removing one # from every
-## line that has it, and an =, turns on all the options and nothing else.
+## commented out starts with a single #, so that removing the # from every
+## line that starts with a single # and has an = turns on all the options
+## and nothing else.
 ##
 ## A line that is not used as written - an option that does not exist, a
 ## value the option does not take, a line that is neither an option nor a
-## comment - is told about on standard error, with its line number, after
+## comment - is reported on standard error, with its line number, after
 ## the reader closes. The reader starts all the same. A value an option
 ## does not take changes nothing: the option keeps its default, or what an
 ## earlier line set it to.
@@ -24,115 +25,118 @@
 ##
 ## Where this file is decides whether the reader is portable, not what
 ## is in it: a termreader.conf next to the executable makes it portable.
-## Uncommented, the options below turn the library off, justify the text,
-## show white text on a black background, leave the mouse of the reader
-## to the terminal, keep the reader to one page, set the text against the
-## frame with no empty row between paragraphs, put the page counter in
-## the line at the top in place of the line counter, show an author's
-## note without its box, and show all of the text plain, without its
-## styles.
+##
+## Uncommented, the options below turn the library off, show white text
+## on a black background, justify the text, leave the mouse of the reader
+## to the terminal, keep the reader to one page, keep a page to 80
+## columns, set the text against the frame with no empty row between
+## paragraphs, show only the page counter and the title in the line at the
+## top, search with regular expressions, show an author's note without
+## its box, and show all of the text plain, without its styles.
 
-## save information about all books to the library
-## The default is on; 1, on or true turn it on, 0, off or false turn it off
+## Save information about all books to the library. The default is on;
+## 1, on or true turn it on, and 0, off or false turn it off.
 #useDb = 0
 
-## color of the text for reader: black, red, green, yellow, blue,
-## magenta, cyan or white. Set color to 'default', or leave the option
-## out, to use the default text color of the terminal
+## The color of the text in the reader: black, red, green, yellow, blue,
+## magenta, cyan or white. Set it to default, or leave the option out,
+## for the default text color of the terminal.
 ##
 ## In this file the color can also have bold or bright for a lighter
 ## color, and underline or reverse if you like; separate the words with
-## spaces, + or |
+## spaces, + or |.
 #textColor = white
 
-## color of the background for reader
-## Set color to 'default', or leave the option out, to use the
-## default background color of the terminal
+## The color of the background in the reader, from the same colors. Set it
+## to default, or leave the option out, for the default background color
+## of the terminal.
 #backColor = black
 
-## add spaces to make all book lines the same size
-## The default is off
+## Justify the text: add spaces between the words so that the lines of a
+## paragraph end evenly at the right. The default is off.
 #justify = 1
 
-## what the mouse does in the reader: page (the default) - a click turns
+## What the mouse does in the reader: page (the default) - a click turns
 ## the page and the wheel scrolls; select - the mouse is left to the
 ## terminal, so that a plain drag selects text, and the wheel scrolls only
-## where the terminal sends arrow keys for it (see the README)
+## where the terminal sends arrow keys for it (see the README).
 #readerMouse = select
 
-## how many pages the reader shows side by side: auto (the default) - two
+## How many pages the reader shows side by side: auto (the default) - two
 ## pages when the text is at least 160 columns wide, one below that; one -
-## always one page; two - two pages wherever both fit
+## always one page; two - two pages wherever both fit.
 #readerPages = one
 
-## the greatest width of a page in the reader, in columns: 20 or more, or
-## 0 (the default) for no limit. A narrower page is set in the middle of
-## the window, and two pages together
+## The greatest width of a page in the reader, in columns: 20 or more, or
+## 0 (the default) for no limit. A page narrowed to it is set in the middle
+## of the window, and two pages are set there together.
 #readerMaxWidth = 80
 
-## the number of empty rows between two paragraphs in the reader: 0 to 2,
+## The number of empty rows between two paragraphs in the reader: 0 to 2,
 ## 1 by default. There is no space next to a title, an epigraph, a
-## subtitle, a poem or an empty line of the book, between the lines of a
-## poem or of a paragraph split by a line break, between a quotation and
-## its author, nor where a box begins or ends
+## subtitle, a poem, an empty line of the book or the start of a section,
+## between the lines of a poem or of a paragraph split by a line break,
+## between a quotation and its author, nor where a box begins or ends.
 #readerParagraphSpace = 0
 
-## the number of empty columns between the frame and the text of the
+## The number of empty columns between the frame and the text of the
 ## reader, on both sides of every page, and between the side of a box and
 ## its text: 0 to 4, 1 by default. A box keeps one space inside its sides
 ## at 0, and in a terminal too narrow for the margin it gives way before
-## the text does
+## the text does.
 #readerMargin = 0
 
-## what the line at the top of the reader shows: a list of percent, lines,
+## What the line at the top of the reader shows: a list of percent, lines,
 ## pages, author, title and chapter in the order you want them, separated
-## by spaces or commas. The default is: percent lines author title
-## and shows [35%] [56/160] J.Doe - The Golden Sample. pages is the screen
-## you are on out of all screens at this size, [5/12]; chapter is the title
-## of the entry of the book's table of contents you are in, empty for a
-## book without one
+## by spaces or commas. The default, percent lines author title, shows
+## [35%] [56/160] J.Doe - The Golden Sample. Of the others, pages is the
+## screen you are on out of all screens at this size, [5/12], and chapter
+## is the title of the entry of the book's table of contents you are in,
+## empty for a book without one.
 ##
 ## For more, write a pattern as the status line of vim is written: %{title}
 ## is a value, %% a percent sign, and %( %) a group that is left out when
-## every value in it is empty; other text is shown as it is. For example
+## it holds a value and every value in it is empty; other text is shown as
+## it is. For example
 ##   %(%{author}: %)%{title} - page %{pages} (%{percent}%%)
 ## shows J.Doe: The Golden Sample - page 5/12 (35%), and leaves out
 ## "J.Doe: " for a book without an author. A space at either end of the
 ## value is lost; put it in a group with no value, %( %), which is always
 ## shown. On the command line, quote it:
 ##   termreader -o 'readerTopLine=%{title} [%{percent}%%]' book.fb2
-#readerTopLine = percent pages author title
+#readerTopLine = pages title
 
-## what a search in the reader (/ and ?) looks for: text (the default) -
+## What a search in the reader (/ and ?) looks for: text (the default) -
 ## the text as typed, with letter case ignored; regexp - a regular
 ## expression of Go's regexp package, which has no backreferences and runs
-## in time linear in the text (see the README)
+## in time linear in the text (see the README).
 #readerSearch = regexp
 
-## show an author's note of an EPUB book in a box: a block the book's
+## Show an author's note of an EPUB book in a box: a block the book's
 ## stylesheet gives a border on all four sides, or one marked as an
 ## author's note by the tool that made the book, is framed; off, the text
-## runs on as it is, without boxes
-## The default is on; 1, on or true turn it on, 0, off or false turn it off
+## runs on as it is, without boxes. The default is on; 1, on or true turn
+## it on, and 0, off or false turn it off.
 #readerBoxes = 0
 
-## show the styles of a book's text: italic, bold, underlined, struck
+## Show the styles of a book's text: italic, bold, underlined, struck
 ## through and fixed-width text each look different from plain text and
 ## from each other, as far as the terminal can show them; off, all of the
-## text is plain. A list of kind:look, written in the settings file, says
-## how each kind looks (see the file's explanation of readerStyles)
-## The default is on; 1, on or true turn it on, 0, off or false turn it off
+## text is plain. The default is on; 1, on or true turn it on, and 0, off
+## or false turn it off. The settings file can also say how each kind
+## looks, as explained there.
 ##
-## For more, say how each kind looks: a list of kind:look separated by
+## To say how each kind looks, write a list of kind:look separated by
 ## spaces or commas. The kinds are italic, bold, bolditalic (both at once;
 ## by default the looks of italic and bold together), underline, struck
-## and fixed. A look is bold, dim, italic, underline, strike and a color
-## of the text (black, red, green, yellow, blue, magenta, cyan, white or
-## default), joined by +; plain shows the kind as plain text. default is
-## the color of the rest of the text, so italic:default alone is plain
-## text too. A kind you leave out keeps its default: italic, bold,
-## underline, strike and dim for fixed; of a kind you name twice, the last
-## one counts. For example, for a terminal that shows no italic, underline
-## it in cyan, and show fixed-width text as plain text:
+## and fixed. A look is one or more of bold, dim, italic, underline,
+## strike and a color of the text (black, red, green, yellow, blue,
+## magenta, cyan, white or default), joined by +; plain shows the kind as
+## plain text. default is the color of the rest of the text, so
+## italic:default alone is plain text too. A kind you leave out keeps its
+## default look: italic for italic, bold for bold, underline for
+## underline, strike for struck and dim for fixed. Of a kind you name
+## twice, the last one counts. For example, for a terminal that shows no
+## italic, underline it in cyan, and show fixed-width text as plain text:
 ##   termreader -o "readerStyles=italic:underline+cyan fixed:plain" book.fb2
 #readerStyles = 0

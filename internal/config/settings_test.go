@@ -90,11 +90,11 @@ func TestSettingsHelpFromExample(t *testing.T) {
 	}
 
 	help := exampleHelp()
-	if want := "save information about all books to the library\nThe default is on;"; !strings.HasPrefix(help["useDb"], want) {
+	if want := "Save information about all books to the library. The default is on;\n"; !strings.HasPrefix(help["useDb"], want) {
 		t.Errorf("useDb help = %q, want it to start %q", help["useDb"], want)
 	}
 	// the first paragraph only: the pattern form is for the file
-	if h := help["readerTopLine"]; strings.Contains(h, "For more") || !strings.HasSuffix(h, "empty for a\nbook without one") {
+	if h := help["readerTopLine"]; strings.Contains(h, "For more") || !strings.HasSuffix(h, "you are in,\nempty for a book without one.") {
 		t.Errorf("readerTopLine help = %q, want the first paragraph only", h)
 	}
 }
