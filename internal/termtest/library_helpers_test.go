@@ -285,9 +285,23 @@ const (
 )
 
 // libWideCols is a terminal wide enough for every column of the table in
-// full, whichever is selected: their widths and the lines between them, the
-// numbers of the rows, the scroll bar of the rows and the frame.
-const libWideCols = 226
+// full, whichever is selected: their widths and the lines between them, as
+// the program has them, and ten cells for the numbers of the rows with the
+// line after them, the scroll bar of the rows and the frame, with room to
+// spare.
+var libWideCols = func() int {
+	columns := app.LibraryColumns()
+	width := len(columns) - 1
+	for _, column := range columns {
+		width += column.Width
+	}
+	return width + 10
+}()
+
+// libTitleWidth is the width of the Title column, as the program has it.
+var libTitleWidth = app.LibraryColumns()[slices.IndexFunc(app.LibraryColumns(), func(c app.LibraryColumn) bool {
+	return c.Field == common.FIELD_TITLE
+})].Width
 
 // libSequenceCell returns what a cell of the Sequence column that is width
 // characters wide shows of a text: the text if it fits; if not, the
@@ -514,8 +528,8 @@ func (s *Session) LibraryShows(v libraryView, want string) bool {
 	lib := &library{t: s.t, Dir: s.Dir, ConfDir: s.ConfDir}
 	for _, r := range lib.Records() {
 		if strings.Contains(fold.String(r.FilePath), fold.String(filter)) {
-			// as the Title column shows it, 25 characters wide
-			required[cut(r.Title, 25)] = true
+			// as the Title column shows it
+			required[cut(r.Title, libTitleWidth)] = true
 		}
 	}
 
@@ -564,7 +578,7 @@ func (s *Session) libraryOrder(v libraryView, filter string) string {
 
 	var titles []string
 	for _, b := range d.FilteredBooks() {
-		titles = append(titles, cut(b.Title, 25))
+		titles = append(titles, cut(b.Title, libTitleWidth))
 	}
 	return strings.Join(titles, ", ")
 }
