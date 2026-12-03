@@ -134,6 +134,12 @@
 //   - A link with no text of its own that stands where no line has text yet
 //     (a link around a picture alone in a block): it has no place in a
 //     line. A link without text inside a line is handed on.
+//   - A mark inside 16 open marks, and a link inside 16 open links: its text
+//     stays, the mark or link is not handed on. A mark open over a line
+//     break is noted again in every line, so nesting without bound costs
+//     its depth times the lines: a book of 40 KB nesting 4,000 marks over
+//     4,000 line breaks took a gigabyte. No book meant to be read nests so
+//     deep.
 //   - What a stylesheet and the classes of an element say beyond a box's
 //     border: #190's.
 //   - var, dfn, abbr and its title, big, bdi, bdo, font, ruby as such, lang
