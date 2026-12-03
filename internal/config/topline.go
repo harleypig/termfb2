@@ -212,7 +212,7 @@ func parseTopLine(value string) (TopLine, string) {
 	for i, part := range parts {
 		parts[i] = strings.ToLower(part)
 		if !knownTopName(parts[i]) {
-			return TopLine{}, fmt.Sprintf("%q is none of %s", part, topLineNameList())
+			return TopLine{}, fmt.Sprintf("%q is none of %s; for text between the values, write the pattern form, as in %%{title} - %%{author}", part, topLineNameList())
 		}
 	}
 	return TopLine{text: value, set: true, parts: parts}, ""
@@ -264,6 +264,9 @@ func parseTopPattern(pattern string) ([]topNode, string) {
 				return nil, fmt.Sprintf("at character %d, %%{ is not closed with }", at)
 			}
 			name := strings.ToLower(string(runes[i+1 : end]))
+			if trimmed := strings.TrimSpace(name); trimmed != name && knownTopName(trimmed) {
+				return nil, fmt.Sprintf("at character %d, %%{%s} has spaces in the braces; write %%{%s}", at, string(runes[i+1:end]), strings.TrimSpace(string(runes[i+1:end])))
+			}
 			if !knownTopName(name) {
 				return nil, fmt.Sprintf("at character %d, %%{%s} is none of %s", at, string(runes[i+1:end]), topLineNameList())
 			}

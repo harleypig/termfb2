@@ -11,6 +11,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Library: when a book fails to open, the selection stays on that book even if the rows move meanwhile, as a list sorted by Done can when the look at the book files ends late; before, the selection stayed on the row and so landed on another book
 - [*] Library: two records under the very same file name, which a reader running beside `-add` can leave, are merged into one when the library opens, as records under two spellings of one name already were; before, both stayed and the book had two rows
 - [*] The line at the top of the reader shows the title alone for a book without an author; before, the default line put a stray ` - ` in front of it. The same holds wherever `author` directly precedes `title` in `readerTopLine`
+- [*] A `readerTopLine` that is refused says what to do: a word of a plain list that is no name (`title - author`) is told that text between the values needs the pattern form, as in `%{title} - %{author}`, and `%{ title }` is told that the spaces in the braces are the fault
 
 ## 0.9.0 (2026-12-02)
 

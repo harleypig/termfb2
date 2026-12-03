@@ -162,13 +162,18 @@ func TestTopLineForms(t *testing.T) {
 	}
 }
 
+// patternHint ends the refusal of a word in the plain form, which may be
+// text the user meant to show and which only the pattern form takes.
+const patternHint = "; for text between the values, write the pattern form, as in %{title} - %{author}"
+
 // What is wrong with a value is told with where it is, counted in
 // characters from 1.
 func TestTopLineProblems(t *testing.T) {
 	names := "percent, lines, pages, author, title and chapter"
 	tests := []struct{ value, want string }{
-		{"percent titel", `"titel" is none of ` + names},
-		{"percent, Chapters", `"Chapters" is none of ` + names},
+		{"percent titel", `"titel" is none of ` + names + patternHint},
+		{"percent, Chapters", `"Chapters" is none of ` + names + patternHint},
+		{"title - author", `"-" is none of ` + names + patternHint},
 		{"[%{percent}%%] %{titel}", "at character 16, %{titel} is none of " + names},
 		{"%{}", "at character 1, %{} is none of " + names},
 		{"ж %{title", "at character 3, %{ is not closed with }"},
@@ -313,11 +318,11 @@ func TestTopLinePlainEdges(t *testing.T) {
 
 	names := "percent, lines, pages, author, title and chapter"
 	for value, want := range map[string]string{
-		"page":            `"page" is none of ` + names,
-		"titles":          `"titles" is none of ` + names,
-		"percentage":      `"percentage" is none of ` + names,
-		"title; percent":  `"title;" is none of ` + names,
-		"title author by": `"by" is none of ` + names,
+		"page":            `"page" is none of ` + names + patternHint,
+		"titles":          `"titles" is none of ` + names + patternHint,
+		"percentage":      `"percentage" is none of ` + names + patternHint,
+		"title; percent":  `"title;" is none of ` + names + patternHint,
+		"title author by": `"by" is none of ` + names + patternHint,
 	} {
 		if _, got := parseTopLine(value); got != want {
 			t.Errorf("readerTopLine = %q: problem %q, want %q", value, got, want)
@@ -361,7 +366,9 @@ func TestTopLinePatternEdges(t *testing.T) {
 	for value, want := range map[string]string{
 		"%{title} %":    "at character 10, the pattern ends in a single %; write %% for a percent sign",
 		"%)%{title}":    "at character 1, %) closes no group",
-		"%{ title }":    "at character 1, %{ title } is none of " + names,
+		"%{ title }":    "at character 1, %{ title } has spaces in the braces; write %{title}",
+		"x%{Title }":    "at character 2, %{Title } has spaces in the braces; write %{Title}",
+		"%{ titel }":    "at character 1, %{ titel } is none of " + names,
 		"%{title}%(":    "at character 9, %( is not closed with %)",
 		"%(a%)%(b%(c%)": "at character 6, %( is not closed with %)",
 	} {
