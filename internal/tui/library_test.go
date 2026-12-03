@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -591,6 +592,22 @@ func TestLibraryMarksABookWhenItFailsToOpen(t *testing.T) {
 	}
 	s.press("Right")
 	s.wantSelected("!2", "Villette", "[file not found] Villette")
+}
+
+// The book that is selected stays selected when the rows move under it
+// while a message is shown: a look at the files that ends after the list was
+// drawn changes the order of a list sorted by Done. The look cannot be made
+// late from here, so the order is changed behind the display, the way it
+// does: the session's list is sorted by title, last first, and Bleak House
+// goes from row 3 to row 4.
+func TestLibraryRowsMovedUnderAMessage(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	s.press("Down", "Down", "Right")
+	s.wantSelected("3", "Bleak House", "Bleak House")
+
+	s.session.SortLibrary(1, app.SortDesc)
+	s.display = s.display.failed(errors.New("something went wrong"))
+	s.wantSelected("4", "Bleak House", "something went wrong")
 }
 
 // Delete on the book that is open: no question, and the line under the

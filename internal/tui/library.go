@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // The library: the list of the books the program knows, as a table that
@@ -50,6 +52,9 @@ type library struct {
 	// row and col are the selected cell, from 0; row is -1 if the list is
 	// empty.
 	row, col int
+	// file is the FilePath of the book of the selected row when it was
+	// selected, for failed to find it again.
+	file string
 	// top is the first row that is on the screen and left the first column.
 	top, left int
 
@@ -216,8 +221,18 @@ func (l library) fitted(page int) library {
 // line under the table.
 func (d display) cellShown() display {
 	d.library.status = d.session.LibraryStatus(d.library.row, d.library.col)
+	d.library.file = ""
+	if d.library.row >= 0 {
+		d.library.file, _ = d.session.LibraryCell(d.library.row, filePathColumn)
+	}
 	return d
 }
+
+// filePathColumn is the column of the table that shows the FilePath of a
+// book: what tells the books of the library apart.
+var filePathColumn = slices.IndexFunc(libraryColumns, func(c app.LibraryColumn) bool {
+	return c.Field == common.FIELD_FILEPATH
+})
 
 // failed returns the display with the reason why something could not be
 // done in the line under the table. The line shows only the beginning of a
@@ -225,11 +240,34 @@ func (d display) cellShown() display {
 // (app.StatusText).
 //
 // A book that failed to open may have turned out to be gone, which can give
-// the numbers of the rows the cell for its mark.
+// the numbers of the rows the cell for its mark. The rows may have moved
+// too, the user doing nothing for it: the look at the files that ended
+// after the list was drawn, or the save of a book, changes the order of a
+// list sorted by Done. The book that was selected stays selected.
 func (d display) failed(err error) display {
 	d.library.status = app.StatusText(err, d.statusWidth())
 	d.library.marks = d.session.LibraryList().Gone
+	d.library = d.library.reselected(d.session).fitted(d.libraryPage())
 	return d
+}
+
+// reselected returns the library with the row selected that has the book
+// of l.file, wherever the list has it now; as it is if no row has it.
+func (l library) reselected(session *app.Session) library {
+	if l.file == "" {
+		return l
+	}
+	if file, _ := session.LibraryCell(l.row, filePathColumn); file == l.file {
+		return l
+	}
+
+	for row := range l.books {
+		if file, _ := session.LibraryCell(row, filePathColumn); file == l.file {
+			l.row = row
+			break
+		}
+	}
+	return l
 }
 
 // libraryPressed returns the display after a key in the library.
