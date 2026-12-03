@@ -83,6 +83,85 @@ func TestSpaceBetweenParagraphs(t *testing.T) {
 	}
 }
 
+// No space between a poem's verses, next to a subtitle, or between the
+// parts of a paragraph a line break split; space again between the
+// paragraphs around them that are none of these. No space before the author
+// of a poem or a quotation, nor after a poem's author. Two stanzas run on
+// into each other, since the parsers hand on nothing about where the second
+// begins.
+//
+// Each case goes red if its part of the rule in joined is taken out.
+func TestNoSpaceInsideABlock(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		lines []Line
+		want  []string
+	}{
+		{name: "verses", lines: []Line{
+			{Text: "Before."},
+			{Kind: Title, Text: "The poem"},
+			{Text: "Verse one,", Block: VerseBlock},
+			{Text: "verse two.", Block: VerseBlock},
+			{Text: "Verse three,", Block: VerseBlock},
+			{Text: "A poet", Block: AuthorBlock},
+			{Text: "After."},
+		}, want: []string{
+			"Before.", "The poem", "Verse one,", "verse two.", "Verse three,",
+			"A poet", "After.",
+		}},
+		// A poem without an author runs on into the paragraph after it; the
+		// case above holds a poem with one to the same, and goes red if the
+		// author ending a poem is taken out of joined.
+		{name: "a poem without an author", lines: []Line{
+			{Text: "Before."},
+			{Text: "Verse one,", Block: VerseBlock},
+			{Text: "verse two.", Block: VerseBlock},
+			{Text: "After."},
+			{Text: "Last."},
+		}, want: []string{"Before.", "Verse one,", "verse two.", "After.", "space", "Last."}},
+		// A poem's author of two lines, two <text-author>: no space after
+		// the second either. Goes red if joined looks back only one line
+		// past the author.
+		{name: "a poem's author of two lines", lines: []Line{
+			{Text: "Verse one,", Block: VerseBlock},
+			{Text: "verse two.", Block: VerseBlock},
+			{Text: "A poet", Block: AuthorBlock},
+			{Text: "and a translator", Block: AuthorBlock},
+			{Text: "After."},
+			{Text: "Last."},
+		}, want: []string{"Verse one,", "verse two.", "A poet", "and a translator", "After.", "space", "Last."}},
+		// No space between a quotation and its author, as between an
+		// epigraph and its author; after a quotation's author, which ends no
+		// poem, the space is there again.
+		{name: "a quotation's author", lines: []Line{
+			{Text: "Before."},
+			{Text: "Cited one.", Block: CiteBlock},
+			{Text: "Cited two.", Block: CiteBlock},
+			{Text: "Its author", Block: AuthorBlock},
+			{Text: "After."},
+		}, want: []string{"Before.", "space", "Cited one.", "space", "Cited two.", "Its author", "space", "After."}},
+		{name: "a subtitle", lines: []Line{
+			{Text: "Before."},
+			{Text: "A subtitle", Block: SubtitleBlock},
+			{Text: "After."},
+			{Text: "Last."},
+		}, want: []string{"Before.", "A subtitle", "After.", "space", "Last."}},
+		{name: "a line break", lines: []Line{
+			{Text: "First."},
+			{Text: "Broken here", Break: true},
+			{Text: "and here", Break: true},
+			{Text: "and ended."},
+			{Text: "Last."},
+		}, want: []string{"First.", "space", "Broken here", "and here", "and ended.", "space", "Last."}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := frames(layoutRows(t, c.lines, Layout{Width: 40, Space: 1})); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("rows\n%q\nwant\n%q", got, c.want)
+			}
+		})
+	}
+}
+
 // Two rows of space where two are asked for; none for 0, which is today's
 // look row for row.
 func TestSpaceCount(t *testing.T) {
