@@ -142,7 +142,8 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 
 	// a stylesheet is read once however many documents link to it
 	sheets := map[*zip.File]*styleSheet{}
-	// and what matching them costs is bounded for the whole book
+	// and what reading and matching them costs is bounded for the whole book
+	var styleRead int64
 	var styleWork int
 	var lines []fb2text.Line
 	var total int64
@@ -169,7 +170,7 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 		dir := path.Dir(normalName(doc.Name))
 		var finder *boxFinder
 		if boxes {
-			finder = &boxFinder{styles: a.styleSheets(dir, sheets), work: &styleWork}
+			finder = &boxFinder{styles: a.styleSheets(dir, sheets, &styleRead), work: &styleWork}
 		}
 		text := convertDocument(decode(data), true, finder)
 		for i := range text.lines {
@@ -300,10 +301,11 @@ func (a *archive) pictureRefs(dir string, pictures []fb2text.Picture) {
 }
 
 // styleSheets returns what reads the stylesheet a link of a document in the
-// directory dir names, keeping each in read: nil for a stylesheet that is
-// not in the archive, cannot be read or is too large, which changes
+// directory dir names, keeping each in read and adding what it unpacked to
+// *size: nil for a stylesheet that is not in the archive, cannot be read,
+// is too large, or would take *size past maxStyleTotal, which changes
 // nothing.
-func (a *archive) styleSheets(dir string, read map[*zip.File]*styleSheet) func(string) *styleSheet {
+func (a *archive) styleSheets(dir string, read map[*zip.File]*styleSheet, size *int64) func(string) *styleSheet {
 	return func(href string) *styleSheet {
 		f := a.findRef(dir, href)
 		if f == nil {
@@ -313,8 +315,12 @@ func (a *archive) styleSheets(dir string, read map[*zip.File]*styleSheet) func(s
 			return sheet
 		}
 		var sheet *styleSheet
-		if data, err := readFile(f, maxStyleSize); err == nil {
-			sheet = parseStyleSheet(string(bytes.ToValidUTF8(bytes.TrimPrefix(data, utf8BOM), nil)))
+		if remaining := maxStyleTotal - *size; remaining > 0 {
+			data, err := readFile(f, min(maxStyleSize, remaining))
+			*size += int64(len(data))
+			if err == nil {
+				sheet = parseStyleSheet(string(bytes.ToValidUTF8(bytes.TrimPrefix(data, utf8BOM), nil)))
+			}
 		}
 		read[f] = sheet
 		return sheet
@@ -365,11 +371,24 @@ func (a *archive) find(name string) *zip.File {
 }
 
 // findRef returns the file a reference in an EPUB means: an IRI, which is
-// relative to the directory dir and may be percent-encoded.
+// relative to the directory dir, may be percent-encoded and may have a
+// query ("style.css?v=2"), which names no other file. A file whose name
+// holds the "?" itself is found first.
 func (a *archive) findRef(dir, ref string) *zip.File {
 	if i := strings.IndexByte(ref, '#'); i >= 0 {
 		ref = ref[:i]
 	}
+	if f := a.findPath(dir, ref); f != nil {
+		return f
+	}
+	if i := strings.IndexByte(ref, '?'); i >= 0 {
+		return a.findPath(dir, ref[:i])
+	}
+	return nil
+}
+
+// findPath is findRef for a reference without a fragment, taken whole.
+func (a *archive) findPath(dir, ref string) *zip.File {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return nil

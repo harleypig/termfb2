@@ -163,13 +163,13 @@ func TestBoxInATableCell(t *testing.T) {
 		name, body, want string
 	}{
 		{"the first cell", `<p>Before.</p><table><tr><td><div class="author-note"><p>A note.</p></div></td><td>B</td></tr></table><p>After.</p>`,
-			"section\nparagraph |Before.|\nparagraph |A note.| {box start end}\nparagraph |B|\nparagraph |After.|"},
+			"section\nparagraph |Before.|\nparagraph |A note.| {box start end}\nparagraph || B|\nparagraph |After.|"},
 		{"text around it in the cell", `<table><tr><td>A <div class="author-note">note</div> C</td><td>B</td></tr></table>`,
 			"section\nparagraph |A|\nparagraph |note| {box start end}\nparagraph |C | B|"},
 		{"the last cell of a row", `<table><tr><td>A</td><td><div class="author-note">note</div></td></tr><tr><td>B</td></tr></table>`,
-			"section\nparagraph |A|\nparagraph |note| {box start end}\nparagraph |B|"},
+			"section\nparagraph |A|\nparagraph || note| {box start end}\nparagraph |B|"},
 		{"a paragraph and an empty note", `<table><tr><td>A</td><td><p class="author-note">note</p><div class="author-note"></div></td></tr></table>`,
-			"section\nparagraph |A|\nparagraph |note| {box start end}"},
+			"section\nparagraph |A|\nparagraph || note| {box start end}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

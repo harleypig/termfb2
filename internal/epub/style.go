@@ -45,6 +45,15 @@ var boxTags = map[string]bool{
 // passed over as one that cannot be read.
 const maxStyleSize = 1 << 20
 
+// maxStyleTotal bounds what the stylesheets of one book unpack to, all
+// together: sixteen of the largest, where a converted book's are a few
+// dozen KiB. A book may link thousands of stylesheets, each read once; the
+// one that would take the sum past the bound, and every one after it, is
+// passed over as one that cannot be read, so from that link on its rules
+// make no box, and the stylesheets read before it still do. A variable
+// for the tests.
+var maxStyleTotal int64 = 16 << 20
+
 // side is what a stylesheet says about one side of an element's border.
 type side uint8
 

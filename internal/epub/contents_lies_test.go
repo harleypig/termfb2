@@ -63,12 +63,17 @@ func TestContentsEPUBThatLies(t *testing.T) {
 		{"an entry for a document not in the spine", "",
 			ncxOf(point("Extra", "extra.xhtml", "") + point("Two", "ch2.xhtml", "")), false,
 			"1 Two -> Two"},
-		// with no entry found the headings are the table, and those of the
-		// navigation document read as text are among them: its title list
-		// heading "Contents" is an entry, at the end where the spine has it
+		// with no entry found the headings are the table; those of the
+		// navigation document read as text are the table's own heading
+		// ("Contents") and not among them (#160)
 		{"a navigation document in the spine, its entries found nowhere",
 			navOf(`<nav epub:type="toc"><h1>Contents</h1><ol><li><a href="../gone.xhtml">Gone</a></li></ol></nav>`), "", true,
-			headingsTOC + "\n1 Contents -> Contents"},
+			headingsTOC},
+		// with an entry found, the navigation document is the table, in the
+		// spine or not
+		{"a navigation document in the spine, its entries found",
+			navOf(`<nav epub:type="toc"><h1>Contents</h1><ol><li><a href="../ch2.xhtml">Two</a></li></ol></nav>`), "", true,
+			"1 Two -> Two"},
 		// the order of the navigation points is the order of the table;
 		// playOrder is not read
 		{"an NCX whose playOrder is out of order", "",

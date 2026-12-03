@@ -24,7 +24,9 @@ import (
 // ParseBookContents is ParseBook with the text, and returns the table of
 // contents of the book as well: the entries of its navigation document, or
 // of its NCX file, that point at a document of the text, or the headings of
-// the text if no entry of either does. The table is in the order of the
+// the text if no entry of either does; the headings of a navigation
+// document in the spine are not among them, as they are the table's own
+// ("Contents"). The table is in the order of the
 // book's own; an entry is one deeper than the nearest entry around it that
 // is kept.
 //
@@ -83,6 +85,9 @@ type contents struct {
 	starts   map[*zip.File]int
 	ids      map[*zip.File]map[string]textPlace
 	headings []heading
+	// navFile is the navigation document. Read as text, its headings are
+	// the table's own ("Contents"), and no entries of the headings' table.
+	navFile *zip.File
 }
 
 // readTables reads the navigation document and the NCX file the package
@@ -124,6 +129,9 @@ func (c *contents) readTables(a *archive, pkg *opf, dir string) {
 	}
 	c.nav = read(navItem, parseNav)
 	c.ncx = read(ncxItem, parseNCX)
+	if navItem != nil {
+		c.navFile = a.findRef(dir, navItem.href)
+	}
 }
 
 // fragmentOf returns the fragment of a reference, without the '#' and
@@ -169,6 +177,9 @@ func (c *contents) addDocument(f *zip.File, start int, d document) {
 		ids[id] = textPlace{line: start + p.line, offset: p.offset}
 	}
 	c.ids[f] = ids
+	if f == c.navFile {
+		return
+	}
 	for _, h := range d.headings {
 		h.line += start
 		c.headings = append(c.headings, h)
