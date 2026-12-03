@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -70,6 +71,58 @@ func TestMarksOverLineBreak(t *testing.T) {
 func TestEmphasisUnchangedBesideMarks(t *testing.T) {
 	lines := textLines("<p><i>one <b>two</b></i> <code>three</code></p>")
 	if len(lines) != 1 || lines[0].String() != `paragraph |one two three| [0:7 "one two"]` {
+		t.Errorf("lines %v", lines)
+	}
+}
+
+// epubLinks writes the links of a line as "text>address", with "!" for a
+// link to a note and "@line:offset" for where one lands.
+func epubLinks(l fb2text.Line) string {
+	var out []string
+	for _, k := range l.Links {
+		s := l.Text[k.Start:k.End] + ">" + k.Href
+		if k.Note {
+			s += "!"
+		}
+		if k.Lands {
+			s += fmt.Sprintf("@%d:%d", k.Target.Line, k.Target.Offset)
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, " ")
+}
+
+// Every link reaches the caller with its address as the book gives it, one
+// inside the book with where it lands, in its own document or another,
+// before or after it.
+func TestLinksCarryTheirAddress(t *testing.T) {
+	data := zipOf(t,
+		entry{"mimetype", mimetype},
+		entry{"META-INF/container.xml", containerFor("OEBPS/content.opf")},
+		entry{"OEBPS/content.opf", packageOf(`<dc:title>Links</dc:title>`, "text/one.xhtml", "text/two.xhtml")},
+		entry{"OEBPS/text/one.xhtml", page(`<p id="top">See <a epub:type="noteref" href="two.xhtml#n1">1</a>, <a href="https://example.org">the site</a>, ` +
+			`<a href="#later">later</a>, <a href="two.xhtml">two</a>, <a href="missing.xhtml#x">gone</a> and <a role="doc-noteref" href="#nowhere">here</a>.</p>` +
+			`<p>Then <b id="later">this</b>.</p>`)},
+		entry{"OEBPS/text/two.xhtml", page(`<p>Back <a href="one.xhtml#top">up</a>.</p><aside id="n1"><p>The note.</p></aside>`)},
+	)
+	_, lines, err := Parse(bytes.NewReader(data), int64(len(data)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "1>two.xhtml#n1!@5:0 the site>https://example.org later>#later@2:5 two>two.xhtml@4:0 gone>missing.xhtml#x here>#nowhere!@1:0"
+	if got := epubLinks(lines[1]); got != want {
+		t.Errorf("links\n%s\nwant\n%s\n(lines %v)", got, want, lines)
+	}
+	if got := epubLinks(lines[4]); got != "up>one.xhtml#top@1:0" {
+		t.Errorf("links of %v: %s", lines[4], got)
+	}
+}
+
+// A link without text of its own stands where it is in its line, and a
+// link over a line break is noted in each line.
+func TestLinksWithoutTextAndOverBreaks(t *testing.T) {
+	lines := textLines(`<p>A <a href="x"><img src="p.png"/></a> b <a href="y">one<br/>two</a></p>`)
+	if len(lines) != 2 || epubLinks(lines[0]) != ">x one>y" || lines[0].Links[0].Start != 1 || epubLinks(lines[1]) != "two>y" {
 		t.Errorf("lines %v", lines)
 	}
 }

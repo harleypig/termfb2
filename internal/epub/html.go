@@ -26,7 +26,17 @@ const (
 	fQuote
 	fBox
 	fMark
+	fLink
 )
+
+// openLink is a link whose element is open: what the line's link gets, and
+// its index in the links of the line, -1 until the line has a character of
+// it.
+type openLink struct {
+	href string
+	note bool
+	at   int
+}
 
 // markTags are the elements that put a mark on their text, and its kind.
 var markTags = map[string]fb2text.MarkKind{
@@ -112,6 +122,9 @@ type converter struct {
 	// innermost last.
 	marks     []fb2text.Mark
 	openMarks []openMark
+	// The same for the links of the line.
+	links     []fb2text.Link
+	openLinks []openLink
 	// White space that is written only if more text follows.
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
@@ -123,10 +136,10 @@ type converter struct {
 	// Right after <pre>: a line break here is not a line.
 	preStart bool
 
-	// What the table of contents needs (contents.go). wanted are the ids
-	// of the elements to find, nil for none; ids is where each one found
+	// What the table of contents and the links inside the book need
+	// (contents.go). With findIDs every id is found: ids is where each one
 	// is, and pending those found that wait for the line they are in.
-	wanted  map[string]bool
+	findIDs bool
 	ids     map[string]textPlace
 	pending []pendingID
 	// headings are the headings of the document, and level is that of the
@@ -177,20 +190,20 @@ type document struct {
 // reads to the end whatever the document looks like: the tokenizer knows no
 // error but the end of its input, which is in memory here.
 func convertHTML(data []byte) []fb2text.Line {
-	return convertDocument(data, nil, &boxFinder{}).lines
+	return convertDocument(data, false, &boxFinder{}).lines
 }
 
-// convertDocument is convertHTML, and finds as well where in the lines the
-// elements with the wanted ids are and what the headings are. An element
-// with a wanted id is at the first character of its text, or, if it has
+// convertDocument is convertHTML, and finds as well what the headings are
+// and, with findIDs, where in the lines the elements with an id are. An
+// element with an id is at the first character of its text, or, if it has
 // none, at the beginning of the next line with text. An id is found once,
 // at its first element.
 //
 // The lines of a block that boxes takes for a box are marked so
 // (fb2text.Line.Box); with boxes nil no line is. The marks change nothing
 // else: the lines and their text are the same either way.
-func convertDocument(data []byte, wanted map[string]bool, boxes *boxFinder) document {
-	c := &converter{open: map[string]int{}, wanted: wanted, boxes: boxes}
+func convertDocument(data []byte, findIDs bool, boxes *boxFinder) document {
+	c := &converter{open: map[string]int{}, findIDs: findIDs, boxes: boxes}
 
 	z := html.NewTokenizer(bytes.NewReader(data))
 	z.AllowCDATA(true)
@@ -212,57 +225,62 @@ func convertDocument(data []byte, wanted map[string]bool, boxes *boxFinder) docu
 			}
 
 		case html.StartTagToken:
-			name, attrs := tagOf(z, wanted != nil)
+			name, attrs := tagOf(z)
 			c.start(name, attrs, false)
 
 		case html.SelfClosingTagToken:
-			name, attrs := tagOf(z, wanted != nil)
+			name, attrs := tagOf(z)
 			// <title/> and <script/> are complete in XHTML; the tokenizer
 			// would take all that follows for their content.
 			z.NextIsNotRawText()
 			c.start(name, attrs, true)
 
 		case html.EndTagToken:
-			name, _ := tagOf(z, false)
-			c.end(name)
+			raw, _ := z.TagName()
+			c.end(localName(raw))
 		}
 	}
 }
 
-// tagOf returns the name of the tag the tokenizer is at, without a namespace
-// prefix, and the attributes that matter: with withID the id, and the name
-// of an old <a name>, as well; of a <link> its rel and href.
-func tagOf(z *html.Tokenizer, withID bool) (string, map[string]string) {
-	raw, hasAttr := z.TagName()
+// localName returns a tag name without its namespace prefix.
+func localName(raw []byte) string {
 	name := string(raw)
 	if i := strings.LastIndexByte(name, ':'); i >= 0 {
 		name = name[i+1:]
 	}
+	return name
+}
+
+// tagOf returns the name of the tag the tokenizer is at, without a namespace
+// prefix, and the attributes that matter: the id, and the name of an old
+// <a name>; of a <link> its rel and href, of an <a> its href.
+func tagOf(z *html.Tokenizer) (string, map[string]string) {
+	raw, hasAttr := z.TagName()
+	name := localName(raw)
 
 	var attrs map[string]string
+	set := func(k, v string) {
+		if attrs == nil {
+			attrs = map[string]string{}
+		}
+		attrs[k] = v
+	}
 	for hasAttr {
 		var key, val []byte
 		key, val, hasAttr = z.TagAttr()
 		switch k := string(key); k {
-		case "class", "epub:type", "hidden", "style", "start":
-			if attrs == nil {
-				attrs = map[string]string{}
-			}
-			attrs[k] = strings.ToLower(string(val))
+		case "class", "epub:type", "hidden", "style", "start", "role":
+			set(k, strings.ToLower(string(val)))
 		case "id", "name":
 			// an id is matched as it is written
-			if withID {
-				if attrs == nil {
-					attrs = map[string]string{}
-				}
-				attrs[k] = string(val)
-			}
-		case "rel", "href":
+			set(k, string(val))
+		case "rel":
 			if name == "link" {
-				if attrs == nil {
-					attrs = map[string]string{}
-				}
-				attrs[k] = string(val)
+				set(k, string(val))
+			}
+		case "href":
+			if name == "link" || name == "a" {
+				set(k, string(val))
 			}
 		}
 	}
@@ -327,6 +345,17 @@ func (c *converter) pop() {
 		if c.em == 0 && c.emOpen {
 			// before the white space that may follow
 			c.endEmphasis()
+		}
+	}
+	if e.flags&fLink != 0 {
+		l := c.openLinks[len(c.openLinks)-1]
+		c.openLinks = c.openLinks[:len(c.openLinks)-1]
+		switch {
+		case l.at >= 0:
+			c.links[l.at].End = c.cur.Len()
+		case c.hasText:
+			// no text of its own: it stands where it is in the line
+			c.links = append(c.links, fb2text.Link{Span: fb2text.Span{Start: c.cur.Len(), End: c.cur.Len()}, Href: l.href, Note: l.note})
 		}
 	}
 	if e.flags&fMark != 0 {
@@ -402,7 +431,7 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		}
 		c.flush()
 	}
-	if c.wanted != nil {
+	if c.findIDs {
 		c.findID(name, attrs)
 	}
 
@@ -463,6 +492,12 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	case name == "q":
 		flags |= fQuote
 		c.put('"')
+	}
+
+	if href, ok := attrs["href"]; ok && name == "a" {
+		flags |= fLink
+		note := hasWord(attrs["epub:type"], "noteref") || hasWord(attrs["role"], "doc-noteref")
+		c.openLinks = append(c.openLinks, openLink{href: href, note: note, at: -1})
 	}
 
 	marks := attrs["class"] + " " + attrs["epub:type"]
@@ -641,6 +676,12 @@ func (c *converter) put(r rune) {
 	if c.em > 0 && !c.emOpen {
 		c.emOpen, c.emStart = true, c.cur.Len()
 	}
+	for i := range c.openLinks {
+		if l := &c.openLinks[i]; l.at < 0 {
+			l.at = len(c.links)
+			c.links = append(c.links, fb2text.Link{Span: fb2text.Span{Start: c.cur.Len()}, Href: l.href, Note: l.note})
+		}
+	}
 	for i := range c.openMarks {
 		if c.openMarks[i].at < 0 {
 			c.openMarks[i].at = len(c.marks)
@@ -672,13 +713,19 @@ func (c *converter) flush() {
 				c.openMarks[i].at = -1
 			}
 		}
-		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks})
+		for i := range c.openLinks {
+			if at := c.openLinks[i].at; at >= 0 {
+				c.links[at].End = c.cur.Len()
+				c.openLinks[i].at = -1
+			}
+		}
+		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links})
 	case c.blank:
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
 
 	c.cur.Reset()
-	c.emphasis, c.marks = nil, nil
+	c.emphasis, c.marks, c.links = nil, nil, nil
 	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
 	c.spaces, c.nbsp = 0, 0
 }
@@ -742,7 +789,7 @@ func (c *converter) findID(name string, attrs map[string]string) {
 	if id == "" && name == "a" {
 		id = attrs["name"]
 	}
-	if id == "" || !c.wanted[id] {
+	if id == "" {
 		return
 	}
 	if _, found := c.ids[id]; found {

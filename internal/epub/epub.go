@@ -132,7 +132,13 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 	}
 	if toc != nil {
 		toc.readTables(a, pkg, path.Dir(normalName(opfFile.Name)))
+	} else {
+		// the links inside the book need the places all the same
+		toc = &contents{}
 	}
+	// the links of the lines that lead to a document of the archive, to be
+	// told where they land once every document is read
+	var inside []insideLink
 
 	// a stylesheet is read once however many documents link to it
 	sheets := map[*zip.File]*styleSheet{}
@@ -157,24 +163,56 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 		}
 		total += int64(len(data))
 
-		var wanted map[string]bool
-		if toc != nil {
-			wanted = toc.wanted[doc]
-		}
+		dir := path.Dir(normalName(doc.Name))
 		var finder *boxFinder
 		if boxes {
-			finder = &boxFinder{styles: a.styleSheets(path.Dir(normalName(doc.Name)), sheets), work: &styleWork}
+			finder = &boxFinder{styles: a.styleSheets(dir, sheets), work: &styleWork}
 		}
-		if text := convertDocument(decode(data), wanted, finder); len(text.lines) > 0 {
+		if text := convertDocument(decode(data), true, finder); len(text.lines) > 0 {
 			lines = append(lines, fb2text.Line{Kind: fb2text.SectionStart})
-			if toc != nil {
-				toc.addDocument(doc, len(lines), text)
-			}
+			toc.addDocument(doc, len(lines), text)
+			inside = a.insideLinks(inside, doc, dir, len(lines), text.lines)
 			lines = append(lines, text.lines...)
 		}
 	}
 
+	for _, l := range inside {
+		if at, ok := toc.find(l.file, l.fragment); ok {
+			link := &lines[l.line].Links[l.link]
+			link.Lands, link.Target = true, fb2text.Place{Line: at.line, Offset: at.offset}
+		}
+	}
 	return info, lines, firstErr
+}
+
+// insideLink is a link of a line that leads to a document of the archive:
+// the line in the book, the link in it, and where it leads.
+type insideLink struct {
+	line, link int
+	file       *zip.File
+	fragment   string
+}
+
+// insideLinks adds to found the links of the lines of the document doc, in
+// the directory dir, that lead to a document of the archive; the lines
+// begin at line start of the book. A link with a scheme (https:, mailto:)
+// leads out of the book, and one with nothing but a fragment to doc.
+func (a *archive) insideLinks(found []insideLink, doc *zip.File, dir string, start int, lines []fb2text.Line) []insideLink {
+	for i, line := range lines {
+		for k, l := range line.Links {
+			if u, err := url.Parse(strings.TrimSpace(l.Href)); err != nil || u.Scheme != "" {
+				continue
+			}
+			f := doc
+			if !strings.HasPrefix(strings.TrimSpace(l.Href), "#") {
+				f = a.findRef(dir, l.Href)
+			}
+			if f != nil {
+				found = append(found, insideLink{line: start + i, link: k, file: f, fragment: fragmentOf(l.Href)})
+			}
+		}
+	}
+	return found
 }
 
 // styleSheets returns what reads the stylesheet a link of a document in the

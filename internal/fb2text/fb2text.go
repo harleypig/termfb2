@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html/charset"
 )
@@ -355,6 +356,26 @@ type lineBuilder struct {
 	// is in open, by its index in marks, and has no End yet.
 	marks []Mark
 	open  []int
+	// links and openLinks are the same for the links of the line.
+	links     []Link
+	openLinks []int
+}
+
+// linkOn begins a link where the text is now.
+func (b *lineBuilder) linkOn(href string, note bool) {
+	b.openLinks = append(b.openLinks, len(b.links))
+	b.links = append(b.links, Link{Span: Span{Start: len(b.text)}, Href: href, Note: note})
+}
+
+// linkOff ends the innermost open link where the text is now. A link
+// without text is kept where it stands.
+func (b *lineBuilder) linkOff() {
+	if len(b.openLinks) == 0 {
+		return
+	}
+	l := &b.links[b.openLinks[len(b.openLinks)-1]]
+	b.openLinks = b.openLinks[:len(b.openLinks)-1]
+	l.Span = b.trimmed(l.Start, len(b.text))
 }
 
 // markOf returns the kind of mark an FB2 tag puts on its text.
@@ -485,6 +506,9 @@ func (b *lineBuilder) line() Line {
 	for len(b.open) > 0 {
 		b.markOff()
 	}
+	for len(b.openLinks) > 0 {
+		b.linkOff()
+	}
 
 	// The space at the end of the text is not in the line. No emphasised
 	// or marked part reaches it: see endSpan.
@@ -492,7 +516,80 @@ func (b *lineBuilder) line() Line {
 	if text != "" && strings.Trim(text, " "+noBreakSpace) == "" {
 		return Line{Kind: EmptyLine}
 	}
-	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis, Marks: b.markedParts()}
+	// a link without text after the last word stands at the end
+	for i := range b.links {
+		b.links[i].Start = min(b.links[i].Start, len(text))
+		b.links[i].End = min(b.links[i].End, len(text))
+	}
+	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis, Marks: b.markedParts(), Links: b.links}
+}
+
+// textOffset returns the character of the line's text the next text will
+// begin at, counted in runes.
+func (b *lineBuilder) textOffset() int {
+	return utf8.RuneCount(b.text)
+}
+
+// idPlaces finds where in the lines the elements with an id are, for the
+// links inside the book: an element is at the character of its line its
+// text begins at, or, without text, at the beginning of the next line with
+// text. An id is found once, at its first element.
+type idPlaces struct {
+	places  map[string]Place
+	pending []pendingID
+}
+
+// pendingID is an id whose line is not there yet, and the character of
+// that line its element begins at.
+type pendingID struct {
+	id     string
+	offset int
+}
+
+// note notes an id found where the line being collected is at offset.
+func (p *idPlaces) note(id string, offset int) {
+	if id == "" {
+		return
+	}
+	if _, found := p.places[id]; found {
+		return
+	}
+	for _, q := range p.pending {
+		if q.id == id {
+			return
+		}
+	}
+	p.pending = append(p.pending, pendingID{id: id, offset: offset})
+}
+
+// lineAdded places the pending ids at a line with text, the index line.
+func (p *idPlaces) lineAdded(line int) {
+	if len(p.pending) == 0 {
+		return
+	}
+	if p.places == nil {
+		p.places = map[string]Place{}
+	}
+	for _, q := range p.pending {
+		p.places[q.id] = Place{Line: line, Offset: q.offset}
+	}
+	p.pending = p.pending[:0]
+}
+
+// resolve tells each link of lines whose address is "#id" where it lands.
+func (p *idPlaces) resolve(lines []Line) {
+	for i := range lines {
+		for k := range lines[i].Links {
+			l := &lines[i].Links[k]
+			id, inBook := strings.CutPrefix(l.Href, "#")
+			if !inBook {
+				continue
+			}
+			if at, found := p.places[id]; found {
+				l.Lands, l.Target = true, at
+			}
+		}
+	}
 }
 
 // markedParts returns the marks that hold some text.
@@ -602,6 +699,10 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 	var curr lineBuilder
 	// The author of the book has been read: see BookInfo.
 	haveAuthor := false
+	// where the links inside the book land, told to them once all lines
+	// are read, also those of a damaged book
+	var ids idPlaces
+	defer func() { ids.resolve(lines) }()
 	for {
 		t, err := decoder.Token()
 		if err == io.EOF {
@@ -638,6 +739,8 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 				// the line collected so far goes on
 				if kind, ok := markOf(se.Name.Local); ok {
 					curr.markOn(kind, attrOf(se, "name"))
+				} else if se.Name.Local == "a" {
+					curr.linkOn(attrOf(se, "href"), attrOf(se, "type") == "note")
 				}
 			} else if se.Name.Local == "sequence" {
 				// Only the sequence of the book itself: <publish-info> has
@@ -683,6 +786,9 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 			case se.Name.Local == "title" && len(tags) > 0 && tags[len(tags)-1] == "section" && isInBookContent(tags):
 				toc.startTitle()
 			}
+			if isInBookContent(tags) {
+				ids.note(attrOf(se, "id"), curr.textOffset())
+			}
 			tags = append(tags, se.Name.Local)
 		case xml.EndElement:
 			// No input reaches this: the strict decoder refuses an end tag
@@ -704,6 +810,8 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 				// the block the tag is in ends the line
 				if _, ok := markOf(se.Name.Local); ok {
 					curr.markOff()
+				} else if se.Name.Local == "a" {
+					curr.linkOff()
 				}
 			} else if isInBookInfo(tags) {
 				if se.Name.Local == "genre" {
@@ -740,6 +848,9 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 					if line := curr.line(); line.Text != "" || line.Kind == EmptyLine {
 						if line.Kind == Title {
 							toc.titleLine(len(lines), line.Text)
+						}
+						if line.Text != "" {
+							ids.lineAdded(len(lines))
 						}
 						lines = append(lines, line)
 					}

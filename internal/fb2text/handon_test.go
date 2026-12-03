@@ -68,3 +68,39 @@ func TestEmphasisUnchangedBesideMarks(t *testing.T) {
 		t.Errorf("line %s", got)
 	}
 }
+
+// linksOf writes the links of a line as "text>address", with "!" for a
+// link to a note and "@line:offset" for where one lands.
+func linksOf(l Line) string {
+	var out []string
+	for _, k := range l.Links {
+		s := l.Text[k.Start:k.End] + ">" + k.Href
+		if k.Note {
+			s += "!"
+		}
+		if k.Lands {
+			s += fmt.Sprintf("@%d:%d", k.Target.Line, k.Target.Offset)
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, " ")
+}
+
+// Every link reaches the caller with its address as the book gives it, one
+// inside the book with where it lands; no kind of link is left out.
+func TestLinksCarryTheirAddress(t *testing.T) {
+	lines := parseBody(t, `<section><p>See <a l:href="#n1" type="note">[1]</a>, <a l:href="https://example.org/a b">the site</a>, `+
+		`<a l:href="#nowhere">gone</a>, <a l:href="#p2">here <emphasis>x</emphasis></a> and <a l:href="#n1"><image l:href="#pic"/></a>.</p>`+
+		`<p>Two <strong id="p2">words</strong>.</p></section></body><body name="notes">`+
+		`<section id="n1"><title><p>1</p></title><p>The note.</p></section>`)
+	if got, want := lines[1].Text, "See [1], the site, gone, here x and ."; got != want {
+		t.Fatalf("text %q, want %q", got, want)
+	}
+	want := "[1]>#n1!@4:0 the site>https://example.org/a b gone>#nowhere here x>#p2@2:4 >#n1@4:0"
+	if got := linksOf(lines[1]); got != want {
+		t.Errorf("links\n%s\nwant\n%s\n(lines\n%s)", got, want, show(lines))
+	}
+	if lines[1].Links[4].Start != len("See [1], the site, gone, here x and ") {
+		t.Errorf("the link without text stands at %d", lines[1].Links[4].Start)
+	}
+}

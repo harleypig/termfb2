@@ -112,6 +112,38 @@ type Line struct {
 	// end with a space and does not split a character. FormatBook does not
 	// show marks.
 	Marks []Mark
+	// Links holds the links of the line, in the order they begin: every
+	// link the book has, to a place outside the book or inside it, a note
+	// or a chapter. FormatBook does not show links.
+	Links []Link
+}
+
+// Place is a place in the lines of a book: the line, as an index of the
+// lines a parser returns, and the character of its Text, counted in runes
+// from 0, as Row counts them.
+type Place struct {
+	Line, Offset int
+}
+
+// Link is a link of the book on a part of a line.
+type Link struct {
+	// Span is the text of the link, without the spaces at its ends. A link
+	// without text of its own (around a picture) has Start == End where it
+	// stands.
+	Span
+	// Href is the address as the book gives it, with nothing resolved:
+	// "https://example.org", "#n1", "notes.xhtml#n1".
+	Href string
+	// Note tells that the book calls this a link to a note: FB2
+	// type="note", EPUB epub:type="noteref" or role="doc-noteref".
+	Note bool
+	// Lands tells that the address is a place in this book that the parser
+	// found, which is Target. A link to a part of the book that is not read,
+	// or to an id that is in no element, does not land; one to a document
+	// of an EPUB without a fragment, or with one that is in no element of
+	// it, lands on the document's first line.
+	Lands  bool
+	Target Place
 }
 
 // MarkKind is what a mark on a part of a line says about it, as the book
