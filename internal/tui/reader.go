@@ -268,7 +268,9 @@ func (d display) screenText() string {
 // of the book from the line the reader is at, down the left page and on at
 // the top of the right one where there are two. The title line is that of
 // both pages, and nothing is drawn between them. The matches of the search
-// on the screen are in reverse video (issue #175).
+// on the screen are in reverse video (issue #175). A block of the book in a
+// box has its frame drawn around it, and its text the row's Indent cells in
+// from each edge of the page (#172).
 func (d display) drawReader(screen *canvas) {
 	screen.window(0, 0, d.width, d.height, d.book.title, frameOnTop, false)
 
@@ -284,10 +286,13 @@ func (d display) drawReader(screen *canvas) {
 		for page := range d.book.pages {
 			shown := page*d.textRows() + row
 			text := d.textRow(shown, marker, notice)
-			screen.text(d.pageLeft(page), 1+row, d.book.pageWidth, text, lookText)
+			box := d.bookRow(shown)
+			x, room := d.pageLeft(page)+box.Indent, d.book.pageWidth-2*box.Indent
+			screen.text(x, 1+row, room, text, lookText)
 			if shown < len(marks) && marks[shown] != nil {
-				screen.mark(d.pageLeft(page), 1+row, d.book.pageWidth, text, marks[shown], lookMatch)
+				screen.mark(x, 1+row, room, text, marks[shown], lookMatch)
 			}
+			drawBoxRow(screen, d.pageLeft(page), 1+row, d.book.pageWidth, box.Frame)
 		}
 	}
 }
