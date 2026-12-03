@@ -1183,14 +1183,21 @@ func FormatLayout(parsed []Line, layout Layout) ([]Row, error) {
 // an epigraph's), or the one before is the author that ends a poem, which
 // runs on into what follows as a poem without an author does. The parsers
 // hand on nothing about where a stanza begins, so a poem's verses run on
-// through it, as they did before the space.
+// through it, as they did before the space. ind is 1 or more: FormatLayout
+// asks only after a paragraph.
 func joined(parsed []Line, ind int) bool {
 	before, line := parsed[ind-1], parsed[ind]
 	verseOrSubtitle := func(b Block) bool { return b == VerseBlock || b == SubtitleBlock }
 	if before.Break || verseOrSubtitle(before.Block) || verseOrSubtitle(line.Block) || line.Block == AuthorBlock {
 		return true
 	}
-	return before.Block == AuthorBlock && ind >= 2 && parsed[ind-2].Block == VerseBlock
+	// back over the author's lines, as many as it has, to the line before
+	// them
+	i := ind - 1
+	for i > 0 && parsed[i].Block == AuthorBlock {
+		i--
+	}
+	return before.Block == AuthorBlock && parsed[i].Block == VerseBlock
 }
 
 // formatLine returns the rows of the line ind of parsed for the width

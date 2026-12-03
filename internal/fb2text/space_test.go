@@ -119,6 +119,17 @@ func TestNoSpaceInsideABlock(t *testing.T) {
 			{Text: "After."},
 			{Text: "Last."},
 		}, want: []string{"Before.", "Verse one,", "verse two.", "After.", "space", "Last."}},
+		// A poem's author of two lines, two <text-author>: no space after
+		// the second either. Goes red if joined looks back only one line
+		// past the author.
+		{name: "a poem's author of two lines", lines: []Line{
+			{Text: "Verse one,", Block: VerseBlock},
+			{Text: "verse two.", Block: VerseBlock},
+			{Text: "A poet", Block: AuthorBlock},
+			{Text: "and a translator", Block: AuthorBlock},
+			{Text: "After."},
+			{Text: "Last."},
+		}, want: []string{"Verse one,", "verse two.", "A poet", "and a translator", "After.", "space", "Last."}},
 		// No space between a quotation and its author, as between an
 		// epigraph and its author; after a quotation's author, which ends no
 		// poem, the space is there again.
