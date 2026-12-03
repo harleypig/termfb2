@@ -34,6 +34,10 @@
 //     the collection, or calibre:series_index beside calibre:series. It is
 //     kept as the book gives it ("2", or "1.5" from calibre).
 //
+// In each, white space is squeezed and the characters the text leaves out
+// (soft hyphens, zero-width spaces, control characters) are left out, as
+// the FB2 reader does with its description.
+//
 // # The text
 //
 // The spine documents are XHTML, in practice often sloppy HTML. They are read
@@ -72,7 +76,8 @@
 //   - li starts with a marker: "- " in ul, the number and a dot in ol (the
 //     start attribute is honoured). Nested lists are not indented.
 //   - A table row is one paragraph, its cells separated by " | ". A cell
-//     that holds blocks is split into the paragraphs of these blocks.
+//     that holds blocks is split into the paragraphs of these blocks; a
+//     cell after one with text that begins a line so begins it with "| ".
 //   - pre keeps its lines and its spaces; a tab is four spaces.
 //   - An element is an epigraph (fb2text.Epigraph) if one of its classes or
 //     one of the words of its epub:type is "epigraph" or begins or ends with
@@ -136,9 +141,11 @@
 //     empty line that is dropped and past a document without lines, and
 //     after the last line at the end of the book. A Ref that names a file
 //     of the archive (relative to its document, percent-encoded or not, in
-//     any letter case) is that file's name in the archive, so a picture
-//     carried into another document is still found; one with a scheme
-//     (data:, https:) or naming no file is as the book gives it. A hidden
+//     any letter case, with a query or not) is that file's name in the
+//     archive, so a picture carried into another document is still found;
+//     one with a scheme (data:, https:) or naming no file is as the book
+//     gives it, relative to its own document even when it is carried on:
+//     it names nothing in the archive from any document. A hidden
 //     img, or one in skipped content, is not a picture.
 //
 // What is not handed on, and why:
@@ -187,6 +194,14 @@
 //     lines of the large book BenchmarkParseLargeBook reads.
 //   - Documents outside the reading order, and linear="no" ones while
 //     linear ones exist.
+//   - The playOrder of an NCX file's entries: the order of the entries in
+//     the file is the order of the table (ParseBookContents). By the NCX
+//     specification (ANSI/NISO Z39.86-2005, 8.4.3) playOrder is where an
+//     entry's target stands in the reading order, numbered with the page
+//     list's; it says nothing about the table that the target itself does
+//     not, and every entry lands where its src leads. Sorting by it would
+//     take a nested entry away from the entry it is inside where the two
+//     disagree.
 //
 // # Errors
 //
@@ -214,8 +229,10 @@
 //   - names in container.xml and the manifest that differ from the names in
 //     the archive in the case of letters, that use backslashes, that begin
 //     with "/" or "./", that are percent-encoded or not, that have a
-//     fragment, or that are relative to the root of the archive instead of
-//     the directory of the package file;
+//     fragment or a query ("style.css?v=2"; a file whose name holds the
+//     "?" is found first), or that are relative to the root of the archive
+//     instead of the directory of the package file; so are references in
+//     the documents, to a stylesheet, a picture or another document;
 //   - byte order marks, UTF-16, and other encodings in every file;
 //   - XML in the package file that is not well-formed in ways the lenient
 //     mode of the XML decoder accepts, and HTML entities in it;
@@ -229,7 +246,9 @@
 // Nothing is unpacked to disk. To stay safe with archives that unpack to far
 // more than their size, a package file of more than 16 MiB, a document of
 // more than 32 MiB and a book of more than 256 MiB of documents are treated
-// as damaged.
+// as damaged. A stylesheet of more than 1 MiB is not read, nor are the
+// stylesheets of a book past 16 MiB together: the one that would go past
+// it and every one after it make no box, and the book is not damaged.
 //
 // # Not supported
 //
