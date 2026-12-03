@@ -35,6 +35,9 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Searching ignores letter case fully (`strasse` finds `Straße`), finds a phrase the screen breaks over two rows, shows the matches on the screen in reverse video until Escape, and says in the bottom line when it went round the end of the book or found nothing; a soft hyphen or zero-width space in a pasted word does not stop a match
 - [+] Setting `readerSearch = text | regexp` (or `-o readerSearch=…`): `regexp` searches with a regular expression (Go's RE2, letter case ignored a character at a time); `text`, the default, searches for the text as typed. A pattern that is not a regular expression is reported in the bottom line and nothing moves
 - [*] `?` no longer opens the help in the reader, as it searches backward now; F1 and h still open it
+- [+] Reader: t shows the book's table of contents over the reader, entries indented by depth and the current one selected; Up/Down, Page Up/Down, Home/End and the wheel move, Enter or a click goes to the entry, Escape or t closes it, and a book without a table says so in the bottom line
+- [+] The chapter you are in can be shown in the line at the top of the reader: the name chapter in readerTopLine. It is empty for a book without a table, and not in the default line.
+- [*] The reader's help shows `n` and `N` on one line, so that all of it fits a terminal of 24 rows
 
 ## 0.8.0 (2026-12-02)
 
