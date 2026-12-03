@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -56,8 +55,8 @@ func (e *SettingsWriteError) Unwrap() error {
 //
 // A change the list cannot make (see WithChanges), or of a setting whose
 // line in the file is in an expressive form, is an error before anything
-// is written. So is a file whose lines the reader cannot all read. Any
-// error from the file is a *SettingsWriteError, and the file is then as it
+// is written. A line too long for the reader (maxSettingsLine) is kept as
+// it is and never changed. Any error from the file is a *SettingsWriteError, and the file is then as it
 // was; only a file made by created is left, which changes nothing.
 func (conf *Config) SaveSettings(changes []Change) (path string, created bool, err error) {
 	type planned struct {
@@ -107,11 +106,7 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 		return fail(err)
 	}
 
-	text, err := parseSettingsText(data)
-	if err != nil {
-		return fail(err)
-	}
-
+	text := parseSettingsText(data)
 	for _, p := range plan {
 		if i := text.obeyed(p.row); i >= 0 && p.row.expressive(text.value(i)) {
 			return path, created, &ExpressiveError{Name: p.row.name}
@@ -205,32 +200,24 @@ type settingsText struct {
 
 // settingsLine is a line of the file: its text, the first with the byte
 // order mark if the file has one, and its line end: "\n", "\r\n", or for
-// the last line "\r" or nothing. The text is what the reader reads.
+// the last line "\r" or nothing. The text is what the reader reads, unless
+// long: a line the reader reads past (eachSettingsLine).
 type settingsLine struct {
 	text, end string
+	long      bool
 }
 
 // byteOrderMark is what some editors on Windows start a file with.
 const byteOrderMark = "\xef\xbb\xbf"
 
-// parseSettingsText splits data into lines as the reader does (readOptions,
-// with bufio.ScanLines). Data the reader cannot read to the end, as a line
-// longer than its buffer, is an error that names the line.
-func parseSettingsText(data []byte) (*settingsText, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	n := 0
-	for scanner.Scan() {
-		n++
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("line %d: %w", n+1, err)
-	}
-
+// parseSettingsText splits data into lines as the reader does
+// (eachSettingsLine), and marks those it reads past as long.
+func parseSettingsText(data []byte) *settingsText {
 	text := &settingsText{}
 	rest := string(data)
 	for rest != "" {
 		line, after, found := strings.Cut(rest, "\n")
-		l := settingsLine{text: line}
+		l := settingsLine{text: line, long: len(line) > maxSettingsLine}
 		switch {
 		case strings.HasSuffix(line, "\r") && found:
 			l.text, l.end = line[:len(line)-1], "\r\n"
@@ -242,7 +229,7 @@ func parseSettingsText(data []byte) (*settingsText, error) {
 		text.lines = append(text.lines, l)
 		rest = after
 	}
-	return text, nil
+	return text
 }
 
 // bytes returns the file.
@@ -300,11 +287,12 @@ func (t *settingsText) value(i int) string {
 }
 
 // find returns the last line that sets row's option and, with valid, has a
-// value the reader takes; -1 if there is none.
+// value the reader takes; -1 if there is none. A long line sets nothing, as
+// the reader reads past it.
 func (t *settingsText) find(row settingRow, valid bool) int {
 	for i := len(t.lines) - 1; i >= 0; i-- {
 		body, _ := t.body(i)
-		if name, ok := optionName(body); ok && strings.EqualFold(name, row.name) &&
+		if name, ok := optionName(body); ok && !t.lines[i].long && strings.EqualFold(name, row.name) &&
 			(!valid || row.readerTakes(t.value(i))) {
 			return i
 		}
@@ -329,7 +317,7 @@ func (t *settingsText) set(row settingRow, value string) {
 
 	for i := len(t.lines) - 1; i >= 0; i-- {
 		body, mark := t.body(i)
-		if lead, option, ok := commented(body); ok {
+		if lead, option, ok := commented(body); ok && !t.lines[i].long {
 			if name, _ := optionName(option); strings.EqualFold(name, row.name) {
 				t.lines[i].text = mark + lead + withValue(row, option, value)
 				return

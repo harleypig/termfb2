@@ -186,21 +186,38 @@ func TestSaveSettingsOnlyThisLine(t *testing.T) {
 	}
 }
 
-// A line the reader cannot read stops the reading of the file; such a file
-// is not changed, as a change after that line would not be read.
+// Goes red if a save refuses a file with a line too long for the reader,
+// changes such a line, takes one for the option's line or for its
+// commented-out line, or leaves a file the reader then reads otherwise
+// than the save meant. The reader reads past such a line (#160), so the
+// writer keeps it byte for byte and sets the option on another line.
 func TestSaveSettingsLineTooLongForTheReader(t *testing.T) {
-	dir := t.TempDir()
-	content := strings.Repeat("x", 70000) + "\nreaderPages = one\n"
-	writeConfig(t, dir, content)
-	conf := &Config{settingsPath: dir}
-
-	_, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
-	var writeErr *SettingsWriteError
-	if !errors.As(err, &writeErr) || !strings.Contains(err.Error(), "line 1") {
-		t.Errorf("err = %v, want a *SettingsWriteError naming line 1", err)
+	long := strings.Repeat("x", 70000)
+	longOption := padTo("readerPages = one", maxSettingsLine+1)
+	tests := []struct{ name, content, want string }{
+		{"before the option's line", long + "\nreaderPages = one\n", long + "\nreaderPages = two\n"},
+		{"the option's line itself", longOption + "\n", longOption + "\nreaderPages = two\n"},
+		{"commented out", "#" + longOption + "\n", "#" + longOption + "\nreaderPages = two\n"},
+		{"exactly the bound is changed", padTo("readerPages = one", maxSettingsLine) + "\n",
+			padTo("readerPages = two", maxSettingsLine) + "\n"},
 	}
-	if data, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(data) != content {
-		t.Error("the file was changed")
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, tt.content)
+			conf := &Config{settingsPath: dir}
+
+			if _, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}}); err != nil {
+				t.Fatalf("SaveSettings: %v", err)
+			}
+			if data, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(data) != tt.want {
+				t.Errorf("the file is %d bytes, want %d", len(data), len(tt.want))
+			}
+			if got := mustInitConfigIn(t, dir).Pages; got != PagesTwo {
+				t.Errorf("the reader reads readerPages %v from the saved file, want two", pagesValues[got])
+			}
+		})
 	}
 }
 

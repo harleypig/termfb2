@@ -7,6 +7,7 @@ import (
 	"github.com/harleypig/termreader"
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -625,11 +626,7 @@ func (conf *Config) readOptions() []Problem {
 		problems = append(problems, Problem{File: path, Line: line, Text: fmt.Sprintf(format, args...)})
 	}
 
-	lineNo := 0
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		lineNo++
-		line := scanner.Text()
+	lines, err := eachSettingsLine(file, func(lineNo int, line string, long bool) {
 		if lineNo == 1 {
 			// some editors on Windows start the file with a byte order mark
 			line = strings.TrimPrefix(line, "\ufeff")
@@ -638,20 +635,63 @@ func (conf *Config) readOptions() []Problem {
 		// No value can hold # or /, but a comment is only a whole line: one
 		// syntax for comments is enough.
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") {
-			continue
+			return
+		}
+
+		if long {
+			report(lineNo, "the line is longer than %d KiB and is not read", maxSettingsLine/1024)
+			return
 		}
 
 		lineReport := func(format string, args ...any) { report(lineNo, format, args...) }
 		if !conf.setOption(line, lineReport, true) {
 			report(lineNo, "%q %s", trimmed, notAnOption)
 		}
-	}
+	})
 
-	if err := scanner.Err(); err != nil {
-		report(lineNo+1, "cannot read the settings: %v", err)
+	if err != nil {
+		report(lines+1, "cannot read the settings: %v", err)
 	}
 
 	return problems
+}
+
+// maxSettingsLine is the most bytes of a line of the settings file, its line
+// end aside, that are read: the bound bufio.Scanner gave the reader before.
+// The writer keeps a longer line as it is (settingsText.find).
+const maxSettingsLine = bufio.MaxScanTokenSize
+
+// eachSettingsLine calls line for each line of r, numbered from 1, without
+// its "\n" or "\r\n", as bufio.ScanLines splits them. A line of more than
+// maxSettingsLine bytes is read past: line gets its first bytes and long,
+// and no more than that is held. It returns the number of lines read, and
+// an error of r that stopped the reading after them.
+func eachSettingsLine(r io.Reader, line func(lineNo int, text string, long bool)) (int, error) {
+	in := bufio.NewReaderSize(r, maxSettingsLine+1)
+	n := 0
+	for {
+		chunk, err := in.ReadSlice('\n')
+		text := string(chunk)
+		long := false
+		for errors.Is(err, bufio.ErrBufferFull) {
+			long = true
+			_, err = in.ReadSlice('\n')
+		}
+
+		if err != nil && !errors.Is(err, io.EOF) {
+			return n, err
+		}
+		if text == "" {
+			return n, nil
+		}
+
+		n++
+		text = strings.TrimSuffix(text, "\n")
+		line(n, strings.TrimSuffix(text, "\r"), long)
+		if err != nil {
+			return n, nil
+		}
+	}
 }
 
 // setOption reads line, "name = value", and sets the option it names; what
