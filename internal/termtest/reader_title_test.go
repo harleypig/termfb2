@@ -141,6 +141,9 @@ func TestReaderTitleNamesTheAuthorAndTheBook(t *testing.T) {
 			"Voltaire - A Book By One Name"},
 		{"non-ASCII names are intact", "reader-cyrillic.fb2",
 			"Л.Толстой - Война и мир"},
+		// before #160 the line showed "[100%] [1/1]  - A Book Nobody Wrote"
+		{"the title alone, with no dash, for a book without an author", "reader-noauthor.fb2",
+			"A Book Nobody Wrote"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
