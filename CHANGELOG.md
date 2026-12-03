@@ -6,6 +6,7 @@ The newest version first; the lines of a version in the order the changes were m
 
 - [*] The project is no longer a fork of termfb2 on GitHub but a repository of its own, still based on termfb2 and crediting its author, Vladimir Markelov, in the README and the licence; nothing in the program changes
 - [+] Reader: an empty row between two paragraphs (`readerParagraphSpace`, 0 to 2, default 1) and an empty column between the frame and the text on each side of every page, and between a box's side and its text (`readerMargin`, 0 to 4, default 1); both are in the settings screen. No space is added next to a title, an epigraph or an empty line of the book; a row of space holds no place, is not copied and is never found by a search. With both at 0 the reader looks as before; a place in a book means the same text with any value
+- [+] `-version` (or `--version`) prints which version of termreader this is and ends, without a terminal and without reading the settings file; the help (F1) shows the same line last. A build from a clone adds its commit and date, and `modified` for a changed tree
 
 ## 0.9.0 (2026-12-02)
 

@@ -52,6 +52,12 @@ go build ./cmd/termreader
 
 This makes the executable `termreader` (`termreader.exe` on Windows) in the current directory. `go install ./cmd/termreader` puts it in your Go bin directory instead.
 
+Without a clone, Go can build and install the latest release in your Go bin directory:
+
+```sh
+go install github.com/harleypig/termreader/cmd/termreader@latest
+```
+
 The fuzz tests run once a week (Monday) and can be started by hand: the `Fuzz` workflow runs eight fuzz tests of the parsers, the formatter, the colour settings and the position and path maths for five minutes each. The seeds of every fuzz test run with each `go test`. To run one locally, name it and its package, for example:
 
 ```sh
@@ -73,12 +79,14 @@ To try a build by hand, give every start a directory of its own with `-config-di
 termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
 termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
 termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
+termreader -version
 ```
 
 The reader takes a book file name and these options:
 
 * `-add` adds books to the library without opening them, and ends; see *Adding books to the library* below
 * `-write-config` writes the configuration file where the reader reads it and ends; `-paths` shows where the reader's files are and ends. See *Making the configuration file, and where the files are* below
+* `-version` (or `--version`) prints which version of termreader this is on one line of standard output, such as `termreader v0.9.0`, and ends with exit code 0. It needs no terminal and reads no configuration file; given with a book, `-add`, `-paths` or `-write-config` it shows the usage text and ends with exit code 2. A build from a clone adds its commit, the commit's date and `modified` when the tree had changes, and a build that carries no version says `termreader (unknown version)`. The same line is the last line of the help (F1)
 
 * `-config-dir DIR` keeps the settings, the last opened book and the library in DIR (see *Files used and created by the application* below)
 * `-o NAME=VALUE` sets an option of the configuration file for this start, over what the file says: `-o useDb=0`, `-o justify=1`, `-o "textColor=bold white"`. It can be given more than once. An option that does not exist, or a value the option does not take, shows the message and the usage text and ends the reader with exit code 2
