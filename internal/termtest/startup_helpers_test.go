@@ -238,7 +238,7 @@ func (s *ShellSession) ExpectUIShown() {
 // UI.
 func (s *ShellSession) ExpectUILeft() {
 	s.t.Helper()
-	if problem := uiLeftProblem(strings.ReplaceAll(s.output(), leaveUI, "")); problem != "" { // BREAK: not to be merged
+	if problem := uiLeftProblem(s.output()); problem != "" {
 		s.t.Error(problem)
 	}
 }
