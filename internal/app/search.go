@@ -414,7 +414,13 @@ func (m *textMatcher) all(p int) [][2]int {
 		}
 		first, last := at+k, at+k+len(m.needle)-1
 		found = append(found, [2]int{origin[first], origin[last] + 1})
+		// the next match begins after the character this one ends in, so
+		// that one character is one place: s in ß, which folds to ss, is
+		// one match
 		at = last + 1
+		for at < len(origin) && origin[at] == origin[last] {
+			at++
+		}
 	}
 }
 

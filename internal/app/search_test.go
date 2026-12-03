@@ -146,6 +146,34 @@ func TestSearchOnlyInvisibleIsEmpty(t *testing.T) {
 	}
 }
 
+// One character is one place: a search for one letter of what a character
+// folds to (s of ß, which is ss; f of ﬃ, which is ffi) finds that character
+// once, and the matches before and after it are still found (#160).
+//
+// Goes red if the next match is looked for from the next byte of the folded
+// text: the second s of ß is a second match on the same character.
+func TestSearchOneMatchForAFoldedCharacter(t *testing.T) {
+	s := searchSession(t, paragraphs("Straße s", "eﬃe"), 40, false, false)
+	for _, tt := range []struct {
+		text string
+		line int
+		want [][2]int
+	}{
+		{"s", 0, [][2]int{{0, 1}, {4, 5}, {7, 8}}},
+		{"f", 1, [][2]int{{1, 2}}},
+		{"ss", 0, [][2]int{{4, 5}}},
+		{"e", 1, [][2]int{{0, 1}, {2, 3}}},
+	} {
+		m, err := s.newMatcher(tt.text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m.all(tt.line); !slices.Equal(got, tt.want) {
+			t.Errorf("%q in line %d: %v, want %v", tt.text, tt.line, got, tt.want)
+		}
+	}
+}
+
 // A match in a line that the screen shows in several rows puts the row of
 // its beginning at the top, and is marked in every row it is in, the space
 // of the break not being in any.
