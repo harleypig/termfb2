@@ -1,8 +1,6 @@
 package epub
 
 import (
-	"math/bits"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -25,9 +23,10 @@ import (
 // each side takes the value of the last declaration for it, the rules taken
 // in the order of their specificity (classes count before an element name)
 // and, at one specificity, in the order they are written - the stylesheets
-// in the order the document links them - and the style attribute last. So a
-// later or more specific rule can take a border away again. Inheritance,
-// border-style and border-width, and the other properties are not read.
+// in the order the document links them, one linked again at its last link -
+// and the style attribute last. So a later or more specific rule can take a
+// border away again. Inheritance, border-style and border-width, and the
+// other properties are not read.
 
 // noteClasses are the classes the common tools give an author's note, in
 // lower case: WebToEpub's two, on the note and on its text.
@@ -373,8 +372,11 @@ func (f *boxFinder) isBox(name string, attrs map[string]string, sheets []*styleS
 		sheets = nil
 	}
 
-	// in the order written, which the stable sort keeps at one specificity
-	var matched []*styleRule
+	// The rules are taken in the order written, so of two at the
+	// specificity of a side's value so far the later one wins, and a less
+	// specific one never does.
+	var sides [4]side
+	best := [4]int{-1, -1, -1, -1}
 rules:
 	for _, sheet := range sheets {
 		for i := range sheet.rules {
@@ -383,27 +385,27 @@ rules:
 				// spent: this block, and every one after it, is matched
 				// to no stylesheet
 				*work = maxStyleWork + 1
-				matched = nil
+				sides = [4]side{}
 				break rules
 			}
-			if r.matches(name, &classes, work) {
-				matched = append(matched, r)
+			if !r.matches(name, &classes, work) {
+				continue
+			}
+			for k, s := range r.sides {
+				if s != sideUnset && r.specificity >= best[k] {
+					sides[k] = s
+					best[k] = r.specificity
+				}
 			}
 		}
 	}
-	*work += len(matched) * bits.Len(uint(len(matched)))
-	sort.SliceStable(matched, func(i, j int) bool { return matched[i].specificity < matched[j].specificity })
 
-	var sides [4]side
 	apply := func(from [4]side) {
 		for k, s := range from {
 			if s != sideUnset {
 				sides[k] = s
 			}
 		}
-	}
-	for _, r := range matched {
-		apply(r.sides)
 	}
 	if style := attrs["style"]; style != "" {
 		apply(declarationSides(style))

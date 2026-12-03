@@ -2,6 +2,7 @@ package epub
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -77,5 +78,34 @@ func TestBoxStylesheetBlockWorkBounded(t *testing.T) {
 	}
 	if w > maxStyleWork+n+2 {
 		t.Errorf("one block did %d units of work, want at most %d", w, maxStyleWork+n+2)
+	}
+}
+
+// Matching a block keeps nothing for each rule that matches, and a
+// document's links to one stylesheet count once. One block of a document
+// with 100 links to a stylesheet of 52,428 matching rules allocated 206 MiB
+// and did the work of 100 stylesheets. This goes red if the matching rules
+// are collected again, or each link to the same stylesheet read again.
+func TestBoxStylesheetBlockMemory(t *testing.T) {
+	const rule = `.a{border:1px solid}`
+	sheet := parseStyleSheet(strings.Repeat(rule, maxStyleSize/len(rule)))
+	links := strings.Repeat(`<link rel="stylesheet" href="style.css"/>`, 100)
+	doc := []byte(strings.Replace(page(`<p class="a">x</p>`), `<link rel="stylesheet" href="style.css"/>`, links, 1))
+
+	w := 0
+	f := &boxFinder{styles: func(string) *styleSheet { return sheet }, work: &w}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	text := convertDocument(doc, nil, f)
+	runtime.ReadMemStats(&after)
+
+	if len(text.lines) != 1 || text.lines[0].Box == 0 {
+		t.Fatalf("lines = %v, want one in a box", text.lines)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		t.Errorf("one block allocated %d bytes, want at most 1 MiB", n)
+	}
+	if one := len(sheet.rules) * 2; w > one {
+		t.Errorf("one block did %d units of work, more than the %d of one stylesheet", w, one)
 	}
 }

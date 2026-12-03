@@ -2,6 +2,7 @@ package epub
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -349,6 +350,9 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	// until the reader of a browser picks it
 	if name == "link" && c.boxes != nil && c.boxes.styles != nil && hasWord(attrs["rel"], "stylesheet") && !hasWord(attrs["rel"], "alternate") {
 		if sheet := c.boxes.styles(attrs["href"]); sheet != nil {
+			// a stylesheet linked again counts once, at its last link,
+			// which is where the cascade has its rules end up
+			c.sheets = slices.DeleteFunc(c.sheets, func(s *styleSheet) bool { return s == sheet })
 			c.sheets = append(c.sheets, sheet)
 		}
 	}
