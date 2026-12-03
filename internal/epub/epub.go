@@ -201,7 +201,7 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 			fallback := l.fragment != "" && !found
 			if l.picture {
 				p := &lines[l.line].Pictures[l.link]
-				p.Lands, p.Target = true, target
+				p.Lands, p.Fallback, p.Target = true, fallback, target
 			} else {
 				link := &lines[l.line].Links[l.link]
 				link.Lands, link.Fallback, link.Target = true, fallback, target

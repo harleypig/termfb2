@@ -36,6 +36,9 @@ func epubPictures(lines []fb2text.Line) string {
 				if p.Lands {
 					s += fmt.Sprintf("@%d:%d", p.Target.Line, p.Target.Offset)
 				}
+				if p.Fallback {
+					s += "?"
+				}
 			}
 			out = append(out, s)
 		}
@@ -146,12 +149,15 @@ func TestPicturesOfABook(t *testing.T) {
 			`<img src="data:image/png;base64,iVBORw0KGgo="/><img src="../images/missing.png"/>.</p>`+
 			`<p><a href="#top" epub:type="noteref"><img src="../IMAGES/cover.png"/></a></p>`,
 		"blank.xhtml", `<p><img src="../images/cover.png" alt="alone"/></p>`,
-		"two.xhtml", `<p>Last.</p><img src="/OEBPS/images/cover.png"/>`,
+		"two.xhtml", `<p>Last <a href="one.xhtml#gone"><img src="../images/cover.png"/></a>.</p><img src="/OEBPS/images/cover.png"/>`,
 	))
+	// a link to a fragment that is in no element falls back to its
+	// document's first line, and says so ("?")
 	want := "0 before OEBPS/images/cover.png >one.xhtml#top@1:0; " +
 		"1 in@4 OEBPS/images/Pic One.png; 1 in@8 https://example.org/p.png; 1 in@8 data:image/png;base64,iVBORw0KGgo=; 1 in@8 ../images/missing.png; " +
 		"2 before OEBPS/images/cover.png >#top!@1:0; " +
 		`2 before OEBPS/images/cover.png "alone" ""; ` +
+		"3 in@5 OEBPS/images/cover.png >one.xhtml#gone@1:0?; " +
 		"3 after OEBPS/images/cover.png"
 	if got := epubPictures(lines); got != want {
 		t.Errorf("pictures\n%s\nwant\n%s\n%v", strings.ReplaceAll(got, "; ", "\n"), strings.ReplaceAll(want, "; ", "\n"), lines)

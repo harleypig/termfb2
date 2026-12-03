@@ -168,15 +168,16 @@ type Picture struct {
 	// Alt and Title are the picture's text in place of it and its title,
 	// as the book gives them; empty where it gives none.
 	Alt, Title string
-	// Href, Note, Lands and Target are those of a Link (see there), for
-	// the innermost link the picture stands in; Href is empty if it stands
-	// in none. The link is carried here as well as in Line.Links, where a
-	// link without text of its own is found only if text of its line
-	// stands before it.
-	Href   string
-	Note   bool
-	Lands  bool
-	Target Place
+	// Href, Note, Lands, Fallback and Target are those of a Link (see
+	// there), for the innermost link the picture stands in; Href is empty
+	// if it stands in none. The link is carried here as well as in
+	// Line.Links, where a link without text of its own is found only if
+	// text of its line stands before it.
+	Href     string
+	Note     bool
+	Lands    bool
+	Fallback bool
+	Target   Place
 }
 
 // Block is the kind of block of the book a line came from (Line.Block).
