@@ -530,6 +530,45 @@ func TestSettingsSaveMakesTheFileOrFails(t *testing.T) {
 	})
 }
 
+// A save refused for a reason that is not the file's - the line of a
+// changed setting was put in a form the list cannot show while the screen
+// was open - says, as a refused write does, that the file is not changed and
+// the changes are kept for this run: they are, and the question is not
+// asked again, so a notice without those words leaves a reader thinking the
+// other changes of the same save were written.
+//
+// Goes red if the notice of such a refusal does not say that the file is
+// not changed and that the changes are kept for this run, or if the file is
+// written.
+func TestSettingsSaveRefusedSaysTheChangesAreKept(t *testing.T) {
+	s := openBook(t, bookOptions{conf: "readerTopLine = title\njustify = 0\n"})
+	s.press("s")
+	s.selectSetting("justify", "")
+	s.press("Right")
+	s.selectSetting("readerTopLine", "author")
+	s.press("Enter")
+	s.press("Escape")
+	edited := "readerTopLine = %{title} by %{author}\njustify = 0\n"
+	if err := os.WriteFile(s.conf.SettingsFile(), []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.resize(200, 30)
+	s.press("Enter")
+
+	screen := strings.Join(s.screen(), " ")
+	for _, want := range []string{"readerTopLine is set in a form", "the file is not changed", "the changes are kept for this run"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("the notice does not say %q:\n%s", want, strings.Join(s.screen(), "\n"))
+		}
+	}
+	if got, _ := s.settingsFile(); got != edited {
+		t.Errorf("the file is %q, want it as edited, %q", got, edited)
+	}
+	if !s.session.Config().Justify {
+		t.Error("the change of justify was not kept for this run")
+	}
+}
+
 // A person's edit of the file while the screen is open is kept by a save.
 //
 // Goes red if the save writes the file as it was when the screen opened.

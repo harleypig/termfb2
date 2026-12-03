@@ -465,7 +465,13 @@ func (d display) saveFailed(err error) display {
 		d = d.configured(conf)
 	}
 
-	d.settings.notice = pathNotice{before: err.Error()}
+	// A refusal before anything is written, as a line put in a form the
+	// list cannot show meanwhile, leaves the file as it is too, and the
+	// changes are kept just the same.
+	d.settings.notice = pathNotice{before: err.Error() + "; the file is not changed"}
+	if keepErr == nil {
+		d.settings.notice.before += "; the changes are kept for this run"
+	}
 	var writeErr *cf.SettingsWriteError
 	if errors.As(err, &writeErr) {
 		d.settings.notice = pathNotice{
