@@ -276,25 +276,30 @@ func attrOf(se xml.StartElement, name string) string {
 	return ""
 }
 
-func isInside(path []string, sectionName string) bool {
-	n := len(path) - 1
-	// A tag at the root of the file; the loop below would say the same.
-	if n < 0 {
-		return false
-	}
+// isInside tells whether a tag that opens now stands in a tag called
+// sectionName, which is not one of the tags of a run of text: whether that
+// is the nearest of the open tags that is not one of those. holders is the
+// holder of each open tag, from the root (holderOf); empty at the root.
+func isInside(holders []string, sectionName string) bool {
+	return len(holders) > 0 && holders[len(holders)-1] == sectionName
+}
 
-	for n >= 0 {
-		if path[n] == sectionName {
-			return true
+// holderOf returns the holder of a tag called name that opens inside tags
+// whose holders are holders: the tag itself, unless it is one of the tags
+// of a run of text (p, emphasis, strong, text-author), whose holder is that
+// of the tag it is in; empty for such a tag at the root. It is worked out
+// once, as the tag opens, so that isInside does not walk back over the open
+// tags at every paragraph, which would cost the depth of the emphasis
+// around it.
+func holderOf(name string, holders []string) string {
+	switch name {
+	case "p", "emphasis", "strong", "text-author":
+		if len(holders) == 0 {
+			return ""
 		}
-		if path[n] == "p" || path[n] == "emphasis" || path[n] == "text-author" || path[n] == "strong" {
-			n--
-		} else {
-			break
-		}
+		return holders[len(holders)-1]
 	}
-
-	return false
+	return name
 }
 
 // A paragraph that holds nothing but this character is how a book asks for
@@ -755,6 +760,8 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 	lines := make([]Line, 0)
 	var binfo BookInfo
 	tags := make([]string, 0, 10)
+	// the holder of each tag of tags (holderOf), for isInside
+	holders := make([]string, 0, 10)
 
 	reader, closeBook, err := openBook(fileName)
 	if err != nil {
@@ -851,12 +858,12 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 					}
 				}
 			} else {
-				if se.Name.Local == "text-author" && isInside(tags, "epigraph") {
+				if se.Name.Local == "text-author" && isInside(holders, "epigraph") {
 					curr.reset(EpigraphAuthor)
 				} else if se.Name.Local == "p" {
-					if isInside(tags, "epigraph") {
+					if isInside(holders, "epigraph") {
 						curr.reset(Epigraph)
-					} else if isInside(tags, "title") {
+					} else if isInside(holders, "title") {
 						curr.reset(Title)
 					} else {
 						curr.reset(Paragraph)
@@ -874,7 +881,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 						curr.block = TableBlock
 					}
 				}
-				if se.Name.Local == "p" && curr.kind == Paragraph && isInside(tags, "cite") {
+				if se.Name.Local == "p" && curr.kind == Paragraph && isInside(holders, "cite") {
 					curr.block = CiteBlock
 				}
 			}
@@ -898,6 +905,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 				name := strings.TrimSpace(attrOf(se, "name"))
 				notesBody = name == "notes" || name == "comments"
 			}
+			holders = append(holders, holderOf(se.Name.Local, holders))
 			tags = append(tags, se.Name.Local)
 		case xml.EndElement:
 			// No input reaches this: the strict decoder refuses an end tag
@@ -907,6 +915,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 				return binfo, lines, &DamagedError{Err: fmt.Errorf("unexpected end tag </%s>", se.Name.Local)}
 			}
 			tags = tags[:len(tags)-1]
+			holders = holders[:len(holders)-1]
 			if note != "" && len(tags) == noteDepth {
 				note = ""
 			}
@@ -931,11 +940,11 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 					if binfo.Genre == "" {
 						binfo.Genre = curr.content()
 					}
-				} else if se.Name.Local == "first-name" && isInside(tags, "author") {
+				} else if se.Name.Local == "first-name" && isInside(holders, "author") {
 					if !haveAuthor {
 						binfo.FirstName = curr.content()
 					}
-				} else if se.Name.Local == "last-name" && isInside(tags, "author") {
+				} else if se.Name.Local == "last-name" && isInside(holders, "author") {
 					if !haveAuthor {
 						binfo.LastName = curr.content()
 					}

@@ -25,6 +25,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Windows: a save from the settings screen tries the read of the settings file again for up to two seconds when Windows refuses it while another process replaces the file, as it already did for the move of the new file into place
 - [*] Library: when a save of the open book moves the rows while the library is shown, the selection stays on the book that was selected and the line under the table shows that book; before, the selection stayed on the row, which then held another book, and Delete asked about that one
 - [*] Library: opening it with F2 saves the place in the open book for the next start as well, and that save counts as the save while reading; before, only the library's row was saved then, and the save while reading wrote the same place again 30 seconds after the last move, with the library open. A save at F2 that fails is still tried again then
+- [*] An FB2 book with thousands of emphasis tags nested in one another and thousands of paragraphs inside them is read in a time that grows with its length; before, every paragraph cost the depth of the emphasis around it, and such a book took seconds to open
 
 ## 0.9.0 (2026-12-02)
 
