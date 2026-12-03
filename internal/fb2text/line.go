@@ -390,9 +390,8 @@ func (l Line) String() string {
 //
 // What the display draws besides the text is held beside it, in fields of
 // its own, never in Text: Text is always text of the book, and what a row
-// is to a frame is Frame, where its text begins is Indent. A later kind of
-// decoration (emphasis, #15) is a field of its own the same way, its parts
-// given as Spans of Text as Line.Emphasis gives them.
+// is to a frame is Frame, where its text begins is Indent, and what the book
+// marks on it is Marks.
 type Row struct {
 	Text   string
 	Line   int
@@ -405,6 +404,30 @@ type Row struct {
 	// so the cell of Text's character k is Indent plus the cells of the
 	// characters before it, and keeps as many cells right of the text.
 	Indent int
+	// Marks holds the marks of the line (Line.Marks) on the part of it the
+	// row shows, in the order of Line.Marks, each as the characters of Text
+	// it covers (RowMark); nil for a row without one. Marks overlap where
+	// those of the line do. A row without text of the book (Frame.IsRule,
+	// a SectionStart, an EmptyLine) has none, and the characters that
+	// indent, centre or shift a row lie in none.
+	Marks []RowMark
+}
+
+// RowMark is a mark of the book on a part of a row: the characters (runes)
+// of Row.Text from Start up to, not including, End, counted from 0 as the
+// display counts the characters it draws, are marked as Kind. A mark that
+// goes on past the end of a row is cut there and goes on at the start of
+// the row its text goes on in; the spaces where a row ends are in no row.
+//
+// The spaces that justification adds after a space of the book belong to
+// that space: inside a mark that covers the words on both sides of it, so
+// that an underline or a line through runs on unbroken, and outside one
+// that only begins or ends there.
+type RowMark struct {
+	Start, End int
+	Kind       MarkKind
+	// Name is the Mark's Name: the name the book gives a Styled mark.
+	Name string
 }
 
 // Frame is what a row is to the frame of a box.

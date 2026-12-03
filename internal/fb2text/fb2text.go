@@ -3,12 +3,14 @@ package fb2text
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -1060,7 +1062,9 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 // of a paragraph but the last, so that they all fill the width.
 //
 // The text of a line is shown as it is, whatever is in it. Emphasis is not
-// shown.
+// shown. The marks of a line (Line.Marks) are carried on its rows as
+// Row.Marks, for whoever shows the rows to draw; they change nothing else of
+// a row.
 //
 // The lines of a box (Line.Box) are framed: a FrameTop row, the lines
 // formatted as above for the width less 2*FrameIndent, each row a FrameText
@@ -1181,8 +1185,11 @@ func FormatLayout(parsed []Line, layout Layout) ([]Row, error) {
 // from one line to the next.
 func formatLine(parsed []Line, ind, maxWidth int, justify, notFirst bool, inEpi *bool, epiWidth *int) []Row {
 	line := parsed[ind]
-	// the rows of the line, each with its Offset set
+	// the rows of the line, each with its Offset set, and where each is in
+	// the text of the line where the line has marks
 	var made []Row
+	var places []placing
+	place := len(line.Marks) > 0
 
 	switch line.Kind {
 	case SectionStart:
@@ -1196,10 +1203,11 @@ func formatLine(parsed []Line, ind, maxWidth int, justify, notFirst bool, inEpi 
 	case Title:
 		*inEpi = false
 		s := line.Text
-		if cellsOf(s, TerminalCells) <= maxWidth {
+		if cells := cellsOf(s, TerminalCells); cells <= maxWidth {
 			made = []Row{{Text: center(s, maxWidth)}}
+			places = []placing{{span: Span{0, len(s)}, prefix: (maxWidth - cells) / 2}}
 		} else {
-			made = rows(s, maxWidth, maxWidth, false)
+			made, places = rows(s, maxWidth, maxWidth, false, place)
 		}
 
 	case Epigraph, EpigraphAuthor:
@@ -1212,13 +1220,17 @@ func formatLine(parsed []Line, ind, maxWidth int, justify, notFirst bool, inEpi 
 		if *epiWidth <= maxWidth {
 			spNo := maxWidth - *epiWidth
 			made = []Row{{Text: strings.Repeat(" ", spNo) + s}}
+			places = []placing{{span: Span{0, len(s)}, prefix: spNo}}
 		} else {
 			// A long epigraph takes the right two thirds of the width.
 			mx := maxWidth * 2 / 3
 			shift := strings.Repeat(" ", maxWidth-mx)
-			made = rows(s, mx, mx, justify)
+			made, places = rows(s, mx, mx, justify, place)
 			for k := range made {
 				made[k].Text = shift + made[k].Text
+			}
+			for k := range places {
+				places[k].prefix += len(shift)
 			}
 		}
 
@@ -1228,14 +1240,126 @@ func formatLine(parsed []Line, ind, maxWidth int, justify, notFirst bool, inEpi 
 
 	default:
 		*inEpi = false
-		made = rows(line.Text, maxWidth-len(paragraphIndent), maxWidth, justify)
+		made, places = rows(line.Text, maxWidth-len(paragraphIndent), maxWidth, justify, place)
 		if made[0].Text != "" {
 			made[0].Text = paragraphIndent + made[0].Text
+			if place {
+				places[0].prefix += len(paragraphIndent)
+			}
 		}
 	}
 
 	for k := range made {
 		made[k].Line = ind
 	}
+	if place && len(places) == len(made) {
+		markRows(made, places, line.Text, line.Marks)
+	}
 	return made
+}
+
+// placing is where the text of a row is in the text of its line: the bytes
+// span of it, after prefix characters the formatting put before them (an
+// indent, the spaces that centre or shift the row), with extra spaces added
+// between its words to justify it, as Justify spreads them.
+type placing struct {
+	span          Span
+	prefix, extra int
+}
+
+// chars returns, for each of bounds, bytes of text inside p.span in
+// ascending order, the character of the row's text that the byte is shown
+// at, in out, which it reuses. The spaces Justify adds after a space of
+// text count with it, so a bound after a space is after them too: they lie
+// inside a mark that goes on past that space, and outside one that begins
+// after it.
+func (p placing) chars(text string, bounds, out []int) []int {
+	gaps := strings.Count(text[p.span.Start:p.span.End], " ")
+	out = slices.Grow(out[:0], len(bounds))[:len(bounds)]
+	runes, spaces, i := 0, 0, p.span.Start
+	for k, b := range bounds {
+		for i < b {
+			r, size := utf8.DecodeRuneInString(text[i:])
+			if r == ' ' {
+				spaces++
+			}
+			runes, i = runes+1, i+size
+		}
+		// Justify gives gap g (g+1)*extra/gaps - g*extra/gaps spaces, so
+		// the first n gaps have n*extra/gaps of them.
+		added := 0
+		if gaps > 0 {
+			added = spaces * p.extra / gaps
+		}
+		out[k] = p.prefix + runes + added
+	}
+	return out
+}
+
+// markRows puts the marks of a line, whose text is text, on its rows made,
+// as Row.Marks: places says where each row is in text. A mark is cut where
+// a row ends and goes on where the next begins; a part of a mark that is
+// outside text, or empty, is left out.
+//
+// Every mark is looked at once to begin with, and then again only for the
+// rows it reaches, so the work grows with the marks and the rows they are
+// on, not with marks times rows.
+func markRows(made []Row, places []placing, text string, marks []Mark) {
+	byStart := func(a, b Mark) int { return cmp.Compare(a.Start, b.Start) }
+	if !slices.IsSortedFunc(marks, byStart) {
+		marks = slices.Clone(marks)
+		slices.SortStableFunc(marks, byStart)
+	}
+
+	// the marks that began before the rows still to come and may reach
+	// them, by their index in marks, in the order of marks
+	var open []int
+	next := 0
+	var bounds, at []int
+	for k, p := range places {
+		if p.span.Start >= p.span.End {
+			continue
+		}
+		for next < len(marks) && marks[next].Start < p.span.End {
+			open = append(open, next)
+			next++
+		}
+
+		kept := open[:0]
+		bounds = bounds[:0]
+		for _, i := range open {
+			if marks[i].End <= p.span.Start {
+				// ended before this row, and so before every row after it
+				continue
+			}
+			kept = append(kept, i)
+			if start, end := clip(marks[i].Span, p.span); start < end {
+				bounds = append(bounds, start, end)
+			}
+		}
+		open = kept
+		if len(bounds) == 0 {
+			continue
+		}
+
+		made[k].Marks = make([]RowMark, 0, len(bounds)/2)
+		slices.Sort(bounds)
+		bounds = slices.Compact(bounds)
+		at = p.chars(text, bounds, at)
+		charOf := func(b int) int {
+			n, _ := slices.BinarySearch(bounds, b)
+			return at[n]
+		}
+		for _, i := range open {
+			m := marks[i]
+			if start, end := clip(m.Span, p.span); start < end {
+				made[k].Marks = append(made[k].Marks, RowMark{Start: charOf(start), End: charOf(end), Kind: m.Kind, Name: m.Name})
+			}
+		}
+	}
+}
+
+// clip returns the part of s inside within.
+func clip(s, within Span) (start, end int) {
+	return max(s.Start, within.Start), min(s.End, within.End)
 }

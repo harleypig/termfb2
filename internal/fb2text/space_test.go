@@ -238,7 +238,7 @@ func TestBoxMargin(t *testing.T) {
 				for i := range want {
 					w := want[i]
 					w.Frame, w.Indent = FrameText, indent
-					if inside[i] != w {
+					if !reflect.DeepEqual(inside[i], w) {
 						t.Errorf("margin %d width %d row %d: %+v, want %+v", margin, width, i, inside[i], w)
 					}
 					cells := cellsOf(inside[i].Text, TerminalCells)
