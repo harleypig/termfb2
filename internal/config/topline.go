@@ -14,7 +14,7 @@ import (
 //     commas: "percent lines author title". Each part looks as it does in
 //     the default line, parts are separated by a space, a part whose value
 //     is empty is left out, and an author directly followed by the title is
-//     joined to it with a dash, as in the default.
+//     joined to it with a dash when the book has both.
 //   - the pattern form, in the notation of the status line of vim without
 //     its styling, widths and alignment: %{name} is a value, %( and %)
 //     enclose a group that is left out when it holds a value and every
@@ -36,11 +36,6 @@ var topLineValues = []struct{ name, plain string }{
 	{"title", "%{title}"},
 	{"chapter", "%{chapter}"},
 }
-
-// authorTitle is how the plain form shows an author directly followed by
-// the title: as the default line has always shown them, with the dash even
-// where the book has no author, or neither.
-var authorTitle = mustParseTopPattern("%{author} - %{title}")
 
 // TopLineNames returns the names of the values the line can show.
 func TopLineNames() []string {
@@ -119,17 +114,29 @@ func (t TopLine) Render(value func(name string) string) string {
 
 	var shown []string
 	for i := 0; i < len(parts); i++ {
-		nodes := []topNode{{isGroup: true, group: plainNodes[parts[i]]}}
+		line, _, _ := renderTop([]topNode{{isGroup: true, group: plainNodes[parts[i]]}}, value)
 		if parts[i] == "author" && i+1 < len(parts) && parts[i+1] == "title" {
-			// not a group: the dash stays even without both, as it always did
-			nodes = authorTitle
+			// the dash only between the two, so that a book without an
+			// author shows no stray " - " before its title
+			line = joinNonEmpty(" - ", line, value("title"))
 			i++
 		}
-		if line, _, _ := renderTop(nodes, value); line != "" {
+		if line != "" {
 			shown = append(shown, line)
 		}
 	}
 	return strings.Join(shown, " ")
+}
+
+// joinNonEmpty joins the texts that are not empty with sep.
+func joinNonEmpty(sep string, texts ...string) string {
+	var kept []string
+	for _, text := range texts {
+		if text != "" {
+			kept = append(kept, text)
+		}
+	}
+	return strings.Join(kept, sep)
 }
 
 // plainNodes are the patterns of topLineValues by name.

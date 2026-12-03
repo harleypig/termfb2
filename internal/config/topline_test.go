@@ -39,8 +39,9 @@ func render(t *testing.T, value string, values map[string]string) string {
 }
 
 // The plain form: each name alone, in another order, and the empty list.
-// An author directly followed by the title keeps the dash of the default
-// line, also without an author; anywhere else an empty part is left out.
+// An author directly followed by the title is joined to it with the dash
+// of the default line only when the book has both; anywhere else an empty
+// part is left out.
 func TestTopLinePlain(t *testing.T) {
 	tests := []struct {
 		name, value string
@@ -61,8 +62,10 @@ func TestTopLinePlain(t *testing.T) {
 		{"commas and spaces, any letter case", " Pages,,TITLE ", sampleValues, "[5/12] The Golden Sample"},
 		{"an empty list", "", sampleValues, ""},
 		{"an empty author alone is left out", "percent author pages", noAuthor, "[35%] [5/12]"},
-		{"author and title without an author, as the default", "author title", noAuthor, " - The Golden Sample"},
-		{"author and title without either, as the default", "percent author title", map[string]string{"percent": "1"}, "[1%]  - "},
+		{"author and title without an author have no dash", "author title", noAuthor, "The Golden Sample"},
+		{"the default without an author has no dash", DefaultTopLine, noAuthor, "[35%] [56/160] The Golden Sample"},
+		{"author and title without a title have no dash", "author title pages", map[string]string{"author": "J.Doe", "pages": "1/2"}, "J.Doe [1/2]"},
+		{"author and title without either are left out", "percent author title", map[string]string{"percent": "1"}, "[1%]"},
 		{"an empty page counter is left out", "percent pages title", map[string]string{"percent": "0", "title": "T"}, "[0%] T"},
 	}
 	for _, tt := range tests {
@@ -291,6 +294,7 @@ func TestTopLinePlainEdges(t *testing.T) {
 	}{
 		{"a casual title alone", "title", sampleValues, "The Golden Sample"},
 		{"a casual list with commas", "author, title, percent", sampleValues, "J.Doe - The Golden Sample [35%]"},
+		{"a casual list with commas, no author", "author, title, percent", noAuthor, "The Golden Sample [35%]"},
 		{"a name twice", "title title", sampleValues, "The Golden Sample The Golden Sample"},
 		{"author not directly before title", "author percent title", sampleValues, "J.Doe [35%] The Golden Sample"},
 		{"author not before title, no author", "author percent title", noAuthor, "[35%] The Golden Sample"},
