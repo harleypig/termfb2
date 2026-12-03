@@ -117,7 +117,8 @@
 ## show the styles of a book's text: italic, bold, underlined, struck
 ## through and fixed-width text each look different from plain text and
 ## from each other, as far as the terminal can show them; off, all of the
-## text is plain
+## text is plain. A list of kind:look, written in the settings file, says
+## how each kind looks (see the file's explanation of readerStyles)
 ## The default is on; 1, on or true turn it on, 0, off or false turn it off
 ##
 ## For more, say how each kind looks: a list of kind:look separated by
@@ -125,9 +126,11 @@
 ## by default the looks of italic and bold together), underline, struck
 ## and fixed. A look is bold, dim, italic, underline, strike and a color
 ## of the text (black, red, green, yellow, blue, magenta, cyan, white or
-## default), joined by +; plain shows the kind as plain text. A kind you
-## leave out keeps its default: italic, bold, underline, strike and dim
-## for fixed. For example, for a terminal that shows no italic, underline
+## default), joined by +; plain shows the kind as plain text. default is
+## the color of the rest of the text, so italic:default alone is plain
+## text too. A kind you leave out keeps its default: italic, bold,
+## underline, strike and dim for fixed; of a kind you name twice, the last
+## one counts. For example, for a terminal that shows no italic, underline
 ## it in cyan, and show fixed-width text as plain text:
 ##   termreader -o "readerStyles=italic:underline+cyan fixed:plain" book.fb2
 #readerStyles = 0
