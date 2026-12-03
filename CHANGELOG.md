@@ -20,6 +20,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: a search finds an accented letter however it is written, as one character or as a letter and a combining mark, whichever way it is typed; before, each form found only itself. With `readerSearch = regexp` the pattern is still used as written
 - [*] EPUB: the title, author, language, genre and series of a book leave out soft hyphens, zero-width spaces and control characters, as those of an FB2 book do
 - [*] EPUB: a reference with a query (`style.css?v=2`) finds its file, for a document of the book, a stylesheet, a link, a picture and an entry of the table of contents alike; before, such a link led nowhere and such a stylesheet drew no box
+- [*] EPUB: a book whose table of contents cannot be used, made of its headings instead, no longer gets the heading of its own contents page ("Contents") as an entry
 
 ## 0.9.0 (2026-12-02)
 
