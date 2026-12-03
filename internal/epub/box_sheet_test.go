@@ -1,6 +1,8 @@
 package epub
 
 import (
+	"bytes"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -107,7 +109,15 @@ func TestBoxStylesheetLinks(t *testing.T) {
 
 // A stylesheet is content from anywhere. A stylesheet of the largest size
 // that is read is read, and one byte more is not; a stylesheet that is a
-// small entry unpacking to a gigabyte is not read past the limit.
+// small entry unpacking to far more than the limit is not read past it.
+//
+// Red if the limit moves by a byte either way, or is taken away (the one
+// over the limit is a box), and if the stylesheet is unpacked whole before
+// its size is looked at: the bomb is refused either way, so what tells is
+// the bytes allocated, a few MiB within the limit and more than the bomb's
+// 64 MiB without it. A bomb of a gigabyte, as this test once read, took a
+// minute under the race detector and turned nothing red that this does
+// not (#160).
 func TestBoxStylesheetSizeLimit(t *testing.T) {
 	exact := `.n{border:1px solid}` + strings.Repeat(" ", maxStyleSize-20)
 	if len(exact) != maxStyleSize {
@@ -119,8 +129,21 @@ func TestBoxStylesheetSizeLimit(t *testing.T) {
 	if got := boxLines(t, styledBook(t, exact+" ", twoParagraphs)); got != plainTwo {
 		t.Errorf("a stylesheet one byte over the limit:\n%s\nwant:\n%s", got, plainTwo)
 	}
-	bomb := `.n{border:1px solid}` + strings.Repeat(" ", 1<<30)
-	if got := boxLines(t, styledBook(t, bomb, twoParagraphs)); got != plainTwo {
-		t.Errorf("a stylesheet of a gigabyte:\n%s\nwant:\n%s", got, plainTwo)
+
+	const bombSize = 64 << 20
+	data := styledBook(t, `.n{border:1px solid}`+strings.Repeat(" ", bombSize), twoParagraphs)
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	_, lines, err := Parse(bytes.NewReader(data), int64(len(data)), true)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSuffix(show(lines), "\n"); got != plainTwo {
+		t.Errorf("a stylesheet of %d MiB:\n%s\nwant:\n%s", bombSize>>20, got, plainTwo)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > bombSize/4 {
+		t.Errorf("reading a stylesheet of %d MiB allocated %d MiB, want it read no further than the limit", bombSize>>20, got>>20)
 	}
 }
