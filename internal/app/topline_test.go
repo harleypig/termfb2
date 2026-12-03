@@ -30,6 +30,29 @@ func oldReaderPageTitle(topLine, totalLines, rows int, info fbutils.BookInfo) st
 	return fmt.Sprintf("[%v%%] [%v/%v] %s", percent, topLine+1, totalLines, TitleForBook(info))
 }
 
+// defaultLine is oldReaderPageTitle without the dash where the book lacks
+// the author or the title: the default line since #160, which shows no
+// stray " - ". The author is taken from the old line, so the two can only
+// differ by the dash.
+//
+// — agent-authored
+func defaultLine(topLine, totalLines, rows int, info fbutils.BookInfo) string {
+	old := oldReaderPageTitle(topLine, totalLines, rows, info)
+	position := strings.TrimSuffix(old, " "+TitleForBook(info))
+	author, _ := strings.CutSuffix(TitleForBook(info), " - "+info.Title)
+
+	var shown []string
+	for _, part := range []string{author, info.Title} {
+		if part != "" {
+			shown = append(shown, part)
+		}
+	}
+	if len(shown) == 0 {
+		return position
+	}
+	return position + " " + strings.Join(shown, " - ")
+}
+
 // topLineOf reads value as the setting.
 func topLineOf(t *testing.T, value string) cf.TopLine {
 	t.Helper()
@@ -40,10 +63,12 @@ func topLineOf(t *testing.T, value string) cf.TopLine {
 	return conf.TopLine
 }
 
-// The default, and the plain list and the pattern written for it, are the
-// line the reader always had, byte for byte: with and without an author,
-// with only a first or a last name, a long title, at the start, the middle
-// and the end of the book, a book that fits the window, and no book.
+// The default, and the plain list written for it, are the line the reader
+// always had, byte for byte, except that a book without an author (or a
+// title) has no stray dash; the pattern written for the old line is that
+// line, dash and all: with and without an author, with only a first or a
+// last name, a long title, at the start, the middle and the end of the
+// book, a book that fits the window, and no book.
 func TestReaderTopLineDefaultIsTheOldLine(t *testing.T) {
 	infos := []fbutils.BookInfo{
 		{FirstName: "Jane", LastName: "Doe", Title: "Sample"},
@@ -54,25 +79,40 @@ func TestReaderTopLineDefaultIsTheOldLine(t *testing.T) {
 		{FirstName: "Jane", LastName: "Doe", Title: "A Very Long Title That Is Much Wider Than Any Window Could Be, And Then Some"},
 		{},
 	}
-	settings := map[string]cf.TopLine{
-		"no setting":  {},
-		"the list":    topLineOf(t, "percent lines author title"),
-		"the pattern": topLineOf(t, "[%{percent}%%] [%{lines}] %{author} - %{title}"),
-	}
 	cases := []struct{ top, total, rows int }{
 		{0, 200, 0}, {0, 200, 20}, {1, 200, 20}, {99, 200, 20}, {179, 200, 20},
 		{180, 200, 20}, {198, 200, 0}, {199, 200, 0}, {199, 200, 20},
 		{0, 1, 0}, {0, 10, 20}, {0, 0, 20}, {5, 0, 0}, {-1, 0, 0},
 	}
-	for name, setting := range settings {
+	// the reader is in a chapter, which the old line never showed: so the
+	// test goes red if chapter is added to the default
+	for _, s := range defaultSettings(t) {
 		for _, info := range infos {
 			for _, c := range cases {
-				want := oldReaderPageTitle(c.top, c.total, c.rows, info)
-				if got := ReaderTopLine(setting, c.top, c.total, c.rows, info); got != want {
-					t.Errorf("%s, %+v at %d of %d, %d rows: %q, want %q", name, info, c.top, c.total, c.rows, got, want)
+				want := s.want(c.top, c.total, c.rows, info)
+				if got := readerTopLine(s.setting, c.top, c.total, c.rows, info, "Chapter Three"); got != want {
+					t.Errorf("%s, %+v at %d of %d, %d rows: %q, want %q", s.name, info, c.top, c.total, c.rows, got, want)
 				}
 			}
 		}
+	}
+}
+
+// defaultSettings are the default, the plain list written for it, and the
+// pattern written for the old line, each with the line it gives.
+func defaultSettings(t *testing.T) []struct {
+	name    string
+	setting cf.TopLine
+	want    func(topLine, totalLines, rows int, info fbutils.BookInfo) string
+} {
+	return []struct {
+		name    string
+		setting cf.TopLine
+		want    func(topLine, totalLines, rows int, info fbutils.BookInfo) string
+	}{
+		{"no setting", cf.TopLine{}, defaultLine},
+		{"the list", topLineOf(t, "percent lines author title"), defaultLine},
+		{"the pattern", topLineOf(t, "[%{percent}%%] [%{lines}] %{author} - %{title}"), oldReaderPageTitle},
 	}
 }
 
@@ -180,8 +220,8 @@ func TestSessionTopLine(t *testing.T) {
 	}
 }
 
-// The default is the old line also for descriptions the table above does not
-// hold: text that looks like the pattern's own notation (a percent sign,
+// The default is the old line (without its stray dash, defaultLine) also
+// for descriptions the table above does not hold: text that looks like the pattern's own notation (a percent sign,
 // %{...}, %( and %), braces), a " - " inside a name, wide and combining
 // characters, a first name that is not valid UTF-8, a title that is empty
 // while the author is not, and a title longer than any window. Goes red if
@@ -203,17 +243,12 @@ func TestReaderTopLineDefaultIsTheOldLineForOddBooks(t *testing.T) {
 		{FirstName: "\xff\xfeJane", LastName: "Doe", Title: "Bad bytes"},
 		{FirstName: "Jane", LastName: "Doe", Title: strings.Repeat("Long title ", 60)},
 	}
-	settings := map[string]cf.TopLine{
-		"no setting":  {},
-		"the list":    topLineOf(t, "percent lines author title"),
-		"the pattern": topLineOf(t, "[%{percent}%%] [%{lines}] %{author} - %{title}"),
-	}
-	for name, setting := range settings {
+	for _, s := range defaultSettings(t) {
 		for _, info := range infos {
 			for _, c := range []struct{ top, total, rows int }{{0, 200, 20}, {180, 200, 20}, {0, 0, 20}} {
-				want := oldReaderPageTitle(c.top, c.total, c.rows, info)
-				if got := ReaderTopLine(setting, c.top, c.total, c.rows, info); got != want {
-					t.Errorf("%s, %+v at %d of %d: %q, want %q", name, info, c.top, c.total, got, want)
+				want := s.want(c.top, c.total, c.rows, info)
+				if got := ReaderTopLine(s.setting, c.top, c.total, c.rows, info); got != want {
+					t.Errorf("%s, %+v at %d of %d: %q, want %q", s.name, info, c.top, c.total, got, want)
 				}
 			}
 		}

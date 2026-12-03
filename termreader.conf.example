@@ -91,7 +91,9 @@
 ## every value in it is empty; other text is shown as it is. For example
 ##   %(%{author}: %)%{title} - page %{pages} (%{percent}%%)
 ## shows J.Doe: The Golden Sample - page 5/12 (35%), and leaves out
-## "J.Doe: " for a book without an author. On the command line, quote it:
+## "J.Doe: " for a book without an author. A space at either end of the
+## value is lost; put it in a group with no value, %( %), which is always
+## shown. On the command line, quote it:
 ##   termreader -o 'readerTopLine=%{title} [%{percent}%%]' book.fb2
 #readerTopLine = percent pages author title
 
