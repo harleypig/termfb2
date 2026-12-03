@@ -44,11 +44,16 @@ const (
 	ViewHelp
 	// ViewContents is the table of contents of the open book (issue #166).
 	ViewContents
+	// ViewSettings is the settings screen (issue #168).
+	ViewSettings
+	// ViewLeaveSettings is the question what to do with the changes of the
+	// settings screen when it is left.
+	ViewLeaveSettings
 )
 
 // KeyViews are the views in the order the help on the command line lists
 // them.
-var KeyViews = []KeyView{ViewReader, ViewContents, ViewLibrary, ViewQuestion, ViewHelp}
+var KeyViews = []KeyView{ViewReader, ViewContents, ViewLibrary, ViewQuestion, ViewSettings, ViewLeaveSettings, ViewHelp}
 
 // KeyHelp is a line of the help: the keys that do one thing.
 type KeyHelp struct {
@@ -88,6 +93,7 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"Esc"}, What: "take the marks of the matches away"},
 		{Keys: []string{"F2"}, What: "open the library"},
 		{Keys: []string{"t"}, What: "show the table of contents"},
+		{Keys: []string{"s"}, What: "open the settings"},
 		{Keys: []string{"F1", "h"}, What: "show the keys", Hint: "help"},
 		{Keys: []string{"c"}, What: "copy the text on the screen, without the frame"},
 		{Keys: []string{"q"}, What: "quit", Hint: "quit"},
@@ -128,6 +134,23 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"F1"}, What: "show the keys", Hint: "help"},
 		{Keys: []string{"Esc"}, What: "cancel", Hint: "cancel"},
 		{Keys: []string{"Click"}, What: "press a button; [■] cancels"},
+	},
+	ViewSettings: {
+		{Keys: []string{"Up", "Down"}, What: "the setting above, below"},
+		{Keys: []string{"Right", "Enter"}, What: "the next value; on and off flip"},
+		{Keys: []string{"Left"}, What: "the value before"},
+		{Keys: []string{"Digits"}, What: "type a number, then Enter"},
+		{Keys: []string{"F1"}, What: "show the keys", Hint: "help"},
+		{Keys: []string{"Esc"}, What: "leave; asks about the changes", Hint: "back"},
+		{Keys: []string{"Wheel"}, What: "the setting above or below"},
+		{Keys: []string{"Click"}, What: "select a setting; on the selected one: change it"},
+	},
+	ViewLeaveSettings: {
+		{Keys: []string{"Tab", "Shift+Tab", "Left", "Right"}, What: "choose another answer"},
+		{Keys: []string{"Enter", "Space"}, What: "give the chosen answer"},
+		{Keys: []string{"F1"}, What: "show the keys", Hint: "help"},
+		{Keys: []string{"Esc"}, What: "back to the settings", Hint: "back"},
+		{Keys: []string{"Click"}, What: "give the answer of a button"},
 	},
 	ViewHelp: {
 		{Keys: []string{"Up", "Down", "Page Up", "Page Down", "Home", "End"}, What: "scroll the help"},
@@ -176,6 +199,10 @@ func KeyViewName(view KeyView) string {
 		return "Help"
 	case ViewContents:
 		return "Contents"
+	case ViewSettings:
+		return "Settings"
+	case ViewLeaveSettings:
+		return "Settings changed"
 	}
 	return "Reader"
 }

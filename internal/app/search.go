@@ -77,7 +77,8 @@ type lastSearch struct {
 // book is opened it is made again for that one.
 func (s *Session) lastMatch() matcher {
 	if len(s.book.parsed) > 0 && s.search.of != &s.book.parsed[0] {
-		// the text was a valid pattern when it was kept, so it is now
+		// the text was a valid pattern when it was kept, and Configure
+		// drops it when readerSearch changes and it is not one any more
 		if match, err := s.newMatcher(s.search.text); err == nil {
 			s.search.match, s.search.of = match, &s.book.parsed[0]
 		}

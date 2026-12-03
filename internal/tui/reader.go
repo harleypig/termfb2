@@ -148,6 +148,9 @@ func (d display) readerPressed(key tea.Key) display {
 	if searched, ok := d.searchPressed(key); ok {
 		return searched
 	}
+	if isSettingsKey(key) {
+		return d.openSettings()
+	}
 	if isEscape(key) {
 		// Escape takes the marks of the matches away (issue #175)
 		d.search.marked = false

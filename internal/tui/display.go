@@ -22,6 +22,8 @@ import (
 //   - the library, which F2 opens and which covers the reader (library.go);
 //   - the question whether to remove a book from the library, a small window
 //     over the library (confirm.go);
+//   - the settings screen, which s opens over the lower part of the reader,
+//     and its question on leaving (settings.go, issue #168);
 //   - the help with the keys of the view under it, which F1 opens over any
 //     of them (help.go).
 //
@@ -105,6 +107,14 @@ type display struct {
 	// search is the search in the reader: its entry line, the marks of the
 	// matches and its notice (search.go, issue #175).
 	search searchState
+
+	// settings is the settings screen while settingsOpen is set
+	// (settings.go, issue #168). settingsNotice is what the bottom line of
+	// the reader says after a save from it, until the next key, move of the
+	// mouse or change of the terminal.
+	settingsOpen   bool
+	settings       settingsView
+	settingsNotice pathNotice
 }
 
 // altScroll is the mode of a terminal that sends the arrow keys for the
@@ -168,8 +178,14 @@ func (d display) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		d.session.SaveIfDue()
 	}
 
+	selects := d.mouseSelects
 	model, cmd := d.update(msg)
 	d = model.(display)
+	// readerMouse = select from the settings screen: the terminal is asked
+	// about alternate scroll, as Init does at the start
+	if d.mouseSelects && !selects && !d.altScrollSet {
+		cmd = tea.Batch(cmd, tea.Raw(ansi.RequestMode(altScroll)))
+	}
 	if d.saving || d.libraryOpen {
 		return d, cmd
 	}
@@ -189,6 +205,7 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		d.copied = false
 		d.search.notice = ""
 		d.noContents = false
+		d.settingsNotice = pathNotice{}
 	}
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
@@ -262,6 +279,9 @@ func (d display) resized(width, height int) display {
 	}
 	if d.contentsOpen {
 		d.contents = d.contents.fitted(d.contentsPage())
+	}
+	if d.settingsOpen {
+		d.settings = d.settings.shown(d.settingsListRows())
 	}
 	return d
 }
@@ -344,6 +364,8 @@ func (d display) pressedOne(key tea.Key) display {
 		return d.libraryPressed(key)
 	case d.contentsOpen:
 		return d.contentsPressed(key)
+	case d.settingsOpen:
+		return d.settingsPressed(key)
 	}
 	return d.readerPressed(key)
 }
@@ -353,7 +375,7 @@ func (d display) pressedOne(key tea.Key) display {
 // opens no book. In the library it is added to the filter, and in the entry
 // line of the search to what is typed there, as far as it is text.
 func (d display) pasted(text string) display {
-	if d.tooSmall() || d.helpOpen || d.asking {
+	if d.tooSmall() || d.helpOpen || d.asking || d.settingsOpen {
 		return d
 	}
 	if !d.libraryOpen {
@@ -376,6 +398,8 @@ func (d display) wheeled(button tea.MouseButton) display {
 		return d.libraryWheeled(button)
 	case d.contentsOpen:
 		return d.contentsWheeled(button)
+	case d.settingsOpen:
+		return d.settingsWheeled(button)
 	}
 	return d.readerWheeled(button)
 }
@@ -395,6 +419,8 @@ func (d display) clicked(mouse tea.Mouse) display {
 		return d.libraryClicked(mouse.X, mouse.Y)
 	case d.contentsOpen:
 		return d.contentsClicked(mouse.X, mouse.Y)
+	case d.settingsOpen:
+		return d.settingsClicked(mouse.X, mouse.Y)
 	}
 	return d.readerClicked(mouse.X, mouse.Y)
 }
@@ -410,10 +436,10 @@ func (d display) released(mouse tea.Mouse) display {
 
 // leavesMouse tells whether the program leaves the mouse to the terminal
 // now: in the reader, and in the help over it, if the settings say so. The
-// library, its question and the table of contents always take it: they are
-// lists to choose from, with no text to select.
+// library, its question, the table of contents and the settings screen
+// always take it: they are lists to choose from, with no text to select.
 func (d display) leavesMouse() bool {
-	return d.mouseSelects && !d.libraryOpen && !d.asking && !d.contentsOpen
+	return d.mouseSelects && !d.libraryOpen && !d.asking && !d.contentsOpen && !d.settingsOpen
 }
 
 // View is part of tea.Model: what the terminal shows, and how the terminal is
@@ -449,6 +475,9 @@ func (d display) View() tea.View {
 		d.drawLibrary(screen, frameOnTop)
 	case d.contentsOpen:
 		d.drawContents(screen)
+	case d.settingsOpen:
+		d.drawReader(screen)
+		d.drawSettings(screen)
 	default:
 		d.drawReader(screen)
 	}

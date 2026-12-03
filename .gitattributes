@@ -7,6 +7,9 @@ go.sum text eol=lf
 scripts/*.sh text eol=lf
 *.golden text eol=lf
 **/testdata/*.txt text eol=lf
+# Embedded into the program: a build from a Windows checkout writes with
+# -write-config what one installed with go install writes, LF lines.
+termreader.conf.example text eol=lf
 
 # Pull requests add their line at the same place: a merge or a rebase keeps
 # both sides instead of a conflict. Check the order of the lines and that no
