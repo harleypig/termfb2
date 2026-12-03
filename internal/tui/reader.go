@@ -141,6 +141,15 @@ func (d display) readerPressed(key tea.Key) display {
 		return d.scrolled(max(d.lastPageTop()-d.book.top, 0))
 	}
 
+	if searched, ok := d.searchPressed(key); ok {
+		return searched
+	}
+	if isEscape(key) {
+		// Escape takes the marks of the matches away (issue #175)
+		d.search.marked = false
+		return d
+	}
+
 	// The keys that do not move the text are the session's to give a
 	// meaning.
 	if key, _ := appKey(key); d.session.ReaderKey(key) == app.ReaderKeyLibrary {
@@ -251,13 +260,15 @@ func (d display) screenText() string {
 // drawReader draws the reader: the frame with the title, and in it the text
 // of the book from the line the reader is at, down the left page and on at
 // the top of the right one where there are two. The title line is that of
-// both pages, and nothing is drawn between them.
+// both pages, and nothing is drawn between them. The matches of the search
+// on the screen are in reverse video (issue #175).
 func (d display) drawReader(screen *canvas) {
 	screen.window(0, 0, d.width, d.height, d.book.title, frameOnTop, false)
 
 	inner := d.width - 2
 	notice := d.noticeRows()
 	marker := d.markerRow(notice)
+	marks := d.searchMarks()
 	for row := range d.textRows() {
 		// The colours of the settings are for the text and for all of its
 		// rows, the empty ones and the columns between the pages as well;
@@ -265,7 +276,11 @@ func (d display) drawReader(screen *canvas) {
 		screen.fill(1, 1+row, inner, 1, lookText)
 		for page := range d.book.pages {
 			shown := page*d.textRows() + row
-			screen.text(d.pageLeft(page), 1+row, d.book.pageWidth, d.textRow(shown, marker, notice), lookText)
+			text := d.textRow(shown, marker, notice)
+			screen.text(d.pageLeft(page), 1+row, d.book.pageWidth, text, lookText)
+			if shown < len(marks) && marks[shown] != nil {
+				screen.mark(d.pageLeft(page), 1+row, d.book.pageWidth, text, marks[shown], lookMatch)
+			}
 		}
 	}
 }

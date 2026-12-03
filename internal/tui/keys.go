@@ -262,8 +262,8 @@ func isReaderCopy(key tea.Key) bool {
 }
 
 // isHelpKey tells whether a key opens the help in a view: F1 in every view,
-// and in the reader ? and h as well. In the library they are typed into the
-// filter.
+// and in the reader h as well. In the library h is typed into the filter. ?
+// searches backward in the reader, as in less and vi (issue #175).
 func isHelpKey(key tea.Key, view app.KeyView) bool {
 	if heldWith(key) == 0 && key.Code == tea.KeyF1 {
 		return true
@@ -272,7 +272,46 @@ func isHelpKey(key tea.Key, view app.KeyView) bool {
 		return false
 	}
 	letter, _ := letterOf(key)
-	return letter == 'h' || key.Text == "?" && heldWith(key)&^tea.ModShift == 0
+	return letter == 'h'
+}
+
+// searchKey is what a key of the search in the reader does (issue #175).
+type searchKey int
+
+const (
+	searchNone searchKey = iota
+	// searchForward and searchBackward ask for what to find.
+	searchForward
+	searchBackward
+	// searchNext goes to the next match the way of the last search, and
+	// searchPrevious the other way.
+	searchNext
+	searchPrevious
+)
+
+// readerSearchOf returns what a key does for the search in the reader: / and
+// ? ask for what to find, forward and backward, n goes to the next match and
+// N to the one before, as in less and vi. / and ? are known by what they
+// type, so that they work wherever a keyboard layout puts them. In the
+// library they are typed into the filter.
+func readerSearchOf(key tea.Key) searchKey {
+	if heldWith(key)&^tea.ModShift == 0 {
+		switch key.Text {
+		case "/":
+			return searchForward
+		case "?":
+			return searchBackward
+		}
+	}
+
+	letter, capital := letterOf(key)
+	if letter != 'n' {
+		return searchNone
+	}
+	if capital {
+		return searchPrevious
+	}
+	return searchNext
 }
 
 // isRedraw tells whether a key is Ctrl+L, which draws the whole screen again

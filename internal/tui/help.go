@@ -15,7 +15,7 @@ import (
 //   - the bottom line of the frame of every view names the key of the help
 //     and the key that leaves the view, such as "F1 help  q quit"
 //     (app.KeyHint);
-//   - the help, which F1 opens in every view, and ? and h in the reader: a
+//   - the help, which F1 opens in every view, and h in the reader: a
 //     window that fills the terminal over the view, with the keys of that
 //     view in two columns. What does not fit scrolls.
 //
@@ -244,12 +244,22 @@ func (d display) drawHelp(screen *canvas) {
 // help, and how to leave (app.KeyHint).
 //
 // After the copy key it says instead that the text was sent: whether the
-// terminal took it, the program cannot know.
+// terminal took it, the program cannot know. While the entry line of the
+// search is open the line is that, and after a search it says where the
+// search went round, or that it found nothing (issue #175).
 func (d display) drawKeyHint(screen *canvas) {
 	room := d.width - 2
 	hint := app.KeyHint(d.keyView())
-	if d.copied && d.keyView() == app.ViewReader {
-		hint = copiedNotice
+	if d.keyView() == app.ViewReader {
+		switch {
+		case d.search.entering:
+			d.drawEntry(screen)
+			return
+		case d.search.notice != "":
+			hint = d.search.notice
+		case d.copied:
+			hint = copiedNotice
+		}
 	}
 	screen.text(1, d.height-1, room, shownTitle(hint, room, screen.count), lookTerminal)
 }
