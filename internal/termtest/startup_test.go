@@ -169,6 +169,12 @@ func TestStartupWithoutArgumentAndLastBookGone(t *testing.T) {
 	}
 }
 
+// A book that cannot be opened is reported before the UI starts. The screen
+// after the program ended cannot show that: a UI started and left again
+// takes its frame with it. So ExpectCleanFailure reads what the program
+// wrote to the terminal as well (ExpectNoUI): in tmux no escape sequence at
+// all, on Windows no frame of a window. Goes red if the UI is started for a
+// moment before the error, which the screen alone let pass.
 func TestStartupFileThatCannotBeOpened(t *testing.T) {
 	tests := []struct {
 		name   string

@@ -10,9 +10,6 @@ import (
 // ReadOnlyDir makes dir one that the program cannot create files in, until
 // the test ends: its permission bits allow no writing. The administrator
 // may write everywhere, so the test is skipped for one.
-//
-// The terminal tests have their own copy (internal/termtest), which this
-// one follows; a change to either belongs in both.
 func ReadOnlyDir(tb testing.TB, dir string) {
 	tb.Helper()
 	if os.Geteuid() == 0 {

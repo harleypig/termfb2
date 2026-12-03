@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -218,12 +219,22 @@ func TestLibraryGoneOnASlowDrive(t *testing.T) {
 
 // DelayFileChecks, for the tests of a display: what the look at the files
 // finds is not in the list that is shown first, and it is in the next list
-// once release has returned.
+// once release has returned; and restore puts back all three things it
+// changed: the stat function, the wait, and the call at the end of the look.
+//
+// The functions are compared by their code (funcCode): a func value cannot
+// be compared with ==. The ones DelayFileChecks puts in are closures of its
+// own, whose code is not that of os.Stat or of what was there before, so a
+// restore that leaves one of them behind goes red.
 func TestDelayFileChecks(t *testing.T) {
 	dir := t.TempDir()
 	goneLibrary(t, dir, []string{"a.fb2", "b.fb2"}, "a.fb2")
 
+	stat, ended := funcCode(statFile), funcCode(fileChecksEnded)
 	release, restore := DelayFileChecks()
+	if funcCode(statFile) == stat || funcCode(fileChecksEnded) == ended {
+		t.Fatal("DelayFileChecks did not put in a stat function and a call at the end of its own: the checks of restore below would see nothing")
+	}
 	t.Cleanup(restore)
 	s := sessionIn(t, dir, true)
 	if err := s.OpenLibrary(); err != nil {
@@ -243,6 +254,18 @@ func TestDelayFileChecks(t *testing.T) {
 	if fileCheckWait != time.Second {
 		t.Errorf("after restore the list waits %v for the look, want 1s", fileCheckWait)
 	}
+	if funcCode(statFile) != stat {
+		t.Error("after restore the look at the files still uses the stat function of DelayFileChecks")
+	}
+	if funcCode(fileChecksEnded) != ended {
+		t.Error("after restore the end of the look still calls the function of DelayFileChecks")
+	}
+}
+
+// funcCode returns the address of the code of the function f, which tells
+// two different functions apart.
+func funcCode(f any) uintptr {
+	return reflect.ValueOf(f).Pointer()
 }
 
 // Opening a book of the list tells about its file again: a file that is

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A book whose file is made again with a chapter more (issue #173), through
@@ -180,7 +182,7 @@ func TestGrownBookThroughTheProgram(t *testing.T) {
 				other := route == "named" || route == "library" || route == "read-only library"
 				opts, serial, _, left := grownSetup(t, form, other, args...)
 				if route == "read-only library" {
-					ReadOnlyDir(t, filepath.Join(opts.ConfDir, "book.db", "books"))
+					testsupport.ReadOnlyDir(t, filepath.Join(opts.ConfDir, "book.db", "books"))
 				}
 
 				var s *Session
