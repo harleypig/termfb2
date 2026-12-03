@@ -67,6 +67,17 @@ func TestBoxStylesheetTotalBounded(t *testing.T) {
 		t.Errorf("five stylesheets, three fit: %s, want %s", got, want)
 	}
 
+	// The third stylesheet fits in part, which is not at all: what is left
+	// of the bound (500 bytes) is all that is read of it, and a stylesheet
+	// read in part makes no box, though its rule is in that part. Red if
+	// the stylesheet that crosses the bound is read whole, which lets a
+	// book unpack up to maxStyleSize past the bound.
+	setStyleTotal(t, 2*size+size/2)
+	if got, want := boxed(t, sheetsBook(t, 5, size)), "bb..."; got != want {
+		t.Errorf("five stylesheets, the third crossing the bound: %s, want %s", got, want)
+	}
+	setStyleTotal(t, 3*size)
+
 	// one stylesheet linked by every paragraph's document, five times
 	doc := `<html><head>` + strings.Repeat(`<link rel="stylesheet" href="s.css"/>`, 5) + `</head><body><p class="n">x</p></body></html>`
 	sheet := `.n{border:1px solid}` + strings.Repeat(" ", 2*size)
