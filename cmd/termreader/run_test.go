@@ -475,10 +475,11 @@ func TestRunEnd(t *testing.T) {
 // a notice (exit 0 when it was moved). Only the records are read-only: the
 // file of the last book is written all the same, so no other failure
 // stands in for these.
+//
+// The records are made read-only by testsupport.ReadOnlyDir, which works
+// on Windows too (an entry of the directory's access control list); only
+// the administrator of another system skips the test.
 func TestRunEndWithTheLibraryReadOnly(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("a directory cannot be made read-only here")
-	}
 	for _, test := range []struct {
 		name    string
 		records int
@@ -550,10 +551,7 @@ func TestRunEndWithTheLibraryReadOnly(t *testing.T) {
 				testsupport.WriteFile(t, filepath.Join(libDir, "second-record.json"), data)
 			}
 
-			if err := os.Chmod(libDir, 0o555); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { os.Chmod(libDir, 0o755) })
+			testsupport.ReadOnlyDir(t, libDir)
 
 			out.Reset()
 			code := run([]string{"-config-dir", confDir, book}, &out, ui(test.move))
