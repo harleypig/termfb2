@@ -129,6 +129,8 @@ var settingRows = []settingRow{
 		value: func(c *Config) string { return topLineText(c.TopLine) }},
 	{name: "readerSearch", kind: KindChoice, choices: []string{"text", "regexp"},
 		value: func(c *Config) string { return searchText(c.SearchRegexp) }},
+	{name: "readerBoxes", kind: KindOnOff,
+		value: func(c *Config) string { return onOff(!c.NoBoxes) }},
 }
 
 // searchText is the value of readerSearch for SearchRegexp.

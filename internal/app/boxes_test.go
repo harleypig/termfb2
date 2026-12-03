@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/harleypig/termreader/internal/common"
+	cf "github.com/harleypig/termreader/internal/config"
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
 	"github.com/harleypig/termreader/internal/testsupport"
 )
@@ -156,7 +157,9 @@ func TestBoxesOffEveryKind(t *testing.T) {
 			if !slices.Equal(s.lines, want) {
 				t.Errorf("%s at %d: the rows with boxes off differ from the book without boxes", name, width)
 			}
-			for i, l := range s.book.parsed {
+			// the session keeps the lines as parsed, for readerBoxes to be
+			// switched on again; it shows them without boxes
+			for i, l := range s.shownLines(s.book.parsed) {
 				if l.Text != book.parsed[i].Text || l.Box != 0 {
 					t.Errorf("%s: line %d is %v off, %v on", name, i, l, book.parsed[i])
 				}
@@ -380,5 +383,61 @@ func TestBoxesPagesAndCap(t *testing.T) {
 		if r.Frame == fbutils.FrameText && len([]rune(r.Text)) > 30-2*fbutils.FrameIndent {
 			t.Errorf("row %q is wider than the inside of a 30 column frame", r.Text)
 		}
+	}
+}
+
+// readerBoxes switched in the settings screen (#168) takes effect at once,
+// both ways and as often as it is switched, with the same text at the top -
+// here a row in the middle of a note - and the last search kept.
+//
+// Goes red if Configure does not format the book again when readerBoxes
+// changes (the frames stay as they were), or the session keeps the lines
+// without their boxes (switching on has no boxes to give back), or the line
+// at the top is found otherwise than from the place.
+func TestConfigureBoxes(t *testing.T) {
+	for _, start := range []string{"", "readerBoxes = 0\n"} {
+		t.Run(fmt.Sprintf("start %q", start), func(t *testing.T) {
+			_, confDir := newTestSession(t)
+			s, view := boxSession(t, confDir, boxedEPUB(t), start, 40)
+			if found := s.Search("zebra", false, 0); found.Outcome != SearchFound {
+				t.Fatalf("search: %+v", found)
+			}
+			row := -1
+			for i, r := range s.lines {
+				if r.Offset > 0 && strings.Contains(s.book.parsed[r.Line].Text, "zebra") {
+					row = i
+					break
+				}
+			}
+			if row < 0 {
+				t.Fatal("no row inside the note")
+			}
+			s.ReaderMoved(row, view.Lines)
+			place := s.place
+			s.moved = false
+
+			values := []string{"off", "on", "off", "on"}
+			if start != "" {
+				values = []string{"on", "off", "on", "off"}
+			}
+			for _, value := range values {
+				s.Configure(changed(t, s, cf.Change{Name: "readerBoxes", Value: value}), 40)
+				want := 6
+				if value == "off" {
+					want = 0
+				}
+				if got := len(framesOf(s)); got != want {
+					t.Errorf("readerBoxes %s: %d frame lines, want %d", value, got, want)
+				}
+				checkHolds(t, s, place, "readerBoxes "+value)
+				if s.moved {
+					t.Errorf("readerBoxes %s: counted as a move of the reader", value)
+				}
+				again := s.SearchAgain(false, 0)
+				if again.Outcome == SearchNone || !strings.Contains(s.BookLine(again.Line), "zebra") {
+					t.Errorf("readerBoxes %s: n found %+v %q, want the row with zebra", value, again, s.BookLine(again.Line))
+				}
+			}
+		})
 	}
 }

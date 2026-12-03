@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -70,5 +71,39 @@ func TestReaderBoxesSetOption(t *testing.T) {
 	}
 	if !conf.NoBoxes {
 		t.Error("a wrong value changed the option")
+	}
+}
+
+// The settings screen lists readerBoxes as on or off, saves it by turning
+// on the example's line for it, and the reader reads back what was saved.
+func TestReaderBoxesSaved(t *testing.T) {
+	dir := t.TempDir()
+	conf := mustInitConfigIn(t, dir)
+	for _, tt := range []struct {
+		value, line string
+		off         bool
+	}{
+		{"off", "readerBoxes = 0", true},
+		{"on", "readerBoxes = 1", false},
+		{"off", "readerBoxes = 0", true},
+	} {
+		path, _, err := conf.SaveSettings([]Change{{"readerBoxes", tt.value}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := os.ReadFile(path)
+		if !strings.Contains(string(data), "\n"+tt.line+"\n") || strings.Count(string(data), "readerBoxes =") != 1 {
+			t.Errorf("saved %s: the file has no line %q, or more than one", tt.value, tt.line)
+		}
+
+		conf = mustInitConfigIn(t, dir)
+		if conf.NoBoxes != tt.off {
+			t.Errorf("saved %s: read back NoBoxes = %v", tt.value, conf.NoBoxes)
+		}
+		for _, s := range conf.Settings() {
+			if s.Name == "readerBoxes" && (s.Value != tt.value || s.Source != SourceFile) {
+				t.Errorf("saved %s: listed as %+v", tt.value, s)
+			}
+		}
 	}
 }
