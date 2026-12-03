@@ -244,6 +244,35 @@ func TestReaderTopLineOption(t *testing.T) {
 	}
 }
 
+// A value is trimmed, so a space at either end of a pattern is written in a
+// group without values, which is always shown: from the file and with -o,
+// "%( %)%{title}%( %)" gives the title with a space on each side. Goes red
+// if a group without values is dropped, or the space in it is trimmed.
+//
+// — agent-authored
+func TestReaderTopLineSpaceAtTheEnds(t *testing.T) {
+	const value = "%( %)%{title}%( %)"
+	want := " " + sampleValues["title"] + " "
+
+	dir := t.TempDir()
+	writeConfig(t, dir, "readerTopLine =  "+value+"  \n")
+	fromFile := &Config{settingsPath: dir}
+	if problems := fromFile.readOptions(); len(problems) != 0 {
+		t.Fatalf("problems %v", problems)
+	}
+
+	fromOption := &Config{}
+	if err := fromOption.SetOption("readerTopLine=" + value); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, conf := range map[string]*Config{"the file": fromFile, "-o": fromOption} {
+		if got := conf.TopLine.Render(func(n string) string { return sampleValues[n] }); got != want {
+			t.Errorf("from %s, readerTopLine = %q gives %q, want %q", name, value, got, want)
+		}
+	}
+}
+
 // With -o the value arrives as the shell left it: spaces, brackets and
 // percent signs survive, and a wrong value is an error.
 func TestReaderTopLineSetOption(t *testing.T) {

@@ -19,7 +19,9 @@ import (
 //     its styling, widths and alignment: %{name} is a value, %( and %)
 //     enclose a group that is left out when it holds a value and every
 //     value in it is empty, and %% is a percent sign. Any other text is
-//     shown as it is.
+//     shown as it is. The value is trimmed where it is read, so a space at
+//     either end is written in a group without values, %( %), which is
+//     always shown; that needs no notation of its own.
 
 // DefaultTopLine is the value of readerTopLine that gives the line the
 // reader always had: "[35%] [56/160] J.Doe - The Golden Sample".
