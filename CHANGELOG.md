@@ -5,6 +5,7 @@ The newest version first; the lines of a version in the order the changes were m
 ## Unreleased
 
 - [*] The project is no longer a fork of termfb2 on GitHub but a repository of its own, still based on termfb2 and crediting its author, Vladimir Markelov, in the README and the licence; nothing in the program changes
+- [+] `-version` (or `--version`) prints which version of termreader this is and ends, without a terminal and without reading the settings file; the help (F1) shows the same line last. A build from a clone adds its commit and date, and `modified` for a changed tree
 - [*] Library: a click on the line at the right edge of the table, after the last column shown, selects that column; before, it selected the next column, which no cell showed, and moved the table to it
 - [*] Library: the selected column stays on the screen in full when the scroll bar at the right appears after a resize or a change of the filter; before, it could lose its last cell until the selection moved
 - [*] Library: when a book fails to open, the selection stays on that book even if the rows move meanwhile, as a list sorted by Done can when the look at the book files ends late; before, the selection stayed on the row and so landed on another book
