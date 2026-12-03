@@ -1,8 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -86,9 +88,13 @@ type Session struct {
 	// is kept for Finish once, not once for every save that fails.
 	saveFailed bool
 
-	// askedRow and askedTitle are the row of the library and the title of
-	// the book that the user is asked about: whether to remove it.
-	askedRow   int
+	// askedID and askedPath are the Id and the FilePath of the record of the
+	// book that the user is asked about, whether to remove it, and
+	// askedTitle its title. The record is found by them when the answer
+	// comes, not by its row: the rows of a list sorted by Done can move
+	// while the question is open (a save while reading falls due).
+	askedID    string
+	askedPath  string
 	askedTitle string
 
 	// gone holds the FilePath of every record whose book file is gone, as
@@ -493,7 +499,7 @@ func (s *Session) AskRemoveBook(row int) (title string, ask bool, err error) {
 		return "", false, err
 	}
 
-	s.askedRow, s.askedTitle = row, book.Title
+	s.askedID, s.askedPath, s.askedTitle = book.Id, book.FilePath, book.Title
 
 	return book.Title, true, nil
 }
@@ -506,10 +512,18 @@ func (s *Session) AskedTitle() string {
 }
 
 // RemoveAskedBook removes the book the user was asked about from the
-// library. It returns the list as it is then, and an error if the book could
-// not be removed: it is still in the list in that case.
+// library, wherever its row is now. It returns the list as it is then, and
+// an error if the book could not be removed: it is still in the list in that
+// case. A book that is no longer in the list is not removed, nor is any
+// other in its place, and the error says so.
 func (s *Session) RemoveAskedBook() (LibraryList, error) {
-	err := s.library.DeleteBookByIndex(s.askedRow)
+	row := slices.IndexFunc(s.library.FilteredBooks(), func(b common.BookRecord) bool {
+		return b.Id == s.askedID && b.FilePath == s.askedPath
+	})
+	if row < 0 {
+		return s.LibraryList(), fmt.Errorf("'%s' is not in the list any more, and nothing was removed", s.askedTitle)
+	}
+	err := s.library.DeleteBookByIndex(row)
 
 	return s.LibraryList(), err
 }

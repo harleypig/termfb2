@@ -485,7 +485,8 @@ func (db *FileDb) Books() []common.BookRecord {
 // its lines, with its details and its position. To that it gets the
 // earliest Added, the earliest Completed of any of them, and the series
 // name and number of the first record that has a number, or else a name.
-// It keeps the ID of the record under newPath if there is one, or else of
+// It keeps the ID of the record under newPath if there is one (of several
+// under it, the one loaded or added last, which byPath holds), or else of
 // the record with the furthest progress.
 //
 // newPath must be one of paths or have no record. It is an error if a path

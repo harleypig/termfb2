@@ -7,9 +7,11 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/confirm"
 	"github.com/harleypig/termreader/internal/fb2text"
@@ -407,6 +409,58 @@ func TestQuestionRemoveThatFails(t *testing.T) {
 		t.Errorf("the line under the table is %q, want the reason", status)
 	}
 	s.wantSelected("2", "Bronte, Charlott", status)
+}
+
+// A book that cannot be removed stays selected also when the rows move as
+// it fails: the look at the book files ends after the list was drawn, and
+// finds that the file of a book read to its end has changed since, which
+// takes it below 100% in a list sorted by Done (#160 - a failed removal
+// keeps its book selected).
+func TestQuestionRemoveThatFailsAfterTheRowsMoved(t *testing.T) {
+	release, restore := app.DelayFileChecks()
+	t.Cleanup(restore)
+	o := standardLibrary()
+	o.records = []common.BookRecord{
+		{FilePath: "zzz.fb2", FirstName: "Charlotte", LastName: "Bronte", Title: "Villette", LineLast: 62},
+		{FilePath: "emma.fb2", FirstName: "Jane", LastName: "Austen", Title: "Emma", LineLast: 62},
+		{FilePath: "book.fb2", FirstName: "Isaac", LastName: "Asimov", Title: "Foundation", LineLast: 31},
+	}
+	o.others = nil
+	s := openLibrary(t, o)
+
+	s.press("Right", "Right", "F4", "F4")
+	if got, want := s.titles(), "Villette, Emma, Foundation"; got != want {
+		t.Fatalf("sorted by Done the list is %q, want %q", got, want)
+	}
+	// Emma is the second record; a directory that is not empty is in the
+	// place of its file
+	record := filepath.Join(filepath.Dir(s.path), "conf", "book.db", "books", "00000000-0000-4000-8000-000000000002.json")
+	if err := os.Remove(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(record, "in the way"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(s.file("zzz.fb2"), later, later); err != nil {
+		t.Fatal(err)
+	}
+
+	s.press("Down", "DC")
+	if !s.display.asking || s.display.session.AskedTitle() != "Emma" {
+		t.Fatalf("asking: %v, about %q", s.display.asking, s.display.session.AskedTitle())
+	}
+	release()
+	s.press("Tab", "Space")
+
+	if got, want := s.titles(), "Emma, Villette, Foundation"; got != want {
+		t.Errorf("after the look at the files the list is %q, want %q", got, want)
+	}
+	status := s.status()
+	if !strings.HasPrefix(status, "cannot remove 'Emma' from the library: ") {
+		t.Errorf("the line under the table is %q, want the reason", status)
+	}
+	s.wantSelected("1", "100%", status)
 }
 
 // A mouse button that goes down on a button of the question chooses it, and

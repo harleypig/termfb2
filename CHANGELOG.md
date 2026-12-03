@@ -8,7 +8,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] `-version` (or `--version`) prints which version of termreader this is and ends, without a terminal and without reading the settings file; the help (F1) shows the same line last. A build from a clone adds its commit and date, and `modified` for a changed tree
 - [*] Library: a click on the line at the right edge of the table, after the last column shown, selects that column; before, it selected the next column, which no cell showed, and moved the table to it
 - [*] Library: the selected column stays on the screen in full when the scroll bar at the right appears after a resize or a change of the filter; before, it could lose its last cell until the selection moved
-- [*] Library: when a book fails to open, the selection stays on that book even if the rows move meanwhile, as a list sorted by Done can when the look at the book files ends late; before, the selection stayed on the row and so landed on another book
+- [*] Library: when a book fails to open or cannot be removed, the selection stays on that book even if the rows move meanwhile, as a list sorted by Done can when the look at the book files ends late; before, the selection stayed on the row and so landed on another book
 - [*] Library: two records under the very same file name, which a reader running beside `-add` can leave, are merged into one when the library opens, as records under two spellings of one name already were; before, both stayed and the book had two rows
 - [*] The line at the top of the reader shows the title alone for a book without an author; before, the default line put a stray ` - ` in front of it. The same holds wherever `author` directly precedes `title` in `readerTopLine`
 - [*] A `readerTopLine` that is refused says what to do: a word of a plain list that is no name (`title - author`) is told that text between the values needs the pattern form, as in `%{title} - %{author}`, and `%{ title }` is told that the spaces in the braces are the fault
@@ -18,6 +18,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: a notice in the bottom line (of a search, of the copy key, of a guessed place) stays up through Ctrl+L, which draws the same screen again, and through Shift or Ctrl pressed alone, which some terminals report as keys
 - [+] Reader: the empty line that `?` opens for a backward search says that the help is F1, for whoever presses `?` for the help as in earlier versions
 - [*] Reader: a search finds an accented letter however it is written, as one character or as a letter and a combining mark, whichever way it is typed; before, each form found only itself. With `readerSearch = regexp` the pattern is still used as written
+- [*] Library: Remove removes the book the question named, also when the rows of a list sorted by Done move while the question is open (a save of the open book that falls due then); before, it removed the book that was in that row by then, which could be the open book or another. A book that is no longer in the list is not removed, and the line under the table says so
 
 ## 0.9.0 (2026-12-02)
 
