@@ -515,7 +515,11 @@ func EPUBFiles(tb testing.TB, b Book) []File {
 	for i, s := range b.Sections {
 		name := fmt.Sprintf("ch%d.xhtml", i+1)
 		var body strings.Builder
-		epubSection(&body, s, 1)
+		id := ""
+		if b.TOC {
+			id = fmt.Sprintf("s%d", i+1)
+		}
+		epubSection(&body, s, 1, id)
 		files = append(files, File{Name: "OEBPS/" + name, Content: []byte(XHTML(s.Title, body.String()))})
 		item(fmt.Sprintf("ch%d", i+1), name, "application/xhtml+xml", "", true)
 	}
@@ -621,19 +625,32 @@ func XHTML(title, body string) string {
 `
 }
 
-func epubSection(w *strings.Builder, s Section, depth int) {
+// epubSection writes s at the given depth; with an id, each section inside
+// it is a div with the id sectionID(id, k), for a table of contents to
+// point at.
+func epubSection(w *strings.Builder, s Section, depth int, id string) {
 	if s.Title != "" {
 		fmt.Fprintf(w, "<h%d>%s</h%d>\n", min(depth, 6), xmlEscaper.Replace(s.Title), min(depth, 6))
 	}
 	for _, p := range s.Paragraphs {
 		w.WriteString("<p>" + epubInline(p) + "</p>\n")
 	}
-	for _, inner := range s.Sections {
-		w.WriteString("<div>\n")
-		epubSection(w, inner, depth+1)
+	for k, inner := range s.Sections {
+		innerID := ""
+		if id != "" {
+			innerID = sectionID(id, k)
+			fmt.Fprintf(w, "<div id=\"%s\">\n", innerID)
+		} else {
+			w.WriteString("<div>\n")
+		}
+		epubSection(w, inner, depth+1, innerID)
 		w.WriteString("</div>\n")
 	}
 }
+
+// sectionID is the id of the k-th section (from 0) inside the section
+// with the id id: "s1-2" is the second inside the first chapter.
+func sectionID(id string, k int) string { return fmt.Sprintf("%s-%d", id, k+1) }
 
 var epubMarks = strings.NewReplacer(
 	emOn, "<em>", emOff, "</em>",
@@ -643,40 +660,77 @@ var epubMarks = strings.NewReplacer(
 
 func epubInline(p string) string { return epubMarks.Replace(xmlEscaper.Replace(p)) }
 
+// tocEntry is an entry of the table of contents of a book: its title,
+// where it points, and the entries inside it.
+type tocEntry struct {
+	title, href string
+	inner       []tocEntry
+}
+
+// tocEntries returns the table of contents of b: each chapter at its file,
+// and each section inside one at the id epubSection gives it.
+func tocEntries(b Book) []tocEntry {
+	var entries func(ss []Section, file, id string) []tocEntry
+	entries = func(ss []Section, file, id string) []tocEntry {
+		var out []tocEntry
+		for k, s := range ss {
+			f, sid, href := file, "", ""
+			if id == "" {
+				f, sid = fmt.Sprintf("ch%d.xhtml", k+1), fmt.Sprintf("s%d", k+1)
+				href = f
+			} else {
+				sid = sectionID(id, k)
+				href = f + "#" + sid
+			}
+			out = append(out, tocEntry{title: s.Title, href: href, inner: entries(s.Sections, f, sid)})
+		}
+		return out
+	}
+	return entries(b.Sections, "", "")
+}
+
 // navDocument returns an EPUB 3 navigation document of the sections of b
 // and the sections inside them.
 func navDocument(b Book) string {
 	var w strings.Builder
-	var list func(ss []Section, file string)
-	list = func(ss []Section, file string) {
+	var list func(es []tocEntry)
+	list = func(es []tocEntry) {
 		w.WriteString("<ol>\n")
-		for i, s := range ss {
-			href := file
-			if href == "" {
-				href = fmt.Sprintf("ch%d.xhtml", i+1)
-			}
-			w.WriteString(`<li><a href="` + href + `">` + xmlEscaper.Replace(s.Title) + "</a>")
-			if len(s.Sections) > 0 {
-				list(s.Sections, href)
+		for _, e := range es {
+			w.WriteString(`<li><a href="` + e.href + `">` + xmlEscaper.Replace(e.title) + "</a>")
+			if len(e.inner) > 0 {
+				list(e.inner)
 			}
 			w.WriteString("</li>\n")
 		}
 		w.WriteString("</ol>\n")
 	}
-	list(b.Sections, "")
+	list(tocEntries(b))
 	return strings.Replace(XHTML("Contents", `<nav epub:type="toc">`+"\n"+w.String()+"</nav>\n"),
 		`<html xmlns="http://www.w3.org/1999/xhtml">`,
 		`<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">`, 1)
 }
 
-// ncx returns the NCX table of contents of an EPUB 2 book: the top-level
-// sections of b.
+// ncx returns the NCX table of contents of an EPUB 2 book: the sections of
+// b and the sections inside them, as the navigation document has them.
 func ncx(b Book) string {
 	var points strings.Builder
-	for i, s := range b.Sections {
-		fmt.Fprintf(&points, `    <navPoint id="p%d" playOrder="%d"><navLabel><text>%s</text></navLabel><content src="ch%d.xhtml"/></navPoint>`+"\n",
-			i+1, i+1, xmlEscaper.Replace(s.Title), i+1)
+	order := 0
+	var write func(es []tocEntry, indent string)
+	write = func(es []tocEntry, indent string) {
+		for _, e := range es {
+			order++
+			fmt.Fprintf(&points, `%s<navPoint id="p%d" playOrder="%d"><navLabel><text>%s</text></navLabel><content src="%s"/>`,
+				indent, order, order, xmlEscaper.Replace(e.title), e.href)
+			if len(e.inner) > 0 {
+				points.WriteString("\n")
+				write(e.inner, indent+"  ")
+				points.WriteString(indent)
+			}
+			points.WriteString("</navPoint>\n")
+		}
 	}
+	write(tocEntries(b), "    ")
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
   <head><meta name="dtb:uid" content="urn:uuid:00000000-0000-4000-8000-000000000129"/></head>
