@@ -167,6 +167,8 @@ func replaceFile(path string, data []byte) error {
 		return fmt.Errorf("the file is read-only: %w", fs.ErrPermission)
 	}
 
+	removeStaleTemps(filepath.Dir(path), filepath.Base(path), time.Now())
+
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
@@ -190,6 +192,41 @@ func replaceFile(path string, data []byte) error {
 		os.Remove(tmp.Name())
 	}
 	return err
+}
+
+// staleTempAge is how old a file a save writes before its move must be for
+// a later save to remove it: a save that was killed left it. A save in
+// another running reader holds its own for the milliseconds of a write and
+// at most renameRetryFor more, so one this old is no live save's.
+var staleTempAge = 10 * time.Minute
+
+// removeStaleTemps removes from dir what replaceFile left there for the file
+// base when a save was killed between its write and its move: a regular
+// file "."+base+".NUMBER.tmp", as os.CreateTemp names it, last modified
+// more than staleTempAge before now. What cannot be removed is left; it
+// does not stop the save.
+func removeStaleTemps(dir, base string, now time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+
+	prefix := "." + base + "."
+	for _, e := range entries {
+		number, found := strings.CutPrefix(e.Name(), prefix)
+		number, isTemp := strings.CutSuffix(number, ".tmp")
+		if !found || !isTemp || number == "" || strings.Trim(number, "0123456789") != "" {
+			continue
+		}
+
+		// Lstat, not e.Info(): a link is not followed, and on Windows the
+		// listing's time can lag behind the file's.
+		path := filepath.Join(dir, e.Name())
+		info, err := os.Lstat(path)
+		if err == nil && info.Mode().IsRegular() && now.Sub(info.ModTime()) > staleTempAge {
+			os.Remove(path)
+		}
+	}
 }
 
 // settingsText is the settings file as lines, to change some of them and
