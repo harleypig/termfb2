@@ -42,7 +42,8 @@
 //     checks say what they mean on Windows (startup_helpers_test.go).
 //   - The Windows console knows no TERM, and the permission bits of chmod
 //     do not stop a program reading a file there. A directory that may not
-//     be written (ReadOnlyDir) is one whose access control list denies it.
+//     be written (testsupport.ReadOnlyDir) is one whose access control list
+//     denies it.
 //   - The emulator of the tests takes every character for one cell
 //     (windowsWideOverwritten and windowsCombiningMarks in
 //     session_test.go).

@@ -233,8 +233,9 @@ func (s *ShellSession) ExpectUIShown() {
 }
 
 // ExpectUILeft checks, after the command has ended, that the program left
-// the alternate screen. On Windows there is nothing to look for
-// (uiLeftProblem): ExpectTerminalGivenBack checks the screen.
+// the alternate screen (uiLeftProblem): in tmux the program wrote the switch
+// back; on Windows the console host handed it on after the last frame of the
+// UI.
 func (s *ShellSession) ExpectUILeft() {
 	s.t.Helper()
 	if problem := uiLeftProblem(s.output()); problem != "" {

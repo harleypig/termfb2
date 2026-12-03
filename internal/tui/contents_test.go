@@ -490,7 +490,7 @@ func TestContentsHelp(t *testing.T) {
 	if got := s.title(); !strings.Contains(got, "Keys: Contents") {
 		t.Errorf("the title of the help is %q", got)
 	}
-	for _, row := range keyRows(app.KeysOf(app.ViewContents), app.MinTerminalWidth-2) {
+	for _, row := range keyRows(app.KeysOf(app.ViewContents), app.MinTerminalWidth-2, ansi.GraphemeWidth) {
 		if ansi.StringWidth(row) > app.MinTerminalWidth-2 {
 			t.Errorf("the row %q is wider than the window", row)
 		}
