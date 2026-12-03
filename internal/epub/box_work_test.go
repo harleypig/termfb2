@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // What matching a stylesheet to the blocks of a book costs is bounded for
@@ -51,5 +52,30 @@ func TestBoxStylesheetWorkBounded(t *testing.T) {
 	css.WriteString(".a { border: 1px solid }\n")
 	if n := countBoxes(styledBook(t, css.String(), strings.Repeat(`<p class="calibre7 a">x</p>`, paragraphs))); n != paragraphs {
 		t.Errorf("an ordinary stylesheet: %d of %d paragraphs are boxes", n, paragraphs)
+	}
+}
+
+// The bound holds inside one block, not only between blocks: a selector of
+// 20,000 classes against an element of 20,000 classes was 400,020,002
+// comparisons for one block, and a selector and a class attribute of a MiB
+// each about ten minutes. An element's classes are taken once each, so
+// "b b b ... a" costs what "b a" costs, and a rule that would take the work
+// past the bound is not tried. This goes red if the bound is checked only
+// before a block, or the classes are compared one by one again.
+func TestBoxStylesheetBlockWorkBounded(t *testing.T) {
+	const n = 20000
+	sheet := parseStyleSheet(strings.Repeat(".a", n) + "{border:1px solid}")
+	attrs := map[string]string{"class": strings.Repeat("b ", n) + "a"}
+	w := 0
+	f := &boxFinder{work: &w}
+	start := time.Now()
+	f.isBox("p", attrs, []*styleSheet{sheet})
+	// room for a runner many times slower than this machine; the counter
+	// is what the test pins
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("one block took %v", elapsed)
+	}
+	if w > maxStyleWork+n+2 {
+		t.Errorf("one block did %d units of work, want at most %d", w, maxStyleWork+n+2)
 	}
 }

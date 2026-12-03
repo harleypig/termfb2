@@ -79,23 +79,69 @@ type styleSheet struct {
 // stylesheets are not read any more and only noteClasses make a box.
 const maxStyleWork = 1 << 28
 
+// classSet is the classes of an element, each once, in the order they are
+// first written.
+type classSet struct {
+	list []string
+	// set holds the classes of a long list, for looking one up at once; it
+	// is nil for a short one, which is searched
+	set map[string]bool
+}
+
+// shortClassList is the longest list of classes that is searched rather
+// than looked up in a map.
+const shortClassList = 8
+
+// newClassSet returns the classes of a class attribute.
+func newClassSet(attr string) classSet {
+	fields := strings.Fields(attr)
+	var cs classSet
+	if len(fields) <= shortClassList {
+		for _, c := range fields {
+			if !cs.has(c) {
+				cs.list = append(cs.list, c)
+			}
+		}
+		return cs
+	}
+	cs.set = make(map[string]bool, len(fields))
+	for _, c := range fields {
+		if !cs.set[c] {
+			cs.set[c] = true
+			cs.list = append(cs.list, c)
+		}
+	}
+	return cs
+}
+
+// has tells whether c is one of the classes.
+func (cs *classSet) has(c string) bool {
+	if cs.set != nil {
+		return cs.set[c]
+	}
+	for _, have := range cs.list {
+		if have == c {
+			return true
+		}
+	}
+	return false
+}
+
+// cost is the work of matching the rule to an element (maxStyleWork): one
+// for the element name and one for each class the rule requires.
+func (r *styleRule) cost() int {
+	return 1 + len(r.classes)
+}
+
 // matches tells whether the rule applies to an element of this name with
-// these classes, and adds the comparisons that took to *work.
-func (r *styleRule) matches(name string, classes []string, work *int) bool {
-	*work++
+// these classes, and adds what that cost to *work.
+func (r *styleRule) matches(name string, classes *classSet, work *int) bool {
+	*work += r.cost()
 	if r.element != "" && r.element != name {
 		return false
 	}
 	for _, want := range r.classes {
-		found := false
-		for _, c := range classes {
-			*work++
-			if c == want {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !classes.has(want) {
 			return false
 		}
 	}
@@ -317,7 +363,7 @@ func (f *boxFinder) isBox(name string, attrs map[string]string, sheets []*styleS
 	if !boxTags[name] {
 		return false
 	}
-	classes := strings.Fields(attrs["class"])
+	classes := newClassSet(attrs["class"])
 
 	work := f.work
 	if work == nil {
@@ -329,9 +375,18 @@ func (f *boxFinder) isBox(name string, attrs map[string]string, sheets []*styleS
 
 	// in the order written, which the stable sort keeps at one specificity
 	var matched []*styleRule
+rules:
 	for _, sheet := range sheets {
 		for i := range sheet.rules {
-			if r := &sheet.rules[i]; r.matches(name, classes, work) {
+			r := &sheet.rules[i]
+			if *work+r.cost() > maxStyleWork {
+				// spent: this block, and every one after it, is matched
+				// to no stylesheet
+				*work = maxStyleWork + 1
+				matched = nil
+				break rules
+			}
+			if r.matches(name, &classes, work) {
 				matched = append(matched, r)
 			}
 		}
@@ -357,7 +412,7 @@ func (f *boxFinder) isBox(name string, attrs map[string]string, sheets []*styleS
 	if sides != [4]side{} {
 		return sides == [4]side{sideBorder, sideBorder, sideBorder, sideBorder}
 	}
-	for _, c := range classes {
+	for _, c := range classes.list {
 		for _, note := range noteClasses {
 			if c == note {
 				return true
