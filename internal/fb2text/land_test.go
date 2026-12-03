@@ -11,7 +11,8 @@ import (
 // Row counts them (#195): a target in the same line after two-cell
 // characters and a combining one, a second target later in that line, a
 // target in an earlier line, an id that is in no element, and an id given
-// twice, which lands on its first element.
+// twice in one line and twice in the book, which lands on its first
+// element.
 //
 // Goes red if the offset is counted in bytes (the link "jump" would land
 // at 16, not 11), if the spaces squeezed between two tags are counted as written, if
@@ -23,9 +24,9 @@ func TestLinksLandOnTheirCharacter(t *testing.T) {
 	acute := string(rune(0x301))
 	lines := parseBody(t, `<section><p id="top">Top.</p>`+
 		`<p>漢字 e`+acute+` <a l:href="#here">jump</a>  <strong id="here">x</strong> 字<emphasis id="two">y</emphasis> `+
-		`<a l:href="#top">up</a> <a l:href="#two">two</a> <a l:href="#none">no</a></p>`+
+		`<a l:href="#top">up</a> <a l:href="#two">two</a> <a l:href="#none">no</a> <code id="two">z</code></p>`+
 		`<p id="here">Again.</p></section>`)
-	if got, want := lines[2].Text, "漢字 e"+acute+" jump x 字y up two no"; got != want {
+	if got, want := lines[2].Text, "漢字 e"+acute+" jump x 字y up two no z"; got != want {
 		t.Fatalf("text %q, want %q\n%s", got, want, show(lines))
 	}
 	if got, want := linksOf(lines[2]), "jump>#here@2:11 up>#top@1:0 two>#two@2:14 no>#none"; got != want {

@@ -15,8 +15,8 @@ import (
 // characters and a combining one, a second target later in that line, a
 // target in an earlier document, a fragment that is in no element (the
 // document's first line, as the package documentation says), a document
-// that is not in the book, and an id given twice, which lands on its first
-// element.
+// that is not in the book, and an id given twice in one line and twice in
+// the document, which lands on its first element.
 //
 // Goes red if the offset is counted in bytes (the link "jump" would land
 // at 16, not 11), if the white space squeezed between two tags is counted
@@ -33,19 +33,24 @@ func TestLinksLandOnTheirCharacter(t *testing.T) {
 		entry{"OEBPS/content.opf", packageOf(`<dc:title>Land</dc:title>`, "one.xhtml", "two.xhtml")},
 		entry{"OEBPS/one.xhtml", page(`<p id="top">Top.</p>`)},
 		entry{"OEBPS/two.xhtml", page(`<p>漢字 e` + acute + ` <a href="#here">jump</a>  <b id="here">x</b> 字<i id="two">y</i> ` +
-			`<a href="one.xhtml#top">up</a> <a href="#two">two</a> <a href="#none">no</a> <a href="three.xhtml">gone</a></p>` +
-			`<p id="here">Again.</p>`)},
+			`<a href="one.xhtml#top">up</a> <a href="#two">two</a> <a href="#none">no</a> <a href="three.xhtml">gone</a> <code id="two">z</code></p>` +
+			`<p id="here">Again.</p><p>Then <b id="three">w</b> <a href="#three">three</a>.</p>`)},
 	)
 	_, lines, err := Parse(bytes.NewReader(data), int64(len(data)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := lines[3].Text, "漢字 e"+acute+" jump x 字y up two no gone"; got != want {
+	if got, want := lines[3].Text, "漢字 e"+acute+" jump x 字y up two no gone z"; got != want {
 		t.Fatalf("text %q, want %q\n%v", got, want, lines)
 	}
 	want := "jump>#here@3:11 up>one.xhtml#top@1:0 two>#two@3:14 no>#none@3:0 gone>three.xhtml"
 	if got := epubLinks(lines[3]); got != want {
 		t.Errorf("links\n%s\nwant\n%s", got, want)
+	}
+	// a target in a later line, shorter than the first, is counted from
+	// the beginning of its own line
+	if got := epubLinks(lines[5]); got != "three>#three@5:5" {
+		t.Errorf("links of %v: %s", lines[5], got)
 	}
 	// the character a link lands on is the first of its target's text
 	for _, l := range lines[3].Links {
@@ -126,9 +131,9 @@ func TestDeepMarksAndLinksBounded(t *testing.T) {
 		}
 	}
 	// a mark the bound leaves out is still emphasis, and still text
-	lines = convertHTML([]byte("<p>" + strings.Repeat("<i>", maxOpen) + "a <b>deep</b> z" + strings.Repeat("</i>", maxOpen) + "</p>"))
+	lines = convertHTML([]byte("<p>" + strings.Repeat("<u>", maxOpen) + "a <b>deep</b> z" + strings.Repeat("</u>", maxOpen) + "</p>"))
 	if len(lines) != 1 || lines[0].Text != "a deep z" || len(lines[0].Marks) != maxOpen ||
-		lines[0].Marks[0].Kind != fb2text.Italic || lines[0].String() != `paragraph |a deep z| [0:8 "a deep z"]` {
+		lines[0].Marks[0].Kind != fb2text.Underlined || lines[0].String() != `paragraph |a deep z| [2:6 "deep"]` {
 		t.Errorf("lines %v, marks %v", lines, lines[0].Marks)
 	}
 }
