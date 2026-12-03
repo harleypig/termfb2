@@ -459,11 +459,25 @@ func TestEveryKeyOfTheHelp(t *testing.T) {
 
 // The help shows every line of the list of its view, the keys at the left
 // and what they do at the right, in the terminal's own colours, and over
-// the whole screen. In a large terminal all of it fits.
+// the whole screen.
+//
+// The first case is a terminal where all of it fits: 80x30, 28 rows of
+// text. The reader's help has 22 rows today, so six more keys still fit
+// before this case has to grow; it is not 80x24, because the help is not
+// held to 24 rows (issue #160): what does not fit scrolls, which the second
+// case checks at 80 columns in a terminal exactly one row too short for
+// the help - 80x23 today, 80x24 once the help has one row more.
+//
+// Goes red if the help of the reader does not open with h, leaves out a
+// line of the keys, selects a colour, has another bottom line, or does not
+// close to the reader where it was; and, in the second case, if the title
+// does not count the rows when they do not fit, or if a row cannot be
+// reached by scrolling.
 func TestHelpScreen(t *testing.T) {
-	s := openBook(t, bookOptions{})
+	const cols, rows = 80, 30
+	s := openBook(t, bookOptions{cols: cols, rows: rows})
 	s.press("Down", "h")
-	s.checkFrame(80, 24)
+	s.checkFrame(cols, rows)
 	if got := s.title(); got != "Keys: Reader" {
 		t.Errorf("the title is %q, want Keys: Reader", got)
 	}
@@ -480,13 +494,44 @@ func TestHelpScreen(t *testing.T) {
 	if content := s.display.View().Content; strings.Contains(content, "\x1b") {
 		t.Errorf("the help selects a colour or a look: %q", content)
 	}
-	if want := "╚Esc close" + strings.Repeat("═", 80-2-len("Esc close")) + "╝"; s.screen()[23] != want {
-		t.Errorf("the bottom line is %q, want %q", s.screen()[23], want)
+	if want := "╚Esc close" + strings.Repeat("═", cols-2-len("Esc close")) + "╝"; s.screen()[rows-1] != want {
+		t.Errorf("the bottom line is %q, want %q", s.screen()[rows-1], want)
 	}
 
 	// closing it shows the reader where it was
 	s.press("Escape")
 	s.wantAt(1)
+
+	t.Run("one row too long", func(t *testing.T) {
+		all := keyRows(app.KeysOf(app.ViewReader), cols-2)
+		// the frame takes two rows: one row of the help has no room
+		short := len(all) + 1
+		s := openBook(t, bookOptions{cols: cols, rows: short})
+		s.press("h")
+		s.checkFrame(cols, short)
+		shown := short - 2
+		if got, want := s.title(), fmt.Sprintf("[1-%d/%d] Keys: Reader", shown, len(all)); got != want {
+			t.Errorf("at %dx%d the title is %q, want %q", cols, short, got, want)
+		}
+		first := s.text()
+
+		s.press("Down")
+		if got, want := s.title(), fmt.Sprintf("[2-%d/%d] Keys: Reader", len(all), len(all)); got != want {
+			t.Errorf("scrolled one row the title is %q, want %q", got, want)
+		}
+		last := s.text()
+
+		// the first screen and the one scrolled by a row are every row
+		if seen := append(first[:1:1], last...); !reflect.DeepEqual(seen, all) {
+			t.Errorf("scrolling shows\n%s\nwant\n%s", strings.Join(seen, "\n"), strings.Join(all, "\n"))
+		}
+		text := strings.Join(append(first, last...), "\n")
+		for _, line := range app.KeysOf(app.ViewReader) {
+			if !strings.Contains(text, strings.Join(line.Keys, ", ")) || !strings.Contains(text, line.What) {
+				t.Errorf("scrolling does not show %v: %s", line.Keys, line.What)
+			}
+		}
+	})
 }
 
 // In the smallest terminal the program allows the help is readable: no row
