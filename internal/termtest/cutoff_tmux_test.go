@@ -27,10 +27,20 @@ import (
 // the server of the killed run is still answering on its socket after the
 // wait. What it does not check: the test's own temporary directories
 // (t.TempDir), which a killed run leaves as they are; they hold files, and
-// no process.
+// no process. The killed run has a temporary directory of its own (TMPDIR),
+// which is removed here, so that they do not stay behind this test.
 func TestKilledRunLeavesNoServer(t *testing.T) {
+	// Not t.TempDir: its path is long, and the path of a socket in it, in
+	// the killed run's runDir, can pass the limit of a socket's path
+	// (about 104 bytes on macOS).
+	tmp, err := os.MkdirTemp("", "trk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
+
 	child := exec.Command(os.Args[0], "-test.run", "^TestHoldASession$", "-test.v")
-	child.Env = append(os.Environ(), holdEnv+"=1", "TERMREADER_BIN="+binary)
+	child.Env = append(os.Environ(), holdEnv+"=1", "TERMREADER_BIN="+binary, "TMPDIR="+tmp)
 	// a group of its own, so that the kill below reaches the child only
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, err := child.StdoutPipe()

@@ -144,7 +144,8 @@ type tmuxTerminal struct {
 }
 
 func startTerminal(c command) (terminal, error) {
-	run, err := os.MkdirTemp("", "termreader-run-")
+	// in runDir, so that a run that is cut off leaves none of these
+	run, err := os.MkdirTemp(runDir, "run-")
 	if err != nil {
 		return nil, err
 	}
