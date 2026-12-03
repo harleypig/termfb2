@@ -94,10 +94,11 @@ func (s *Session) lastMatch() matcher {
 // book (SearchWrapped).
 //
 // Empty text searches again for the text of the last search, in the way
-// given now. The text and the way are kept for SearchAgain, also when
-// nothing was found; a wrong pattern is not kept.
+// given now; so does a plain text of nothing but invisible characters, which
+// would find nothing. The text and the way are kept for SearchAgain, also
+// when nothing was found; a wrong pattern is not kept.
 func (s *Session) Search(text string, backward bool, top int) SearchResult {
-	if text == "" {
+	if text == "" || !s.conf.SearchRegexp && visible(text) == "" {
 		if !s.search.set {
 			return SearchResult{Outcome: SearchNone, Backward: backward}
 		}
@@ -347,16 +348,19 @@ func (s *Session) newMatcher(text string) (matcher, error) {
 		}
 		return &regexpMatcher{lines: s.book.parsed, re: re}, nil
 	}
-	// the characters the parser leaves out of a book (a soft hyphen, a
-	// zero-width space) are left out of what is typed, as text copied from
-	// elsewhere can hold them
-	visible := strings.Map(func(r rune) rune {
+	return &textMatcher{folded: s.foldedBook(), lines: s.book.parsed, fold: &s.fold, needle: s.fold.text(visible(text))}, nil
+}
+
+// visible returns text without the characters the parser leaves out of a
+// book (a soft hyphen, a zero-width space), as text copied from elsewhere
+// can hold them.
+func visible(text string) string {
+	return strings.Map(func(r rune) rune {
 		if fbutils.Invisible(r) {
 			return -1
 		}
 		return r
 	}, text)
-	return &textMatcher{folded: s.foldedBook(), lines: s.book.parsed, fold: &s.fold, needle: s.fold.text(visible)}, nil
 }
 
 // regexpMatcher matches a regular expression.

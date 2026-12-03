@@ -101,7 +101,8 @@ func TestSearchFromTheEnds(t *testing.T) {
 // zero-width space, a byte order mark - are left out of what is searched
 // for as well, so a word copied from elsewhere with them in it is found. A
 // text of nothing but them finds nothing, and searching for them says what
-// was typed.
+// was typed. A text of nothing but them is an empty entry
+// (TestSearchOnlyInvisibleIsEmpty).
 //
 // Goes red if what is typed is folded with them in it (fbutils.Invisible
 // not applied to the needle): the book never holds them, so nothing would
@@ -119,8 +120,29 @@ func TestSearchLeavesOutInvisibleCharacters(t *testing.T) {
 			t.Errorf("%+q: the text kept is %+q, want it as typed", typed, got.Text)
 		}
 	}
-	if got := s.Search(shy+zwsp, false, 0); got.Outcome != SearchNotFound {
-		t.Errorf("only invisible characters: %+v, want not found", got)
+}
+
+// A plain text of nothing but invisible characters is an empty entry: it
+// searches again for the last text, in the way given now, and keeps that
+// text; before any search there is nothing to search for again (#160).
+//
+// Goes red if such a text is taken as text to search for: it replaces the
+// last search and finds nothing, with nothing to say after "not found:".
+func TestSearchOnlyInvisibleIsEmpty(t *testing.T) {
+	s := searchSession(t, paragraphs("one", "two", "one again"), 40, false, false)
+	shy, zwsp := string(rune(0xad)), string(rune(0x200b))
+
+	if got := s.Search(shy+zwsp, false, 0); got.Outcome != SearchNone {
+		t.Errorf("before any search: %+v, want nothing to search for again", got)
+	}
+
+	s.Search("one", false, 0)
+	got := s.Search(shy, true, 2)
+	if got.Outcome != SearchFound || got.Line != 0 || got.Text != "one" || !got.Backward {
+		t.Errorf("after a search for one: %+v, want one again backward, at line 0", got)
+	}
+	if again := s.SearchAgain(false, 0); again.Text != "one" || !again.Backward {
+		t.Errorf("n after it: %+v, want the search for one, backward", again)
 	}
 }
 
