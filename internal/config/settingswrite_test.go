@@ -720,15 +720,49 @@ func TestSaveSettingsReadRefusedWhileInUse(t *testing.T) {
 		saved := renameRetryFor
 		renameRetryFor = 30 * time.Millisecond
 		t.Cleanup(func() { renameRetryFor = saved })
-		calls := refuse(t, 1<<30, inUse)
+		// Refused until a second has gone, far past the bound, so that a
+		// loop that ignores the bound fails here instead of hanging.
+		calls, began := 0, time.Now()
+		readFile = func(path string) ([]byte, error) {
+			calls++
+			if time.Since(began) < time.Second {
+				return nil, &fs.PathError{Op: "open", Path: path, Err: inUse}
+			}
+			return os.ReadFile(path)
+		}
+		t.Cleanup(func() { readFile = os.ReadFile })
 
 		_, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
 		var writeErr *SettingsWriteError
-		if !errors.As(err, &writeErr) || !errors.Is(err, inUse) || *calls < 2 {
-			t.Errorf("err = %v after %d reads; want the refusal, after more than one", err, *calls)
+		if !errors.As(err, &writeErr) || !errors.Is(err, inUse) || calls < 2 {
+			t.Errorf("err = %v after %d reads in %v; want the refusal, after more than one, within the bound",
+				err, calls, time.Since(began))
 		}
 		if got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(got) != "readerPages = one\n" {
 			t.Errorf("file %q, want it unchanged", got)
+		}
+	})
+
+	t.Run("the read after the file is made", func(t *testing.T) {
+		dir := t.TempDir()
+		conf := mustInitConfigIn(t, dir)
+		inUseIs(t, inUse)
+		// the first read finds no file; the read of the file just made is
+		// refused twice
+		calls := 0
+		readFile = func(path string) ([]byte, error) {
+			calls++
+			if calls == 2 || calls == 3 {
+				return nil, &fs.PathError{Op: "open", Path: path, Err: inUse}
+			}
+			return os.ReadFile(path)
+		}
+		t.Cleanup(func() { readFile = os.ReadFile })
+
+		_, created, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
+		got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE))
+		if err != nil || !created || calls != 4 || !strings.Contains(string(got), "\nreaderPages = two") {
+			t.Errorf("err = %v, created %v, %d reads; want the file made and saved after 4", err, created, calls)
 		}
 	})
 

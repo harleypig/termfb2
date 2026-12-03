@@ -429,9 +429,15 @@ func LinkNowhere(path string) (target string, ok bool) {
 			return "", false
 		}
 
+		// The directory is resolved first: Join cleans ".." by the name, and
+		// the system reads it from where a linked directory really is.
 		resolved := next
 		if !filepath.IsAbs(next) {
-			resolved = filepath.Join(filepath.Dir(link), next)
+			dir := filepath.Dir(link)
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				dir = real
+			}
+			resolved = filepath.Join(dir, next)
 		}
 		if link == path {
 			target = next

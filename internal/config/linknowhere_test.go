@@ -18,9 +18,14 @@ import (
 // (#160: "a link to hop, which does not exist" while hop is there, a link
 // itself), if a link to something that is there is called a link to
 // nothing, whether a file or a directory, or if a single link's target is
-// rewritten.
+// rewritten; or if a ".." in a later link is read by the name and not from
+// where a linked directory really is.
 func TestLinkNowhere(t *testing.T) {
-	dir := t.TempDir()
+	// resolved, as LinkNowhere resolves the directory of a later link
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	mustLink := func(target, name string) string {
 		t.Helper()
 		path := filepath.Join(dir, name)
@@ -44,11 +49,22 @@ func TestLinkNowhere(t *testing.T) {
 		{"two links", mustLink("hop", "two"), filepath.Join(dir, "sub", "gone"), true},
 		{"a link to a file", mustLink("real", "tofile"), "", false},
 		{"a link to a directory", mustLink("sub", "todir"), "", false},
+		{"a .. past a linked directory", mustLink(filepath.Join("insub", "up"), "dotdot"),
+			filepath.Join(dir, "sub", "gone"), true},
 		{"a file", filepath.Join(dir, "real"), "", false},
 		{"nothing at all", filepath.Join(dir, "absent"), "", false},
 	}
 	// hop leads from dir into sub, where its relative target is read
 	mustLink(filepath.Join("sub", "gone"), "hop")
+	// insub is sub/deep under another name, and up, in it, leads to
+	// ../gone: sub/gone, where by the name insub/.. it would be dir/gone
+	if err := os.Mkdir(filepath.Join(dir, "sub", "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustLink(filepath.Join("sub", "deep"), "insub")
+	if err := os.Symlink(filepath.Join("..", "gone"), filepath.Join(dir, "sub", "deep", "up")); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
