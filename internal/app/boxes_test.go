@@ -316,7 +316,7 @@ func TestBoxesSearch(t *testing.T) {
 			marked = append(marked, text[i])
 		}
 	}
-	if string(marked) != "zebra" || strings.Index(row.Text, "zebra") < 0 {
+	if string(marked) != "zebra" || !strings.Contains(row.Text, "zebra") {
 		t.Errorf("marked %q in %q", string(marked), row.Text)
 	}
 
