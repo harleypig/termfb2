@@ -33,7 +33,9 @@ jobs:
 
       - name: Format
         run: |
-          unformatted=$(gofmt -l .)
+          # gofmt failing (a file it cannot parse) prints nothing on stdout;
+          # the || exit fails the step on it without relying on bash -e.
+          unformatted=$(gofmt -l .) || exit 1
           if [ -n "$unformatted" ]; then
             echo "These files need gofmt:"
             echo "$unformatted"
