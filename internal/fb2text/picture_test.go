@@ -147,6 +147,25 @@ func TestPicturesOfABook(t *testing.T) {
 	}
 }
 
+// pictureBooks are the bodies of books of n pictures each, in a link that
+// lands on the paragraph T: in one paragraph after text, and waiting
+// between paragraphs without text for a line.
+var pictureBooks = map[string]func(n int) string{
+	"in one paragraph": func(n int) string {
+		var body strings.Builder
+		body.WriteString(`<section><p>`)
+		for k := range n {
+			fmt.Fprintf(&body, `漢%d <a l:href="#t"><image l:href="#p"/></a>`, k)
+		}
+		body.WriteString(`.</p><p id="t">T</p></section>`)
+		return body.String()
+	},
+	"waiting between paragraphs": func(n int) string {
+		return `<section><p>One.</p>` + strings.Repeat(`<p><a l:href="#t"><image l:href="#p"/></a></p>`, n) +
+			`<p id="t">T</p></section>`
+	},
+}
+
 // Pictures cost what the book is long (#195): thousands of pictures in one
 // paragraph, and thousands waiting between paragraphs for a line, each in
 // a link that lands. Four times the pictures may take at most
@@ -154,22 +173,7 @@ func TestPicturesOfABook(t *testing.T) {
 // picture, or carrying a waiting picture by copying the others, would take
 // about sixteen. The offset read here goes red if the count is wrong.
 func TestPicturesCostTheirLength(t *testing.T) {
-	books := map[string]func(n int) string{
-		"in one paragraph": func(n int) string {
-			var body strings.Builder
-			body.WriteString(`<section><p>`)
-			for k := range n {
-				fmt.Fprintf(&body, `漢%d <a l:href="#t"><image l:href="#p"/></a>`, k)
-			}
-			body.WriteString(`.</p><p id="t">T</p></section>`)
-			return body.String()
-		},
-		"waiting between paragraphs": func(n int) string {
-			return `<section><p>One.</p>` + strings.Repeat(`<p><a l:href="#t"><image l:href="#p"/></a></p>`, n) +
-				`<p id="t">T</p></section>`
-		},
-	}
-	for name, book := range books {
+	for name, book := range pictureBooks {
 		t.Run(name, func(t *testing.T) {
 			const n = 20_000
 			lines := parseBody(t, book(n))

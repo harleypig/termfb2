@@ -311,16 +311,28 @@ const (
 // ReaderKey decides what a key does in the reader, apart from the keys that
 // move the text. F2 shows the library, unless the library is off.
 //
-// Before the library is shown the place of the open book is saved to it, so
-// that its row shows where the reader is now and not where the book was
-// opened: "Done", "Completed" if the reader is at the end, and the place of
-// the row in a list sorted by them. The list does not change while it is
-// shown, as the reader does not move then. If the save fails the row shows
-// the place that was saved last. That is not told now: the place is saved
-// again when the book is closed, and Finish tells if that fails too.
+// Before the library is shown the place of the open book is saved, to the
+// library and to the last file, so that its row shows where the reader is
+// now and not where the book was opened: "Done", "Completed" if the reader
+// is at the end, and the place of the row in a list sorted by them. That is
+// the save while reading too: none falls due while the library is shown,
+// where the reader does not move. Without a move since the last save only
+// the library is asked, which writes nothing for a row that has not
+// changed, and the last file is left alone: F2 pressed again and again
+// writes nothing.
+//
+// If the save fails the row shows the place that was saved last. That is
+// not told now: the save while reading is still due, and its timer can
+// end while the library is shown, and move the row then; the place is
+// saved again when the book is closed as well, and Finish tells if that
+// fails too.
 func (s *Session) ReaderKey(key Key) ReaderKeyAction {
 	if key == KeyF2 && s.library != nil {
-		_ = s.recordBook()
+		if !s.moved {
+			_ = s.recordBook()
+		} else if s.savePlace() == nil {
+			s.moved = false
+		}
 		return ReaderKeyLibrary
 	}
 
@@ -516,12 +528,20 @@ func (s *Session) AskedTitle() string {
 // an error if the book could not be removed: it is still in the list in that
 // case. A book that is no longer in the list is not removed, nor is any
 // other in its place, and the error says so.
+//
+// The book that is open in the reader is refused here as well as when the
+// question is asked (checkBookRemovable): the library would delete it, as
+// it does not know which book is open (db.FileDb.DeleteBookByIndex).
 func (s *Session) RemoveAskedBook() (LibraryList, error) {
-	row := slices.IndexFunc(s.library.FilteredBooks(), func(b common.BookRecord) bool {
+	books := s.library.FilteredBooks()
+	row := slices.IndexFunc(books, func(b common.BookRecord) bool {
 		return b.Id == s.askedID && b.FilePath == s.askedPath
 	})
 	if row < 0 {
 		return s.LibraryList(), fmt.Errorf("'%s' is not in the list any more, and nothing was removed", s.askedTitle)
+	}
+	if err := s.checkBookRemovable(books[row]); err != nil {
+		return s.LibraryList(), err
 	}
 	err := s.library.DeleteBookByIndex(row)
 
@@ -534,6 +554,17 @@ func (s *Session) RemoveAskedBook() (LibraryList, error) {
 // reading of that time (issue #115).
 const saveInterval = 30 * time.Second
 
+// saveAfter is saveInterval, a variable for SaveAtOnce.
+var saveAfter = saveInterval
+
+// SaveAtOnce makes the save while reading due as soon as the reader has
+// moved, for a test of a display, which cannot steer the clock of the
+// session. restore puts the wait back. Not for two tests at once.
+func SaveAtOnce() (restore func()) {
+	saveAfter = 0
+	return func() { saveAfter = saveInterval }
+}
+
 // SaveWait tells whether the place in the book has to be saved while
 // reading, and in how much time: 0 if that is due now. Without a move since
 // the last save there is nothing to save, and no time to wait for.
@@ -541,7 +572,7 @@ func (s *Session) SaveWait() (time.Duration, bool) {
 	if !s.moved {
 		return 0, false
 	}
-	return max(s.movedAt.Add(saveInterval).Sub(s.now()), 0), true
+	return max(s.movedAt.Add(saveAfter).Sub(s.now()), 0), true
 }
 
 // SaveIfDue saves the place in the book if that is due (see SaveWait): to

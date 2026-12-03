@@ -1,0 +1,45 @@
+package app
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/testsupport"
+)
+
+// A cut FB2 book with a section begun and no text in it is one thing: a
+// book with no text, both when it is opened by name and when -add is given
+// it, by name or below a directory (#160 - a cut book with an empty
+// section). Its file is told in both cases, never passed over.
+func TestCutBookWithAnEmptySection(t *testing.T) {
+	const cut = `<?xml version="1.0" encoding="utf-8"?><FictionBook><description><title-info>` +
+		`<book-title>Cut</book-title></title-info></description><body><section><p>`
+	path := testsupport.TempFile(t, "cut.fb2", []byte(cut))
+	const want = "no FB2 text found"
+
+	s := sessionIn(t, t.TempDir(), true)
+	book, err := ReadBook(s.ChooseBook(path))
+	if err == nil {
+		_, err = s.Start(book, 60, 20)
+	}
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("opened by name: %v, want %q", err, want)
+	}
+
+	for _, given := range []string{path, filepath.Dir(path)} {
+		conf, err := cf.InitConfigIn(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var told []error
+		counts, err := AddBooks(conf, []string{given}, func(problem error) { told = append(told, problem) })
+		if err != nil || counts.Added != 0 || counts.Unreadable != 1 {
+			t.Errorf("-add %s: %+v, %v; want 1 that could not be read", given, counts, err)
+		}
+		if len(told) != 1 || !strings.HasSuffix(told[0].Error(), want) {
+			t.Errorf("-add %s told %v, want %q", given, told, want)
+		}
+	}
+}

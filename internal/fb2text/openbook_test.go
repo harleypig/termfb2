@@ -106,7 +106,12 @@ func TestIsInside(t *testing.T) {
 		{[]string{"section"}, false},
 	}
 	for _, tt := range tests {
-		if got := isInside(tt.path, "epigraph"); got != tt.want {
+		// the holders of the tags of the path, as the parser keeps them
+		var holders []string
+		for _, name := range tt.path {
+			holders = append(holders, holderOf(name, holders))
+		}
+		if got := isInside(holders, "epigraph"); got != tt.want {
 			t.Errorf("isInside(%q, \"epigraph\") = %v, want %v", tt.path, got, tt.want)
 		}
 	}

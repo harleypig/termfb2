@@ -175,7 +175,7 @@ func (d display) Init() tea.Cmd {
 func (d display) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(saveDue); ok {
 		d.saving = false
-		d.session.SaveIfDue()
+		d = d.saveFallenDue()
 	}
 
 	selects := d.mouseSelects

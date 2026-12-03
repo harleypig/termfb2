@@ -36,6 +36,11 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: the empty line of `?` reads "the help is F1 - search backward", and only "the help is F1" where the whole does not fit, so that the narrowest terminal still names F1
 - [*] A soft hyphen typed or pasted into the line of a search or the filter of the library, or in any other text the program draws, is drawn as nothing; before, a terminal that gives it a column (tmux does) showed the frame one cell off. The search still gets it as typed, and the filter leaves a pasted one out, as the text of a book does
 - [*] Help: a version too long for a row, as a build from a clone has, is broken after a hyphen in it, not in the middle of a number
+- [*] Library: when a save of the open book moves the rows while the library is shown, the selection stays on the book that was selected and the line under the table shows that book; before, the selection stayed on the row, which then held another book, and Delete asked about that one
+- [*] Library: opening it with F2 saves the place in the open book for the next start as well, and that save counts as the save while reading; before, only the library's row was saved then, and the save while reading wrote the same place again 30 seconds after the last move, with the library open. A save at F2 that fails is still tried again then
+- [*] An FB2 book with thousands of emphasis tags nested in one another and thousands of paragraphs inside them is read in a time that grows with its length; before, every paragraph cost the depth of the emphasis around it, and such a book took seconds to open
+- [*] `-add` of a directory counts and names a zip archive whose `.fb2` file is packed in a way termreader cannot unpack with the books that could not be read, as it does when that archive is named; before, such an archive was passed over in silence as no book
+- [*] Library: a soft hyphen typed into the filter as a key is left out, as a pasted one is; before, it went into the filter, which then found no title with the word it was typed in
 
 ## 0.9.0 (2026-12-02)
 

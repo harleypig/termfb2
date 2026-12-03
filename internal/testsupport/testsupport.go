@@ -8,6 +8,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,6 +40,25 @@ func StoredZip(tb testing.TB, files ...string) []byte {
 	return archive(tb, zip.Store, files)
 }
 
+// UnknownMethod is a compression method of a zip archive that no reader
+// knows: 99 marks AES encryption, which archive/zip does not read.
+const UnknownMethod uint16 = 99
+
+// UnknownMethodZip is Zip with files packed by UnknownMethod, so that a
+// reader finds them in the archive and cannot unpack them. Their content
+// is stored as it is.
+func UnknownMethodZip(tb testing.TB, files ...string) []byte {
+	tb.Helper()
+	return archive(tb, UnknownMethod, files)
+}
+
+// nopCloser is the writer of UnknownMethod, which stores what it is given.
+type nopCloser struct {
+	io.Writer
+}
+
+func (nopCloser) Close() error { return nil }
+
 func archive(tb testing.TB, method uint16, files []string) []byte {
 	tb.Helper()
 	if len(files)%2 != 0 {
@@ -47,6 +67,9 @@ func archive(tb testing.TB, method uint16, files []string) []byte {
 	}
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
+	zw.RegisterCompressor(UnknownMethod, func(w io.Writer) (io.WriteCloser, error) {
+		return nopCloser{w}, nil
+	})
 	for i := 0; i < len(files); i += 2 {
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: files[i], Method: method})
 		if err != nil {
