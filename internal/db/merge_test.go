@@ -153,6 +153,17 @@ func TestMergeBooks(t *testing.T) {
 			func() common.BookRecord { r := a; r.FilePath = canonical; return r }(),
 		},
 		{
+			// two records under the one path, as a reader running beside
+			// -add can leave: the records are loaded in the order of their
+			// IDs, and the path's index has the last, c2
+			"two records under one path", []common.BookRecord{c, func() common.BookRecord { r := b; r.Id, r.FilePath = "c2", canonical; return r }(), o},
+			[]string{canonical, canonical}, canonical,
+			common.BookRecord{
+				Id: "c2", FilePath: canonical, Title: "B", LineLast: 20, LineTotal: 50,
+				Added: b.Added, Completed: c.Completed, Sequence: "Saga",
+			},
+		},
+		{
 			"an Added that cannot be read loses", []common.BookRecord{b, c, o}, []string{oldB, canonical}, canonical,
 			common.BookRecord{
 				Id: "c", FilePath: canonical, Title: "B", LineLast: 20, LineTotal: 50,
