@@ -19,24 +19,6 @@ import (
 // terminal types (size_test.go, resize_test.go, unicode_test.go and
 // termtype_test.go).
 
-// knownBugsEnv makes the tests that are skipped for a known bug run anyway,
-// to see whether the bug is still there:
-//
-//	TERMREADER_KNOWN_BUGS=1 go test -tags terminal ./internal/termtest
-//	TERMREADER_KNOWN_BUGS=1 scripts/terminal-tests.sh
-const knownBugsEnv = "TERMREADER_KNOWN_BUGS"
-
-// knownBug skips a test that describes how the program should behave but
-// does not behave today.
-//
-//lint:ignore U1000 kept for the next known bug while no test has one
-func knownBug(t *testing.T, what string) {
-	t.Helper()
-	if os.Getenv(knownBugsEnv) == "" {
-		t.Skip("known bug: " + what)
-	}
-}
-
 // cellWidth returns how many terminal cells a line of the screen takes. It
 // knows the characters the tests use: East Asian wide characters and emoji
 // take two cells, combining marks none, everything else one.
