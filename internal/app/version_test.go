@@ -37,6 +37,18 @@ func TestVersionOf(t *testing.T) {
 			want: "termreader v0.9.0",
 		},
 		{
+			// built from a clone exactly at the tag: the toolchain gives the
+			// tag as the version and the commit as well, and the line keeps
+			// the commit, as for any build from a clone. Goes red if the
+			// details are dropped for a version that looks like a release.
+			name: "a clone at a release tag",
+			info: &debug.BuildInfo{
+				Main:     debug.Module{Version: "v0.9.0"},
+				Settings: vcs(commit, "2026-12-02T18:00:00Z", "false"),
+			},
+			want: "termreader v0.9.0 (9a92564, 2026-12-02)",
+		},
+		{
 			name: "a commit after a release",
 			info: &debug.BuildInfo{
 				Main:     debug.Module{Version: pseudo},
