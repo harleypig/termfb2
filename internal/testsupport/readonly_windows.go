@@ -18,9 +18,6 @@ import (
 // owner of a directory may change its list, so this needs no administrator,
 // and an administrator is stopped by it as well. Reading the directory and
 // writing in its subdirectories stay allowed.
-//
-// The terminal tests have their own copy (internal/termtest), which this
-// one follows; a change to either belongs in both.
 func ReadOnlyDir(tb testing.TB, dir string) {
 	tb.Helper()
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()

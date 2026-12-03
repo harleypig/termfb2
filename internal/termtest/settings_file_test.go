@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // -write-config and -paths (#167) through the real program and a real shell:
@@ -122,7 +124,7 @@ func TestWriteConfigRefused(t *testing.T) {
 		if err := os.MkdirAll(confDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		ReadOnlyDir(t, confDir)
+		testsupport.ReadOnlyDir(t, confDir)
 
 		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir, Spaced: true}}, shellLine(binary, "-write-config"))
 		s.ExpectCleanFailure(1, "cannot write the settings file "+filepath.Join(confDir, "termreader.conf")+": ", accessDenied)

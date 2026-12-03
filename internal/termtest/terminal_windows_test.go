@@ -6,13 +6,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 	"unicode/utf8"
 	"unsafe"
@@ -575,37 +573,6 @@ const noSuchFile = "The system cannot find the file specified."
 // accessDenied is what the system says about a file that may not be
 // written.
 const accessDenied = "Access is denied."
-
-// ReadOnlyDir makes a directory one that the program cannot create files
-// in, until the test ends. The permission bits of chmod do not do that on
-// Windows; an entry of the access control list of the directory that denies
-// the user who runs the tests to add a file or a directory to it (WD, AD)
-// does. The owner of a directory may change its list, so this needs no
-// administrator, and an administrator is stopped by it as well. Reading the
-// directory and writing in its subdirectories stay allowed.
-func ReadOnlyDir(t *testing.T, dir string) {
-	t.Helper()
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		t.Fatalf("who runs the tests: %v", err)
-	}
-	who := "*" + user.User.Sid.String()
-	icacls := func(args ...string) error {
-		out, err := exec.Command("icacls", append([]string{dir}, args...)...).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("icacls %s %s: %v\n%s", dir, strings.Join(args, " "), err, out)
-		}
-		return nil
-	}
-	if err := icacls("/deny", who+":(WD,AD)"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := icacls("/remove:d", who); err != nil {
-			t.Error(err)
-		}
-	})
-}
 
 // noShell says why a ShellSession cannot be started here, or is empty.
 const noShell = ""

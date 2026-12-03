@@ -359,20 +359,6 @@ const noProgramBytes = ""
 // written.
 const accessDenied = "permission denied"
 
-// ReadOnlyDir makes a directory one that the program cannot create files
-// in, until the test ends: its permission bits allow no writing. The
-// administrator may write everywhere, so the test is skipped for one.
-func ReadOnlyDir(t *testing.T, dir string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("file permissions do not stop the administrator")
-	}
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-}
-
 // quote makes a string a single word for the shell.
 func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
