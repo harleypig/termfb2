@@ -114,11 +114,8 @@ func (d display) settingsHelp(width int) []string {
 
 	switch {
 	case !settingEditable(s):
-		where := "Set in the file as "
-		if s.Source == cf.SourceCommandLine {
-			where = "Set with -o as "
-		}
-		text = append(text, where+s.Value+"; change it there.")
+		where := notChangeableWhere(s)
+		text = append(text, strings.ToUpper(where[:1])+where[1:]+" as "+s.Value+"; change it there.")
 	case s.Kind == cf.KindNames:
 		text = append(text, "Each value on or off; the line shows them in this order.")
 	case s.Kind == cf.KindNumber:
