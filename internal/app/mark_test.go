@@ -67,8 +67,8 @@ func TestPlaceMark(t *testing.T) {
 	}
 }
 
-// numbered returns n paragraphs of text of their own, "<name> 1" and on.
-func numbered(name string, n int) []string {
+// numberedTexts returns n paragraphs of text of their own, "<name> 1" and on.
+func numberedTexts(name string, n int) []string {
 	out := make([]string, n)
 	for i := range out {
 		out[i] = fmt.Sprintf("%s %d", name, i+1)
@@ -85,7 +85,7 @@ func concat(parts ...[]string) []string {
 }
 
 func TestFollowMark(t *testing.T) {
-	old := paragraphs(concat(numbered("front", 3), numbered("text", 20))...)
+	old := paragraphs(concat(numberedTexts("front", 3), numberedTexts("text", 20))...)
 	// the place: a character of "text 10", line 12 of the old book
 	saved := common.Place{Paragraph: 12, Offset: 4, Mark: placeMark(old, 12)}
 
@@ -95,27 +95,27 @@ func TestFollowMark(t *testing.T) {
 		want  common.Place
 		moved bool
 	}{
-		{"the same book", concat(numbered("front", 3), numbered("text", 20)), saved, false},
-		{"a chapter more", concat(numbered("front", 3), numbered("text", 20), numbered("more", 10)), saved, false},
-		{"a paragraph added before", concat(numbered("front", 4), numbered("text", 20)), common.Place{Paragraph: 13, Offset: 4}, true},
-		{"a paragraph removed before", concat(numbered("front", 2), numbered("text", 20)), common.Place{Paragraph: 11, Offset: 4}, true},
-		{"many paragraphs added before", concat(numbered("front", 300), numbered("text", 20)), common.Place{Paragraph: 309, Offset: 4}, true},
+		{"the same book", concat(numberedTexts("front", 3), numberedTexts("text", 20)), saved, false},
+		{"a chapter more", concat(numberedTexts("front", 3), numberedTexts("text", 20), numberedTexts("more", 10)), saved, false},
+		{"a paragraph added before", concat(numberedTexts("front", 4), numberedTexts("text", 20)), common.Place{Paragraph: 13, Offset: 4}, true},
+		{"a paragraph removed before", concat(numberedTexts("front", 2), numberedTexts("text", 20)), common.Place{Paragraph: 11, Offset: 4}, true},
+		{"many paragraphs added before", concat(numberedTexts("front", 300), numberedTexts("text", 20)), common.Place{Paragraph: 309, Offset: 4}, true},
 		{
 			"the paragraph of the place corrected",
-			concat(numbered("front", 4), numbered("text", 9), []string{"text ten, corrected"}, numbered("rest", 10)),
+			concat(numberedTexts("front", 4), numberedTexts("text", 9), []string{"text ten, corrected"}, numberedTexts("rest", 10)),
 			common.Place{Paragraph: 13, Offset: 4}, true,
 		},
 		{
 			"the paragraph of the place corrected, and its neighbour before",
-			concat(numbered("front", 4), numbered("text", 8), []string{"text 9, corrected", "text ten, corrected", "text 11"}, numbered("rest", 9)),
+			concat(numberedTexts("front", 4), numberedTexts("text", 8), []string{"text 9, corrected", "text ten, corrected", "text 11"}, numberedTexts("rest", 9)),
 			common.Place{Paragraph: 13, Offset: 4}, true,
 		},
 		{
 			"the paragraph of the place corrected to one shorter than the offset",
-			concat(numbered("front", 3), numbered("text", 9), []string{"x"}, []string{"text 11"}),
+			concat(numberedTexts("front", 3), numberedTexts("text", 9), []string{"x"}, []string{"text 11"}),
 			common.Place{Paragraph: 12, Offset: 1}, true,
 		},
-		{"the text gone from the book", numbered("other", 30), saved, false},
+		{"the text gone from the book", numberedTexts("other", 30), saved, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

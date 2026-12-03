@@ -60,9 +60,9 @@ func headingLine(t *testing.T, s *Session, n int) int {
 	return found
 }
 
-// lineOf returns the line of the open book whose context is the one given;
-// -1 if there is none.
-func lineOf(s *Session, context string) int {
+// lineWithContext returns the line of the open book whose context is the
+// one given; -1 if there is none.
+func lineWithContext(s *Session, context string) int {
 	for i := range s.lines {
 		if rowContext(s, i) == context {
 			return i
@@ -115,7 +115,7 @@ func TestSerialEPUBWithContentsOpensWhereItWasLeft(t *testing.T) {
 						if view.PlaceNotice != GuessNotice {
 							t.Errorf("the first view tells %q, want %q", view.PlaceNotice, GuessNotice)
 						}
-						now := lineOf(s, left)
+						now := lineWithContext(s, left)
 						if now < 0 {
 							t.Fatalf("the text left at, %q, is not in the book made again", left)
 						}
