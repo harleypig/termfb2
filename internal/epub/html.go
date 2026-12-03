@@ -345,8 +345,9 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	if name == "body" && c.open["head"] > 0 {
 		c.closeTo("head")
 	}
-	// in the head, which is skipped
-	if name == "link" && c.boxes != nil && c.boxes.styles != nil && hasWord(attrs["rel"], "stylesheet") {
+	// in the head, which is skipped; an alternate stylesheet is not in force
+	// until the reader of a browser picks it
+	if name == "link" && c.boxes != nil && c.boxes.styles != nil && hasWord(attrs["rel"], "stylesheet") && !hasWord(attrs["rel"], "alternate") {
 		if sheet := c.boxes.styles(attrs["href"]); sheet != nil {
 			c.sheets = append(c.sheets, sheet)
 		}
