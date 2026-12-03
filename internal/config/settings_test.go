@@ -133,6 +133,7 @@ func TestSettingsValuesAndSources(t *testing.T) {
 		"backColor":            {"default", "default", SourceDefault, false},
 		"justify":              {"on", "off", SourceFile, false},
 		"readerMouse":          {"select", "page", SourceCommandLine, false},
+		"readerClickArea":      {"10", "10", SourceDefault, false},
 		"readerPages":          {"one", "auto", SourceFile, false},
 		"readerMaxWidth":       {"0", "0", SourceDefault, false}, // 5 is not taken
 		"readerParagraphSpace": {"1", "1", SourceDefault, false},

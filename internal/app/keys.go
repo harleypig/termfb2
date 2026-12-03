@@ -98,7 +98,7 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"c"}, What: "copy the text on the screen, without the frame"},
 		{Keys: []string{"q"}, What: "quit", Hint: "quit"},
 		{Keys: []string{"Wheel"}, What: "three lines up or down"},
-		{Keys: []string{"Click"}, What: "upper/lower half, left/right page: a page up/down"},
+		{Keys: []string{"Click"}, What: "top/bottom rows: a page up/down"},
 		{Keys: []string{"Shift+drag"}, What: "select text in the terminal"},
 	},
 	ViewContents: {

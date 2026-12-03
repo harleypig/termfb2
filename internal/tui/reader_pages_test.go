@@ -163,8 +163,13 @@ func TestTwoPagesKeys(t *testing.T) {
 	s.wantPages(0)
 }
 
-// A click on the left page turns back, and one on the right page turns on;
-// the columns between the pages and the frame do nothing.
+// Two pages use the same bands as one (issue #225): a click in the top band
+// turns back and one in the bottom band on, on the left page and on the
+// right one alike, in the gap and on the frame too; a click in the middle
+// of either page does nothing.
+//
+// Goes red if the left-page/right-page click comes back: a click in the
+// middle of the left page turning back, or of the right page turning on.
 func TestTwoPagesClick(t *testing.T) {
 	s := openWide(t, "")
 	page := 2*wideRowsOfText - 1
@@ -172,20 +177,24 @@ func TestTwoPagesClick(t *testing.T) {
 	rightCol := s.display.pageLeft(1) + 1 // the first column of the right page
 	gapCol := rightCol - 1
 
-	s.click(0, rightCol, 2)
-	s.wantPages(page)
-	s.click(0, rightCol+widePage-1, wideRows-1)
-	s.wantPages(2 * page)
 	s.click(0, leftCol, wideRows-1)
 	s.wantPages(page)
-	s.click(0, leftCol+widePage-1, 2)
+	s.click(0, rightCol+widePage-1, wideRows)
+	s.wantPages(2 * page)
+	s.click(0, rightCol, 2)
+	s.wantPages(page)
+	s.click(0, leftCol+widePage-1, 1)
 	s.wantPages(0)
 
 	s.press("PageDown")
-	for _, col := range []int{gapCol, gapCol - app.PageGap + 1, 1, wideCols} {
-		s.click(0, col, 10)
+	for _, col := range []int{leftCol + widePage/2, rightCol + widePage/2, gapCol, 1, wideCols} {
+		s.click(0, col, wideRows/2)
 		s.wantPages(page)
 	}
+	s.click(0, gapCol, wideRows)
+	s.wantPages(2 * page)
+	s.click(0, wideCols, 1)
+	s.wantPages(page)
 
 	// readerMouse = select: a click does nothing
 	s = openWide(t, "readerMouse = select\n")

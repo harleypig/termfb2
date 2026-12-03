@@ -337,43 +337,45 @@ func TestReaderMouseWheel(t *testing.T) {
 	}
 }
 
-// The left button turns the page: one page back in the upper half of the
-// text, one page on in the lower half. The frame, the other buttons, moving
-// the mouse with a button held and letting the button go do nothing.
+// The left button turns the page in the bands at the top and the bottom of
+// the terminal (issue #225): with the default readerClickArea of 10 each
+// band of 24 rows is 2 rows, the title line and the bottom line of the
+// frame included, across the whole row. A click between the bands, the
+// other buttons, moving the mouse with a button held and letting the button
+// go do nothing.
 func TestReaderMouseClick(t *testing.T) {
 	s := openBook(t, bookOptions{})
 	const left, middle, right = 0, 1, 2
 	const page = 21
-	// The text is in the rows 2 to 23 of the terminal: with 22 rows of text
-	// the rows 2 to 12 are the upper half and the rows 13 to 23 the lower.
-	const firstRow, lastUpperRow, firstLowerRow, lastRow = 2, 12, 13, 23
+	// terminal rows from 1: the top band 1-2, the bottom band 23-24
+	const topRow, lastTopRow, firstBottomRow, bottomRow = 1, 2, 23, 24
 
-	s.click(left, 40, lastRow)
+	s.click(left, 40, bottomRow)
 	s.wantAt(page)
-	s.click(left, 2, firstLowerRow)
+	s.click(left, 1, firstBottomRow)
 	s.wantAt(2 * page)
-	s.click(left, 79, firstLowerRow)
+	s.click(left, 80, firstBottomRow)
 	s.wantAt(3 * page)
-	s.click(left, 40, firstRow)
+	s.click(left, 40, topRow)
 	s.wantAt(2 * page)
-	s.click(left, 79, lastUpperRow)
+	s.click(left, 80, lastTopRow)
 	s.wantAt(page)
-	s.click(left, 2, lastUpperRow)
+	s.click(left, 1, lastTopRow)
 	s.wantAt(0)
-	s.click(left, 40, firstRow)
+	s.click(left, 40, topRow)
 	s.wantAt(0)
 
 	s.press("PageDown")
 	for _, at := range [][2]int{
-		// the title line and the bottom line, the borders, the corners
-		{40, 1}, {3, 1}, {4, 1}, {79, 1}, {40, 24}, {1, 10}, {80, 10}, {1, 20}, {80, 20}, {1, 1}, {80, 1}, {1, 24}, {80, 24},
+		// just outside each band, the middle, the borders between the bands
+		{40, lastTopRow + 1}, {40, firstBottomRow - 1}, {40, 12}, {1, 10}, {80, 10}, {1, 20}, {80, 20},
 	} {
 		s.click(left, at[0], at[1])
 		s.wantAt(page)
 	}
 	for _, button := range []int{middle, right} {
-		s.click(button, 40, 5)
-		s.click(button, 40, 20)
+		s.click(button, 40, topRow)
+		s.click(button, 40, bottomRow)
 		s.wantAt(page)
 	}
 
@@ -387,38 +389,44 @@ func TestReaderMouseClick(t *testing.T) {
 		input += mouseUp(left, end[0], end[1])
 		s.send(typed(t, input)...)
 	}
-	drag([2]int{40, 20}, [2]int{41, 20}, [2]int{42, 21}, [2]int{43, 22})
+	drag([2]int{40, 23}, [2]int{41, 23}, [2]int{42, 24}, [2]int{43, 24})
 	s.wantAt(2 * page)
-	// from the lower half into the upper half: still one page on
-	drag([2]int{40, 20}, [2]int{40, 12}, [2]int{40, 5})
+	// from the bottom band into the top band: still one page on
+	drag([2]int{40, 23}, [2]int{40, 12}, [2]int{40, 2})
 	s.wantAt(3 * page)
-	// from the upper half into the lower half: one page back
-	drag([2]int{40, 5}, [2]int{40, 12}, [2]int{40, 20})
+	// from the top band into the bottom band: one page back
+	drag([2]int{40, 2}, [2]int{40, 12}, [2]int{40, 23})
 	s.wantAt(2 * page)
-	// from the frame into the text: nothing
-	drag([2]int{40, 1}, [2]int{45, 4}, [2]int{45, 20})
+	// from the middle into a band: nothing
+	drag([2]int{40, 12}, [2]int{45, 4}, [2]int{45, 1})
 	s.wantAt(2 * page)
 
 	// A click does not take a Ctrl+Q back.
 	s.press("C-q")
-	s.click(left, 40, 20)
+	s.click(left, 40, bottomRow)
 	s.wantAt(3 * page)
 	if !quits(s.send(typed(t, "\x11")...)) {
 		t.Error("a click between two Ctrl+Q takes the first one back")
 	}
 }
 
-// The halves of the text when it has an odd number of rows: the middle row
-// belongs to the lower half.
+// readerClickArea = 50 is the halves of 0.10.0, counted over the terminal:
+// every row turns the page. With an odd number of rows the bands of 23 rows
+// are round(11.5) = 12 rows each and meet in the middle row, which belongs
+// to the top band.
 func TestReaderMouseClickWithAnOddNumberOfRows(t *testing.T) {
-	// 21 rows of text, in the rows 2 to 22: a page is 20 lines
-	s := openBook(t, bookOptions{cols: 80, rows: 23})
+	// 21 rows of text: a page is 20 lines
+	s := openBook(t, bookOptions{cols: 80, rows: 23, conf: "readerClickArea = 50\n"})
 	s.press("PageDown", "PageDown")
 	s.wantAt(40)
 
-	s.click(0, 40, 11)
-	s.wantAt(20)
 	s.click(0, 40, 12)
+	s.wantAt(20)
+	s.click(0, 40, 13)
+	s.wantAt(40)
+	s.click(0, 40, 1)
+	s.wantAt(20)
+	s.click(0, 40, 23)
 	s.wantAt(40)
 }
 

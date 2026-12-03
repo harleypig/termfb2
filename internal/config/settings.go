@@ -121,6 +121,8 @@ var settingRows = []settingRow{
 		value: func(c *Config) string { return onOff(c.Justify) }},
 	{name: "readerMouse", kind: KindChoice, choices: []string{"page", "select"},
 		value: func(c *Config) string { return mouseText(c.MouseSelects) }},
+	{name: "readerClickArea", kind: KindNumber, min: 0, max: MaxClickArea,
+		value: func(c *Config) string { return strconv.Itoa(c.ClickArea) }},
 	{name: "readerPages", kind: KindChoice, choices: pagesValues,
 		value: func(c *Config) string { return pagesValues[c.Pages] }},
 	{name: "readerMaxWidth", kind: KindNumber, min: fb2text.MinWidth, zeroMeans: "no limit",
@@ -309,7 +311,10 @@ func (conf *Config) Settings() []Setting {
 // defaultConfig returns the options as readOptions starts them, before the
 // file is read.
 func defaultConfig() *Config {
-	return &Config{Pages: PagesAuto, UseDb: true, ParagraphSpace: DefaultParagraphSpace, Margin: DefaultMargin}
+	return &Config{
+		Pages: PagesAuto, UseDb: true, ClickArea: DefaultClickArea,
+		ParagraphSpace: DefaultParagraphSpace, Margin: DefaultMargin,
+	}
 }
 
 // WithChanges returns a copy of conf with changes applied, for the program

@@ -13,7 +13,9 @@ import (
 // is seen in the bottom line before the event, so that "gone after it" is
 // not a notice that was never there.
 //
-// Goes red if a resize, a paste, a click or a turn of the wheel no longer
+// Goes red if a resize, a paste, a click that turns the page (in the bottom
+// band; a click between the bands keeps them, TestClickBetweenTheBandsKeeps
+// TheScreen) or a turn of the wheel no longer
 // takes down any one of the three: each of the twelve cases is its own
 // subtest. Not covered here: a key (the tests of each notice press one),
 // and the place notice, which a resize keeps
@@ -37,7 +39,7 @@ func TestNoticeGoneAtTheNextEvent(t *testing.T) {
 	}{
 		{"resize", func(s *shown) { s.resize(70, 20) }},
 		{"paste", func(s *shown) { s.send(tea.PasteMsg{Content: "text"}) }},
-		{"click", func(s *shown) { s.click(0, 10, 10) }},
+		{"click", func(s *shown) { s.click(0, 10, 24) }},
 		{"wheel", func(s *shown) { s.click(65, 10, 10) }},
 	}
 

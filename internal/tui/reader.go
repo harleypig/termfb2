@@ -196,41 +196,45 @@ func (d display) readerWheeled(button tea.MouseButton) display {
 }
 
 // readerClicked returns the display after the left mouse button was pressed
-// in the reader, in column x of row y of the terminal.
+// in the reader, in row y of the terminal.
 //
-// With one page a click on the text turns the page: in the upper half of the
-// text one page back, in the lower half one page on. With two pages a click
-// on the left page turns back and one on the right page turns on, as in an
-// open book; the columns between the pages are no page. Where the pages are
-// narrower than the text (readerMaxWidth, issue #163), the empty margin at
-// each side belongs to the page next to it (pageAt). A click on the frame
-// does nothing, and so does every click in a reader that leaves the mouse to
-// the terminal: such a terminal sends none, and one that still does is
-// selecting.
-func (d display) readerClicked(x, y int) display {
+// A click in the band at the top of the terminal turns one page back, one in
+// the band at the bottom one page on, and a click between them does nothing
+// (clickTurn, issue #225): a click that only brings the window forward keeps
+// the place. The bands are whole rows, the frame included, with one page and
+// with two alike. Every click in a reader that leaves the mouse to the
+// terminal does nothing too: such a terminal sends none, and one that still
+// does is selecting.
+func (d display) readerClicked(y int) display {
 	if d.mouseSelects {
 		return d
 	}
-
-	// the text is inside the frame: one cell from every edge
-	row := y - 1
-	if x < 1 || x > d.width-2 || row < 0 || row >= d.textRows() {
-		return d
+	if turn := d.clickTurn(y); turn != 0 {
+		return d.scrolled(turn * d.page())
 	}
+	return d
+}
 
-	back := row < d.textRows()/2
-	if d.book.pages > 1 {
-		page, ok := d.pageAt(x)
-		if !ok {
-			return d
-		}
-		back = page == 0
+// clickTurn returns which way a click in row y of the terminal turns the
+// reader's page: -1 back, 1 on, 0 not at all.
+func (d display) clickTurn(y int) int {
+	// Each band is readerClickArea percent of the terminal's height in rows,
+	// rounded to the nearest row, halves up, and one row at least above 0:
+	// band = max((height*percent+50)/100, 1). At 50 the bands meet, or
+	// overlap by the middle row of an odd height, which is the top band's.
+	percent := d.session.Config().ClickArea
+	if percent <= 0 {
+		return 0
 	}
+	band := max((d.height*percent+50)/100, 1)
 
-	if back {
-		return d.scrolled(-d.page())
+	switch {
+	case y >= 0 && y < band:
+		return -1
+	case y >= d.height-band && y < d.height:
+		return 1
 	}
-	return d.scrolled(d.page())
+	return 0
 }
 
 // pageLeft returns the column of the terminal the text of a page of the
@@ -244,22 +248,6 @@ func (d display) pageLeft(page int) int {
 	used := pages*room + (pages-1)*app.PageGap
 	centre := max(d.width-2-used, 0) / 2
 	return 1 + centre + d.book.margin + page*(room+app.PageGap)
-}
-
-// pageAt returns the page of the reader column x of the terminal is on, and
-// false for a column between the pages. A page's margins are on the page,
-// and so is a column left of the first page or right of the last, the spare
-// column included.
-func (d display) pageAt(x int) (int, bool) {
-	for page := range d.book.pages {
-		if x < d.pageLeft(page)-d.book.margin {
-			return 0, page == 0
-		}
-		if x < d.pageLeft(page)+d.book.pageWidth+d.book.margin {
-			return page, true
-		}
-	}
-	return d.book.pages - 1, true
 }
 
 // screenText returns the text the copy key copies: the lines of the book on

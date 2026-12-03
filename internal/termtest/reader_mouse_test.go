@@ -48,9 +48,9 @@ func TestReaderMouseSelects(t *testing.T) {
 	}
 
 	mouseButton("the reader", "0")
-	// two clicks in the lower half, which would turn two pages
+	// two clicks in the bottom band, which would turn two pages
 	readerMouse(r.Session, 0, 40, 23)
-	readerMouse(r.Session, 0, 40, 20)
+	readerMouse(r.Session, 0, 40, 24)
 	r.Press("Down", "Down", "Down")
 	r.WaitAt(3)
 	r.Press("Up")
@@ -67,7 +67,7 @@ func TestReaderMouseSelects(t *testing.T) {
 	r.Press("F1")
 	screen := r.WaitTitle("Keys: Reader")
 	text := strings.Join(screen, "\n")
-	if !strings.Contains(text, "Drag") || strings.Contains(text, "Shift+drag") || strings.Contains(text, "upper/lower half") {
+	if !strings.Contains(text, "Drag") || strings.Contains(text, "Shift+drag") || strings.Contains(text, "top/bottom rows") {
 		t.Errorf("the help of the reader that leaves the mouse is\n%s", text)
 	}
 	if !strings.Contains(text, "copy the text on the screen") {

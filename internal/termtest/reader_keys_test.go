@@ -396,34 +396,41 @@ func TestReaderKeyAfterAPrefixKeyActsOnce(t *testing.T) {
 	}
 }
 
-// A click of the left button is a page key: in the upper half of the text
-// one page up, in the lower half one page down.
+// A click of the left button is a page key in the bands at the top and the
+// bottom of the terminal, and nothing between them (issue #225): with the
+// default readerClickArea of 10 each band of 24 rows is 2 rows, the title
+// row and the frame's bottom row included.
 func TestReaderMouseClickTurnsThePage(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	page := r.Page()
 
-	// The text area starts on the second row of the terminal. With 22 rows
-	// of text, rows 2 to 12 are the upper half and rows 13 to 23 the lower.
-	const firstRow, lastUpperRow, firstLowerRow, lastRow = 2, 12, 13, 23
+	// terminal rows from 1: the top band 1-2, the bottom band 23-24
+	const topRow, lastTopRow, firstBottomRow, bottomRow = 1, 2, 23, 24
 
-	readerMouse(r.Session, 0, 40, lastRow)
+	readerMouse(r.Session, 0, 40, bottomRow)
 	r.WaitAt(page)
-	readerMouse(r.Session, 0, 2, firstLowerRow)
+	readerMouse(r.Session, 0, 1, firstBottomRow)
 	r.WaitAt(2 * page)
-	readerMouse(r.Session, 0, 79, firstLowerRow)
+	readerMouse(r.Session, 0, 80, firstBottomRow)
 	r.WaitAt(3 * page)
 
-	readerMouse(r.Session, 0, 40, firstRow)
+	readerMouse(r.Session, 0, 40, topRow)
 	r.WaitAt(2 * page)
-	readerMouse(r.Session, 0, 79, lastUpperRow)
+	readerMouse(r.Session, 0, 80, lastTopRow)
 	r.WaitAt(page)
-	readerMouse(r.Session, 0, 2, lastUpperRow)
+	readerMouse(r.Session, 0, 1, lastTopRow)
 	r.WaitAt(0)
 
-	// At the first line a click in the upper half does nothing.
-	readerMouse(r.Session, 0, 40, firstRow)
+	// At the first line a click in the top band does nothing; nor do the
+	// rows just outside the bands, and the middle.
+	readerMouse(r.Session, 0, 40, topRow)
 	r.Press("Down")
 	r.WaitAt(1)
+	for _, row := range []int{lastTopRow + 1, 12, firstBottomRow - 1} {
+		readerMouse(r.Session, 0, 40, row)
+		r.Press("Down")
+	}
+	r.WaitAt(4)
 }
 
 // Holding the left button and moving the mouse is one click, where the
@@ -433,18 +440,18 @@ func TestReaderMouseDragIsOneClick(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
 	page := r.Page()
 
-	readerMouseDrag(r.Session, [][2]int{{40, 20}, {41, 20}, {42, 20}, {42, 21}, {43, 22}})
+	readerMouseDrag(r.Session, [][2]int{{40, 23}, {41, 23}, {42, 23}, {42, 24}, {43, 24}})
 	r.WaitAt(page)
 	r.Press("Down")
 	r.WaitAt(page + 1)
 
-	// from the lower half into the upper half: still one page down
-	readerMouseDrag(r.Session, [][2]int{{40, 20}, {40, 12}, {40, 5}})
+	// from the bottom band into the top band: still one page down
+	readerMouseDrag(r.Session, [][2]int{{40, 23}, {40, 12}, {40, 2}})
 	r.Press("Down")
 	r.WaitAt(2*page + 2)
 
-	// from the upper half into the lower half: one page up
-	readerMouseDrag(r.Session, [][2]int{{40, 5}, {40, 12}, {40, 20}})
+	// from the top band into the bottom band: one page up
+	readerMouseDrag(r.Session, [][2]int{{40, 2}, {40, 12}, {40, 23}})
 	r.Press("Down")
 	r.WaitAt(page + 3)
 }
@@ -463,8 +470,8 @@ func TestReaderMouseWheelScrolls(t *testing.T) {
 
 	readerMouse(r.Session, wheelDown, 40, 20)
 	r.WaitAt(1 + step)
-	// the upper half, where a click pages up: the wheel still goes down
-	readerMouse(r.Session, wheelDown, 40, 5)
+	// the top band, where a click pages up: the wheel still goes down
+	readerMouse(r.Session, wheelDown, 40, 2)
 	r.WaitAt(1 + 2*step)
 	// on the frame
 	readerMouse(r.Session, wheelDown, 1, 1)
@@ -531,10 +538,10 @@ func TestReaderMouseOtherButtonsDoNothing(t *testing.T) {
 		button int
 		row    int
 	}{
-		{"middle button", 1, 20},
-		{"middle button in the upper half", 1, 5},
-		{"right button", 2, 20},
-		{"right button in the upper half", 2, 5},
+		{"middle button in the bottom band", 1, 23},
+		{"middle button in the top band", 1, 2},
+		{"right button in the bottom band", 2, 23},
+		{"right button in the top band", 2, 2},
 	}
 	for _, ev := range events {
 		t.Logf("%s", ev.name)
@@ -569,7 +576,9 @@ func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 	}
 	for name, closeWindow := range closeIt {
 		t.Run(name, func(t *testing.T) {
-			r := openReader(t, "reader-long.fb2", readerOptions{})
+			// no click bands: the title row would page up (issue #225),
+			// which is not what this test is about
+			r := openReader(t, "reader-long.fb2", readerOptions{Conf: "readerClickArea = 0\n"})
 			r.Press("Down", "Down")
 			r.WaitAt(2)
 
@@ -644,7 +653,9 @@ func TestReaderWindowCannotBeShrunkResizedOrMoved(t *testing.T) {
 		{"drag the bottom right corner", func(r *readerView) { drag(r, 80, 24, 70, 18) }, 0},
 	}
 
-	r := openReader(t, "reader-long.fb2", readerOptions{})
+	// no click bands: a click or drag on the title row or the bottom
+	// border would page (issue #225), which is not what this test is about
+	r := openReader(t, "reader-long.fb2", readerOptions{Conf: "readerClickArea = 0\n"})
 	line := 5
 	for i := 0; i < line; i++ {
 		r.Press("Down")

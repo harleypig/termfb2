@@ -55,6 +55,8 @@ func (s *Session) Config() *cf.Config {
 //     kind.
 //   - textColor, backColor and readerMouse: the display keeps them, and
 //     takes them from the result.
+//   - readerClickArea: the display reads it from the session at every
+//     click, so the next click has the new bands.
 //   - readerStyles: the rows carry the marks of the book whatever it says,
 //     and TextStyles reads the setting whenever it is asked, so the next
 //     drawing shows the new looks; nothing is formatted again and the rows

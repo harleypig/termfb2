@@ -73,9 +73,9 @@ func TestReaderMouseModeFollowsTheView(t *testing.T) {
 // the arrow keys alternate scroll sends for it.
 func TestReaderMouseSelectsClickTurnsNoPage(t *testing.T) {
 	s := selectingAt(t, selectConf)
-	s.click(0, 40, 20)
+	s.click(0, 40, 23)
 	s.wantAt(50)
-	s.click(0, 40, 3)
+	s.click(0, 40, 2)
 	s.wantAt(50)
 
 	s.click(65, 40, 12)
@@ -93,9 +93,9 @@ func TestReaderMouseSelectsClickTurnsNoPage(t *testing.T) {
 // page, the wheel scrolls by app.WheelLines.
 func TestReaderMousePagesAsBefore(t *testing.T) {
 	s := selectingAt(t, "readerMouse = page\n")
-	s.click(0, 40, 20)
+	s.click(0, 40, 23)
 	s.wantAt(71)
-	s.click(0, 40, 3)
+	s.click(0, 40, 2)
 	s.wantAt(50)
 	s.click(65, 40, 12)
 	s.wantAt(50 + app.WheelLines)
@@ -179,7 +179,7 @@ func TestReaderMouseSelectsHelp(t *testing.T) {
 			t.Errorf("the help does not say %q:\n%s", line.What, text)
 		}
 	}
-	for _, gone := range []string{"Shift+drag", "Click", "upper/lower half"} {
+	for _, gone := range []string{"Shift+drag", "Click", "top/bottom rows"} {
 		if strings.Contains(text, gone) {
 			t.Errorf("the help tells of %q:\n%s", gone, text)
 		}

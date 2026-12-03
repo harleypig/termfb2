@@ -413,18 +413,18 @@ func TestBoxCopy(t *testing.T) {
 	}
 }
 
-// A click on the frame of a box, a side in the lower half of the text,
-// turns the page as a click on the text does.
+// A click on the frame of a box, a side in the bottom band of the
+// terminal, turns the page as a click on the text does.
 //
 // Goes red if the frame catches the click.
 func TestBoxClickOnTheFrame(t *testing.T) {
 	s := openBoxBook(t, bookOptions{}, boxNote(boxParagraphs("Note paragraph", 50)...))
 	c := s.drawn()
-	if c.at(1, 20).text != boxSide {
-		t.Fatalf("column 1 of row 20 is %q, want a side", c.at(1, 20).text)
+	if c.at(1, 22).text != boxSide {
+		t.Fatalf("column 1 of row 22 is %q, want a side", c.at(1, 22).text)
 	}
 	// the mouse counts from 1
-	s.click(0, 2, 21)
+	s.click(0, 2, 23)
 	if s.display.book.top != s.display.page() {
 		t.Errorf("after a click on the side the top line is %d, want %d", s.display.book.top, s.display.page())
 	}
