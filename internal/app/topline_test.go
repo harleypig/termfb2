@@ -84,11 +84,13 @@ func TestReaderTopLineDefaultIsTheOldLine(t *testing.T) {
 		{180, 200, 20}, {198, 200, 0}, {199, 200, 0}, {199, 200, 20},
 		{0, 1, 0}, {0, 10, 20}, {0, 0, 20}, {5, 0, 0}, {-1, 0, 0},
 	}
+	// the reader is in a chapter, which the old line never showed: so the
+	// test goes red if chapter is added to the default
 	for _, s := range defaultSettings(t) {
 		for _, info := range infos {
 			for _, c := range cases {
 				want := s.want(c.top, c.total, c.rows, info)
-				if got := ReaderTopLine(s.setting, c.top, c.total, c.rows, info); got != want {
+				if got := readerTopLine(s.setting, c.top, c.total, c.rows, info, "Chapter Three"); got != want {
 					t.Errorf("%s, %+v at %d of %d, %d rows: %q, want %q", s.name, info, c.top, c.total, c.rows, got, want)
 				}
 			}
