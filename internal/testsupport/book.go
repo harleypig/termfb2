@@ -625,6 +625,78 @@ func XHTML(title, body string) string {
 `
 }
 
+// The parts below build an EPUB the way a test about the EPUB reader writes
+// it by hand: documents whose bodies the test gives as HTML, in an archive
+// whose files the test may reorder, rename, drop or damage. Book builds a
+// book from what it says; these build one from the bytes a test is about.
+
+// Text returns a compressed file of the archive with content as its bytes.
+func Text(name, content string) File {
+	return File{Name: name, Content: []byte(content)}
+}
+
+// PackageOf returns an EPUB 2 package file of the given metadata whose
+// manifest holds the documents docs, XHTML files named relative to the
+// package file, and whose spine reads them in that order. Their ids are
+// doc0, doc1 and on.
+func PackageOf(metadata string, docs ...string) string {
+	var manifest, spine strings.Builder
+	for i, doc := range docs {
+		fmt.Fprintf(&manifest, `    <item id="doc%d" href="%s" media-type="application/xhtml+xml"/>`+"\n", i, doc)
+		fmt.Fprintf(&spine, `    <itemref idref="doc%d"/>`+"\n", i)
+	}
+	return PackageFile(metadata+"\n", manifest.String(), "", spine.String())
+}
+
+// OEBPSFiles returns the files of an EPUB of the usual layout, in the order
+// of its archive: mimetype first and stored, META-INF/container.xml naming
+// OEBPS/content.opf, the package file opf as OEBPS/content.opf, then files,
+// each moved into OEBPS.
+func OEBPSFiles(opf string, files ...File) []File {
+	all := []File{
+		{Name: "mimetype", Content: []byte("application/epub+zip"), Stored: true},
+		Text("META-INF/container.xml", Container("OEBPS/content.opf")),
+		Text("OEBPS/content.opf", opf),
+	}
+	for _, f := range files {
+		f.Name = "OEBPS/" + f.Name
+		all = append(all, f)
+	}
+	return all
+}
+
+// OEBPS returns an EPUB of the usual layout: OEBPSFiles in a zip archive.
+func OEBPS(tb testing.TB, opf string, files ...File) []byte {
+	tb.Helper()
+	return ZipFiles(tb, OEBPSFiles(opf, files...))
+}
+
+// Bodies returns an EPUB of the given metadata whose documents have the
+// given bodies: BodiesFiles in a zip archive.
+func Bodies(tb testing.TB, metadata string, bodies ...string) []byte {
+	tb.Helper()
+	return ZipFiles(tb, BodiesFiles(metadata, bodies...))
+}
+
+// BodiesFiles returns the files of an EPUB of the usual layout (OEBPSFiles)
+// with the given metadata, whose documents ch1.xhtml, ch2.xhtml and on have
+// the given bodies, in reading order.
+func BodiesFiles(metadata string, bodies ...string) []File {
+	names := make([]string, len(bodies))
+	docs := make([]File, len(bodies))
+	for i, body := range bodies {
+		names[i] = fmt.Sprintf("ch%d.xhtml", i+1)
+		docs[i] = Text(names[i], XHTML("", body))
+	}
+	return OEBPSFiles(PackageOf(metadata, names...), docs...)
+}
+
+// Stylesheet returns the XHTML document doc with a link to the stylesheet
+// href at the end of its head.
+func Stylesheet(doc, href string) string {
+	return strings.Replace(doc, "</head>", `<link rel="stylesheet" href="`+href+`"/></head>`, 1)
+}
+
 // epubSection writes s at the given depth; with an id, each section inside
 // it is a div with the id sectionID(id, k), for a table of contents to
 // point at.
