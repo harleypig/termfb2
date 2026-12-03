@@ -35,6 +35,9 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Searching ignores letter case fully (`strasse` finds `Straße`), finds a phrase the screen breaks over two rows, shows the matches on the screen in reverse video until Escape, and says in the bottom line when it went round the end of the book or found nothing; a soft hyphen or zero-width space in a pasted word does not stop a match
 - [+] Setting `readerSearch = text | regexp` (or `-o readerSearch=…`): `regexp` searches with a regular expression (Go's RE2, letter case ignored a character at a time); `text`, the default, searches for the text as typed. A pattern that is not a regular expression is reported in the bottom line and nothing moves
 - [*] `?` no longer opens the help in the reader, as it searches backward now; F1 and h still open it
+- [*] A book whose file was made again with more text (a web serial with a new chapter) opens where it was left, not in the new chapter; also when a paragraph was added or removed before that place (#173)
+- [*] The library no longer shows 100% for a book whose file has changed since it was read to its end; it shows how far its place is, and does not sort it as finished, until it is opened again (#173)
+- [*] A place saved by v0.8.0 or earlier in a book whose file has changed opens at the same line, not by proportion, and the bottom line says the place is a guess (#173)
 
 ## 0.8.0 (2026-12-02)
 

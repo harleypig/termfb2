@@ -41,6 +41,8 @@ type fileState struct {
 	// path is the FilePath of the record.
 	path string
 	gone bool
+	// info is what the system told of the file; nil if it told nothing.
+	info fs.FileInfo
 }
 
 // checkFiles begins to look at the files of the records of the library, on
@@ -64,8 +66,11 @@ func (s *Session) checkFiles() {
 	go func() {
 		defer close(found)
 		for i, path := range paths {
-			_, err := stat(opened[i])
-			found <- fileState{path: path, gone: fileGone(err, invalid)}
+			info, err := stat(opened[i])
+			if err != nil {
+				info = nil
+			}
+			found <- fileState{path: path, gone: fileGone(err, invalid), info: info}
 		}
 	}()
 
@@ -111,6 +116,11 @@ func (s *Session) takeFileChecks() {
 			return
 		}
 		s.setGone(state.path, state.gone)
+		// a book whose file has changed since its place was saved is not
+		// read to its end (issue #173)
+		if state.info != nil {
+			s.library.NoteBookFile(state.path, state.info.Size(), state.info.ModTime())
+		}
 	}
 }
 

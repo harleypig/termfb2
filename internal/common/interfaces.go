@@ -1,5 +1,10 @@
 package common
 
+import (
+	"io/fs"
+	"time"
+)
+
 type BookRecord struct {
 	// internal
 	FilePath  string
@@ -20,6 +25,12 @@ type BookRecord struct {
 	// when it is not set, so that the records of books that are not at their
 	// end keep the fields records had before.
 	AtEnd bool `json:",omitempty"`
+	// FileChanged tells that the file of the book is not the one the place
+	// was saved in (see Place): it was made again since, perhaps with more
+	// text. It is known only while the program runs and is never saved; the
+	// record is not read to its end then (Percent), until the book is opened
+	// and its place saved again.
+	FileChanged bool `json:"-"`
 	// from FB2
 	FirstName string
 	LastName  string
@@ -41,9 +52,37 @@ type BookRecord struct {
 // characters (runes) from 0. LineLast and LineTotal of a record, and the
 // line and the number of lines of the last file, say where a book was read
 // only at the width it was read at.
+//
+// Mark is a fingerprint of the text the place is in and of its neighbours,
+// which keeps the place on that text when the file of the book is made
+// again with more or other text; empty in a place saved before marks were
+// kept, and while the place is not saved. It is not written when it is
+// empty.
+//
+// FileSize and FileTime are the size of the file of the book in bytes and
+// the time it was last changed (RFC 3339 with nanoseconds, in UTC; see
+// FileStamp) when the place was saved, so that a file that has been made
+// again since is known. Both are empty in a place saved before they were
+// kept, and while the place is not saved. They are not written when they
+// are empty.
 type Place struct {
 	Paragraph int
 	Offset    int
+	Mark      string `json:",omitempty"`
+	FileSize  int64  `json:",omitempty"`
+	FileTime  string `json:",omitempty"`
+}
+
+// FileStamp returns the size and the time of a file as a place keeps them
+// (Place.FileSize, Place.FileTime).
+func FileStamp(info fs.FileInfo) (size int64, modTime string) {
+	return info.Size(), info.ModTime().UTC().Format(time.RFC3339Nano)
+}
+
+// Stamped tells whether the place has the size and the time of the file of
+// its book.
+func (p Place) Stamped() bool {
+	return p.FileTime != ""
 }
 
 // SequenceText returns the series of the book as the library shows it: the
@@ -61,7 +100,14 @@ func (b BookRecord) SequenceText() string {
 // record saved at the end of its book (AtEnd), else PercentRead of its line
 // and number of lines. The "Done" column of the library and its order use
 // it.
+//
+// A book whose file has changed since (FileChanged) is not read to its end,
+// whatever was saved: "read to the end" was of the file as it was. It is
+// PercentRead, and 99 at the most.
 func (b BookRecord) Percent() int {
+	if b.FileChanged {
+		return min(PercentRead(b.LineLast, b.LineTotal), 99)
+	}
 	if b.AtEnd && b.LineTotal > 0 {
 		return 100
 	}
@@ -78,6 +124,7 @@ type BookDb interface {
 	Books() []BookRecord
 	DeleteBookByIndex(index int) error
 	SaveBookPlace(bookPath string, position, length int, place Place, lastShown, completed bool, bookInfo *BookRecord) error
+	NoteBookFile(filePath string, size int64, modTime time.Time) bool
 	SetSortMode(field string, asc bool)
 	SortMode() (field string, asc bool)
 	BookByFilePath(filePath string) (BookRecord, bool)

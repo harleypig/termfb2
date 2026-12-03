@@ -32,7 +32,7 @@ func (s *Session) recordBook() error {
 	key, keyErr := s.libraryRecordKey(s.file)
 
 	lastShown := common.LastLineShown(s.position, s.length, s.shownRows())
-	return JoinErrors(keyErr, s.library.SaveBookPlace(key, s.position, s.length, s.currentPlace(), lastShown, s.completed(), &brec))
+	return JoinErrors(keyErr, s.library.SaveBookPlace(key, s.position, s.length, s.savedPlace(), lastShown, s.completed(), &brec))
 }
 
 // completed tells whether the book is completed for the save: the reader

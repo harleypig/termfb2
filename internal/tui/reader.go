@@ -36,6 +36,10 @@ type reader struct {
 	// notice is what is shown below the last line of a book that was read
 	// in part; empty for a book that was read to its end.
 	notice string
+	// placeNotice is what the bottom line of the frame says until the next
+	// key: that the book opened at a place that is a guess
+	// (app.BookView.PlaceNotice); empty once it has been read.
+	placeNotice string
 	// pages is the number of pages side by side, and pageWidth the width
 	// of each (app.PageLayout, issue #121): the text runs down the left page
 	// and on at the top of the right one.
@@ -46,7 +50,7 @@ type reader struct {
 func readerOf(view app.BookView) reader {
 	return reader{
 		lines: view.Lines, top: view.Position, title: view.Title, notice: view.Notice,
-		pages: max(view.Pages, 1), pageWidth: view.PageWidth,
+		placeNotice: view.PlaceNotice, pages: max(view.Pages, 1), pageWidth: view.PageWidth,
 	}
 }
 

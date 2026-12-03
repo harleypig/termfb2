@@ -592,6 +592,8 @@ func TestStartupWithOldStyleNames(t *testing.T) {
 		wantRecord.FilePath, wantRecord.LineLast = b.FilePath, w.line
 		// both books are the sample book, read at the same width
 		wantRecord.Place = placeOf(third, w.line)
+		// each with the size and the time of its own file
+		wantRecord.Place.FileSize, wantRecord.Place.FileTime = stampOf(t, BookOpenPath(&third.conf, b.FilePath))
 		if !reflect.DeepEqual(b, wantRecord) {
 			t.Errorf("library record\n got  %+v\n want %+v", b, wantRecord)
 		}

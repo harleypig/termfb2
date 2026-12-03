@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
@@ -240,6 +241,54 @@ func TestAddBooksRecordIsTheOneOpeningMakes(t *testing.T) {
 				t.Errorf("record %+v, want it at the first of its lines, not completed", got[0])
 			}
 		})
+	}
+}
+
+// The record of a book that is added keeps the size and the time of its
+// file, as opening it does (issue #173), so that a file made again later is
+// known as changed, even one whose time is older than the record, as a copy
+// that keeps its time has. The file as it was added is not changed.
+//
+// Goes red if the added record has no file stamp: the record file is newer
+// than the copied book then, and the change is missed.
+func TestAddedBookKnowsItsFileChanged(t *testing.T) {
+	_, home := systemDirs(t)
+	book := filepath.Join(home, "books", "a.fb2")
+	copySampleBook(t, book)
+	conf := addConf(t, filepath.Join(t.TempDir(), "added"))
+	if counts, told, err := addAll(t, conf, book); err != nil || counts.Added != 1 {
+		t.Fatalf("AddBooks: %+v, %q, %v", counts, told, err)
+	}
+
+	noted := func() bool {
+		t.Helper()
+		library, err := db.InitDb(conf.Dir())
+		if err != nil {
+			t.Fatalf("InitDb: %v", err)
+		}
+		books := library.Books()
+		if len(books) != 1 {
+			t.Fatalf("%d records, want 1", len(books))
+		}
+		stat, err := os.Stat(book)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return library.NoteBookFile(books[0].FilePath, stat.Size(), stat.ModTime())
+	}
+
+	if noted() {
+		t.Error("the file as it was added is taken as changed")
+	}
+
+	grown := append(readSampleBook(t), '\n')
+	testsupport.WriteFile(t, book, grown)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(book, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if !noted() {
+		t.Error("a file made again with an older time is not taken as changed")
 	}
 }
 

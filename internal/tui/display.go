@@ -176,6 +176,10 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		d.copied = false
 		d.search.notice = ""
 	}
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
+		d.book.placeNotice = ""
+	}
 
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -232,7 +236,10 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // many rows as it has room for now.
 func (d display) resized(width, height int) display {
 	d.width, d.height = width, height
+	// the session tells a place that is a guess once; it stays until a key
+	placeNotice := d.book.placeNotice
 	d.book = readerOf(d.session.ReaderResized(textWidth(width), drawnRowsOf(width, height)))
+	d.book.placeNotice = placeNotice
 	if d.libraryOpen {
 		d.library = d.library.fitted(d.libraryPage())
 	}
