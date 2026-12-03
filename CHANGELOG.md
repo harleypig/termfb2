@@ -42,6 +42,8 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] The chapter you are in can be shown in the line at the top of the reader: the name chapter in readerTopLine. It is empty for a book without a table, and not in the default line.
 - [*] The reader's help shows `n` and `N` on one line, so that all of it fits a terminal of 24 rows
 - [*] The bottom line's word that the place a book opened at is a guess is no longer lost to a key, paste or click while the terminal is too small to show it: it is there when the terminal is made large enough, until the first key after that
+- [+] Settings screen: s in the reader lists the plain settings with their values and where each comes from, shows a change at once in the reader behind it, and on leaving asks whether to save the changes to the settings file, keep them for this run only, or drop them
+- [*] Saving from the settings screen changes only the lines of the options you changed; everything else in the file is kept byte for byte, and a file that cannot be written is said with its path, the changes kept for the run
 
 ## 0.8.0 (2026-12-02)
 
