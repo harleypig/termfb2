@@ -130,6 +130,37 @@ func TestRunWriteConfigFails(t *testing.T) {
 	})
 }
 
+// Goes red if, for a termreader.conf that is a symbolic link leading
+// nowhere, -paths and -write-config do not both call it "a link to TARGET,
+// which does not exist" (#160: one said "does not exist", the other "is
+// there already"), if -write-config does not end with 1, or if it makes the
+// file the link points at.
+func TestRunPathsAndWriteConfigLinkNowhere(t *testing.T) {
+	confDir := t.TempDir()
+	path := filepath.Join(confDir, "termreader.conf")
+	target := filepath.Join(confDir, "gone", "termreader.conf")
+	if err := os.Symlink(target, path); err != nil {
+		t.Skipf("no symbolic link here: %v", err)
+	}
+	words := "a link to " + target + ", which does not exist"
+
+	code, stdout, stderr, _ := runToBuffers(t, "-config-dir", confDir, "-paths")
+	if want := "settings file:    " + path + " (" + words + ")\n"; code != 0 || !strings.HasPrefix(stdout, want) || stderr != "" {
+		t.Errorf("-paths: exit code %d, standard output %q, standard error %q; want 0, %q first, nothing",
+			code, stdout, stderr, want)
+	}
+
+	code, stdout, stderr, _ = runToBuffers(t, "-config-dir", confDir, "-write-config")
+	want := "termreader: the settings file " + path + " is " + words + "; it is left as it is\n"
+	if code != exitError || stdout != "" || stderr != want {
+		t.Errorf("-write-config: exit code %d, standard output %q, standard error %q; want %d, nothing, %q",
+			code, stdout, stderr, exitError, want)
+	}
+	if _, err := os.Lstat(target); err == nil {
+		t.Error("-write-config made the file the link points at")
+	}
+}
+
 // pathsText is what -paths prints for a run whose settings are in settings
 // and whose other files are in data; each state is "exists" or "does not
 // exist".

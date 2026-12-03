@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -238,7 +239,7 @@ func TestRunWithoutTerminal(t *testing.T) {
 	if got, want := err.Error(), "cannot start the terminal UI: no terminal to draw on (cannot open /dev/tty)"; got != want {
 		t.Errorf("message = %q, want %q", got, want)
 	}
-	if got := session.LastFileInfo(); got != before || session.BookLine(0) != "" {
+	if got := session.LastFileInfo(); !reflect.DeepEqual(got, before) || session.BookLine(0) != "" {
 		t.Errorf("the session was changed: it would save %+v, want %+v; its first line is %q, want no lines",
 			got, before, session.BookLine(0))
 	}

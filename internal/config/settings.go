@@ -276,10 +276,9 @@ func checkValue(change Change) (settingRow, string, error) {
 func (conf *Config) Settings() []Setting {
 	inFile := map[string]bool{}
 	if data, err := os.ReadFile(conf.SettingsFile()); err == nil {
-		if text, err := parseSettingsText(data); err == nil {
-			for _, row := range settingRows {
-				inFile[row.name] = text.obeyed(row) >= 0
-			}
+		text := parseSettingsText(data)
+		for _, row := range settingRows {
+			inFile[row.name] = text.obeyed(row) >= 0
 		}
 	}
 

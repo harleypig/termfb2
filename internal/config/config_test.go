@@ -2,9 +2,12 @@ package config
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -767,15 +770,97 @@ func TestInitConfigProblemsWhenFileCannotBeRead(t *testing.T) {
 			t.Errorf("an unreadable file: problems %v, want one that starts with %q", got, want)
 		}
 	}
+}
 
-	// a line longer than the reader takes
-	dir = t.TempDir()
-	writeConfig(t, dir, "justify = 1\n"+strings.Repeat("x", 70000)+"\n")
-	file = filepath.Join(dir, common.CONFIGFILE)
-	got = mustInitConfigIn(t, dir).Problems()
-	want := file + ":2: cannot read the settings: "
-	if len(got) != 1 || !strings.HasPrefix(got[0].String(), want) {
-		t.Errorf("a long line: problems %v, want one that starts with %q", got, want)
+// padTo returns line with spaces after it up to n bytes.
+func padTo(line string, n int) string {
+	return line + strings.Repeat(" ", n-len(line))
+}
+
+// Goes red if a line of more than maxSettingsLine bytes stops the reading
+// (#160: the options after it were not read), is not reported with its
+// number, or is read; if a comment that long is reported; or if a line of
+// exactly maxSettingsLine bytes, "\r" included, is not read.
+func TestInitConfigLongLine(t *testing.T) {
+	long := strings.Repeat("x", 70000)
+	tests := []struct {
+		name, content string
+		problems      []string // "line: text"
+		check         func(*Config) bool
+	}{
+		{"the options after it are read", "justify = 1\n" + long + "\nuseDb = 0\nbogus = 1\n",
+			[]string{"2: the line is longer than 64 KiB and is not read", `4: unknown option "bogus"`},
+			func(c *Config) bool { return c.Justify && !c.UseDb }},
+		{"an option that long is not read", padTo("useDb = 0", maxSettingsLine+1) + "\n",
+			[]string{"1: the line is longer than 64 KiB and is not read"},
+			func(c *Config) bool { return c.UseDb }},
+		{"a long last line without a line end", "useDb = 0\n" + long,
+			[]string{"2: the line is longer than 64 KiB and is not read"},
+			func(c *Config) bool { return !c.UseDb }},
+		{"a comment that long is a comment", "#" + long + "\n" + "/" + long + "\nuseDb = 0\n",
+			nil, func(c *Config) bool { return !c.UseDb }},
+		{"exactly the bound is read", padTo("useDb = 0", maxSettingsLine) + "\n" +
+			padTo("justify = 1", maxSettingsLine-1) + "\r\n",
+			nil, func(c *Config) bool { return !c.UseDb && c.Justify }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, tt.content)
+			conf := mustInitConfigIn(t, dir)
+
+			var got []string
+			for _, p := range conf.Problems() {
+				text, _, _ := strings.Cut(p.Text, ";")
+				got = append(got, fmt.Sprintf("%d: %s", p.Line, text))
+			}
+			if !slices.Equal(got, tt.problems) {
+				t.Errorf("problems %q, want %q", got, tt.problems)
+			}
+			if !tt.check(conf) {
+				t.Errorf("the options were not read as they should be: useDb %v, justify %v", conf.UseDb, conf.Justify)
+			}
+		})
+	}
+}
+
+// endlessLine is a reader of n bytes of x without a line end, which it
+// does not hold.
+type endlessLine struct{ n int }
+
+func (r *endlessLine) Read(p []byte) (int, error) {
+	if r.n == 0 {
+		return 0, io.EOF
+	}
+	k := min(len(p), r.n)
+	for i := range p[:k] {
+		p[i] = 'x'
+	}
+	r.n -= k
+	return k, nil
+}
+
+// Goes red if reading a line of 64 MiB takes more than 4 MiB of memory:
+// the reader holds only the first maxSettingsLine bytes of a line.
+func TestEachSettingsLineBoundsMemory(t *testing.T) {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	var lines int
+	var longs []bool
+	n, err := eachSettingsLine(&endlessLine{n: 64 << 20}, func(_ int, text string, long bool) {
+		lines++
+		longs = append(longs, long && len(text) <= maxSettingsLine+1)
+	})
+
+	runtime.ReadMemStats(&after)
+	if n != 1 || err != nil || lines != 1 || !longs[0] {
+		t.Fatalf("eachSettingsLine = %d, %v, lines %d, long %v; want 1 long line", n, err, lines, longs)
+	}
+	if used := after.TotalAlloc - before.TotalAlloc; used > 4<<20 {
+		t.Errorf("reading a line of 64 MiB took %d bytes", used)
 	}
 }
 
