@@ -120,6 +120,10 @@ type converter struct {
 
 	// How many open elements skip their content, emphasise it and so on.
 	skip, em, title, epi, epiAuth, pre int
+	// skippedBy is the name of the element that skips its content, while
+	// skip is not 0: only the outermost one counts, as what is inside it
+	// is skipped already.
+	skippedBy string
 
 	// The line being collected: its text, what it is, which is known when
 	// its first character is, and its emphasised parts.
@@ -453,7 +457,7 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	if c.skip > 0 {
 		// a picture in an <svg>, as a cover page often is, though the
 		// rest of the drawing is skipped
-		if name == "image" && c.skippedBy() == "svg" {
+		if name == "image" && c.skippedBy == "svg" {
 			c.picture(attrs)
 		}
 		// The elements inside skipped content are counted, to find the end
@@ -501,6 +505,7 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	case skipTags[name] || isHidden(name, attrs):
 		flags = fSkip
 		c.skip++
+		c.skippedBy = name
 		c.push(name, flags)
 		return
 	case markTags[name] != 0:
@@ -568,17 +573,6 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	}
 
 	c.push(name, flags)
-}
-
-// skippedBy returns the name of the outermost open element that skips its
-// content; empty if none does.
-func (c *converter) skippedBy() string {
-	for _, e := range c.stack {
-		if e.flags&fSkip != 0 {
-			return e.name
-		}
-	}
-	return ""
 }
 
 // picture notes a picture where the text is now: in the line after its

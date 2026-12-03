@@ -390,6 +390,10 @@ func (b *lineBuilder) picture(p Picture) {
 // without text (an EmptyLine of non-breaking spaces) they stand before it.
 func (b *lineBuilder) picturesOf(l Line) []Picture {
 	out := b.pending
+	if len(b.pictures) == 0 {
+		b.pending = nil
+		return out
+	}
 	n := utf8.RuneCountInString(l.Text)
 	for _, p := range b.pictures {
 		if n == 0 {
