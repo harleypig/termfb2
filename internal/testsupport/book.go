@@ -711,3 +711,33 @@ func CutAfter(tb testing.TB, data []byte, marker string) []byte {
 	}
 	return data[:i+len(marker)]
 }
+
+// ---------------------------------------------------------------------------
+// Size
+
+// LargeBook is SampleBook with 1,000 sections of 100 paragraphs, about
+// 8 MiB of text, emphasis, a link to the notes and a picture now and then,
+// and one note: the cost of what a line carries is measured on it (#195).
+func LargeBook(tb testing.TB) Book {
+	tb.Helper()
+	b := SampleBook(tb, Latin)
+	b.Sections = nil
+	for s := range 1000 {
+		sec := Section{Title: fmt.Sprintf("Chapter %d", s+1)}
+		for p := range 100 {
+			text := Paragraph(tb, Latin, p)
+			switch p % 10 {
+			case 1:
+				text = Em("Some") + " " + text
+			case 2:
+				text += " " + Ref("[1]")
+			case 3:
+				text += " " + Picture + " after."
+			}
+			sec.Paragraphs = append(sec.Paragraphs, text)
+		}
+		b.Sections = append(b.Sections, sec)
+	}
+	b.Notes = []Section{{Title: "1", Paragraphs: []string{"The note."}}}
+	return b
+}
