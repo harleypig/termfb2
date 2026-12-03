@@ -17,6 +17,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: while the line of a search is open, a click on the text and the mouse wheel no longer move the book
 - [*] Reader: a notice in the bottom line (of a search, of the copy key, of a guessed place) stays up through Ctrl+L, which draws the same screen again, and through Shift or Ctrl pressed alone, which some terminals report as keys
 - [+] Reader: the empty line that `?` opens for a backward search says that the help is F1, for whoever presses `?` for the help as in earlier versions
+- [*] Reader: a search finds an accented letter however it is written, as one character or as a letter and a combining mark, whichever way it is typed; before, each form found only itself. With `readerSearch = regexp` the pattern is still used as written
 
 ## 0.9.0 (2026-12-02)
 

@@ -40,8 +40,61 @@ func TestRuneFolder(t *testing.T) {
 	if got := f.text(text); got != "ass я" {
 		t.Errorf("folded %q = %q, want %q", text, got, "ass я")
 	}
-	if got, want := f.origins(text), []int{0, 1, 1, 2, 3, 3}; !slices.Equal(got, want) {
+	want := []origin{{0, 1}, {1, 2}, {1, 2}, {2, 3}, {3, 4}, {3, 4}}
+	if got := f.origins(text); !slices.Equal(got, want) {
 		t.Errorf("origins of %q = %v, want %v", text, got, want)
+	}
+}
+
+// A letter with its accent in one character and the same letter written as
+// a letter and a combining mark are found by each other, as plain text; the
+// match covers the letter with its mark, and a match after them begins at
+// the right character. A regular expression is matched as written (#160).
+//
+// Goes red if the text or what is typed is not normalised (é and e with a
+// combining acute do not find each other), or if the end of a match is
+// taken from the first character of a unit (the mark is left out of it).
+func TestSearchCombiningMarks(t *testing.T) {
+	// written as numbers: the two forms look the same here
+	composed, decomposed := "caf"+string(rune(0xe9)), "cafe"+string(rune(0x301))
+	s := searchSession(t, paragraphs(composed+" one", decomposed+" two", "q"+string(rune(0x301))+"x"), 40, false, false)
+	for _, tt := range []struct {
+		name, text string
+		line       int
+		want       [][2]int
+	}{
+		{"composed finds composed", composed, 0, [][2]int{{0, 4}}},
+		{"composed finds decomposed", composed, 1, [][2]int{{0, 5}}},
+		{"decomposed finds composed", decomposed, 0, [][2]int{{0, 4}}},
+		{"decomposed finds decomposed", decomposed, 1, [][2]int{{0, 5}}},
+		{"capital finds decomposed", "CAF" + string(rune(0xc9)), 1, [][2]int{{0, 5}}},
+		{"after the mark", "two", 1, [][2]int{{6, 9}}},
+		{"no composed form: the mark goes with the letter", "q", 2, [][2]int{{0, 2}}},
+	} {
+		m, err := s.newMatcher(tt.text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m.all(tt.line); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %+q in line %d: %v, want %v", tt.name, tt.text, tt.line, got, tt.want)
+		}
+	}
+
+	// the marks are on the characters: the decomposed word is marked
+	// with its mark
+	s.Search(composed, false, 0)
+	marks := s.SearchMarks(1, 1)
+	if len(marks) != 1 || slices.Index(marks[0], true) < 0 {
+		t.Fatalf("the marks of the decomposed word: %v", marks)
+	}
+	row, first := []rune(s.lines[1].Text), slices.Index(marks[0], true)
+	if got := string(row[first : first+strings.Count(fmt.Sprint(marks[0]), "true")]); got != decomposed {
+		t.Errorf("the marked characters of the row are %+q, want %+q", got, decomposed)
+	}
+
+	re := searchSession(t, paragraphs(composed, decomposed), 40, false, true)
+	if got := re.Search(composed, false, 0); got.Outcome != SearchWrapped || got.Line != 0 {
+		t.Errorf("composed as a regular expression: %+v, want only line 0, gone round", got)
 	}
 }
 

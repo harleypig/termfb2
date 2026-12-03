@@ -9,6 +9,7 @@ import (
 
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
 	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Search in the text of the open book (issue #175). What is searched is the
@@ -19,11 +20,14 @@ import (
 // a search does not reach across two lines.
 //
 // Plain text, the default, matches with letter case folded fully, as the
-// filter of the library does: ß matches SS. With readerSearch = regexp what
-// is typed is a regular expression of Go's regexp package, which runs in
-// time linear in the text and has no backreferences; its letter case is
-// ignored as that package does it, a character for a character, so there ß
-// does not match SS. A match must have at least one character: one of no
+// filter of the library does: ß matches SS; and a letter with its accent in
+// one character matches the same letter written with a combining mark. With
+// readerSearch = regexp what is typed is a regular expression of Go's regexp
+// package, which runs in time linear in the text and has no backreferences;
+// its letter case is ignored as that package does it, a character for a
+// character, so there ß does not match SS, and the pattern and the book are
+// matched as they are written, as normalising a pattern would change what
+// some patterns mean (a class such as [é]). A match must have at least one character: one of no
 // characters, which a pattern such as x* finds everywhere, is none.
 
 // SearchOutcome is what a search found.
@@ -413,7 +417,7 @@ func (m *textMatcher) all(p int) [][2]int {
 			return found
 		}
 		first, last := at+k, at+k+len(m.needle)-1
-		found = append(found, [2]int{origin[first], origin[last] + 1})
+		found = append(found, [2]int{origin[first].from, origin[last].to})
 		// the next match begins after the character this one ends in, so
 		// that one character is one place: s in ß, which folds to ss, is
 		// one match
@@ -445,33 +449,62 @@ func (s *Session) foldedBook() []string {
 // so that every byte of the result comes from one character of the text:
 // ß is ss, as cases.Fold has it. Its zero value is ready to use. It keeps
 // the characters beyond ASCII it has folded, and is for one goroutine.
+//
+// The text is put in normalisation form C first (#160), so that a letter
+// written as one character with its accent and the same letter written as
+// a letter and a combining mark fold alike: é is é either way. A letter and
+// the marks that combine with it are one unit then, and a byte of the result
+// comes from the whole unit (origin).
 type runeFolder struct {
 	caser cases.Caser
 	done  map[rune]string
 }
 
-// text returns text with its letter case folded.
+// origin is where a byte of folded text comes from: the characters of the
+// text from from up to to, a letter with the marks that combine with it, or
+// one character.
+type origin struct{ from, to int }
+
+// text returns text in normalisation form C with its letter case folded.
 func (f *runeFolder) text(text string) string {
 	var out strings.Builder
 	out.Grow(len(text))
-	for _, r := range text {
-		out.WriteString(f.rune(r))
-	}
+	units(text, func(normal []byte, _, _ int) {
+		for _, r := range string(normal) {
+			out.WriteString(f.rune(r))
+		}
+	})
 	return out.String()
 }
 
-// origins returns for each byte of f.text(text) the character of text it
+// origins returns for each byte of f.text(text) the characters of text it
 // comes from, counted from 0.
-func (f *runeFolder) origins(text string) []int {
-	origin := make([]int, 0, len(text))
-	char := 0
-	for _, r := range text {
-		for range len(f.rune(r)) {
-			origin = append(origin, char)
+func (f *runeFolder) origins(text string) []origin {
+	origins := make([]origin, 0, len(text))
+	units(text, func(normal []byte, from, to int) {
+		for _, r := range string(normal) {
+			for range len(f.rune(r)) {
+				origins = append(origins, origin{from, to})
+			}
 		}
-		char++
+	})
+	return origins
+}
+
+// units calls each for the units of text in order, a letter with the marks
+// that combine with it or one character: with the unit in normalisation
+// form C, and the characters of text it is, from from up to to.
+func units(text string, each func(normal []byte, from, to int)) {
+	var it norm.Iter
+	it.InitString(norm.NFC, text)
+	char, at := 0, 0
+	for !it.Done() {
+		normal := it.Next()
+		next := it.Pos()
+		chars := utf8.RuneCountInString(text[at:next])
+		each(normal, char, char+chars)
+		char, at = char+chars, next
 	}
-	return origin
 }
 
 // rune returns a character with its letter case folded.
