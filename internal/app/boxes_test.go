@@ -126,35 +126,46 @@ func TestBoxesOff(t *testing.T) {
 	}
 }
 
-// For every kind of test book, the lines have the same text with boxes and
-// without, and with boxes off no row has a frame or an indent.
+// For every kind of test book, and the boxed book, the lines have the same
+// text with boxes and without, and with boxes off no row has a frame or an
+// indent.
 func TestBoxesOffEveryKind(t *testing.T) {
 	_, confDir := newTestSession(t)
+	paths := map[string]string{"boxed": boxedEPUB(t)}
 	for _, k := range testsupport.Kinds {
-		if k.Outcome == testsupport.Refused {
-			continue
+		if k.Outcome != testsupport.Refused {
+			paths[k.Name] = testsupport.TempFile(t, k.Name+"."+strings.ToLower(string(k.Format)), testsupport.BuildKind(t, k.Name).Data)
 		}
-		path := testsupport.TempFile(t, k.Name+"."+strings.ToLower(string(k.Format)), testsupport.BuildKind(t, k.Name).Data)
+	}
+	boxed := 0
+	for name, path := range paths {
 		book, err := ReadBook(path)
 		if err != nil {
 			continue
+		}
+		if len(fbutils.WithoutBoxes(book.parsed)) > 0 && &fbutils.WithoutBoxes(book.parsed)[0] != &book.parsed[0] {
+			boxed++
 		}
 		for _, width := range []int{20, 60} {
 			writeSettings(t, confDir, "readerBoxes = off\n")
 			s := sessionIn(t, confDir, false)
 			if err := s.setBook(book, width); err != nil {
-				t.Fatalf("%s: %v", k.Name, err)
+				t.Fatalf("%s: %v", name, err)
 			}
 			want, _ := fbutils.FormatRows(fbutils.WithoutBoxes(book.parsed), width, false)
 			if !slices.Equal(s.lines, want) {
-				t.Errorf("%s at %d: the rows with boxes off differ from the book without boxes", k.Name, width)
+				t.Errorf("%s at %d: the rows with boxes off differ from the book without boxes", name, width)
 			}
 			for i, l := range s.book.parsed {
 				if l.Text != book.parsed[i].Text || l.Box != 0 {
-					t.Errorf("%s: line %d is %v off, %v on", k.Name, i, l, book.parsed[i])
+					t.Errorf("%s: line %d is %v off, %v on", name, i, l, book.parsed[i])
 				}
 			}
 		}
+	}
+	// the check reads a book with boxes: the boxed one
+	if boxed == 0 {
+		t.Error("no book has a box")
 	}
 }
 
@@ -226,6 +237,9 @@ func TestBoxesPlaceAcrossTheSetting(t *testing.T) {
 func TestBoxesEndOfBook(t *testing.T) {
 	_, confDir := newTestSession(t)
 	s, view := boxSession(t, confDir, boxedEPUB(t), "", 60)
+	if last := s.lines[view.Lines-1]; last.Frame != fbutils.FrameBottom {
+		t.Fatalf("the last row of the book is %+v, want the bottom line of its last note", last)
+	}
 	rows := s.shownRows()
 	s.ReaderMoved(view.Lines-rows-1, view.Lines)
 	if s.completed() {

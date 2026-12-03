@@ -127,6 +127,65 @@ func TestBoxStylesheetNotRead(t *testing.T) {
 	}
 }
 
+// A <style> element in the document is not read: only linked stylesheets
+// are. A border given there alone makes no box, and the classes of a note
+// still make one, as with no stylesheet at all.
+func TestBoxStyleElementNotRead(t *testing.T) {
+	inHead := func(css, body string) []byte {
+		doc := strings.Replace(page(body), `</head>`, `<style type="text/css">`+css+`</style></head>`, 1)
+		return epubOf(t, packageOf(plainMetadata, "ch1.xhtml"), entry{"ch1.xhtml", doc})
+	}
+	if got := boxLines(t, inHead(`.n { border: 1px solid }`, twoParagraphs)); got != plainTwo {
+		t.Errorf("a border in a <style> element:\n%s\nwant:\n%s", got, plainTwo)
+	}
+	// a <style> in the body is passed over the same way
+	inBody := `<style>.n { border: 1px solid }</style>` + twoParagraphs
+	if got := boxLines(t, styledBook(t, "", inBody)); got != plainTwo {
+		t.Errorf("a border in a <style> element in the body:\n%s\nwant:\n%s", got, plainTwo)
+	}
+	// nor does one take a note's box away
+	note := `<div class="author-note"><p>One.</p><p>Two.</p></div><p>After.</p>`
+	if got := boxLines(t, inHead(`.author-note { border: none }`, note)); got != boxedTwo {
+		t.Errorf("a note whose border a <style> element takes away:\n%s\nwant:\n%s", got, boxedTwo)
+	}
+	// the same rule linked makes the box: the check above reads boxes
+	if got := boxLines(t, styledBook(t, `.n { border: 1px solid }`, twoParagraphs)); got != boxedTwo {
+		t.Errorf("the same rule linked:\n%s", got)
+	}
+}
+
+// A note inside a table cell. A block in a cell ends the line of the table
+// before it, as it does without boxes, so the note is a line of its own and
+// the box is that line alone; what follows it in the table is a line in no
+// box. The lines are those of the same table without the note's class.
+func TestBoxInATableCell(t *testing.T) {
+	tests := []struct {
+		name, body, want string
+	}{
+		{"the first cell", `<p>Before.</p><table><tr><td><div class="author-note"><p>A note.</p></div></td><td>B</td></tr></table><p>After.</p>`,
+			"section\nparagraph |Before.|\nparagraph |A note.| {box start end}\nparagraph |B|\nparagraph |After.|"},
+		{"text around it in the cell", `<table><tr><td>A <div class="author-note">note</div> C</td><td>B</td></tr></table>`,
+			"section\nparagraph |A|\nparagraph |note| {box start end}\nparagraph |C | B|"},
+		{"the last cell of a row", `<table><tr><td>A</td><td><div class="author-note">note</div></td></tr><tr><td>B</td></tr></table>`,
+			"section\nparagraph |A|\nparagraph |note| {box start end}\nparagraph |B|"},
+		{"a paragraph and an empty note", `<table><tr><td>A</td><td><p class="author-note">note</p><div class="author-note"></div></td></tr></table>`,
+			"section\nparagraph |A|\nparagraph |note| {box start end}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := styledBook(t, "", tt.body)
+			if got := boxLines(t, data); got != tt.want {
+				t.Errorf("lines:\n%s\nwant:\n%s", got, tt.want)
+			}
+			_, on := mustParse(t, data)
+			_, plain := mustParse(t, styledBook(t, "", strings.ReplaceAll(tt.body, "author-note", "x")))
+			if !reflect.DeepEqual(fb2text.WithoutBoxes(on), plain) {
+				t.Errorf("the lines differ from those without the note's class:\n%v\n%v", on, plain)
+			}
+		})
+	}
+}
+
 // webToEpubCSS is what the stylesheet of a book of WebToEpub holds that
 // matters here.
 const webToEpubCSS = `.webToEpub-author-note { border: 1px solid black; padding: 0.5em }
@@ -203,6 +262,9 @@ func TestBoxSameLines(t *testing.T) {
 		"not closed":  styledBook(t, "", `<p>One.</p><div class="author-note"><br/><p>Words.</p><br/><h1>T</h1>`),
 		"heading in":  styledBook(t, "", `<div class="author-note"><p>Words.</p><br/><h2>Note</h2><p>More.</p><br/></div><br/><p>x</p>`),
 		"empty notes": styledBook(t, "", `<p>One.</p><div class="author-note"><br/></div><p>Two.</p>`),
+		// an empty line that ends a note, with no other empty line after it
+		// to stand in for it if it were lost
+		"empty at the end": styledBook(t, "", `<div class="author-note"><p>Words.</p><br/></div><p>x</p>`),
 	}
 	for _, k := range testsupport.Kinds {
 		if k.Format == testsupport.EPUBFormat {
@@ -225,8 +287,8 @@ func TestBoxSameLines(t *testing.T) {
 			boxed++
 		}
 	}
-	// the check above reads boxes: four of the books have one
-	if boxed != 4 {
-		t.Errorf("%d books have a box, want 4", boxed)
+	// the check above reads boxes: five of the books have one
+	if boxed != 5 {
+		t.Errorf("%d books have a box, want 5", boxed)
 	}
 }
