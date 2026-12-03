@@ -189,6 +189,15 @@ func expectAfterUI(t *testing.T, s *ShellSession, beginning, end string) {
 	if problem := messageAfterUIProblem(s.output(), beginning, end); problem != "" {
 		t.Error(problem)
 	}
+	{ // SCRATCH (#160, reverted): what the terminal was sent, around the message
+		raw := s.output()
+		fw := beginning[:min(len(beginning), 30)]
+		t.Logf("SCRATCH raw %d bytes; message at %v; last frame char at %d", len(raw), allIndex(raw, fw), lastFrame(raw))
+		for _, i := range allIndex(raw, fw) {
+			t.Logf("SCRATCH around %d: %q", i, raw[max(0, i-600):min(len(raw), i+300)])
+		}
+		t.Logf("SCRATCH tail: %q", raw[max(0, len(raw)-1500):])
+	}
 
 	// On the screen the message is wrapped at the width of the terminal, so
 	// only its first words are looked for.
@@ -196,6 +205,49 @@ func expectAfterUI(t *testing.T, s *ShellSession, beginning, end string) {
 	s.WaitFor(shellPrompt)
 	if screen := strings.Join(s.Screen(), "\n"); !strings.Contains(screen, firstWords) {
 		t.Errorf("the message is not on the screen after the program ended:\n%s", screen)
+	}
+}
+
+// SCRATCH (#160, reverted)
+func allIndex(s, sub string) []int {
+	var out []int
+	for i := 0; ; {
+		j := strings.Index(s[i:], sub)
+		if j < 0 {
+			return out
+		}
+		out = append(out, i+j)
+		i += j + 1
+	}
+}
+
+// SCRATCH (#160, reverted)
+func lastFrame(raw string) int {
+	last := -1
+	for _, r := range "╔║╚═╗╝" {
+		last = max(last, strings.LastIndex(raw, string(r)))
+	}
+	return last
+}
+
+// SCRATCH (#160, reverted): the warning written during the UI only, and
+// during the UI and after it.
+func TestScratchWarningDuringTheUI(t *testing.T) {
+	for _, mode := range []string{"during", "both"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			confDir := filepath.Join(dir, "conf")
+			books := filepath.Join(confDir, "book.db", "books")
+			book := Book(t, dir, "english.fb2")
+			testsupport.WriteFile(t, filepath.Join(books, "damaged.json"), []byte("this is not a library record"))
+			s := StartProgram(t, ShellOptions{Options: Options{Dir: dir, ConfDir: confDir, Env: []string{"TERMREADER_BREAK=" + mode}}, StderrOnScreen: true}, binary, book)
+			s.WaitTitle(sampleTitle)
+			time.Sleep(time.Second)
+			t.Logf("SCRATCH screen during the UI:\n%s", strings.Join(s.Screen(), "\n"))
+			s.Quit()
+			expectAfterUI(t, s, "termreader: warning: skipped 1 damaged library record(s) in "+books+": ", "damaged.json")
+			t.Logf("SCRATCH screen after:\n%s", strings.Join(s.Screen(), "\n"))
+		})
 	}
 }
 
