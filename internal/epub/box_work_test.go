@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // What matching a stylesheet to the blocks of a book costs is bounded for
@@ -90,7 +92,7 @@ func TestBoxStylesheetBlockMemory(t *testing.T) {
 	const rule = `.a{border:1px solid}`
 	sheet := parseStyleSheet(strings.Repeat(rule, maxStyleSize/len(rule)))
 	links := strings.Repeat(`<link rel="stylesheet" href="style.css"/>`, 100)
-	doc := []byte(strings.Replace(page(`<p class="a">x</p>`), `<link rel="stylesheet" href="style.css"/>`, links, 1))
+	doc := []byte(strings.Replace(testsupport.XHTML("", `<p class="a">x</p>`), "</head>", links+"</head>", 1))
 
 	w := 0
 	f := &boxFinder{styles: func(string) *styleSheet { return sheet }, work: &w}

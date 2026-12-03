@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/harleypig/termreader/internal/fb2text"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The lines that are expected are written as ln reads them.
@@ -211,7 +213,7 @@ func TestConvertHTML(t *testing.T) {
 // The same document as a whole page: what is in the head and between the
 // elements of the page leaves nothing.
 func TestConvertPage(t *testing.T) {
-	got := convertHTML([]byte(page("<h1>Chapter</h1><p>Text.</p>")))
+	got := convertHTML([]byte(testsupport.XHTML("", "<h1>Chapter</h1><p>Text.</p>")))
 	checkLines(t, got, "{{title}}Chapter", "Text.")
 }
 
@@ -249,7 +251,7 @@ func TestConvertDeepAndLong(t *testing.T) {
 
 func FuzzConvertHTML(f *testing.F) {
 	for _, seed := range []string{
-		page(`<h1>T</h1><p>a <em>b</em> c</p>`),
+		testsupport.XHTML("", `<h1>T</h1><p>a <em>b</em> c</p>`),
 		`<ul><li>a<ol start="3"><li>b</ol></ul><table><tr><td>a<td>b</table>`,
 		`<pre> a\n b</pre><p class="epigraph">e<cite>c</cite></p><q>q</q>`,
 		`<svg><g/></svg><title/><p hidden>x</p></br></p><hr>&nbsp;<br><br>`,
