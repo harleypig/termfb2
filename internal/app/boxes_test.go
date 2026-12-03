@@ -334,7 +334,8 @@ func TestBoxesScreenText(t *testing.T) {
 	if got != want {
 		t.Errorf("copied:\n%q\nwant:\n%q", got, want)
 	}
-	if got := s.ScreenText(bottom, 2); strings.Contains(got, "zebra") || strings.HasPrefix(got, "\n") {
+	// the note's last row, with "quagga", is above the screen then
+	if got := s.ScreenText(bottom, 2); strings.Contains(got, "quagga") || strings.HasPrefix(got, "\n") {
 		t.Errorf("from the bottom line the copy is %q: the note's text or an empty line", got)
 	}
 }
