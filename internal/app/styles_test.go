@@ -243,3 +243,21 @@ func TestTextStylesRange(t *testing.T) {
 		t.Error("rows outside the book have stretches")
 	}
 }
+
+// A row of 80 characters with thousands of marks on it, as a book that
+// nests a mark in itself again and again gives: the looks of the row cost
+// what its marks are many. Goes red if the work grows as the square of
+// the marks, as when each mark is compared with every other.
+func TestRowStylesGrowth(t *testing.T) {
+	kinds := []fbutils.MarkKind{fbutils.Emphasised, fbutils.Strong, fbutils.Underlined, fbutils.Code}
+	growth := testsupport.Growth(t, 20_000, func(n int) func() {
+		marks := make([]fbutils.RowMark, n)
+		for i := range marks {
+			marks[i] = fbutils.RowMark{Start: i % 40, End: 80 - i%40, Kind: kinds[i%len(kinds)]}
+		}
+		return func() { rowStyles(marks, cf.Styles{}) }
+	})
+	if growth > testsupport.LinearBound {
+		t.Errorf("4 times the marks took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
+	}
+}

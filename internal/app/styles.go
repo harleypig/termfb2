@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 
 	cf "github.com/harleypig/termreader/internal/config"
@@ -85,26 +86,36 @@ func (s *Session) TextStyles(top, rows int) [][]Styled {
 // rowStyles returns the stretches of a row whose marks are marks, as
 // TextStyles gives them, with the looks of styles.
 func rowStyles(marks []fbutils.RowMark, styles cf.Styles) []Styled {
-	// the characters where the kinds of text change
-	var bounds []int
+	// where each mark that is shown begins and ends, in the order of the
+	// row: one pass over them then knows how many marks of each kind are
+	// open between two of these places
+	var edges []styleEdge
 	for _, m := range marks {
-		if _, ok := markStyles[m.Kind]; ok && m.Start < m.End {
-			bounds = append(bounds, m.Start, m.End)
+		if style, ok := markStyles[m.Kind]; ok && m.Start < m.End {
+			edges = append(edges, styleEdge{m.Start, style, 1}, styleEdge{m.End, style, -1})
 		}
 	}
-	if len(bounds) == 0 {
+	if len(edges) == 0 {
 		return nil
 	}
-	slices.Sort(bounds)
-	bounds = slices.Compact(bounds)
+	slices.SortFunc(edges, func(a, b styleEdge) int { return cmp.Compare(a.at, b.at) })
 
+	var open [32]int
 	var out []Styled
-	for b := 0; b+1 < len(bounds); b++ {
-		start, end := bounds[b], bounds[b+1]
+	for i := 0; i < len(edges); {
+		start := edges[i].at
+		for i < len(edges) && edges[i].at == start {
+			open[edges[i].kind] += edges[i].delta
+			i++
+		}
+		if i == len(edges) {
+			break
+		}
+		end := edges[i].at
 		var kinds styleSet
-		for _, m := range marks {
-			if style, ok := markStyles[m.Kind]; ok && m.Start <= start && end <= m.End {
-				kinds = kinds.with(style)
+		for kind, n := range open {
+			if n > 0 {
+				kinds = kinds.with(cf.StyleKind(kind))
 			}
 		}
 
@@ -119,6 +130,14 @@ func rowStyles(marks []fbutils.RowMark, styles cf.Styles) []Styled {
 		out = append(out, Styled{Start: start, End: end, Look: look})
 	}
 	return out
+}
+
+// styleEdge is where a mark of a kind of text begins (delta 1) or ends
+// (delta -1) in a row.
+type styleEdge struct {
+	at    int
+	kind  cf.StyleKind
+	delta int
 }
 
 // allStyles is every kind of text.
