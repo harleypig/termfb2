@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"unicode"
 
 	"golang.org/x/net/html"
 
@@ -152,6 +153,22 @@ func fragmentOf(ref string) string {
 		return plain
 	}
 	return fragment
+}
+
+// tableTitle returns the title of an entry of a table file as the text of
+// the book would show it: white space squeezed, and without the characters
+// the text leaves out (fb2text.Invisible), so that a title reads the same
+// as a heading of the same text.
+func tableTitle(s string) string {
+	return clean(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case fb2text.Invisible(r):
+			return -1
+		}
+		return r
+	}, s))
 }
 
 // addDocument notes a document of the text whose lines begin at line start
@@ -308,7 +325,7 @@ func parseNav(data []byte, resolve func(string) (*zip.File, string)) []tocLink {
 			nav := &navs[len(navs)-1]
 			switch {
 			case name == labelTag && label >= 0:
-				nav.links[label].title = clean(title.String())
+				nav.links[label].title = tableTitle(title.String())
 				label = -1
 			case name == "li" && len(items) > 0:
 				items = items[:len(items)-1]
@@ -388,7 +405,7 @@ func parseNCX(data []byte, resolve func(string) (*zip.File, string)) []tocLink {
 				}
 			case "text":
 				if inText {
-					links[points[len(points)-1]].title = clean(title.String())
+					links[points[len(points)-1]].title = tableTitle(title.String())
 					inText, titled = false, true
 				}
 			}

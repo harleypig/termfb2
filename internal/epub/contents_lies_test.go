@@ -91,6 +91,32 @@ func TestContentsEPUBThatLies(t *testing.T) {
 	}
 }
 
+// A title of a table file holding the characters the text of a book leaves
+// out (fb2text.Invisible) - a soft hyphen, a zero-width space, a byte
+// order mark, a C1 control - is shown without them, as a heading with the
+// same text is, in a navigation document and in an NCX file alike. A line
+// break or a tab inside it is a space.
+//
+// Red if a table title skips the filter the text has: the soft hyphen
+// would reach the list and the top line, where a terminal may show it, and
+// the C1 control would be drawn as a space in the middle of a word.
+func TestContentsEPUBTitleInvisibles(t *testing.T) {
+	odd := "Soft" + string(rune(0xad)) + "hy" + string(rune(0x200b)) + "phen" + string(rune(0xfeff)) +
+		"\tC1" + string(rune(0x9b)) + "x"
+	const want = "1 Softhyphen C1x -> Two"
+	for _, c := range []struct{ name, nav, ncx string }{
+		{"navigation document", navOf(`<nav epub:type="toc"><ol><li><a href="../ch2.xhtml">` + odd + `</a></li></ol></nav>`), ""},
+		{"NCX file", "", ncxOf(point(odd, "ch2.xhtml", ""))},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lines, toc := contentsOf(t, lyingBook(t, c.nav, c.ncx, false))
+			if got := tocText(t, lines, toc); got != want {
+				t.Errorf("table:\n%q\nwant:\n%q", got, want)
+			}
+		})
+	}
+}
+
 // Hundreds of entries at one depth and one at depth 12: every entry is
 // kept, and the deep one has its depth; the view, not the table, limits
 // the indent.
