@@ -42,7 +42,10 @@ func snapshot(t *testing.T, dir string) map[string]string {
 		if err != nil {
 			return err
 		}
-		info, err := d.Info()
+		// Not d.Info(): on Windows that is what the directory listing
+		// holds, and NTFS brings a directory's time there up to date
+		// late, so a directory looked changed when nothing was written.
+		info, err := os.Lstat(path)
 		if err != nil {
 			return err
 		}

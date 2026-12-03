@@ -67,12 +67,20 @@ func writeCutShort(t *testing.T, dir string) {
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
 		t.Fatal(err)
 	}
-	limit.Cur = cutShortLimit
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+	lowered := limit
+	lowered.Cur = cutShortLimit
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &lowered); err != nil {
 		t.Fatal(err)
 	}
 
 	path, err := mustInitConfigIn(t, dir).WriteSettingsFile()
+
+	// The limit is put back before anything else is written: under
+	// go test -cover the child writes its coverage data as it ends, and
+	// that would fail under the limit too.
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+		t.Fatal(err)
+	}
 	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "file too large") {
 		t.Fatalf("WriteSettingsFile() = %q, %v; want an error that the file is too large, naming it", path, err)
 	}
