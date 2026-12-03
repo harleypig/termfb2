@@ -125,6 +125,10 @@ type converter struct {
 	// The same for the links of the line.
 	links     []fb2text.Link
 	openLinks []openLink
+	// The block the line came from, known when its first character is, and
+	// whether a line break ends it.
+	block    fb2text.Block
+	endBreak bool
 	// White space that is written only if more text follows.
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
@@ -658,6 +662,7 @@ func (c *converter) put(r rune) {
 		}
 		c.cur.WriteString(c.marker)
 		c.marker = ""
+		c.block = c.blockOf()
 	}
 
 	switch {
@@ -692,6 +697,25 @@ func (c *converter) put(r rune) {
 	c.cur.WriteRune(r)
 }
 
+// blockKinds are the elements that make a kind of block, and the kind.
+var blockKinds = map[string]fb2text.Block{
+	"blockquote": fb2text.QuoteBlock, "li": fb2text.ListBlock,
+	"pre": fb2text.PreBlock, "tr": fb2text.TableBlock, "td": fb2text.TableBlock,
+	"th": fb2text.TableBlock, "figcaption": fb2text.CaptionBlock,
+	"caption": fb2text.CaptionBlock,
+}
+
+// blockOf returns the kind of block the text is in now: that of the
+// innermost open element that makes one.
+func (c *converter) blockOf() fb2text.Block {
+	for i := len(c.stack) - 1; i >= 0; i-- {
+		if b, ok := blockKinds[c.stack[i].name]; ok {
+			return b
+		}
+	}
+	return fb2text.PlainBlock
+}
+
 // endEmphasis ends the emphasised part of the line at the text there is.
 func (c *converter) endEmphasis() {
 	c.emphasis = append(c.emphasis, fb2text.Span{Start: c.emStart, End: c.cur.Len()})
@@ -719,13 +743,15 @@ func (c *converter) flush() {
 				c.openLinks[i].at = -1
 			}
 		}
-		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links})
+		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links,
+			Block: c.block, Break: c.endBreak})
 	case c.blank:
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
 
 	c.cur.Reset()
 	c.emphasis, c.marks, c.links = nil, nil, nil
+	c.block, c.endBreak = fb2text.PlainBlock, false
 	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
 	c.spaces, c.nbsp = 0, 0
 }
@@ -733,6 +759,7 @@ func (c *converter) flush() {
 // lineBreak ends the line; without a line to end it is an empty line.
 func (c *converter) lineBreak() {
 	if c.hasText {
+		c.endBreak = true
 		c.flush()
 		return
 	}

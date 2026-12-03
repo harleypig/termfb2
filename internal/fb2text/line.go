@@ -116,7 +116,46 @@ type Line struct {
 	// link the book has, to a place outside the book or inside it, a note
 	// or a chapter. FormatBook does not show links.
 	Links []Link
+	// Block says what kind of block of the book the line came from, where
+	// the book says more than Kind does: a Paragraph may be a verse, a
+	// subtitle, a list item. FormatBook does not read it.
+	Block Block
+	// Break tells that the line ended at a line break inside its block (an
+	// EPUB <br>, or a line of a <pre>), not at the end of the block: the
+	// next line is the same block going on. FormatBook does not read it.
+	Break bool
 }
+
+// Block is the kind of block of the book a line came from (Line.Block).
+type Block uint8
+
+// The kinds of block. Which tags make each is in the documentation of each
+// parser.
+const (
+	// PlainBlock is a block the book says nothing more about: a paragraph,
+	// a title, a block of no kind below.
+	PlainBlock Block = iota
+	// VerseBlock is a verse of a poem: FB2 <v>.
+	VerseBlock
+	// SubtitleBlock is FB2 <subtitle>.
+	SubtitleBlock
+	// CiteBlock is a paragraph of a quotation set apart: FB2 <cite>.
+	CiteBlock
+	// AuthorBlock is the author of a poem or a quotation: FB2
+	// <text-author> outside an epigraph.
+	AuthorBlock
+	// TableBlock is a table cell, FB2 <td>, <th>, or an EPUB table row,
+	// whose cells are one line.
+	TableBlock
+	// QuoteBlock is EPUB <blockquote>.
+	QuoteBlock
+	// ListBlock is a list item: EPUB <li>.
+	ListBlock
+	// PreBlock is preformatted text: EPUB <pre>.
+	PreBlock
+	// CaptionBlock is a caption: EPUB <figcaption>, <caption>.
+	CaptionBlock
+)
 
 // Place is a place in the lines of a book: the line, as an index of the
 // lines a parser returns, and the character of its Text, counted in runes

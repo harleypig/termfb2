@@ -342,7 +342,8 @@ func squeezeSpaces(s string) string {
 
 // lineBuilder collects the line that is being read.
 type lineBuilder struct {
-	kind LineKind
+	kind  LineKind
+	block Block
 	// text grows by appending: a paragraph of many pieces costs no more
 	// than their length (BenchmarkParseLongParagraph)
 	text     []byte
@@ -521,7 +522,7 @@ func (b *lineBuilder) line() Line {
 		b.links[i].Start = min(b.links[i].Start, len(text))
 		b.links[i].End = min(b.links[i].End, len(text))
 	}
-	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis, Marks: b.markedParts(), Links: b.links}
+	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis, Marks: b.markedParts(), Links: b.links, Block: b.block}
 }
 
 // textOffset returns the character of the line's text the next text will
@@ -774,6 +775,19 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 					}
 				} else {
 					curr.reset(Paragraph)
+					switch se.Name.Local {
+					case "v":
+						curr.block = VerseBlock
+					case "subtitle":
+						curr.block = SubtitleBlock
+					case "text-author":
+						curr.block = AuthorBlock
+					case "td", "th":
+						curr.block = TableBlock
+					}
+				}
+				if se.Name.Local == "p" && curr.kind == Paragraph && isInside(tags, "cite") {
+					curr.block = CiteBlock
 				}
 			}
 			switch {
