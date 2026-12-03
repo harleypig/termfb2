@@ -36,9 +36,6 @@ func chapterText(t *testing.T, first, n int) []string {
 	return paragraphs
 }
 
-// The entries of nestedBook, in the order of its table.
-var nestedEntries = []string{"Part One", "Chapter 1", "Chapter 2", "Part Two", "Chapter 3", "Scene A", "Scene B"}
-
 // nestedBook opens a book of two parts with chapters in them, and scenes
 // in the last chapter: seven entries at three depths, each chapter and
 // scene longer than a page.
