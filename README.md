@@ -19,7 +19,7 @@ A demo of termreader in action (the application is in portable mode with changed
 * The library has a simple lookup: an incremental filter. Just start typing inside the library and the book list is filtered as you type. You do not need to choose a column to filter by - the application looks for the typed text in the author's first and last name, the title, the sequence with its number (as "Foundation #2"), the genre and the file path at the same time, but not in the language, whose short codes would match almost every book. Upper and lower case letters are the same to the filter
 * A book whose file is gone stays in the library, marked with `!` before its row number; the line under the list starts with `[file not found]` for it. Remove it with Delete if you no longer want it
 * When the library opens, records that older versions saved under another spelling of a book's path are renamed to the current form, and two records of one book are merged into one, without asking. If the library cannot be written, the records stay as they are and the reason is printed when the reader closes
-* The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termreader.conf.example](termreader.conf.example) as an example, and *Files used and created by the application* below for the options). The application reads it at start but never writes anything to it, so you can edit it as you wish and all changes are kept. `-o NAME=VALUE` on the command line sets an option for one start
+* The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termreader.conf.example](termreader.conf.example) as an example, and *Files used and created by the application* below for the options). `termreader -write-config` makes it where the reader reads it, with every option explained and switched off, and prints its path; `termreader -paths` shows where it and the other files are. The application reads it at start and writes it only when asked to with `-write-config`, which never changes a file that is there, so you can edit it as you wish and all changes are kept. `-o NAME=VALUE` on the command line sets an option for one start
 * The reader is not portable by default: it keeps its files in the user's directories (see *Files used and created by the application* below). To make it portable, create a file named termreader.conf (it can be empty) in the same directory as the executable before you start the reader. Where the file is makes the reader portable, not what is in it
 * Two ways of displaying the text: with and without justification. For examples of how both modes look, please see the images in the [fb2text repository](https://github.com/VladimirMarkelov/fb2text). The first line of a paragraph is indented by two spaces. Wide characters (Chinese, Japanese, Korean) take two columns. When the environment variable `RUNEWIDTH_EASTASIAN` is true (`1`, `t`, `true`), characters of ambiguous width, such as Cyrillic and Greek letters and many symbols, take two columns, in the text of a book as on the rest of the screen; set it only if your terminal draws them two columns wide
 * When the text is scrolled by a page up or down, the last or first visible line is kept on the screen to make reading more comfortable
@@ -71,11 +71,13 @@ To try a build by hand, give every start a directory of its own with `-config-di
 ```
 termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
 termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
+termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
 ```
 
-The reader takes a book file name and three options:
+The reader takes a book file name and these options:
 
 * `-add` adds books to the library without opening them, and ends; see *Adding books to the library* below
+* `-write-config` writes the configuration file where the reader reads it and ends; `-paths` shows where the reader's files are and ends. See *Making the configuration file, and where the files are* below
 
 * `-config-dir DIR` keeps the settings, the last opened book and the library in DIR (see *Files used and created by the application* below)
 * `-o NAME=VALUE` sets an option of the configuration file for this start, over what the file says: `-o useDb=0`, `-o justify=1`, `-o "textColor=bold white"`. It can be given more than once. An option that does not exist, or a value the option does not take, shows the message and the usage text and ends the reader with exit code 2
@@ -97,6 +99,28 @@ termreader -add ~/books novel.fb2
 * Exit code 0 when the library was written, also when some files could not be read; 1 when the library cannot be read or written (the adding stops there) or a name given does not exist; 2 when the library is switched off (`useDb=0`) or no name is given
 * `-config-dir`, the environment variable and portable mode apply as for any start: the books go into the library that the reader would use, and in portable mode a book below the directory of the executable is stored by its relative path
 * A reader that is running while books are added keeps the list it read when it started; the books added are in its list the next time it starts. Nothing it saves is lost, because every book has its own file in the library
+
+## Making the configuration file, and where the files are
+
+```
+termreader -write-config
+termreader -paths
+```
+
+* `-write-config` writes termreader.conf where this start of the reader reads it: `-config-dir`, the environment variable and the other places of *Files used and created by the application* apply. The file is the example of the version that wrote it: every option is commented out and explained, so it changes nothing until you edit it. The directory is made if it is not there
+* It never changes a file that is there: if termreader.conf, or termfb2.conf of an earlier version, is in that directory, it names the file, leaves it as it is and ends with exit code 1. A directory that cannot be made or written to gets a message with the path, and exit code 1
+* It does not write the file beside the executable, which would make the reader portable, unless that directory is asked for with `-config-dir` or the environment variable
+* It prints the path of the file it wrote alone on a line of standard output, so you can open it at once: `vi "$(termreader -write-config)"`
+* `-paths` prints, on standard output, the configuration file, the library and the file of the last opened book that this start would use, whether each exists, and whether the reader is portable. It writes nothing. For example:
+
+```
+settings file:    /home/me/.config/termreader/termreader.conf (does not exist)
+library:          /home/me/.local/share/termreader/book.db (exists)
+last opened book: /home/me/.local/share/termreader/last (exists)
+portable:         no
+```
+
+* Neither starts the reader; neither can be given with the other, with `-add` or with a book (exit code 2). With the library switched off, `-paths` says so on the line of the library
 
 # Hotkeys
 `termreader -h` prints this list, and F1 shows the part of it for the view you are in; both are made from one list in the program:
@@ -189,7 +213,7 @@ In a terminal where the wheel does not scroll with `readerMouse=select`, leave t
 * Messages like `termreader: .../termreader.conf:4: ...` after the reader closes - that line of the configuration file is not used as written; the message says why and what the reader did instead
 
 # Files used and created by the application
-The reader looks for the place of its files in this order and takes the first that applies:
+`termreader -paths` shows where they are for a start of the reader. The reader looks for the place of its files in this order and takes the first that applies:
 
 1. `-config-dir DIR`, then the environment variable `TERMREADER_CONFIG_DIR`: all files in that directory. The option wins if both are given
 2. Portable mode, a termreader.conf beside the executable: all files in the directory of the executable
@@ -218,7 +242,7 @@ The files:
 * file **last** (data) - the name of the last opened book and the position in it
 * sub-directory **book.db/books/** (data) - the library, one file per book. The directory is created only if the library is enabled (see the configuration file below)
 * file **old-home-notice** (data) - on Windows only: it records that the note about the old `HOME` directory has been shown, so that it is shown once
-* optional file **termreader.conf** (settings) - the configuration file. It does not exist by default (use termreader.conf.example as an example), and it may start with a byte order mark. The application only reads it and never writes to it. Each option is a line `name = value`; spaces around the name and the value do not matter, and option names can be written in upper or lower case. A line whose first character other than spaces or tabs is `#` or `/` is a comment; there are no comments at the end of a line. A line that is not used as written - an option that does not exist, a value the option does not take, a line that is neither an option nor a comment - is reported on standard error, with its line number, after the reader closes; the reader runs with what it could read, and the exit code does not change. A value an option does not take changes nothing: the option keeps its default, or what an earlier line set it to. At this moment there are 8 options:
+* optional file **termreader.conf** (settings) - the configuration file. It does not exist by default: `termreader -write-config` makes it from termreader.conf.example (see *Making the configuration file, and where the files are* above), and it may start with a byte order mark. The application writes it only when asked to, and never changes it once it is there. Each option is a line `name = value`; spaces around the name and the value do not matter, and option names can be written in upper or lower case. A line whose first character other than spaces or tabs is `#` or `/` is a comment; there are no comments at the end of a line. A line that is not used as written - an option that does not exist, a value the option does not take, a line that is neither an option nor a comment - is reported on standard error, with its line number, after the reader closes; the reader runs with what it could read, and the exit code does not change. A value an option does not take changes nothing: the option keeps its default, or what an earlier line set it to. At this moment there are 8 options:
   - **useDb** - use the library to keep information about all read books. It is enabled by default; disable it with `useDb=0`. For this option and for **justify**, `1`, `on` and `true` mean on, and `0`, `off` and `false` mean off
   - **textColor** - the color of the text in the reader (the library dialog is not affected by this option). The default value is `default`, which means 'use the default text color of the terminal', so the reader looks right in a light and in a dark terminal. Everything around the text, and the library dialog, always use the default colors of the terminal. Available colors are: black, red, green, yellow, blue, magenta, cyan and white. You can make a color brighter by adding `bold` or `bright` before or after the color name, and you can add `underline`, and `reverse`, which swaps the text and the background colors. Separate the words with spaces, with `+` or with `|`. A word that is not one of these is left out. Examples of correct colors: `textColor=red`, `textColor=white bright`, `textColor=bold red`, `textColor=green+bright`
   - **backColor** - the color of the background in the reader. The default value is `default`: the default background color of the terminal. The two options are independent: if only one is set, the other color stays the terminal's. Please read the details in the **textColor** section. With `bold` or `bright` the background is the lighter variant of the color, on every system

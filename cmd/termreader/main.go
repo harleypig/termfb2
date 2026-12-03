@@ -5,11 +5,14 @@ import (
 	"flag"
 	"fmt"
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/db"
 	"github.com/harleypig/termreader/internal/tui"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 )
 
 const (
@@ -19,6 +22,7 @@ const (
 
 const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
        termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
+       termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
 
 Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
 or gzip, or book.epub. What a file is is told from its content, not from
@@ -36,6 +40,14 @@ its name. Without an argument the last opened book is opened again.
         set an option of the settings file for this start, over what the
         file says: -o useDb=0, -o justify=1, -o "textColor=bold white".
         It can be given more than once.
+  -paths
+        show where the settings file, the library and the last opened
+        book are, whether each is there, and whether the reader is
+        portable, and end. Nothing is written.
+  -write-config
+        write the settings file where the reader reads it, with every
+        option explained and switched off, print its path and end. A
+        settings file that is there already is never changed.
 `
 
 // showOldHomeNotice tells the user, once, that data of an earlier version is
@@ -74,14 +86,20 @@ func reportError(w io.Writer, err error) int {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stderr, tui.Run))
+	os.Exit(runTo(os.Args[1:], os.Stdout, os.Stderr, tui.Run))
 }
 
-// run starts the application with the command-line arguments args, without
-// the name of the program, and returns its exit code. Messages are written
-// to stderr. startUI shows the book; it is tui.Run, and something else in a
-// test, which has no terminal.
+// run is runTo with the standard output of the process.
 func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session, *app.Book) error) int {
+	return runTo(args, os.Stdout, stderr, startUI)
+}
+
+// runTo starts the application with the command-line arguments args,
+// without the name of the program, and returns its exit code. Messages are
+// written to stderr; stdout gets only what -write-config and -paths print,
+// so that it can be handed on. startUI shows the book; it is tui.Run, and
+// something else in a test, which has no terminal.
+func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *app.Session, *app.Book) error) int {
 	flags := flag.NewFlagSet("termreader", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
@@ -89,6 +107,8 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	}
 	configDir := flags.String("config-dir", "", "directory of the settings, the last opened book and the library")
 	add := flags.Bool("add", false, "add books to the library without opening them")
+	writeConfig := flags.Bool("write-config", false, "write the settings file where it is read")
+	paths := flags.Bool("paths", false, "show where the files are")
 	var options []string
 	flags.Func("o", "an option of the settings, NAME=VALUE", func(opt string) error {
 		options = append(options, opt)
@@ -105,6 +125,11 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 	}
 
 	if err != nil {
+		return exitUsage
+	}
+
+	if wrong := endingOptionsMisuse(*writeConfig, *paths, *add, flags.NArg()); wrong != "" {
+		fmt.Fprint(stderr, "termreader: ", wrong, "\n\n", usageText)
 		return exitUsage
 	}
 
@@ -133,6 +158,15 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 
 	if *add {
 		return runAdd(stderr, conf, flags.Args())
+	}
+
+	if *writeConfig {
+		return runWriteConfig(stdout, stderr, conf)
+	}
+
+	if *paths {
+		showPaths(stdout, conf)
+		return 0
 	}
 
 	// The problems in the configuration are written once, as the program
@@ -214,6 +248,78 @@ func runAdd(stderr io.Writer, conf *cf.Config, paths []string) int {
 		return exitError
 	}
 	return 0
+}
+
+// endingOptionsMisuse returns what is wrong when -write-config or -paths,
+// each a run that does one thing and ends, is given with something it
+// cannot go with: the other one, -add, or books (nargs of them). It returns
+// "" when nothing is.
+func endingOptionsMisuse(writeConfig, paths, add bool, nargs int) string {
+	name := "-write-config"
+	if !writeConfig {
+		name = "-paths"
+	}
+
+	switch {
+	case !writeConfig && !paths:
+		return ""
+	case writeConfig && paths:
+		return "-write-config and -paths cannot be given together"
+	case add:
+		return name + " and -add cannot be given together"
+	case nargs > 0:
+		return name + " takes no book"
+	}
+	return ""
+}
+
+// runWriteConfig writes the settings file of conf and returns the exit
+// code: 0 when it was written, its path alone on a line of stdout; 1 when a
+// settings file is there already, which is left as it is, or it cannot be
+// written.
+func runWriteConfig(stdout, stderr io.Writer, conf *cf.Config) int {
+	path, err := conf.WriteSettingsFile()
+	if err != nil {
+		fmt.Fprintf(stderr, "termreader: %v\n", err)
+		return exitError
+	}
+
+	fmt.Fprintln(stdout, path)
+	return 0
+}
+
+// showPaths writes to w where the files of conf are, whether each is there,
+// and whether the run is portable. It writes no file.
+func showPaths(w io.Writer, conf *cf.Config) {
+	state := func(path string) string {
+		_, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "does not exist"
+		}
+
+		if err != nil {
+			return fmt.Sprintf("cannot be looked at: %v", err)
+		}
+		return "exists"
+	}
+
+	library := filepath.Join(conf.Dir(), common.DBFILE)
+	libraryState := state(library)
+	if !conf.UseDb {
+		libraryState += "; the library is off (useDb)"
+	}
+	last := filepath.Join(conf.Dir(), common.LASTFILE)
+
+	portable := "no"
+	if conf.Portable {
+		portable = "yes"
+	}
+
+	settings := conf.SettingsFile()
+	fmt.Fprintf(w, "settings file:    %s (%s)\n", settings, state(settings))
+	fmt.Fprintf(w, "library:          %s (%s)\n", library, libraryState)
+	fmt.Fprintf(w, "last opened book: %s (%s)\n", last, state(last))
+	fmt.Fprintf(w, "portable:         %s\n", portable)
 }
 
 // onlyNotices tells whether every part of an error of the UI is no failure:
