@@ -79,13 +79,24 @@ func wrap(text string, first, rest int, m measure) []Span {
 // caller. With justify set, every row but the last
 // is stretched to its room with Justify. Text without words is one empty row
 // at offset 0, so that every line of a book has a place on the screen.
-func rows(text string, first, rest int, justify bool) []Row {
+//
+// With place set, it also returns where each row is in text, for the marks
+// of the line (markRows); else nil.
+func rows(text string, first, rest int, justify, place bool) ([]Row, []placing) {
 	spans := wrap(text, first, rest, TerminalCells)
 	if len(spans) == 0 {
-		return []Row{{}}
+		var places []placing
+		if place {
+			places = []placing{{}}
+		}
+		return []Row{{}}, places
 	}
 
 	out := make([]Row, len(spans))
+	var places []placing
+	if place {
+		places = make([]placing, len(spans))
+	}
 	room := first
 	// chars is the number of characters of text before byte counted
 	chars, counted := 0, 0
@@ -95,11 +106,18 @@ func rows(text string, first, rest int, justify bool) []Row {
 
 		row := text[sp.Start:sp.End]
 		if justify && k < len(spans)-1 {
-			row = Justify(row, room)
+			justified := Justify(row, room)
+			if place {
+				places[k].extra = len(justified) - len(row)
+			}
+			row = justified
+		}
+		if place {
+			places[k].span = sp
 		}
 		out[k] = Row{Text: row, Offset: chars}
 		room = rest
 	}
 	out[0].Offset = 0
-	return out
+	return out, places
 }

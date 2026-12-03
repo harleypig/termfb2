@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -79,7 +80,7 @@ func TestConfigureFormatsTheRowsAgain(t *testing.T) {
 			place, before := s.place, s.lines
 
 			result := s.Configure(changed(t, s, c.change), c.width)
-			if len(s.lines) == len(before) && s.lines[s.position] == before[s.position] && c.name != "justify" {
+			if len(s.lines) == len(before) && reflect.DeepEqual(s.lines[s.position], before[s.position]) && c.name != "justify" {
 				t.Errorf("the rows are as they were")
 			}
 			c.check(t, s, result.Book)

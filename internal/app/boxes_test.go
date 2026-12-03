@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -91,11 +91,11 @@ func TestBoxesInTheSession(t *testing.T) {
 		t.Errorf("the view counts %d lines, want every row, %d", view.Lines, len(s.lines))
 	}
 	for i := range s.lines {
-		if row := s.BookRow(i); row != s.lines[i] || s.BookLine(i) != row.Text {
+		if row := s.BookRow(i); !reflect.DeepEqual(row, s.lines[i]) || s.BookLine(i) != row.Text {
 			t.Errorf("BookRow(%d) = %+v, want %+v", i, row, s.lines[i])
 		}
 	}
-	if s.BookRow(-1) != (fbutils.Row{}) || s.BookRow(len(s.lines)) != (fbutils.Row{}) {
+	if !reflect.DeepEqual(s.BookRow(-1), fbutils.Row{}) || !reflect.DeepEqual(s.BookRow(len(s.lines)), fbutils.Row{}) {
 		t.Error("a row outside the book is not empty")
 	}
 }
@@ -122,7 +122,7 @@ func TestBoxesOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(off.lines, plain) {
+	if !reflect.DeepEqual(off.lines, plain) {
 		t.Error("the rows with boxes off are not those of the book without boxes")
 	}
 }
@@ -154,7 +154,7 @@ func TestBoxesOffEveryKind(t *testing.T) {
 				t.Fatalf("%s: %v", name, err)
 			}
 			want, _ := fbutils.FormatRows(fbutils.WithoutBoxes(book.parsed), width, false)
-			if !slices.Equal(s.lines, want) {
+			if !reflect.DeepEqual(s.lines, want) {
 				t.Errorf("%s at %d: the rows with boxes off differ from the book without boxes", name, width)
 			}
 			// the session keeps the lines as parsed, for readerBoxes to be
