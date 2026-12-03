@@ -19,7 +19,7 @@ A demo of termreader in action (the application is in portable mode with changed
 * The library has a simple lookup: an incremental filter. Just start typing inside the library and the book list is filtered as you type. You do not need to choose a column to filter by - the application looks for the typed text in the author's first and last name, the title, the sequence with its number (as "Foundation #2"), the genre and the file path at the same time, but not in the language, whose short codes would match almost every book. Upper and lower case letters are the same to the filter
 * A book whose file is gone stays in the library, marked with `!` before its row number; the line under the list starts with `[file not found]` for it. Remove it with Delete if you no longer want it
 * When the library opens, records that older versions saved under another spelling of a book's path are renamed to the current form, and two records of one book are merged into one, without asking. If the library cannot be written, the records stay as they are and the reason is printed when the reader closes
-* The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termreader.conf.example](termreader.conf.example) as an example, and *Files used and created by the application* below for the options). The application reads it at start but never writes anything to it, so you can edit it as you wish and all changes are kept. `-o NAME=VALUE` on the command line sets an option for one start
+* The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termreader.conf.example](termreader.conf.example) as an example, and *Files used and created by the application* below for the options). `termreader -write-config` makes it where the reader reads it, with every option explained and switched off, and prints its path; `termreader -paths` shows where it and the other files are. The application reads it at start and writes it only when asked to with `-write-config`, which never changes a file that is there, so you can edit it as you wish and all changes are kept. `-o NAME=VALUE` on the command line sets an option for one start
 * The reader is not portable by default: it keeps its files in the user's directories (see *Files used and created by the application* below). To make it portable, create a file named termreader.conf (it can be empty) in the same directory as the executable before you start the reader. Where the file is makes the reader portable, not what is in it
 * Two ways of displaying the text: with and without justification. For examples of how both modes look, please see the images in the [fb2text repository](https://github.com/VladimirMarkelov/fb2text). The first line of a paragraph is indented by two spaces. Wide characters (Chinese, Japanese, Korean) take two columns. When the environment variable `RUNEWIDTH_EASTASIAN` is true (`1`, `t`, `true`), characters of ambiguous width, such as Cyrillic and Greek letters and many symbols, take two columns, in the text of a book as on the rest of the screen; set it only if your terminal draws them two columns wide
 * When the text is scrolled by a page up or down, the last or first visible line is kept on the screen to make reading more comfortable
@@ -36,7 +36,6 @@ A demo of termreader in action (the application is in portable mode with changed
 * Of an EPUB book only the text is shown: no images, styles or tables as tables, and its table of contents is not used for navigation. EPUB books with DRM cannot be read
 * Only FB2 and EPUB books are supported. A PDF, DjVu or Kindle (MOBI, AZW) file is recognised and the reader says what it is instead of opening it
 * An FB2 book of more than 256 MiB, unpacked, is read only up to that size, and the reader says so (see *Troubleshooting*)
-* No search available in reading mode yet
 * The terminal must be at least 27 columns wide and 17 lines high. In a smaller terminal the reader shows a notice that says so instead of its windows, and goes on when the terminal is made large enough
 * The reader does not use the `TERM` environment variable to learn what the terminal can do. It draws with the escape sequences that today's terminals have in common, whatever `TERM` names. It makes one effort: on Linux and macOS it does not start if `TERM` is `dumb` or not set. Beyond that terminal types are not supported and not checked, because different environments set and handle `TERM` differently; in a terminal that does not understand those sequences the screen may look wrong
 
@@ -71,11 +70,13 @@ To try a build by hand, give every start a directory of its own with `-config-di
 ```
 termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
 termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
+termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
 ```
 
-The reader takes a book file name and three options:
+The reader takes a book file name and these options:
 
 * `-add` adds books to the library without opening them, and ends; see *Adding books to the library* below
+* `-write-config` writes the configuration file where the reader reads it and ends; `-paths` shows where the reader's files are and ends. See *Making the configuration file, and where the files are* below
 
 * `-config-dir DIR` keeps the settings, the last opened book and the library in DIR (see *Files used and created by the application* below)
 * `-o NAME=VALUE` sets an option of the configuration file for this start, over what the file says: `-o useDb=0`, `-o justify=1`, `-o "textColor=bold white"`. It can be given more than once. An option that does not exist, or a value the option does not take, shows the message and the usage text and ends the reader with exit code 2
@@ -98,11 +99,33 @@ termreader -add ~/books novel.fb2
 * `-config-dir`, the environment variable and portable mode apply as for any start: the books go into the library that the reader would use, and in portable mode a book below the directory of the executable is stored by its relative path
 * A reader that is running while books are added keeps the list it read when it started; the books added are in its list the next time it starts. Nothing it saves is lost, because every book has its own file in the library
 
+## Making the configuration file, and where the files are
+
+```
+termreader -write-config
+termreader -paths
+```
+
+* `-write-config` writes termreader.conf where this start of the reader reads it: `-config-dir`, the environment variable and the other places of *Files used and created by the application* apply. The file is the example of the version that wrote it: every option is commented out and explained, so it changes nothing until you edit it. The directory is made if it is not there
+* It never changes a file that is there: if termreader.conf, or termfb2.conf of an earlier version, is in that directory, it names the file, leaves it as it is and ends with exit code 1. A directory that cannot be made or written to gets a message with the path, and exit code 1
+* It does not write the file beside the executable, which would make the reader portable, unless that directory is asked for with `-config-dir` or the environment variable
+* It prints the path of the file it wrote alone on a line of standard output, so you can open it at once: `vi "$(termreader -write-config)"`
+* `-paths` prints, on standard output, the configuration file, the library and the file of the last opened book that this start would use, whether each exists, and whether the reader is portable. It writes nothing. For example:
+
+```
+settings file:    /home/me/.config/termreader/termreader.conf (does not exist)
+library:          /home/me/.local/share/termreader/book.db (exists)
+last opened book: /home/me/.local/share/termreader/last (exists)
+portable:         no
+```
+
+* Neither starts the reader; neither can be given with the other, with `-add` or with a book (exit code 2). With the library switched off, `-paths` says so on the line of the library
+
 # Hotkeys
 `termreader -h` prints this list, and F1 shows the part of it for the view you are in; both are made from one list in the program:
 
 ```
-Keys. A letter works in either case, but g and G.
+Keys. A letter works in either case, but g and G, n and N.
 
 Reader:
   Down, j                 one line down
@@ -114,8 +137,13 @@ Reader:
   u, Ctrl+U               half a page up
   Home, g                 the first line
   End, G                  the last page
+  /                       search forward: type, then Enter
+  ?                       search backward
+  n                       the next match
+  N                       the match before
+  Esc                     take the marks of the matches away
   F2                      open the library
-  F1, ?, h                show the keys
+  F1, h                   show the keys
   c                       copy the text on the screen, without the frame
   q                       quit
   Wheel                   three lines up or down
@@ -164,7 +192,8 @@ A few things the list does not say:
 * A key pressed with Alt counts as Escape followed by that key. A character typed with AltGr is typed as it is
 * F2 saves the place in the book to the library before the library is shown, so the book's row shows how much is read, and the book is marked completed if its last line is on the screen (a book that fits the window only once a key has moved, or tried to move, in it)
 * F4 sorts every column by its own value: Sequence by the name of the series and then by the number of the book in it (2 before 10), FilePath by the path to the file, Added and Completed by time (a book without that date comes first in ascending order). Text is sorted without regard to letter case. A marker in the column header shows the order: ▲ for ascending, ▼ for descending. If sorting is off, the default order is used: by author, title and sequence
-* Pasted text goes into the filter of the library as well
+* Pasted text goes into the filter of the library as well, and into the line of a search
+* `/` and `?` open a line in the bottom of the frame for what to find; Backspace and Ctrl+U edit it as in the filter of the library, Enter searches, and Escape closes it without a search. Enter on an empty line searches again for the last text. The search looks at the whole text of the book, the notes of an FB2 book included, and a phrase is found where the screen breaks it over two rows. Letter case does not matter, also beyond English: `strasse` finds `Straße`. The row with the beginning of the match becomes the top row (of the left page with two pages); forward the search begins at the row after the top one and backward at the row before it, so `n` and `N` always move on. Past the end of the book it goes on from the start, and before the start from the end, and the bottom line says so; text that is not in the book is told there and the place does not change. The matches on the screen are shown in reverse video until Escape; `c` copies the text without them. Going to a match saves the place like any other move. Set `readerSearch=regexp` to search with a regular expression (see the configuration file below)
 * Delete removes only the information about the book from the library; the file itself is not deleted. The book that is open in the reader cannot be removed. In the question, **Cancel** is chosen at first
 * In the library a click on a scroll bar moves the selection. A scroll bar is shown only while there is something to scroll: the one at the right while some books have no row on the screen, the one at the bottom while some columns are not on the screen in full
 
@@ -189,7 +218,7 @@ In a terminal where the wheel does not scroll with `readerMouse=select`, leave t
 * Messages like `termreader: .../termreader.conf:4: ...` after the reader closes - that line of the configuration file is not used as written; the message says why and what the reader did instead
 
 # Files used and created by the application
-The reader looks for the place of its files in this order and takes the first that applies:
+`termreader -paths` shows where they are for a start of the reader. The reader looks for the place of its files in this order and takes the first that applies:
 
 1. `-config-dir DIR`, then the environment variable `TERMREADER_CONFIG_DIR`: all files in that directory. The option wins if both are given
 2. Portable mode, a termreader.conf beside the executable: all files in the directory of the executable
@@ -218,7 +247,7 @@ The files:
 * file **last** (data) - the name of the last opened book and the position in it
 * sub-directory **book.db/books/** (data) - the library, one file per book. The directory is created only if the library is enabled (see the configuration file below)
 * file **old-home-notice** (data) - on Windows only: it records that the note about the old `HOME` directory has been shown, so that it is shown once
-* optional file **termreader.conf** (settings) - the configuration file. It does not exist by default (use termreader.conf.example as an example), and it may start with a byte order mark. The application only reads it and never writes to it. Each option is a line `name = value`; spaces around the name and the value do not matter, and option names can be written in upper or lower case. A line whose first character other than spaces or tabs is `#` or `/` is a comment; there are no comments at the end of a line. A line that is not used as written - an option that does not exist, a value the option does not take, a line that is neither an option nor a comment - is reported on standard error, with its line number, after the reader closes; the reader runs with what it could read, and the exit code does not change. A value an option does not take changes nothing: the option keeps its default, or what an earlier line set it to. At this moment there are 8 options:
+* optional file **termreader.conf** (settings) - the configuration file. It does not exist by default: `termreader -write-config` makes it from termreader.conf.example (see *Making the configuration file, and where the files are* above), and it may start with a byte order mark. The application writes it only when asked to, and never changes it once it is there. Each option is a line `name = value`; spaces around the name and the value do not matter, and option names can be written in upper or lower case. A line whose first character other than spaces or tabs is `#` or `/` is a comment; there are no comments at the end of a line. A line that is not used as written - an option that does not exist, a value the option does not take, a line that is neither an option nor a comment - is reported on standard error, with its line number, after the reader closes; the reader runs with what it could read, and the exit code does not change. A value an option does not take changes nothing: the option keeps its default, or what an earlier line set it to. At this moment there are 9 options:
   - **useDb** - use the library to keep information about all read books. It is enabled by default; disable it with `useDb=0`. For this option and for **justify**, `1`, `on` and `true` mean on, and `0`, `off` and `false` mean off
   - **textColor** - the color of the text in the reader (the library dialog is not affected by this option). The default value is `default`, which means 'use the default text color of the terminal', so the reader looks right in a light and in a dark terminal. Everything around the text, and the library dialog, always use the default colors of the terminal. Available colors are: black, red, green, yellow, blue, magenta, cyan and white. You can make a color brighter by adding `bold` or `bright` before or after the color name, and you can add `underline`, and `reverse`, which swaps the text and the background colors. Separate the words with spaces, with `+` or with `|`. A word that is not one of these is left out. Examples of correct colors: `textColor=red`, `textColor=white bright`, `textColor=bold red`, `textColor=green+bright`
   - **backColor** - the color of the background in the reader. The default value is `default`: the default background color of the terminal. The two options are independent: if only one is set, the other color stays the terminal's. Please read the details in the **textColor** section. With `bold` or `bright` the background is the lighter variant of the color, on every system
@@ -227,5 +256,6 @@ The files:
   - **readerPages** - how many pages the reader shows side by side: `auto` (the default) - two pages when the text of the reader is at least 160 columns wide, so that each page is about as wide as the text in a terminal of 80 columns, and one page below that; `one` - always one page; `two` - two pages wherever each can be at least 25 columns wide, the width of the text in the narrowest terminal the reader runs in, and one page in a narrower terminal. With two pages, a book that ends on the left page above its last row shows `--- THE END ---` on that page, after five empty rows below the last line or in the page's last row where they do not fit, and the right page stays empty; End shows the marker in the last row of the right page
   - **readerMaxWidth** - the greatest width of a page in the reader, in columns: a number of 20 or more. `0`, or no value, means no limit, which is the default. A page that would be wider is narrowed to this width and set in the middle of the window, with empty margins at both sides (where one column is left over, it goes to the right margin); two pages are set in the middle together, with the four columns between them as before. Whether `readerPages=auto` shows two pages still depends on the width of the window, not on this option. A click in a margin is a click on the page next to it. The title line and the frame keep the whole width. Example: `readerMaxWidth=80`
   - **readerTopLine** - what the line at the top of the reader shows, in one of two forms. The plain form is a list of names, in order, separated by spaces or commas: `percent` - how much is read, `[35%]`; `lines` - the line at the top of the text out of all lines at this width, `[56/160]`; `pages` - the screen you are on out of all screens at this size, `[5/12]`, where a screen is what one press of a page key moves (both pages, with two, less the one line the key keeps) and the last screen is the one that shows the last line, so it is the last when the percent is 100; `author` - the author, `J.Doe`; `title` - the title. The parts are separated by a space, a part the book has no value for (no author) is left out, and `author` directly followed by `title` is joined to it with ` - `, as the default always did. The default is `percent lines author title`, which gives `[35%] [56/160] J.Doe - The Golden Sample`; an empty value shows nothing. Example: `readerTopLine=pages title`. A value with a `%` in it is the pattern form, written as the status line of vim is: `%{title}` is a value (the same names, without brackets: `%{percent}` is `35`), `%%` is a percent sign, any other text is shown as it is, and `%(` and `%)` make a group that is left out when every value in it is empty, so that a book without an author does not leave a stray separator. Vim's colours, widths and alignment are not part of it. Examples: `readerTopLine=%{title} (%{percent}%%)`, and `readerTopLine=%(%{author}: %)%{title} - page %{pages}`, which shows `J.Doe: The Golden Sample - page 5/12`, and `The Golden Sample - page 5/12` for a book without an author. A name the reader does not know, or a `%{` or `%(` that is not closed, is reported with the character it is at, and the line stays the default. A line too long for the window is cut at its right end, so the last part gives way first. On the command line, put the option in quotes: `termreader -o 'readerTopLine=%{title} [%{percent}%%]' book.fb2`
+  - **readerSearch** - what a search in the reader (`/` and `?`) looks for: `text` (the default) - the text as typed, with letter case folded fully, so that `ß` matches `SS`; `regexp` - a regular expression in the syntax of Go's `regexp` package (RE2), with letter case ignored a character for a character, so there `ß` does not match `SS`. That syntax has no backreferences and runs in time linear in the text, so no pattern can make a search hang on a large book. A pattern that is not a regular expression is reported in the bottom line, and nothing moves. With either value a match lies within one paragraph (or one line of a title, or one note), whatever rows the screen breaks it into: in a regular expression `^` and `$` are the beginning and the end of the paragraph, and nothing reaches into the next one. A match must hold at least one character: a pattern that matches only empty text, such as `x*` where there is no `x`, finds nothing. Example: `readerSearch=regexp`
 
 [upstream]: https://github.com/VladimirMarkelov/termfb2

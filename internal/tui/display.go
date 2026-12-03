@@ -88,6 +88,10 @@ type display struct {
 	// the clipboard, until the next key, move of the mouse or change of the
 	// terminal: the bottom line of the frame says so meanwhile.
 	copied bool
+
+	// search is the search in the reader: its entry line, the marks of the
+	// matches and its notice (search.go, issue #175).
+	search searchState
 }
 
 // altScroll is the mode of a terminal that sends the arrow keys for the
@@ -170,6 +174,7 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
 	case tea.WindowSizeMsg, tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
 		d.copied = false
+		d.search.notice = ""
 	}
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
@@ -273,8 +278,10 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 	}
 
 	// q ends the program at once, but only where it types nothing: in the
-	// reader (issue #112). Ctrl+L takes a Ctrl+Q back like any other key.
-	if !d.tooSmall() && d.keyView() == app.ViewReader && isReaderQuit(key) {
+	// reader (issue #112), but for its entry line of the search. Ctrl+L
+	// takes a Ctrl+Q back like any other key.
+	inReader := !d.tooSmall() && d.keyView() == app.ViewReader && !d.search.entering
+	if inReader && isReaderQuit(key) {
 		return d, tea.Quit
 	}
 	if isRedraw(key) {
@@ -283,7 +290,7 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 	}
 
 	// c copies the text on the screen, through the terminal (issue #147).
-	if !d.tooSmall() && d.keyView() == app.ViewReader && isReaderCopy(key) {
+	if inReader && isReaderCopy(key) {
 		d.quitting = false
 		d.copied = true
 		return d, tea.SetClipboard(d.screenText())
@@ -307,6 +314,8 @@ func (d display) pressedOne(key tea.Key) display {
 	switch {
 	case d.helpOpen:
 		return d.helpPressed(key)
+	case d.search.entering && d.keyView() == app.ViewReader:
+		return d.entryPressed(key)
 	case isHelpKey(key, d.keyView()):
 		return d.openHelp()
 	case d.asking:
@@ -319,10 +328,16 @@ func (d display) pressedOne(key tea.Key) display {
 
 // pasted returns the display after text was pasted into the terminal. It is
 // not typed: a letter of it is no key of the reader, and a line break in it
-// opens no book. In the library it is added to the filter, as far as it is
-// text.
+// opens no book. In the library it is added to the filter, and in the entry
+// line of the search to what is typed there, as far as it is text.
 func (d display) pasted(text string) display {
-	if d.tooSmall() || d.helpOpen || d.asking || !d.libraryOpen {
+	if d.tooSmall() || d.helpOpen || d.asking {
+		return d
+	}
+	if !d.libraryOpen {
+		if d.search.entering {
+			return d.entryTyped(text)
+		}
 		return d
 	}
 	return d.libraryTyped(plain(text))

@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"github.com/harleypig/termreader"
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -109,6 +111,10 @@ type Config struct {
 	// TopLine is what the line at the top of the reader shows
 	// (readerTopLine, issue #165); the zero value is the default line.
 	TopLine TopLine
+	// SearchRegexp tells that what is typed into the search of the reader is
+	// a regular expression (readerSearch = regexp, issue #175); off, it is
+	// plain text.
+	SearchRegexp bool
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -355,6 +361,71 @@ func (conf *Config) SettingsDir() string {
 	return conf.settingsPath
 }
 
+// SettingsFile returns the path the settings are read from: termreader.conf
+// in SettingsDir, or the termfb2.conf of an earlier version where only that
+// one is there. The file need not exist.
+func (conf *Config) SettingsFile() string {
+	return renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
+}
+
+// SettingsFileExistsError is what WriteSettingsFile returns when there is a
+// settings file already. It matches fs.ErrExist.
+type SettingsFileExistsError struct {
+	// Path is the file that is there, under the new name or the old one.
+	Path string
+}
+
+// Error names the file and says that it is not changed.
+func (e *SettingsFileExistsError) Error() string {
+	return "the settings file " + e.Path + " is there already; it is left as it is"
+}
+
+// Is makes errors.Is(err, fs.ErrExist) true.
+func (e *SettingsFileExistsError) Is(target error) bool {
+	return target == fs.ErrExist
+}
+
+// WriteSettingsFile makes the settings file where this configuration reads
+// it, in SettingsDir, with the text of termreader.conf.example: every option
+// commented out, so the file changes nothing until it is edited. The
+// directory is made if it is not there. It returns the path of the file.
+//
+// A file that is there, under the new name or the old one, is never touched:
+// the error is then a *SettingsFileExistsError with the path of that file.
+// Any other error names the path it is about.
+func (conf *Config) WriteSettingsFile() (string, error) {
+	path := conf.SettingsFile()
+
+	if err := os.MkdirAll(conf.settingsPath, 0755); err != nil {
+		return path, fmt.Errorf("cannot write the settings file %s: %w", path, err)
+	}
+
+	// O_EXCL is what keeps a file that is there from being overwritten,
+	// under either name: SettingsFile names the old one where only it is
+	// there. 0666 is the mode os.Create gives a new file.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0666)
+	if errors.Is(err, fs.ErrExist) {
+		return path, &SettingsFileExistsError{Path: path}
+	}
+
+	if err != nil {
+		return path, fmt.Errorf("cannot write the settings file %s: %w", path, err)
+	}
+
+	_, err = file.WriteString(termreader.ConfigExample)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+
+	if err != nil {
+		// a file cut short would be read as the settings
+		os.Remove(path)
+		return path, fmt.Errorf("cannot write the settings file %s: %w", path, err)
+	}
+
+	return path, nil
+}
+
 // ReadLastFileInfo reads the "last file": the book that was open when the
 // program was closed, and where it was left. What is not there, or is not
 // the number it should be, is empty or 0; without the file all of it is.
@@ -482,6 +553,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.Pages = PagesAuto
 	conf.MaxPageWidth = 0
 	conf.TopLine = TopLine{}
+	conf.SearchRegexp = false
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -559,8 +631,10 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.MaxPageWidth = readMaxWidth(report, value, conf.MaxPageWidth, fromFile)
 	case strings.EqualFold(name, "readerTopLine"):
 		conf.TopLine = readTopLine(report, value, conf.TopLine, fromFile)
+	case strings.EqualFold(name, "readerSearch"):
+		conf.SearchRegexp = readSearch(report, value, conf.SearchRegexp, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth and readerTopLine", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerTopLine and readerSearch", name)
 	}
 	return true
 }
@@ -605,6 +679,29 @@ func readMouse(report func(string, ...any), value string, old, fromFile bool) bo
 		}
 	}
 	report("readerMouse = %q is neither select nor page%s", value, stays)
+	return old
+}
+
+// searchValues are the values of readerSearch, in any letter case, and
+// whether each makes what is typed a regular expression.
+var searchValues = map[string]bool{"text": false, "regexp": true}
+
+// readSearch reads the value of readerSearch, and reports a value that is
+// neither text nor regexp. Such a value changes nothing: old, what the
+// option was, is returned. See setOption for fromFile.
+func readSearch(report func(string, ...any), value string, old, fromFile bool) bool {
+	if regexp, ok := searchValues[strings.ToLower(value)]; ok {
+		return regexp
+	}
+
+	stays := ""
+	if fromFile {
+		stays = ". It stays text"
+		if old {
+			stays = ". It stays regexp"
+		}
+	}
+	report("readerSearch = %q is neither text nor regexp%s", value, stays)
 	return old
 }
 

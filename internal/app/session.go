@@ -98,6 +98,14 @@ type Session struct {
 	fileChecks       <-chan fileState
 	fileChecksWaited bool
 
+	// search is the last search in the book, which n and N repeat
+	// (search.go). folded are the lines of the book with their letter case
+	// folded by fold, for the book whose first line foldedOf is.
+	search   lastSearch
+	folded   []string
+	foldedOf *fbutils.Line
+	fold     runeFolder
+
 	// failures are what could not be saved while the display was there:
 	// a book that could not be added to the library when it was opened, the
 	// progress of a book that was replaced by another one from the library.
