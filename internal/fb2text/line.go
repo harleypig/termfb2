@@ -64,6 +64,30 @@ type Span struct {
 	Start, End int
 }
 
+// Box says whether a line lies in a box: a block of the book that is shown
+// in a frame, as an author's note of an EPUB book whose stylesheet borders
+// it (#172). It is a set of the flags below; the zero value is a line in no
+// box. A box is the lines from one with BoxStart to the next one with
+// BoxEnd, each of them with InBox; a box of one line has all three. Nothing
+// in it depends on the format of the book, so that any parser can mark a
+// block of its own as a box.
+//
+// FormatRows reads the marks leniently, as a parser may get them wrong: a
+// line with InBox after a line in no box begins a box as BoxStart does, a
+// line in no box ends the box before it as BoxEnd does, and a box still
+// open at the end of the book ends there.
+type Box uint8
+
+// The flags of a Box.
+const (
+	// InBox is a line that lies in a box.
+	InBox Box = 1 << iota
+	// BoxStart is the first line of a box.
+	BoxStart
+	// BoxEnd is the last line of a box.
+	BoxEnd
+)
+
 // Line is one line of a book as a parser hands it to FormatBook: a
 // paragraph, a line of a title, and so on. What a line is and what is
 // emphasised in it is held beside its text, never inside it: the text is the
@@ -78,6 +102,26 @@ type Line struct {
 	// parts are not empty, do not overlap and do not split a character.
 	// FormatBook does not show emphasis.
 	Emphasis []Span
+	// Box says whether the line lies in a box, and whether it begins or
+	// ends one. It never changes Text.
+	Box Box
+}
+
+// WithoutBoxes returns lines with every line taken out of its box, as a
+// book is shown when boxes are switched off. lines is not changed; if no
+// line is in a box, lines itself is returned.
+func WithoutBoxes(lines []Line) []Line {
+	for i := range lines {
+		if lines[i].Box != 0 {
+			out := make([]Line, len(lines))
+			copy(out, lines)
+			for k := i; k < len(out); k++ {
+				out[k].Box = 0
+			}
+			return out
+		}
+	}
+	return lines
 }
 
 // String returns the line in a form that is meant to be read in tests and
@@ -100,6 +144,16 @@ func (l Line) String() string {
 		}
 		fmt.Fprintf(&out, " [%d:%d %q]", s.Start, s.End, l.Text[s.Start:s.End])
 	}
+	if l.Box != 0 {
+		out.WriteString(" {box")
+		if l.Box&BoxStart != 0 {
+			out.WriteString(" start")
+		}
+		if l.Box&BoxEnd != 0 {
+			out.WriteString(" end")
+		}
+		out.WriteString("}")
+	}
 	return out.String()
 }
 
@@ -112,16 +166,78 @@ func (l Line) String() string {
 // not depend on the width. A row that shows none of the text of its line -
 // the empty row of a SectionStart, an EmptyLine, a line without text - has
 // Offset 0.
+//
+// What the display draws besides the text is held beside it, in fields of
+// its own, never in Text: Text is always text of the book, and what a row
+// is to a frame is Frame, where its text begins is Indent. A later kind of
+// decoration (emphasis, #15) is a field of its own the same way, its parts
+// given as Spans of Text as Line.Emphasis gives them.
 type Row struct {
 	Text   string
 	Line   int
 	Offset int
+	// Frame says what the row is to the frame of a box (Line.Box).
+	Frame Frame
+	// Indent is the number of cells left of the row's text that the display
+	// keeps for the frame: FrameIndent on a FrameText row, else 0. The
+	// display draws Text from that cell on, so the cell of Text's character
+	// k is Indent plus the cells of the characters before it.
+	Indent int
+}
+
+// Frame is what a row is to the frame of a box.
+type Frame uint8
+
+// The kinds of row of a frame. A box is shown as a FrameTop row, its rows of
+// text as FrameText rows, and a FrameBottom row; on a page too narrow for the
+// sides (less than MinWidth cells inside them) as a RuleAbove row, its rows
+// of text as ordinary rows at the full width, and a RuleBelow row.
+//
+// The four rows of a frame line (FrameTop, FrameBottom, RuleAbove,
+// RuleBelow) hold no text of the book: Text is empty. Their Line and Offset
+// are those of the row of text next to them, the one below for FrameTop and
+// RuleAbove and the one above for FrameBottom and RuleBelow, and RowOf never
+// returns one of them; see IsRule.
+const (
+	// NoFrame is a row in no box.
+	NoFrame Frame = iota
+	// FrameTop is the top line of a frame: a corner, a line across, a
+	// corner.
+	FrameTop
+	// FrameText is a row of text inside a frame: a side, a space, the text
+	// formatted for the width less 2*FrameIndent cells, and a space and a
+	// side at the right edge of the width.
+	FrameText
+	// FrameBottom is the bottom line of a frame.
+	FrameBottom
+	// RuleAbove is a line across the width above a box on a page too narrow
+	// for the sides.
+	RuleAbove
+	// RuleBelow is a line across the width below such a box.
+	RuleBelow
+)
+
+// FrameIndent is the number of cells a side of a frame takes on each side
+// of the text in a box: the side and one space.
+const FrameIndent = 2
+
+// IsRule tells whether a row of this kind is a line of a frame, which holds
+// no text of the book.
+func (f Frame) IsRule() bool {
+	return f == FrameTop || f == FrameBottom || f == RuleAbove || f == RuleBelow
+}
+
+// isAbove tells whether a row of this kind is a line above a box.
+func (f Frame) isAbove() bool {
+	return f == FrameTop || f == RuleAbove
 }
 
 // RowOf returns the index of the row of rows that holds the place the given
 // character of the given line of the book is at: the last row that begins at
 // or before it. rows are the rows of FormatRows, at any width, so a place
-// taken from the rows of one width is found in those of every other.
+// taken from the rows of one width is found in those of every other. A line
+// of a frame (Frame.IsRule) holds no place: the row of text next to it is
+// returned instead.
 //
 // A place that is not in the book any more - the file of the book has
 // changed since it was taken - is the nearest place that is: a place before
@@ -135,5 +251,14 @@ func RowOf(rows []Row, line, offset int) int {
 		return r.Line > line || (r.Line == line && r.Offset > offset)
 	})
 
-	return max(after-1, 0)
+	i := max(after-1, 0)
+	// a line below a box belongs to the row of text above it, one above a
+	// box to the row below; a box has a row of text, so neither runs off
+	for i > 0 && i < len(rows) && rows[i].Frame.IsRule() && !rows[i].Frame.isAbove() {
+		i--
+	}
+	for i+1 < len(rows) && rows[i].Frame.isAbove() {
+		i++
+	}
+	return i
 }

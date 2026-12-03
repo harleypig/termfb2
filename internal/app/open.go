@@ -277,7 +277,7 @@ func notBook(format, fileName string, err error) error {
 // is shown. If the book cannot be formatted, an error is returned and the
 // current book is left as it is.
 func (s *Session) setBook(book *Book, width int) error {
-	lines, err := fbutils.FormatRows(book.parsed, width, s.conf.Justify)
+	lines, err := fbutils.FormatRows(s.shownLines(book.parsed), width, s.conf.Justify)
 	if err != nil {
 		return bookError(book.FileName, err)
 	}

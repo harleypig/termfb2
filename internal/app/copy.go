@@ -10,12 +10,17 @@ import "strings"
 // it. A line of the book that begins above top or goes on below the last
 // row is cut there: only what is on the screen is copied. The lines are
 // separated by "\n"; a row without text, as between two sections, is an
-// empty line. The rows below the last line of the book add nothing.
+// empty line. The rows below the last line of the book add nothing, and so
+// do the lines of a box's frame (#172): of a note only its text is copied.
 func (s *Session) ScreenText(top, rows int) string {
 	top, end := max(top, 0), min(top+rows, len(s.lines))
 
 	var out []string
 	for first := top; first < end; {
+		if s.lines[first].Frame.IsRule() {
+			first++
+			continue
+		}
 		next := first + 1
 		for next < end && s.lines[next].Line == s.lines[first].Line {
 			next++

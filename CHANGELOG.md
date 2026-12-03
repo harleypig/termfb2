@@ -6,6 +6,7 @@ The newest version first; the lines of a version in the order the changes were m
 
 - [+] Settings screen: s in the reader lists the plain settings with their values and where each comes from, shows a change at once in the reader behind it, and on leaving asks whether to save the changes to the settings file, keep them for this run only, or drop them
 - [*] Saving from the settings screen changes only the lines of the options you changed; everything else in the file is kept byte for byte, and a file that cannot be written is said with its path, the changes kept for the run
+- [+] An author's note in an EPUB book, and any block the book's stylesheet draws a border around, is shown in a box of single lines, on one page or two and across the end of a screen; c copies its text without the frame, and readerBoxes=0 switches boxes off
 
 ## 0.8.1 (2026-12-02)
 

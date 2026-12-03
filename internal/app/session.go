@@ -276,7 +276,7 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 func (s *Session) ReaderResized(width, rows int) BookView {
 	s.rows = rows
 	if width = s.layout(width); width != s.width && s.length > 0 {
-		if lines, err := fbutils.FormatRows(s.book.parsed, width, s.conf.Justify); err == nil && len(lines) > 0 {
+		if lines, err := fbutils.FormatRows(s.shownLines(s.book.parsed), width, s.conf.Justify); err == nil && len(lines) > 0 {
 			s.lines, s.width = lines, width
 			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
 			s.length = len(lines)

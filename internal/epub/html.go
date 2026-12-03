@@ -2,6 +2,7 @@ package epub
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -23,6 +24,7 @@ const (
 	fPre
 	fList
 	fQuote
+	fBox
 )
 
 // blockTags are the elements that end the line collected so far, at their
@@ -58,7 +60,7 @@ var voidTags = map[string]bool{
 
 type element struct {
 	name  string
-	flags uint8
+	flags uint16
 }
 
 type list struct {
@@ -109,6 +111,15 @@ type converter struct {
 	// heading being read, 1 to 6.
 	headings []heading
 	level    int
+
+	// What the boxes need (style.go); boxes is nil where none are found.
+	// sheets are the stylesheets the document links to that could be read,
+	// box is how many boxes are open (only the outer one counts), and
+	// boxPending tells that the outer one has no line yet.
+	boxes      *boxFinder
+	sheets     []*styleSheet
+	box        int
+	boxPending bool
 }
 
 // textPlace is a place in the lines of a document: a line and a character
@@ -144,7 +155,7 @@ type document struct {
 // reads to the end whatever the document looks like: the tokenizer knows no
 // error but the end of its input, which is in memory here.
 func convertHTML(data []byte) []fb2text.Line {
-	return convertDocument(data, nil).lines
+	return convertDocument(data, nil, &boxFinder{}).lines
 }
 
 // convertDocument is convertHTML, and finds as well where in the lines the
@@ -152,8 +163,12 @@ func convertHTML(data []byte) []fb2text.Line {
 // with a wanted id is at the first character of its text, or, if it has
 // none, at the beginning of the next line with text. An id is found once,
 // at its first element.
-func convertDocument(data []byte, wanted map[string]bool) document {
-	c := &converter{open: map[string]int{}, wanted: wanted}
+//
+// The lines of a block that boxes takes for a box are marked so
+// (fb2text.Line.Box); with boxes nil no line is. The marks change nothing
+// else: the lines and their text are the same either way.
+func convertDocument(data []byte, wanted map[string]bool, boxes *boxFinder) document {
+	c := &converter{open: map[string]int{}, wanted: wanted, boxes: boxes}
 
 	z := html.NewTokenizer(bytes.NewReader(data))
 	z.AllowCDATA(true)
@@ -161,6 +176,11 @@ func convertDocument(data []byte, wanted map[string]bool) document {
 		switch z.Next() {
 		case html.ErrorToken:
 			c.flush()
+			if c.box > 0 {
+				// a box that is not closed ends with the document
+				c.box = 0
+				c.endBox()
+			}
 			c.trimEmpty()
 			return document{lines: c.lines, ids: c.ids, headings: c.headings}
 
@@ -189,7 +209,7 @@ func convertDocument(data []byte, wanted map[string]bool) document {
 
 // tagOf returns the name of the tag the tokenizer is at, without a namespace
 // prefix, and the attributes that matter: with withID the id, and the name
-// of an old <a name>, as well.
+// of an old <a name>, as well; of a <link> its rel and href.
 func tagOf(z *html.Tokenizer, withID bool) (string, map[string]string) {
 	raw, hasAttr := z.TagName()
 	name := string(raw)
@@ -210,6 +230,13 @@ func tagOf(z *html.Tokenizer, withID bool) (string, map[string]string) {
 		case "id", "name":
 			// an id is matched as it is written
 			if withID {
+				if attrs == nil {
+					attrs = map[string]string{}
+				}
+				attrs[k] = string(val)
+			}
+		case "rel", "href":
+			if name == "link" {
 				if attrs == nil {
 					attrs = map[string]string{}
 				}
@@ -239,7 +266,7 @@ func isHidden(name string, attrs map[string]string) bool {
 	return name == "nav" && (strings.Contains(kind, "page-list") || strings.Contains(kind, "landmarks"))
 }
 
-func (c *converter) push(name string, flags uint8) {
+func (c *converter) push(name string, flags uint16) {
 	c.stack = append(c.stack, element{name, flags})
 	c.open[name]++
 }
@@ -266,6 +293,12 @@ func (c *converter) pop() {
 	}
 	if blockTags[e.name] {
 		c.flush()
+	}
+	if e.flags&fBox != 0 {
+		c.box--
+		if c.box == 0 {
+			c.endBox()
+		}
 	}
 	if e.flags&fEm != 0 {
 		c.em--
@@ -313,6 +346,16 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	if name == "body" && c.open["head"] > 0 {
 		c.closeTo("head")
 	}
+	// in the head, which is skipped; an alternate stylesheet is not in force
+	// until the reader of a browser picks it
+	if name == "link" && c.boxes != nil && c.boxes.styles != nil && hasWord(attrs["rel"], "stylesheet") && !hasWord(attrs["rel"], "alternate") {
+		if sheet := c.boxes.styles(attrs["href"]); sheet != nil {
+			// a stylesheet linked again counts once, at its last link,
+			// which is where the cascade has its rules end up
+			c.sheets = slices.DeleteFunc(c.sheets, func(s *styleSheet) bool { return s == sheet })
+			c.sheets = append(c.sheets, sheet)
+		}
+	}
 
 	if c.skip > 0 {
 		// The elements inside skipped content are counted, to find the end
@@ -351,7 +394,7 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		return
 	}
 
-	var flags uint8
+	var flags uint16
 	switch {
 	case skipTags[name] || isHidden(name, attrs):
 		flags = fSkip
@@ -400,8 +443,60 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		flags |= fEpiAuth
 		c.epiAuth++
 	}
+	if c.boxes != nil && c.boxes.isBox(name, attrs, c.sheets) {
+		flags |= fBox
+		c.box++
+		if c.box == 1 {
+			c.boxPending = true
+		}
+	}
 
 	c.push(name, flags)
+}
+
+// hasWord tells whether one of the words of s, separated by spaces, is word
+// in any letter case.
+func hasWord(s, word string) bool {
+	for _, w := range strings.Fields(s) {
+		if strings.EqualFold(w, word) {
+			return true
+		}
+	}
+	return false
+}
+
+// endBox ends the outer box, whose lines are those at the end of the result
+// with fb2text.InBox: the last of them gets fb2text.BoxEnd. Empty lines at
+// the end of a box are taken out of it, so that a box ends with its text. A
+// box without a line leaves nothing.
+func (c *converter) endBox() {
+	if c.boxPending {
+		c.boxPending = false
+		return
+	}
+	for n := len(c.lines); n > 0 && c.lines[n-1].Box&fb2text.InBox != 0; n-- {
+		if c.lines[n-1].Kind != fb2text.EmptyLine {
+			c.lines[n-1].Box |= fb2text.BoxEnd
+			return
+		}
+		c.lines[n-1].Box = 0
+	}
+}
+
+// boxOf returns the box marks a line that is added to the result now gets,
+// and notes that the box has a line if it is its first. An empty line or the
+// start of a section before the first text of a box stays out of it.
+func (c *converter) boxOf(kind fb2text.LineKind) fb2text.Box {
+	switch {
+	case c.box == 0:
+		return 0
+	case c.boxPending && (kind == fb2text.EmptyLine || kind == fb2text.SectionStart):
+		return 0
+	case c.boxPending:
+		c.boxPending = false
+		return fb2text.InBox | fb2text.BoxStart
+	}
+	return fb2text.InBox
 }
 
 // isEpigraph tells whether one of the classes or types of an element, in
@@ -571,7 +666,7 @@ func (c *converter) emit(line fb2text.Line) {
 		// a heading in the middle of a document starts a section
 		if last != fb2text.SectionStart && last != fb2text.Title {
 			c.trimEmpty()
-			c.lines = append(c.lines, fb2text.Line{Kind: fb2text.SectionStart})
+			c.lines = append(c.lines, fb2text.Line{Kind: fb2text.SectionStart, Box: c.boxOf(fb2text.SectionStart)})
 		}
 		// The lines of a heading follow each other; a heading of another
 		// level right after it is a heading of its own.
@@ -590,6 +685,7 @@ func (c *converter) emit(line fb2text.Line) {
 		}
 		c.pending = c.pending[:0]
 	}
+	line.Box = c.boxOf(line.Kind)
 	c.lines = append(c.lines, line)
 }
 

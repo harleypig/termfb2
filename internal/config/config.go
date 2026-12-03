@@ -115,6 +115,10 @@ type Config struct {
 	// a regular expression (readerSearch = regexp, issue #175); off, it is
 	// plain text.
 	SearchRegexp bool
+	// NoBoxes tells that the reader shows no boxes (readerBoxes = off,
+	// issue #172): an author's note of an EPUB book runs on as ordinary
+	// text. Off, which is the default, such a block is shown in a frame.
+	NoBoxes bool
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -561,6 +565,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.MaxPageWidth = 0
 	conf.TopLine = TopLine{}
 	conf.SearchRegexp = false
+	conf.NoBoxes = false
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -640,8 +645,10 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 		conf.TopLine = readTopLine(report, value, conf.TopLine, fromFile)
 	case strings.EqualFold(name, "readerSearch"):
 		conf.SearchRegexp = readSearch(report, value, conf.SearchRegexp, fromFile)
+	case strings.EqualFold(name, "readerBoxes"):
+		conf.NoBoxes = !readBool(report, "readerBoxes", value, !conf.NoBoxes, fromFile)
 	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerTopLine and readerSearch", name)
+		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerTopLine, readerSearch and readerBoxes", name)
 	}
 	return true
 }

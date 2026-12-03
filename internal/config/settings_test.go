@@ -140,6 +140,7 @@ func TestSettingsValuesAndSources(t *testing.T) {
 		"readerMaxWidth": {"0", "0", SourceDefault, false}, // 5 is not taken
 		"readerTopLine":  {DefaultTopLine, DefaultTopLine, SourceDefault, false},
 		"readerSearch":   {"text", "text", SourceDefault, false},
+		"readerBoxes":    {"on", "on", SourceDefault, false},
 	}
 
 	settings := conf.Settings()
