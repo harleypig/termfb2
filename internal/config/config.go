@@ -667,35 +667,72 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 
 	value := strings.TrimSpace(items[1])
 
-	switch {
-	case strings.EqualFold(name, "useDb"):
-		conf.UseDb = readBool(report, "useDb", value, conf.UseDb, fromFile)
-	case strings.EqualFold(name, "justify"):
-		conf.Justify = readBool(report, "justify", value, conf.Justify, fromFile)
-	case strings.EqualFold(name, "textColor"):
-		conf.TextColor = readColour(report, "textColor", value, conf.TextColor, fromFile)
-	case strings.EqualFold(name, "backColor"):
-		conf.BackColor = readColour(report, "backColor", value, conf.BackColor, fromFile)
-	case strings.EqualFold(name, "readerMouse"):
-		conf.MouseSelects = readMouse(report, value, conf.MouseSelects, fromFile)
-	case strings.EqualFold(name, "readerPages"):
-		conf.Pages = readPages(report, value, conf.Pages, fromFile)
-	case strings.EqualFold(name, "readerMaxWidth"):
-		conf.MaxPageWidth = readMaxWidth(report, value, conf.MaxPageWidth, fromFile)
-	case strings.EqualFold(name, "readerParagraphSpace"):
-		conf.ParagraphSpace = readCount(report, "readerParagraphSpace", value, conf.ParagraphSpace, MaxParagraphSpace, fromFile)
-	case strings.EqualFold(name, "readerMargin"):
-		conf.Margin = readCount(report, "readerMargin", value, conf.Margin, MaxMargin, fromFile)
-	case strings.EqualFold(name, "readerTopLine"):
-		conf.TopLine = readTopLine(report, value, conf.TopLine, fromFile)
-	case strings.EqualFold(name, "readerSearch"):
-		conf.SearchRegexp = readSearch(report, value, conf.SearchRegexp, fromFile)
-	case strings.EqualFold(name, "readerBoxes"):
-		conf.NoBoxes = !readBool(report, "readerBoxes", value, !conf.NoBoxes, fromFile)
-	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch and readerBoxes", name)
+	for _, opt := range readerOptions {
+		if strings.EqualFold(name, opt.name) {
+			opt.set(conf, report, opt.name, value, fromFile)
+			return true
+		}
 	}
+
+	report("unknown option %q; the options are %s", name, optionNames())
 	return true
+}
+
+// readerOption is an option of the settings file: its name, as the example
+// spells it, and what reads a value of it into conf (see setOption for
+// report and fromFile).
+type readerOption struct {
+	name string
+	set  func(conf *Config, report func(string, ...any), name, value string, fromFile bool)
+}
+
+// readerOptions are the options the reader takes, in the order the message
+// for an unknown option names them. An option is added to the reader here
+// and nowhere else in this file; TestReaderOptionsEverywhere goes red while
+// the example file or the settings list lacks it.
+var readerOptions = []readerOption{
+	{"useDb", func(c *Config, r func(string, ...any), n, v string, f bool) { c.UseDb = readBool(r, n, v, c.UseDb, f) }},
+	{"textColor", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.TextColor = readColour(r, n, v, c.TextColor, f)
+	}},
+	{"backColor", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.BackColor = readColour(r, n, v, c.BackColor, f)
+	}},
+	{"justify", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.Justify = readBool(r, n, v, c.Justify, f)
+	}},
+	{"readerMouse", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.MouseSelects = readMouse(r, v, c.MouseSelects, f)
+	}},
+	{"readerPages", func(c *Config, r func(string, ...any), _, v string, f bool) { c.Pages = readPages(r, v, c.Pages, f) }},
+	{"readerMaxWidth", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.MaxPageWidth = readMaxWidth(r, v, c.MaxPageWidth, f)
+	}},
+	{"readerParagraphSpace", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.ParagraphSpace = readCount(r, n, v, c.ParagraphSpace, MaxParagraphSpace, f)
+	}},
+	{"readerMargin", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.Margin = readCount(r, n, v, c.Margin, MaxMargin, f)
+	}},
+	{"readerTopLine", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.TopLine = readTopLine(r, v, c.TopLine, f)
+	}},
+	{"readerSearch", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.SearchRegexp = readSearch(r, v, c.SearchRegexp, f)
+	}},
+	{"readerBoxes", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.NoBoxes = !readBool(r, n, v, !c.NoBoxes, f)
+	}},
+}
+
+// optionNames returns the names of readerOptions as a sentence: "a, b and
+// c".
+func optionNames() string {
+	names := make([]string, len(readerOptions))
+	for i, opt := range readerOptions {
+		names[i] = opt.name
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // readBool reads the value of an option that is on or off, and reports a
