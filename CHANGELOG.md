@@ -17,6 +17,11 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A line of more than 64 KiB in the settings file is reported with its number ("the line is longer than 64 KiB and is not read") and the reading goes on after it; before, the reading stopped there, the options after it were not read, and a save from the settings screen was refused. A comment that long is a comment, and a save keeps such a line as it is
 - [*] A save from the settings screen removes the `.termreader.conf.NUMBER.tmp` that an earlier save left beside the file when it was killed before it finished, once that file is more than 10 minutes old; a younger one may be another running reader's in the middle of its save, and is left
 - [*] Windows: a save from the settings screen tries the read of the settings file again for up to two seconds when Windows refuses it while another process replaces the file, as it already did for the move of the new file into place
+- [*] Reader: a search for nothing but characters that cannot be seen (a pasted soft hyphen or zero-width space) searches again for the last text, as an empty line does; before, it replaced the last search and said `not found:` with nothing after it
+- [*] Reader: while the line of a search is open, a click on the text and the mouse wheel no longer move the book
+- [*] Reader: a notice in the bottom line (of a search, of the copy key, of a guessed place) stays up through Ctrl+L, which draws the same screen again, and through Shift or Ctrl pressed alone, which some terminals report as keys
+- [+] Reader: the empty line that `?` opens for a backward search says that the help is F1, for whoever presses `?` for the help as in earlier versions
+- [*] Reader: a search finds an accented letter however it is written, as one character or as a letter and a combining mark, whichever way it is typed; before, each form found only itself. With `readerSearch = regexp` the pattern is still used as written
 
 ## 0.9.0 (2026-12-02)
 
