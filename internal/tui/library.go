@@ -395,9 +395,10 @@ func (d display) selectionMoved(before library) display {
 }
 
 // libraryTyped returns the display after a text was typed in the library:
-// every character of it is added to the filter.
+// every character of it is added to the filter, as plain leaves it: a soft
+// hyphen typed as a key is left out, as a pasted one is.
 func (d display) libraryTyped(text string) display {
-	for _, char := range text {
+	for _, char := range plain(text) {
 		d = d.libraryKey(app.KeyChar, char)
 	}
 	return d
