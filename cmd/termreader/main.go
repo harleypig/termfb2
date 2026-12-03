@@ -23,6 +23,7 @@ const (
 const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
        termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
        termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
+       termreader -version
 
 Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
 or gzip, or book.epub. What a file is is told from its content, not from
@@ -44,6 +45,9 @@ its name. Without an argument the last opened book is opened again.
         show where the settings file, the library and the last opened
         book are, whether each is there, and whether the reader is
         portable, and end. Nothing is written.
+  -version
+        print which version of termreader this is, and end. The help
+        (F1) shows the same line last.
   -write-config
         write the settings file where the reader reads it, with every
         option explained and switched off, print its path and end. A
@@ -96,9 +100,9 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 
 // runTo starts the application with the command-line arguments args,
 // without the name of the program, and returns its exit code. Messages are
-// written to stderr; stdout gets only what -write-config and -paths print,
-// so that it can be handed on. startUI shows the book; it is tui.Run, and
-// something else in a test, which has no terminal.
+// written to stderr; stdout gets only what -version, -write-config and
+// -paths print, so that it can be handed on. startUI shows the book; it is
+// tui.Run, and something else in a test, which has no terminal.
 func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *app.Session, *app.Book) error) int {
 	flags := flag.NewFlagSet("termreader", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -109,6 +113,7 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	add := flags.Bool("add", false, "add books to the library without opening them")
 	writeConfig := flags.Bool("write-config", false, "write the settings file where it is read")
 	paths := flags.Bool("paths", false, "show where the files are")
+	version := flags.Bool("version", false, "print the version")
 	var options []string
 	flags.Func("o", "an option of the settings, NAME=VALUE", func(opt string) error {
 		options = append(options, opt)
@@ -128,9 +133,24 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 		return exitUsage
 	}
 
-	if wrong := endingOptionsMisuse(*writeConfig, *paths, *add, flags.NArg()); wrong != "" {
+	var ending []string
+	for _, option := range []struct {
+		name  string
+		given bool
+	}{{"-version", *version}, {"-write-config", *writeConfig}, {"-paths", *paths}} {
+		if option.given {
+			ending = append(ending, option.name)
+		}
+	}
+	if wrong := endingOptionsMisuse(ending, *add, flags.NArg()); wrong != "" {
 		fmt.Fprint(stderr, "termreader: ", wrong, "\n\n", usageText)
 		return exitUsage
+	}
+
+	// before the settings are read: the version needs none of them
+	if *version {
+		fmt.Fprintln(stdout, app.VersionLine())
+		return 0
 	}
 
 	if *add && flags.NArg() == 0 {
@@ -250,25 +270,20 @@ func runAdd(stderr io.Writer, conf *cf.Config, paths []string) int {
 	return 0
 }
 
-// endingOptionsMisuse returns what is wrong when -write-config or -paths,
-// each a run that does one thing and ends, is given with something it
-// cannot go with: the other one, -add, or books (nargs of them). It returns
-// "" when nothing is.
-func endingOptionsMisuse(writeConfig, paths, add bool, nargs int) string {
-	name := "-write-config"
-	if !writeConfig {
-		name = "-paths"
-	}
-
+// endingOptionsMisuse returns what is wrong when -version, -write-config or
+// -paths, each a run that does one thing and ends, is given with something
+// it cannot go with: another of them, -add, or books (nargs of them). given
+// holds the names of those that were given. It returns "" when nothing is.
+func endingOptionsMisuse(given []string, add bool, nargs int) string {
 	switch {
-	case !writeConfig && !paths:
+	case len(given) == 0:
 		return ""
-	case writeConfig && paths:
-		return "-write-config and -paths cannot be given together"
+	case len(given) > 1:
+		return given[0] + " and " + given[1] + " cannot be given together"
 	case add:
-		return name + " and -add cannot be given together"
+		return given[0] + " and -add cannot be given together"
 	case nargs > 0:
-		return name + " takes no book"
+		return given[0] + " takes no book"
 	}
 	return ""
 }

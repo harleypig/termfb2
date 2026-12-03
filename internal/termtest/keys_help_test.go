@@ -50,8 +50,9 @@ func TestKeyHintInTheBottomLine(t *testing.T) {
 // the reader is where it was.
 //
 // The terminal is 80x30, 28 rows of text, as in the unit test of the help
-// screen (TestHelpScreen): the reader's help has 23 rows at 80 columns
-// today, so five more keys still fit before this terminal has to grow. It
+// screen (TestHelpScreen): the reader's help has 25 rows at 80 columns
+// today, the version last, so three more keys still fit before this
+// terminal has to grow. It
 // is not 80x24, because the help is not held to 24 rows (issue #160): what
 // does not fit scrolls, which the second case checks at 80x24.
 //
