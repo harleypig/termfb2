@@ -128,7 +128,7 @@ func openBook(fileName string) (io.Reader, func(), error) {
 				packed, err := f.Open()
 				if err != nil {
 					archive.Close()
-					return nil, nil, err
+					return nil, nil, &entryError{err}
 				}
 				return zipEntry{packed}, func() { packed.Close(); archive.Close() }, nil
 			}
@@ -154,15 +154,31 @@ type zipEntry struct {
 	io.Reader
 }
 
+// entryError is the reason openBook could not unpack the .fb2 file a zip
+// archive holds, packed in a way it does not know, so that IsFB2 knows the
+// archive named a book all the same. The message is that of the reason.
+type entryError struct {
+	err error
+}
+
+func (e *entryError) Error() string {
+	return e.err.Error()
+}
+
+func (e *entryError) Unwrap() error {
+	return e.err
+}
+
 // IsFB2 tells whether the content of a file says it is an FB2 book, as
 // ParseBook reads it: its XML, plain or gzipped, begins with a
-// <FictionBook> element, or it is a zip archive that holds a .fb2 file.
-// Nothing after that is read, so a book damaged anywhere past its first
-// tag is one.
+// <FictionBook> element, or it is a zip archive that holds a .fb2 file,
+// even one that cannot be unpacked. Nothing after that is read, so a book
+// damaged anywhere past its first tag is one.
 func IsFB2(fileName string) bool {
 	reader, closeBook, err := openBook(fileName)
 	if err != nil {
-		return false
+		var entry *entryError
+		return errors.As(err, &entry)
 	}
 	defer closeBook()
 
