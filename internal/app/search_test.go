@@ -152,10 +152,11 @@ func TestSearchFromTheEnds(t *testing.T) {
 
 // The characters the parser leaves out of a book - a soft hyphen, a
 // zero-width space, a byte order mark - are left out of what is searched
-// for as well, so a word copied from elsewhere with them in it is found. A
-// text of nothing but them finds nothing, and searching for them says what
-// was typed. A text of nothing but them is an empty entry
-// (TestSearchOnlyInvisibleIsEmpty).
+// for as well, so a word copied from elsewhere with them in it is found,
+// and the text kept is the text as typed. A text of nothing but them is an
+// empty entry (TestSearchOnlyInvisibleIsEmpty); a regular expression keeps
+// them (TestSearchRegexpKeepsInvisibleCharacters,
+// TestSearchRegexpOnlyInvisibleIsAPattern).
 //
 // Goes red if what is typed is folded with them in it (fbutils.Invisible
 // not applied to the needle): the book never holds them, so nothing would
@@ -196,6 +197,26 @@ func TestSearchOnlyInvisibleIsEmpty(t *testing.T) {
 	}
 	if again := s.SearchAgain(false, 0); again.Text != "one" || !again.Backward {
 		t.Errorf("n after it: %+v, want the search for one, backward", again)
+	}
+}
+
+// A regular expression of nothing but characters the parser leaves out of a
+// book is a pattern, used as typed like any other
+// (TestSearchRegexpKeepsInvisibleCharacters), not an empty entry: it is told
+// as not found and does not search again for the last text. Only the plain
+// search takes it as empty (TestSearchOnlyInvisibleIsEmpty, #160).
+//
+// Goes red if Search takes such a pattern as an empty entry whatever
+// readerSearch is (the test of visible without its readerSearch condition):
+// it finds "one" again instead of being told as not found.
+func TestSearchRegexpOnlyInvisibleIsAPattern(t *testing.T) {
+	s := searchSession(t, paragraphs("one", "two", "one again"), 40, false, true)
+	// written as a number: the character cannot be seen here
+	shy := string(rune(0xad))
+
+	s.Search("one", false, 0)
+	if got := s.Search(shy, false, 0); got.Outcome != SearchNotFound || got.Text != shy {
+		t.Errorf("a soft hyphen alone as a regular expression: %+v, want not found, as typed", got)
 	}
 }
 
