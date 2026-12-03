@@ -1,0 +1,155 @@
+package app
+
+import (
+	"slices"
+
+	cf "github.com/harleypig/termreader/internal/config"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
+)
+
+// The styles of a book's text (#191): the parsers hand on every mark the
+// book puts on its text (fbutils.Mark), the rows carry them
+// (fbutils.Row.Marks), and the reader decides here what each is shown as.
+// markStyles is that decision, as data; readerStyles (cf.Styles) says how
+// each kind looks; TextStyles gives the display the looks of a row, so the
+// display holds no kind of its own.
+
+// markStyles is the kind of text each kind of mark is shown as. A kind of
+// mark that is not here is shown as plain text:
+//
+//   - Subscript and Superscript: a terminal cannot raise or lower text, and
+//     a look of its own would make "H2O" read as a voice of its own.
+//   - Small: a terminal has no smaller face; small print reads as text.
+//   - Highlighted: the look a highlight would take, reverse video, is how
+//     the matches of a search are shown.
+//   - Styled, FB2's named <style>: a name says that the text is different,
+//     not how. It is the FB2 counterpart of a class of an EPUB, and is to
+//     get one of the spare looks the styles of a stylesheet get, the same
+//     look for the same name through the book (#191, with #190).
+var markStyles = map[fbutils.MarkKind]cf.StyleKind{
+	fbutils.Emphasised: cf.StyleItalic,
+	fbutils.Italic:     cf.StyleItalic,
+	fbutils.Cited:      cf.StyleItalic,
+	fbutils.Strong:     cf.StyleBold,
+	fbutils.Bold:       cf.StyleBold,
+	fbutils.Underlined: cf.StyleUnderline,
+	fbutils.Inserted:   cf.StyleUnderline,
+	fbutils.Struck:     cf.StyleStruck,
+	fbutils.Deleted:    cf.StyleStruck,
+	fbutils.Code:       cf.StyleFixed,
+}
+
+// MarkStyle returns the kind of text a kind of mark is shown as, and false
+// for a kind that is shown as plain text.
+func MarkStyle(kind fbutils.MarkKind) (cf.StyleKind, bool) {
+	style, ok := markStyles[kind]
+	return style, ok
+}
+
+// Styled is a stretch of a row of the book drawn in a look of its own: the
+// characters (runes) of the row's text, as BookRow and BookLine give it,
+// from Start up to, not including, End. A character's cell is the row's
+// Indent plus the cells of the characters before it, as for SearchMarks.
+type Styled struct {
+	Start, End int
+	Look       cf.Look
+}
+
+// TextStyles returns the stretches of rows rows of the book, from top on,
+// that are drawn in a look of their own (readerStyles): for each row its
+// stretches in order, none overlapping and none plain, each in the look of
+// every mark on it put together; nil for a row without one, and nil as a
+// whole while readerStyles is off. Where text is both italic and bold it
+// takes the look of bolditalic in place of the two. A row of the margin
+// (an indent, the spaces that centre a title) carries none, and a space
+// the formatting added inside a stretch to justify the row is in it.
+//
+// A search's mark is drawn over a style: the display draws a match in
+// reverse video whatever its look.
+func (s *Session) TextStyles(top, rows int) [][]Styled {
+	if !s.conf.Styles.On() {
+		return nil
+	}
+
+	top, end := max(top, 0), min(top+rows, len(s.lines))
+	if top >= end {
+		return nil
+	}
+	styles := make([][]Styled, end-top)
+	for row := top; row < end; row++ {
+		styles[row-top] = rowStyles(s.lines[row].Marks, s.conf.Styles)
+	}
+	return styles
+}
+
+// rowStyles returns the stretches of a row whose marks are marks, as
+// TextStyles gives them, with the looks of styles.
+func rowStyles(marks []fbutils.RowMark, styles cf.Styles) []Styled {
+	// the characters where the kinds of text change
+	var bounds []int
+	for _, m := range marks {
+		if _, ok := markStyles[m.Kind]; ok && m.Start < m.End {
+			bounds = append(bounds, m.Start, m.End)
+		}
+	}
+	if len(bounds) == 0 {
+		return nil
+	}
+	slices.Sort(bounds)
+	bounds = slices.Compact(bounds)
+
+	var out []Styled
+	for b := 0; b+1 < len(bounds); b++ {
+		start, end := bounds[b], bounds[b+1]
+		var kinds styleSet
+		for _, m := range marks {
+			if style, ok := markStyles[m.Kind]; ok && m.Start <= start && end <= m.End {
+				kinds = kinds.with(style)
+			}
+		}
+
+		look := lookOf(kinds, styles)
+		if look.Plain() {
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1].End == start && out[n-1].Look == look {
+			out[n-1].End = end
+			continue
+		}
+		out = append(out, Styled{Start: start, End: end, Look: look})
+	}
+	return out
+}
+
+// allStyles is every kind of text.
+var allStyles = cf.StyleKinds()
+
+// styleSet is a set of kinds of text, a bit for each.
+type styleSet uint32
+
+// with returns the set with kind in it.
+func (s styleSet) with(kind cf.StyleKind) styleSet {
+	return s | 1<<kind
+}
+
+// has tells whether kind is in the set.
+func (s styleSet) has(kind cf.StyleKind) bool {
+	return s&(1<<kind) != 0
+}
+
+// lookOf returns the look of text of the kinds in kinds: the looks of all
+// of them together, bolditalic's in place of italic's and bold's where it
+// is both.
+func lookOf(kinds styleSet, styles cf.Styles) cf.Look {
+	if kinds.has(cf.StyleItalic) && kinds.has(cf.StyleBold) {
+		kinds = (kinds &^ (1<<cf.StyleItalic | 1<<cf.StyleBold)).with(cf.StyleBoldItalic)
+	}
+
+	var look cf.Look
+	for _, kind := range allStyles {
+		if kinds.has(kind) {
+			look = look.With(styles.Look(kind))
+		}
+	}
+	return look
+}

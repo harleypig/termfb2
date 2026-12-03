@@ -79,6 +79,7 @@ var Kinds = []Kind{
 	{"fb2-notes", FB2Format, Works, Reads, "A link to a note in the text, and a second <body> with the notes", "#47: the notes follow the book"},
 	{"fb2-picture", FB2Format, Works, Reads, "A picture inside a paragraph, and its <binary>", "no bug yet: the base64 of the picture read as text, or the text around the picture lost"},
 	{"fb2-inline-tags", FB2Format, Works, Reads, "Text around a link, sub, strikethrough and code; a space alone between two inline tags", "#61, #76"},
+	{"fb2-styles", FB2Format, Works, Reads, "Every tag of a style of text (emphasis, strong, strikethrough, code, sub, sup, a named style), nested in each other", "#191: each kind is shown in a look of its own"},
 	{"fb2-description", FB2Format, Works, Reads, "Not standard in practice: an author with only a nickname first, a sequence without a name, the publisher's and the original's sequences, an empty genre", "#100"},
 	{"fb2-annotation", FB2Format, Works, Reads, "Not standard: an annotation with an empty line and a stray section, which are no text of the book", "#96"},
 	{"fb2-entities", FB2Format, Works, Reads, "Not standard: HTML entities (&nbsp;, &mdash;, &laquo;) and a paragraph of a lone &nbsp; as an empty line", "#117"},
@@ -119,6 +120,7 @@ var Kinds = []Kind{
 	// EPUB: books that work
 	{"epub-plain", EPUBFormat, Works, Reads, "A standard EPUB 2 book: metadata with a calibre series, a document per titled section, emphasis", "#84"},
 	{"epub-nested", EPUBFormat, Works, Reads, "Sections inside sections, three deep, each with a heading", "#166: a table of contents needs nesting"},
+	{"epub-styles", EPUBFormat, Works, Reads, "Every tag of a style of text (em, i, b, strong, u, s, strike, del, ins, code, tt, kbd, samp, cite, sub, sup, small, mark), nested in each other", "#191: each kind is shown in a look of its own"},
 	{"epub-untitled-sections", EPUBFormat, Works, Reads, "Sections without headings", "#166: a table of contents of a book whose sections have no titles"},
 	{"epub-notes", EPUBFormat, Works, Reads, "A link to a note in the text, and a document of notes last in the spine", "#15: footnotes"},
 	{"epub-picture", EPUBFormat, Works, Reads, "A picture inside a paragraph, and the picture itself in the spine, as a cover", "#84: pictures are skipped, in the spine too"},
@@ -269,6 +271,39 @@ func scriptBook(tb testing.TB, s Script, extra string) Book {
 	return b
 }
 
+// The paragraph of the kinds of styles (#191): every tag of a style of
+// text in each format, some inside others, at the placeholder StylesText,
+// and the text and emphasised parts a reader is to give of it.
+const (
+	StylesText = "STYLES"
+	fb2Styles  = `Plain <emphasis>thought <strong>loud</strong> still</emphasis> then <strong>bold</strong>, ` +
+		`<strikethrough>gone <emphasis>slanted gone</emphasis></strikethrough> <code>x = <strong>1</strong></code> ` +
+		`H<sub>2</sub>O E=mc<sup>2</sup> <style name="radio">over the radio</style> end`
+	fb2StylesRead = "Plain thought loud still then bold, gone slanted gone x = 1 H2O E=mc2 over the radio end"
+	epubStyles    = `Plain <em>em <b>b in em</b></em> and <i>i</i> and <strong>strong</strong> and <u>u <s>s in u</s></u> ` +
+		`<strike>strike</strike> <del>del <ins>ins in del</ins></del> <code>code <i>i in code</i></code> <tt>tt</tt> ` +
+		`<kbd>kbd</kbd> <samp>samp</samp> <cite>cite</cite> H<sub>2</sub>O x<sup>2</sup> <small>small</small> <mark>mark</mark> end`
+	epubStylesRead = "Plain em b in em and i and strong and u s in u strike del ins in del code i in code tt kbd samp cite H2O x2 small mark end"
+)
+
+// stylesKind builds the kind of styles of format f: markup at the
+// placeholder of its last paragraph, of which a reader is to give the text
+// read and the parts emphasised.
+func stylesKind(tb testing.TB, f Format, markup, read string, emphasised []string) Built {
+	b := scriptBook(tb, Latin, StylesText)
+	var k Built
+	if f == FB2Format {
+		k = asFB2(tb, b)
+		k.Data = Replace(tb, k.Data, StylesText, markup)
+	} else {
+		files := EPUBFiles(tb, b)
+		files[4].Content = Replace(tb, files[4].Content, StylesText, markup)
+		k = epubOfFiles(tb, b, files)
+	}
+	k.Lines[len(k.Lines)-1] = Line{Kind: ParagraphLine, Text: read, Emphasised: emphasised}
+	return k
+}
+
 const (
 	invisibleText = "soft\u00adhy\u200Bphen\uFEFF and\u0085 C1"
 	invisibleRead = "softhyphen and C1"
@@ -303,6 +338,9 @@ var builders = map[string]func(testing.TB) Built{
 			`Text <a l:href="#n1" type="note">[1]</a> then H<sub>2</sub>O, <strikethrough>gone</strikethrough> <code>x = 1</code> and <emphasis>two</emphasis> <strong>words</strong>`)
 		k.Lines[len(k.Lines)-1] = Line{Kind: ParagraphLine, Text: "Text [1] then H2O, gone x = 1 and two words", Emphasised: []string{"two", "words"}}
 		return k
+	},
+	"fb2-styles": func(tb testing.TB) Built {
+		return stylesKind(tb, FB2Format, fb2Styles, fb2StylesRead, []string{"thought loud still", "bold", "slanted gone", "1"})
 	},
 	"fb2-description": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)
@@ -456,6 +494,9 @@ var builders = map[string]func(testing.TB) Built{
 		b := nestedBook(tb)
 		b.TOC = true
 		return asEPUB(tb, b)
+	},
+	"epub-styles": func(tb testing.TB) Built {
+		return stylesKind(tb, EPUBFormat, epubStyles, epubStylesRead, []string{"em b in em", "i", "strong", "i in code"})
 	},
 	"epub-series-epub3": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)
