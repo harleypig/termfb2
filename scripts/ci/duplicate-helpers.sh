@@ -10,6 +10,10 @@
 # two packages define on purpose is in duplicate-helpers.allow, with why.
 # The check goes by name: two helpers that do one job under two names are
 # not found by it.
+#
+# The helpers are read from the files git tracks, as CI sees them: a new
+# test file counts once it is added. The import check lists the packages
+# with go list, which reads the working tree, untracked files included.
 
 set -euo pipefail
 
@@ -18,7 +22,7 @@ cd "$(git rev-parse --show-toplevel)"
 allow=$(awk '!/^#/ && NF { print $1 ":" }' scripts/ci/duplicate-helpers.allow)
 
 twice=$(
-  git ls-files --cached --others --exclude-standard '*_test.go' | while read -r file; do
+  git ls-files --cached '*_test.go' | while read -r file; do
     sed -nE 's/^func ([A-Za-z_][A-Za-z0-9_]*)[[(].*/\1/p' "$file" |
       grep -vE '^(Test|Benchmark|Fuzz|Example)' |
       sed "s#\$# $(dirname "$file")#" || true

@@ -7,6 +7,11 @@
 # Left to CI, because they are slow or need tools a contributor may not
 # have: the tests, staticcheck, govulncheck and the terminal tests.
 
+# gofmt and the helpers check read only the files git tracks. go vet, go mod
+# tidy -diff and the import half of the helpers check read whole package
+# directories, untracked files included: an untracked Go file can refuse a
+# commit that CI would pass. Add it, or move it out of the tree.
+
 # Golden files and test data are read byte for byte by the tests, and the
 # image is binary: no hook reads them.
 exclude: '(^|/)testdata/|\.golden$|^images/'
@@ -24,12 +29,13 @@ repos:
   # The Go toolchain on the machine, as CI's setup-go provides it there.
   - repo: local
     hooks:
-      # CI: Test / Format
+      # CI: Test / Format. CI's gofmt -l . on the files git tracks only, so
+      # an untracked Go file cannot refuse a commit that CI would pass.
       - id: gofmt
         name: gofmt
         language: system
         entry: >-
-          bash -c 'unformatted=$(gofmt -l .);
+          bash -c 'unformatted=$(git ls-files -z -- "*.go" | xargs -0 -r gofmt -l);
           if [ -n "$unformatted" ]; then
           echo "These files need gofmt:"; echo "$unformatted"; exit 1;
           fi'
@@ -42,6 +48,34 @@ repos:
         language: system
         entry: go vet ./...
         types: [go]
+        pass_filenames: false
+
+      # CI: Test / Vet for 32 bits. env, because pre-commit runs the entry
+      # without a shell.
+      - id: go-vet-386
+        name: go vet for 32 bits
+        language: system
+        entry: env GOARCH=386 go vet ./...
+        types: [go]
+        pass_filenames: false
+
+      # CI: Terminal tests / Vet and lint the tests. go vet ./... leaves out
+      # the files behind the terminal build tag.
+      - id: go-vet-terminal
+        name: go vet -tags terminal ./internal/termtest
+        language: system
+        entry: go vet -tags terminal ./internal/termtest
+        types: [go]
+        pass_filenames: false
+
+      # CI: Test / Verify dependencies. It checks that the modules in the
+      # local cache are unchanged since they were downloaded; a commit
+      # changes which modules those are only through go.mod or go.sum.
+      - id: go-mod-verify
+        name: go mod verify
+        language: system
+        entry: go mod verify
+        files: '^go\.(mod|sum)$'
         pass_filenames: false
 
       # CI: go.mod is tidy / Check go.mod and go.sum
