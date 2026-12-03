@@ -444,9 +444,6 @@ func osNotExist(t *testing.T, path string) string {
 // Goes red if a failure to write a record is told as a file that could not
 // be read and the adding goes on.
 func TestAddBooksLibraryCannotBeWritten(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("a directory cannot be made read-only here")
-	}
 	_, home := systemDirs(t)
 	conf := addConf(t, filepath.Join(home, "conf"))
 	books := filepath.Join(home, "books")
@@ -456,16 +453,14 @@ func TestAddBooksLibraryCannotBeWritten(t *testing.T) {
 	if err := os.MkdirAll(libDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(libDir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(libDir, 0o755) })
+	testsupport.ReadOnlyDir(t, libDir)
 
 	counts, told, err := addAll(t, conf, books)
 	if counts != (AddedBooks{}) || len(told) != 0 {
 		t.Errorf("counts %+v, told %q; want nothing", counts, told)
 	}
-	want := "cannot add " + filepath.Join(books, "a.fb2") + " to the library: cannot write to " + libDir + ": permission denied"
+	want := "cannot add " + filepath.Join(books, "a.fb2") + " to the library: cannot write to " + libDir + ": " +
+		testsupport.WriteRefused(t, libDir)
 	if err == nil || err.Error() != want {
 		t.Errorf("error = %v, want %q", err, want)
 	}

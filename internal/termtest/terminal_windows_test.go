@@ -6,13 +6,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"testing"
 	"time"
 	"unicode/utf8"
 	"unsafe"
@@ -587,37 +585,6 @@ const noSuchFile = "The system cannot find the file specified."
 // written.
 const accessDenied = "Access is denied."
 
-// ReadOnlyDir makes a directory one that the program cannot create files
-// in, until the test ends. The permission bits of chmod do not do that on
-// Windows; an entry of the access control list of the directory that denies
-// the user who runs the tests to add a file or a directory to it (WD, AD)
-// does. The owner of a directory may change its list, so this needs no
-// administrator, and an administrator is stopped by it as well. Reading the
-// directory and writing in its subdirectories stay allowed.
-func ReadOnlyDir(t *testing.T, dir string) {
-	t.Helper()
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		t.Fatalf("who runs the tests: %v", err)
-	}
-	who := "*" + user.User.Sid.String()
-	icacls := func(args ...string) error {
-		out, err := exec.Command("icacls", append([]string{dir}, args...)...).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("icacls %s %s: %v\n%s", dir, strings.Join(args, " "), err, out)
-		}
-		return nil
-	}
-	if err := icacls("/deny", who+":(WD,AD)"); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := icacls("/remove:d", who); err != nil {
-			t.Error(err)
-		}
-	})
-}
-
 // noShell says why a ShellSession cannot be started here, or is empty.
 const noShell = ""
 
@@ -771,11 +738,23 @@ func expectUIShown(s *ShellSession) {
 }
 
 // uiLeftProblem tells why the alternate screen was not left, or returns "".
-// The console host does not hand on the switch between the two screens, so
-// there is nothing to look for in what it wrote: the Windows half is the
-// screen after the program ended, which the tests check (the frame is gone,
-// and what was on the screen before is back).
+// raw is what the console host wrote until the command line ended.
+//
+// The console host does not hand on the switch to the alternate screen, but
+// it hands on the switch back (leaveUI, #182): it must be there, after the
+// last frame of a window it wrote. A frame after it is a UI drawn on the
+// normal screen, or drawn again. ExpectTerminalGivenBack checks the screen
+// itself.
 func uiLeftProblem(raw string) string {
+	left := strings.LastIndex(raw, leaveUI)
+	if left < 0 {
+		return fmt.Sprintf("the console host did not write that the alternate screen was left (%q); the end of what it wrote:\n%q",
+			leaveUI, raw[max(0, len(raw)-300):])
+	}
+	if frame := strings.LastIndexAny(raw, uiFrame); frame > left {
+		return fmt.Sprintf("the console host wrote the frame of a window after it left the alternate screen; from there:\n%q",
+			raw[left:min(len(raw), frame+100)])
+	}
 	return ""
 }
 

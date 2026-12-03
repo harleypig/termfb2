@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -126,9 +125,6 @@ func TestRunAddLibraryFails(t *testing.T) {
 	})
 
 	t.Run("cannot be written", func(t *testing.T) {
-		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-			t.Skip("a directory cannot be made read-only here")
-		}
 		dir := t.TempDir()
 		confDir := filepath.Join(dir, "conf")
 		books := addDir(t, dir)
@@ -136,14 +132,11 @@ func TestRunAddLibraryFails(t *testing.T) {
 		if err := os.MkdirAll(libDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chmod(libDir, 0o555); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.Chmod(libDir, 0o755) })
+		testsupport.ReadOnlyDir(t, libDir)
 
 		code, stderr, ui := runWith(t, nil, "-config-dir", confDir, "-add", books)
 		want := "termreader: cannot add " + filepath.Join(books, "more", "second.fb2") + " to the library: cannot write to " +
-			libDir + ": permission denied\n" + summary("0", "0", "0")
+			libDir + ": " + testsupport.WriteRefused(t, libDir) + "\n" + summary("0", "0", "0")
 		if code != exitError || stderr != want || ui.started {
 			t.Errorf("exit code %d, standard error %q; want %d, %q", code, stderr, exitError, want)
 		}

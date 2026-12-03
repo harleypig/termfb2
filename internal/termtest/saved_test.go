@@ -406,7 +406,7 @@ func TestSavedLibraryThatCannotBeWritten(t *testing.T) {
 	if err := os.MkdirAll(books, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ReadOnlyDir(t, books)
+	testsupport.ReadOnlyDir(t, books)
 
 	// The program still runs: the book is shown, it can be read, and the
 	// library opens, empty.
@@ -455,7 +455,7 @@ func TestSavedLastFileThatCannotBeWritten(t *testing.T) {
 	// Start cannot write the settings file into a directory that is read
 	// only, so it is written first
 	pinUnspaced(t, confDir)
-	ReadOnlyDir(t, confDir)
+	testsupport.ReadOnlyDir(t, confDir)
 
 	s := Start(t, Options{Dir: dir, ConfDir: confDir}, book)
 	s.WaitTitle(sampleTitle)

@@ -20,7 +20,7 @@ import (
 var plainInfo = fb2text.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "A Book", Language: "en"}
 
 func TestParseEPUB2(t *testing.T) {
-	book := epubOf(t, `<?xml version="1.0" encoding="UTF-8"?>
+	book := testsupport.OEBPS(t, `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="BookId">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
     <dc:identifier id="BookId" opf:scheme="UUID">urn:uuid:0</dc:identifier>
@@ -50,14 +50,14 @@ func TestParseEPUB2(t *testing.T) {
     <reference type="cover" title="Cover" href="cover.xhtml"/>
   </guide>
 </package>`,
-		entry{"toc.ncx", `<ncx><navMap><navPoint><navLabel><text>Not read</text></navLabel></navPoint></navMap></ncx>`},
-		entry{"images/cover.jpg", "\xff\xd8\xff not a picture"},
-		entry{"style.css", "p { margin: 0 }"},
-		entry{"cover.xhtml", page(`<div><img src="images/cover.jpg" alt="Cover"/></div>`)},
-		entry{"text/ch1.xhtml", page(`<h1>Chapter One</h1><p>The first <i>paragraph</i>.</p><p>The second.</p>`)},
-		entry{"text/ch2.xhtml", page(`<h1>Chapter Two</h1><p>The last one.<a href="notes.xhtml#n1">[1]</a></p>`)},
-		entry{"text/notes.xhtml", page(`<p id="n1">A note that is not in the reading order.</p>`)},
-		entry{"text/unused.xhtml", page(`<p>Not in the manifest.</p>`)},
+		testsupport.Text("toc.ncx", `<ncx><navMap><navPoint><navLabel><text>Not read</text></navLabel></navPoint></navMap></ncx>`),
+		testsupport.Text("images/cover.jpg", "\xff\xd8\xff not a picture"),
+		testsupport.Text("style.css", "p { margin: 0 }"),
+		testsupport.Text("cover.xhtml", testsupport.XHTML("", `<div><img src="images/cover.jpg" alt="Cover"/></div>`)),
+		testsupport.Text("text/ch1.xhtml", testsupport.XHTML("", `<h1>Chapter One</h1><p>The first <i>paragraph</i>.</p><p>The second.</p>`)),
+		testsupport.Text("text/ch2.xhtml", testsupport.XHTML("", `<h1>Chapter Two</h1><p>The last one.<a href="notes.xhtml#n1">[1]</a></p>`)),
+		testsupport.Text("text/notes.xhtml", testsupport.XHTML("", `<p id="n1">A note that is not in the reading order.</p>`)),
+		testsupport.Text("text/unused.xhtml", testsupport.XHTML("", `<p>Not in the manifest.</p>`)),
 	)
 
 	info, lines := mustParse(t, book)
@@ -77,10 +77,10 @@ func TestParseEPUB2(t *testing.T) {
 }
 
 func TestParseEPUB3(t *testing.T) {
-	book := zipOf(t,
-		entry{"mimetype", mimetype},
-		entry{"META-INF/container.xml", containerFor("EPUB/package.opf")},
-		entry{"EPUB/package.opf", `<?xml version="1.0" encoding="UTF-8"?>
+	book := testsupport.ZipFiles(t, []testsupport.File{
+		testsupport.Text("mimetype", mimetype),
+		testsupport.Text("META-INF/container.xml", testsupport.Container("EPUB/package.opf")),
+		testsupport.Text("EPUB/package.opf", `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="en">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="uid">urn:uuid:3</dc:identifier>
@@ -107,26 +107,26 @@ func TestParseEPUB3(t *testing.T) {
     <itemref idref="c1"/>
     <itemref idref="img"/>
   </spine>
-</package>`},
-		entry{"EPUB/cover.xhtml", `<!DOCTYPE html>
+</package>`),
+		testsupport.Text("EPUB/cover.xhtml", `<!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/><title>Cover</title></head>
-<body><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><title>Cover</title><image href="img/cover.svg"/></svg></body></html>`},
-		entry{"EPUB/nav.xhtml", `<!DOCTYPE html>
+<body><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><title>Cover</title><image href="img/cover.svg"/></svg></body></html>`),
+		testsupport.Text("EPUB/nav.xhtml", `<!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>
 <body>
 <nav epub:type="toc" id="toc"><h1>Contents</h1><ol><li><a href="xhtml/c1.xhtml">The Only Chapter</a></li></ol></nav>
 <nav epub:type="page-list"><ol><li><a href="xhtml/c1.xhtml#p1">1</a></li></ol></nav>
 <nav epub:type="landmarks" hidden=""><ol><li><a epub:type="bodymatter" href="xhtml/c1.xhtml">Start</a></li></ol></nav>
-</body></html>`},
-		entry{"EPUB/xhtml/c1.xhtml", `<!DOCTYPE html>
+</body></html>`),
+		testsupport.Text("EPUB/xhtml/c1.xhtml", `<!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>One</title></head>
 <body><section epub:type="chapter"><h1>The Only Chapter</h1>
 <blockquote epub:type="epigraph"><p>Words.</p><footer>Somebody</footer></blockquote>
 <p>Text<span epub:type="pagebreak" id="p1" title="1"/> with a note<a epub:type="noteref" href="#n1">1</a>.</p>
 <aside epub:type="footnote" id="n1"><p>The note.</p></aside>
-</section></body></html>`},
-		entry{"EPUB/img/cover.svg", `<svg xmlns="http://www.w3.org/2000/svg"><text>Not text of the book</text></svg>`},
-	)
+</section></body></html>`),
+		testsupport.Text("EPUB/img/cover.svg", `<svg xmlns="http://www.w3.org/2000/svg"><text>Not text of the book</text></svg>`),
+	})
 
 	info, lines := mustParse(t, book)
 	want := fb2text.BookInfo{FirstName: "Ursula K.", LastName: "Le Guin", Title: "A New Book", Sequence: "New Books", Language: "en-US", Genre: "Fantasy"}
@@ -141,11 +141,11 @@ func TestParseEPUB3(t *testing.T) {
 
 // The reading order: what is skipped and what is read all the same.
 func TestSpine(t *testing.T) {
-	files := []entry{
-		{"a.xhtml", page("<p>a</p>")},
-		{"b.xhtml", page("<p>b</p>")},
-		{"c.xhtml", page("<p>c</p>")},
-		{"pic.png", "<p>a picture, whatever is in it</p>"},
+	files := []testsupport.File{
+		testsupport.Text("a.xhtml", testsupport.XHTML("", "<p>a</p>")),
+		testsupport.Text("b.xhtml", testsupport.XHTML("", "<p>b</p>")),
+		testsupport.Text("c.xhtml", testsupport.XHTML("", "<p>c</p>")),
+		testsupport.Text("pic.png", "<p>a picture, whatever is in it</p>"),
 	}
 	manifest := `<manifest>
 		<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
@@ -173,7 +173,7 @@ func TestSpine(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			opf := `<package><metadata/>` + manifest + `<spine>` + tt.spine + `</spine></package>`
-			_, lines := mustParse(t, epubOf(t, opf, files...))
+			_, lines := mustParse(t, testsupport.OEBPS(t, opf, files...))
 			checkLines(t, lines, tt.want...)
 		})
 	}
@@ -186,7 +186,7 @@ func TestSpine(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			opf := `<package><metadata><dc:title>T</dc:title></metadata>` + manifest + spine + `</package>`
-			info, lines, err := parse(epubOf(t, opf, files...))
+			info, lines, err := parse(testsupport.OEBPS(t, opf, files...))
 			if !errors.Is(err, ErrNoSpine) || len(lines) != 0 || info.Title != "T" {
 				t.Errorf("info = %+v, lines = %q, error = %v; want the title, no lines and ErrNoSpine", info, lines, err)
 			}
@@ -196,7 +196,7 @@ func TestSpine(t *testing.T) {
 
 // A document without text leaves nothing, not even a section.
 func TestDocumentsWithoutText(t *testing.T) {
-	_, lines := mustParse(t, bookOf(t,
+	_, lines := mustParse(t, testsupport.Bodies(t, plainMetadata,
 		`<div class="cover"><img src="cover.jpg" alt="The cover"/></div>`,
 		`<p>First.</p>`,
 		``,
@@ -206,7 +206,7 @@ func TestDocumentsWithoutText(t *testing.T) {
 	checkLines(t, lines, "{{section}}", "First.", "{{section}}", "Second.")
 
 	// A book of such documents only has no text, and that is no error here.
-	info, lines, err := parse(bookOf(t, `<img src="a.png"/>`, ``))
+	info, lines, err := parse(testsupport.Bodies(t, plainMetadata, `<img src="a.png"/>`, ``))
 	if err != nil || len(lines) != 0 || info != plainInfo {
 		t.Errorf("info = %+v, lines = %q, error = %v; want the description, no lines, no error", info, lines, err)
 	}
@@ -214,7 +214,7 @@ func TestDocumentsWithoutText(t *testing.T) {
 
 // How files are named in books that were not made with care.
 func TestFileNames(t *testing.T) {
-	doc := page("<p>Found.</p>")
+	doc := testsupport.XHTML("", "<p>Found.</p>")
 	found := []string{"{{section}}", "Found."}
 
 	// opf is the name of the package file in the archive; fullPath is what
@@ -249,120 +249,125 @@ func TestFileNames(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, lines := mustParse(t, zipOf(t,
-				entry{"mimetype", mimetype},
-				entry{"META-INF/container.xml", containerFor(tt.fullPath)},
-				entry{tt.opf, packageOf(plainMetadata, tt.href)},
-				entry{tt.file, doc},
-			))
+			_, lines := mustParse(t, testsupport.ZipFiles(t, []testsupport.File{
+				testsupport.Text("mimetype", mimetype),
+				testsupport.Text("META-INF/container.xml", testsupport.Container(tt.fullPath)),
+				testsupport.Text(tt.opf, testsupport.PackageOf(plainMetadata, tt.href)),
+				testsupport.Text(tt.file, doc),
+			}))
 			checkLines(t, lines, found...)
 		})
 	}
 
 	// Of two files that differ in case only, the one named exactly is read.
 	t.Run("exact name first", func(t *testing.T) {
-		_, lines := mustParse(t, epubOf(t, packageOf(plainMetadata, "Ch1.xhtml"),
-			entry{"ch1.xhtml", page("<p>Other.</p>")}, entry{"Ch1.xhtml", doc}, entry{"CH1.xhtml", page("<p>Other.</p>")}))
+		_, lines := mustParse(t, testsupport.OEBPS(t, testsupport.PackageOf(plainMetadata, "Ch1.xhtml"),
+			testsupport.Text("ch1.xhtml", testsupport.XHTML("", "<p>Other.</p>")), testsupport.Text("Ch1.xhtml", doc),
+			testsupport.Text("CH1.xhtml", testsupport.XHTML("", "<p>Other.</p>"))))
 		checkLines(t, lines, found...)
 	})
 
 	// The same file twice in an archive: the first one.
 	t.Run("twice in the archive", func(t *testing.T) {
-		_, lines := mustParse(t, epubOf(t, packageOf(plainMetadata, "ch1.xhtml"),
-			entry{"ch1.xhtml", doc}, entry{"ch1.xhtml", page("<p>Other.</p>")}))
+		_, lines := mustParse(t, testsupport.OEBPS(t, testsupport.PackageOf(plainMetadata, "ch1.xhtml"),
+			testsupport.Text("ch1.xhtml", doc), testsupport.Text("ch1.xhtml", testsupport.XHTML("", "<p>Other.</p>"))))
 		checkLines(t, lines, found...)
 	})
 
 	// Directories are entries of an archive as well.
 	t.Run("directory entries", func(t *testing.T) {
-		_, lines := mustParse(t, zipOf(t,
-			entry{"META-INF/", ""},
-			entry{"META-INF/container.xml", containerFor("OEBPS/content.opf")},
-			entry{"OEBPS/", ""},
-			entry{"OEBPS/content.opf", packageOf(plainMetadata, "ch1.xhtml")},
-			entry{"OEBPS/ch1.xhtml/", ""},
-			entry{"OEBPS/ch1.xhtml", doc},
-		))
+		_, lines := mustParse(t, testsupport.ZipFiles(t, []testsupport.File{
+			testsupport.Text("META-INF/", ""),
+			testsupport.Text("META-INF/container.xml", testsupport.Container("OEBPS/content.opf")),
+			testsupport.Text("OEBPS/", ""),
+			testsupport.Text("OEBPS/content.opf", testsupport.PackageOf(plainMetadata, "ch1.xhtml")),
+			testsupport.Text("OEBPS/ch1.xhtml/", ""),
+			testsupport.Text("OEBPS/ch1.xhtml", doc),
+		}))
 		checkLines(t, lines, found...)
 	})
 }
 
 // What makes a zip archive an EPUB, and where its package file is found.
 func TestContainer(t *testing.T) {
-	opf := entry{"OEBPS/content.opf", packageOf(plainMetadata, "ch1.xhtml")}
-	doc := entry{"OEBPS/ch1.xhtml", page("<p>Text.</p>")}
-	container := entry{"META-INF/container.xml", containerFor("OEBPS/content.opf")}
-	text := []string{"{{section}}", "Text."}
+	type files = []testsupport.File
+	text := testsupport.Text
+	containerXML := testsupport.Container("OEBPS/content.opf")
+	opfXML := testsupport.PackageOf(plainMetadata, "ch1.xhtml")
+	opf := text("OEBPS/content.opf", opfXML)
+	doc := text("OEBPS/ch1.xhtml", testsupport.XHTML("", "<p>Text.</p>"))
+	container := text("META-INF/container.xml", containerXML)
+	lines := []string{"{{section}}", "Text."}
 
 	read := []struct {
-		name    string
-		entries []entry
+		name  string
+		files files
 	}{
-		{"no mimetype", []entry{container, opf, doc}},
-		{"wrong mimetype", []entry{{"mimetype", "text/plain"}, container, opf, doc}},
-		{"mimetype is not first", []entry{container, {"mimetype", mimetype}, opf, doc}},
-		{"container in other case", []entry{{"meta-inf/Container.XML", container.content}, opf, doc}},
-		{"no container", []entry{{"mimetype", mimetype}, opf, doc}},
-		{"no container, mimetype with a line break", []entry{{"mimetype", mimetype + "\r\n"}, opf, doc}},
-		{"no container, mimetype with a byte order mark", []entry{{"mimetype", "\xef\xbb\xbf" + mimetype}, opf, doc}},
-		{"no container, package file in upper case", []entry{{"mimetype", mimetype}, {"OEBPS/CONTENT.OPF", opf.content}, doc}},
-		{"container that names nothing", []entry{{"META-INF/container.xml", `<container><rootfiles/></container>`}, opf, doc}},
-		{"container that names a missing file", []entry{{"META-INF/container.xml", containerFor("OPS/missing.opf")}, opf, doc}},
-		{"container that is not XML", []entry{{"META-INF/container.xml", "\x00\x01 <<< not XML"}, opf, doc}},
-		{"empty container", []entry{{"META-INF/container.xml", ""}, opf, doc}},
-		{"container that is cut off", []entry{{"META-INF/container.xml", container.content[:strings.Index(container.content, "media-type")]}, opf, doc}},
-		{"container with a byte order mark", []entry{{"META-INF/container.xml", "\xef\xbb\xbf" + container.content}, opf, doc}},
-		{"container without a media type", []entry{{"META-INF/container.xml", `<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>`}, opf, doc}},
-		{"container with another rendition first", []entry{{"META-INF/container.xml", `<container><rootfiles>
+		{"no mimetype", files{container, opf, doc}},
+		{"wrong mimetype", files{text("mimetype", "text/plain"), container, opf, doc}},
+		{"mimetype is not first", files{container, text("mimetype", mimetype), opf, doc}},
+		{"container in other case", files{text("meta-inf/Container.XML", containerXML), opf, doc}},
+		{"no container", files{text("mimetype", mimetype), opf, doc}},
+		{"no container, mimetype with a line break", files{text("mimetype", mimetype+"\r\n"), opf, doc}},
+		{"no container, mimetype with a byte order mark", files{text("mimetype", "\xef\xbb\xbf"+mimetype), opf, doc}},
+		{"no container, package file in upper case", files{text("mimetype", mimetype), text("OEBPS/CONTENT.OPF", opfXML), doc}},
+		{"container that names nothing", files{text("META-INF/container.xml", `<container><rootfiles/></container>`), opf, doc}},
+		{"container that names a missing file", files{text("META-INF/container.xml", testsupport.Container("OPS/missing.opf")), opf, doc}},
+		{"container that is not XML", files{text("META-INF/container.xml", "\x00\x01 <<< not XML"), opf, doc}},
+		{"empty container", files{text("META-INF/container.xml", ""), opf, doc}},
+		{"container that is cut off", files{text("META-INF/container.xml", containerXML[:strings.Index(containerXML, "media-type")]), opf, doc}},
+		{"container with a byte order mark", files{text("META-INF/container.xml", "\xef\xbb\xbf"+containerXML), opf, doc}},
+		{"container without a media type", files{text("META-INF/container.xml", `<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>`), opf, doc}},
+		{"container with another rendition first", files{text("META-INF/container.xml", `<container><rootfiles>
 			<rootfile full-path="book.pdf" media-type="application/pdf"/>
 			<rootfile/>
 			<rootfile full-path="OEBPS/content.opf" media-type=" Application/OEBPS-Package+XML "/>
-			</rootfiles></container>`}, {"book.pdf", "%PDF-1.4"}, opf, doc}},
-		{"container in upper case", []entry{{"META-INF/container.xml", `<CONTAINER><ROOTFILES><ROOTFILE FULL-PATH="OEBPS/content.opf"/></ROOTFILES></CONTAINER>`}, opf, doc}},
+			</rootfiles></container>`), text("book.pdf", "%PDF-1.4"), opf, doc}},
+		{"container in upper case", files{text("META-INF/container.xml", `<CONTAINER><ROOTFILES><ROOTFILE FULL-PATH="OEBPS/content.opf"/></ROOTFILES></CONTAINER>`), opf, doc}},
 	}
 	for _, tt := range read {
 		t.Run(tt.name, func(t *testing.T) {
-			info, lines := mustParse(t, zipOf(t, tt.entries...))
+			info, got := mustParse(t, testsupport.ZipFiles(t, tt.files))
 			if info != plainInfo {
 				t.Errorf("info = %+v, want %+v", info, plainInfo)
 			}
-			checkLines(t, lines, text...)
+			checkLines(t, got, lines...)
 		})
 	}
 
 	// Only the package file of the right media type is not a must: without
 	// one, the first file that is there is taken.
 	t.Run("container with other media types only", func(t *testing.T) {
-		_, lines := mustParse(t, zipOf(t,
-			entry{"META-INF/container.xml", `<container><rootfiles>
+		_, got := mustParse(t, testsupport.ZipFiles(t, files{
+			text("META-INF/container.xml", `<container><rootfiles>
 				<rootfile full-path="missing.opf" media-type="text/xml"/>
 				<rootfile full-path="OEBPS/content.opf" media-type="text/xml"/>
 				<rootfile full-path="other.opf" media-type="text/xml"/>
-				</rootfiles></container>`},
-			entry{"other.opf", packageOf(plainMetadata, "other.xhtml")}, opf, doc))
-		checkLines(t, lines, text...)
+				</rootfiles></container>`),
+			text("other.opf", testsupport.PackageOf(plainMetadata, "other.xhtml")), opf, doc}))
+		checkLines(t, got, lines...)
 	})
 
 	failures := []struct {
-		name    string
-		entries []entry
-		want    error
+		name  string
+		files files
+		want  error
 	}{
 		{"empty archive", nil, ErrNotEPUB},
-		{"archive of something else", []entry{{"readme.txt", "Nothing to read."}, {"book.fb2", "<FictionBook/>"}}, ErrNotEPUB},
-		{"mimetype is not first, no container", []entry{opf, {"mimetype", mimetype}, doc}, ErrNotEPUB},
-		{"mimetype of something else", []entry{{"mimetype", "application/vnd.oasis.opendocument.text"}, {"content.xml", "<x/>"}}, ErrNotEPUB},
-		{"mimetype in a directory", []entry{{"x/mimetype", mimetype}, opf, doc}, ErrNotEPUB},
-		{"mimetype only", []entry{{"mimetype", mimetype}}, ErrNoPackage},
-		{"no package file", []entry{container, doc}, ErrNoPackage},
-		{"no package file and a damaged container", []entry{{"META-INF/container.xml", "<container"}, doc}, ErrNoPackage},
-		{"no package file, no container", []entry{{"mimetype", mimetype}, doc}, ErrNoPackage},
+		{"archive of something else", files{text("readme.txt", "Nothing to read."), text("book.fb2", "<FictionBook/>")}, ErrNotEPUB},
+		{"mimetype is not first, no container", files{opf, text("mimetype", mimetype), doc}, ErrNotEPUB},
+		{"mimetype of something else", files{text("mimetype", "application/vnd.oasis.opendocument.text"), text("content.xml", "<x/>")}, ErrNotEPUB},
+		{"mimetype in a directory", files{text("x/mimetype", mimetype), opf, doc}, ErrNotEPUB},
+		{"mimetype only", files{text("mimetype", mimetype)}, ErrNoPackage},
+		{"no package file", files{container, doc}, ErrNoPackage},
+		{"no package file and a damaged container", files{text("META-INF/container.xml", "<container"), doc}, ErrNoPackage},
+		{"no package file, no container", files{text("mimetype", mimetype), doc}, ErrNoPackage},
 	}
 	for _, tt := range failures {
 		t.Run(tt.name, func(t *testing.T) {
-			info, lines, err := parse(zipOf(t, tt.entries...))
-			if !errors.Is(err, tt.want) || len(lines) != 0 || info != (fb2text.BookInfo{}) {
-				t.Errorf("info = %+v, lines = %q, error = %v; want nothing and %v", info, lines, err, tt.want)
+			info, got, err := parse(testsupport.ZipFiles(t, tt.files))
+			if !errors.Is(err, tt.want) || len(got) != 0 || info != (fb2text.BookInfo{}) {
+				t.Errorf("info = %+v, lines = %q, error = %v; want nothing and %v", info, got, err, tt.want)
 			}
 		})
 	}
@@ -374,7 +379,7 @@ func TestNotAZipArchive(t *testing.T) {
 		"text":           "Just some notes.\n",
 		"FB2":            `<?xml version="1.0"?><FictionBook><body><section><p>Text.</p></section></body></FictionBook>`,
 		"zip header":     "PK\x03\x04 this is not an archive",
-		"cut off":        string(bookOf(t, "<p>Text.</p>")[:300]),
+		"cut off":        string(testsupport.Bodies(t, plainMetadata, "<p>Text.</p>")[:300]),
 		"only the magic": "PK\x03\x04",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -390,7 +395,7 @@ func TestParseBookFile(t *testing.T) {
 
 	// The name does not matter.
 	path := filepath.Join(dir, "book.zip")
-	if err := os.WriteFile(path, bookOf(t, "<p>Text.</p>"), 0o644); err != nil {
+	if err := os.WriteFile(path, testsupport.Bodies(t, plainMetadata, "<p>Text.</p>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	info, lines, err := ParseBook(path, true)
@@ -430,8 +435,8 @@ func TestErrorMessages(t *testing.T) {
 // A document that is named but not there: the others are read, and the
 // error says which one is missing.
 func TestMissingDocument(t *testing.T) {
-	book := epubOf(t, packageOf(plainMetadata, "ch1.xhtml", "text/ch2.xhtml#top", "ch3.xhtml", "gone.xhtml", "http://example.com/ch5.xhtml"),
-		entry{"ch1.xhtml", page("<p>One.</p>")}, entry{"ch3.xhtml", page("<p>Three.</p>")})
+	book := testsupport.OEBPS(t, testsupport.PackageOf(plainMetadata, "ch1.xhtml", "text/ch2.xhtml#top", "ch3.xhtml", "gone.xhtml", "http://example.com/ch5.xhtml"),
+		testsupport.Text("ch1.xhtml", testsupport.XHTML("", "<p>One.</p>")), testsupport.Text("ch3.xhtml", testsupport.XHTML("", "<p>Three.</p>")))
 
 	info, lines, err := parse(book)
 	var damage *fb2text.DamagedError
@@ -448,23 +453,27 @@ func TestMissingDocument(t *testing.T) {
 	checkLines(t, lines, "{{section}}", "One.", "{{section}}", "Three.")
 
 	// Nothing is there.
-	info, lines, err = parse(epubOf(t, packageOf(plainMetadata, "ch1.xhtml", "ch2.xhtml")))
+	info, lines, err = parse(testsupport.OEBPS(t, testsupport.PackageOf(plainMetadata, "ch1.xhtml", "ch2.xhtml")))
 	if !errors.As(err, &missing) || missing.Name != "ch1.xhtml" || len(lines) != 0 || info != plainInfo {
 		t.Errorf("info = %+v, lines = %q, error = %v; want the description, no lines and a MissingFileError for ch1.xhtml", info, lines, err)
 	}
 
 	// An item without a file name.
-	_, _, err = parse(epubOf(t, `<package><manifest><item id="a"/></manifest><spine><itemref idref="a"/></spine></package>`))
+	_, _, err = parse(testsupport.OEBPS(t, `<package><manifest><item id="a"/></manifest><spine><itemref idref="a"/></spine></package>`))
 	if !errors.As(err, &missing) || missing.Name != "" {
 		t.Errorf("error = %v, want a MissingFileError", err)
 	}
 }
 
-// storedZip returns an archive whose files are not compressed, so that a
-// test can find and change their content in it.
-func storedZip(t testing.TB, entries ...entry) []byte {
+// storedZip packs files without compressing any, so that a test can find
+// and change their content in the archive. It stays here rather than in
+// internal/testsupport: only these tests damage an EPUB byte by byte.
+func storedZip(t testing.TB, files []testsupport.File) []byte {
 	t.Helper()
-	return testsupport.StoredZip(t, pairs(entries)...)
+	for i := range files {
+		files[i].Stored = true
+	}
+	return testsupport.ZipFiles(t, files)
 }
 
 // damage changes text in an archive made by storedZip, which then fails the
@@ -480,23 +489,9 @@ func damage(t *testing.T, archive []byte, text string) []byte {
 	return damaged
 }
 
-func plainEntries(bodies ...string) []entry {
-	entries := []entry{
-		{"mimetype", mimetype},
-		{"META-INF/container.xml", containerFor("OEBPS/content.opf")},
-	}
-	var names []string
-	for i, body := range bodies {
-		name := "ch" + string(rune('1'+i)) + ".xhtml"
-		names = append(names, name)
-		entries = append(entries, entry{"OEBPS/" + name, page(body)})
-	}
-	return append(entries, entry{"OEBPS/content.opf", packageOf(plainMetadata, names...)})
-}
-
 // A document that cannot be unpacked: the others are read.
 func TestDamagedDocument(t *testing.T) {
-	whole := storedZip(t, plainEntries("<p>One.</p>", "<p>Two, damaged.</p>", "<p>Three.</p>", "<p>Four, damaged too.</p>")...)
+	whole := storedZip(t, testsupport.BodiesFiles(plainMetadata, "<p>One.</p>", "<p>Two, damaged.</p>", "<p>Three.</p>", "<p>Four, damaged too.</p>"))
 	book := damage(t, damage(t, whole, "Two, damaged"), "Four, damaged")
 
 	info, lines, err := parse(book)
@@ -514,7 +509,7 @@ func TestDamagedDocument(t *testing.T) {
 }
 
 func TestDamagedPackageFile(t *testing.T) {
-	book := damage(t, storedZip(t, plainEntries("<p>One.</p>")...), "<dc:title>")
+	book := damage(t, storedZip(t, testsupport.BodiesFiles(plainMetadata, "<p>One.</p>")), "<dc:title>")
 
 	info, lines, err := parse(book)
 	var damage *fb2text.DamagedError
@@ -528,7 +523,7 @@ func TestDamagedPackageFile(t *testing.T) {
 
 // A file packed in a way the zip package does not know.
 func TestUnknownCompression(t *testing.T) {
-	book := storedZip(t, plainEntries("<p>One.</p>", "<p>Two.</p>")...)
+	book := storedZip(t, testsupport.BodiesFiles(plainMetadata, "<p>One.</p>", "<p>Two.</p>"))
 
 	// The method is in the local header and in the directory at the end;
 	// the second is the one that counts.
@@ -556,10 +551,10 @@ func setLimits(t *testing.T, pkg, doc, book int64) {
 }
 
 func TestLimits(t *testing.T) {
-	small := page("<p>Small.</p>")
-	large := page("<p>Large." + strings.Repeat(" More and more.", 100) + "</p>")
-	book := epubOf(t, packageOf(plainMetadata, "a.xhtml", "b.xhtml", "c.xhtml", "d.xhtml"),
-		entry{"a.xhtml", small}, entry{"b.xhtml", large}, entry{"c.xhtml", small}, entry{"d.xhtml", small})
+	small := testsupport.XHTML("", "<p>Small.</p>")
+	large := testsupport.XHTML("", "<p>Large."+strings.Repeat(" More and more.", 100)+"</p>")
+	book := testsupport.OEBPS(t, testsupport.PackageOf(plainMetadata, "a.xhtml", "b.xhtml", "c.xhtml", "d.xhtml"),
+		testsupport.Text("a.xhtml", small), testsupport.Text("b.xhtml", large), testsupport.Text("c.xhtml", small), testsupport.Text("d.xhtml", small))
 
 	t.Run("document", func(t *testing.T) {
 		setLimits(t, 1<<20, int64(len(small)), 1<<20)
@@ -585,7 +580,8 @@ func TestLimits(t *testing.T) {
 
 	t.Run("book, exactly full", func(t *testing.T) {
 		setLimits(t, 1<<20, 1<<20, int64(len(small)))
-		_, lines, err := parse(epubOf(t, packageOf(plainMetadata, "a.xhtml", "c.xhtml"), entry{"a.xhtml", small}, entry{"c.xhtml", small}))
+		_, lines, err := parse(testsupport.OEBPS(t, testsupport.PackageOf(plainMetadata, "a.xhtml", "c.xhtml"),
+			testsupport.Text("a.xhtml", small), testsupport.Text("c.xhtml", small)))
 		if !errors.Is(err, fb2text.ErrTooLarge) || err.Error() != "the book is damaged: OEBPS/c.xhtml: it is too large" {
 			t.Errorf("error = %v", err)
 		}
@@ -605,10 +601,10 @@ func TestLimits(t *testing.T) {
 
 	t.Run("container", func(t *testing.T) {
 		// a container that is too large is as good as none
-		entries := plainEntries("<p>One.</p>")
-		entries[1].content += strings.Repeat(" ", 5000)
+		files := testsupport.BodiesFiles(plainMetadata, "<p>One.</p>")
+		files[1].Content = append(files[1].Content, strings.Repeat(" ", 5000)...)
 		setLimits(t, 4000, 1<<20, 1<<20)
-		_, lines := mustParse(t, zipOf(t, entries...))
+		_, lines := mustParse(t, testsupport.ZipFiles(t, files))
 		checkLines(t, lines, "{{section}}", "One.")
 	})
 }
@@ -641,9 +637,9 @@ func TestDRM(t *testing.T) {
 		adobe = "http://ns.adobe.com/pdf/enc#RC"
 	)
 	withEncryption := func(encryption string) []byte {
-		return zipOf(t, append(plainEntries("<p>One.</p>", "<p>Two.</p>"),
-			entry{"META-INF/encryption.xml", encryption},
-			entry{"OEBPS/fonts/a.otf", "font"}, entry{"OEBPS/cover.jpg", "picture"})...)
+		return testsupport.ZipFiles(t, append(testsupport.BodiesFiles(plainMetadata, "<p>One.</p>", "<p>Two.</p>"),
+			testsupport.Text("META-INF/encryption.xml", encryption),
+			testsupport.Text("OEBPS/fonts/a.otf", "font"), testsupport.Text("OEBPS/cover.jpg", "picture")))
 	}
 
 	protected := map[string]string{
@@ -739,26 +735,26 @@ func TestEncodings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, lines := mustParse(t, epubOf(t, packageOf(plainMetadata, "ch1.xhtml"), entry{"ch1.xhtml", tt.doc}))
+			_, lines := mustParse(t, testsupport.OEBPS(t, testsupport.PackageOf(plainMetadata, "ch1.xhtml"), testsupport.Text("ch1.xhtml", tt.doc)))
 			checkLines(t, lines, "{{section}}", tt.want)
 		})
 	}
 
 	// The package file and the container have encodings as well.
 	t.Run("package file in windows-1251", func(t *testing.T) {
-		opf := string(testsupport.Windows1251(t, strings.Replace(packageOf(`<dc:title>Война и мир</dc:title><dc:creator>Лев Толстой</dc:creator>`, "ch1.xhtml"),
+		opf := string(testsupport.Windows1251(t, strings.Replace(testsupport.PackageOf(`<dc:title>Война и мир</dc:title><dc:creator>Лев Толстой</dc:creator>`, "ch1.xhtml"),
 			`encoding="UTF-8"`, `encoding="windows-1251"`, 1)))
-		info, _ := mustParse(t, epubOf(t, opf, entry{"ch1.xhtml", page("<p>Text.</p>")}))
+		info, _ := mustParse(t, testsupport.OEBPS(t, opf, testsupport.Text("ch1.xhtml", testsupport.XHTML("", "<p>Text.</p>"))))
 		if want := (fb2text.BookInfo{FirstName: "Лев", LastName: "Толстой", Title: "Война и мир"}); info != want {
 			t.Errorf("info = %+v, want %+v", info, want)
 		}
 	})
 	t.Run("package file and container in UTF-16 and with byte order marks", func(t *testing.T) {
-		info, lines := mustParse(t, zipOf(t,
-			entry{"META-INF/container.xml", utf16Of(strings.Replace(containerFor("книга/content.opf"), "UTF-8", "UTF-16", 1), binary.LittleEndian, true)},
-			entry{"книга/content.opf", bom + packageOf(`<dc:title>Война и мир</dc:title>`, "глава.xhtml")},
-			entry{"книга/глава.xhtml", bom + page("<p>"+russian+"</p>")},
-		))
+		info, lines := mustParse(t, testsupport.ZipFiles(t, []testsupport.File{
+			testsupport.Text("META-INF/container.xml", utf16Of(strings.Replace(testsupport.Container("книга/content.opf"), "UTF-8", "UTF-16", 1), binary.LittleEndian, true)),
+			testsupport.Text("книга/content.opf", bom+testsupport.PackageOf(`<dc:title>Война и мир</dc:title>`, "глава.xhtml")),
+			testsupport.Text("книга/глава.xhtml", bom+testsupport.XHTML("", "<p>"+russian+"</p>")),
+		}))
 		if info.Title != "Война и мир" {
 			t.Errorf("title = %q", info.Title)
 		}
@@ -769,16 +765,16 @@ func TestEncodings(t *testing.T) {
 // Names that would be unsafe to unpack to are of no concern: nothing is
 // unpacked to disk.
 func TestUnsafeNamesInTheArchive(t *testing.T) {
-	_, lines := mustParse(t, zipOf(t, append(plainEntries("<p>One.</p>"),
-		entry{"../../outside.txt", "x"}, entry{"/etc/passwd", "x"}, entry{`C:\Windows\x`, "x"})...))
+	_, lines := mustParse(t, testsupport.ZipFiles(t, append(testsupport.BodiesFiles(plainMetadata, "<p>One.</p>"),
+		testsupport.Text("../../outside.txt", "x"), testsupport.Text("/etc/passwd", "x"), testsupport.Text(`C:\Windows\x`, "x"))))
 	checkLines(t, lines, "{{section}}", "One.")
 }
 
 // Whatever is in a file, reading it ends, and without a panic.
 func FuzzParse(f *testing.F) {
 	f.Add(goldenBook(f))
-	f.Add(bookOf(f, "<p>One.</p>", "<h1>Two</h1>"))
-	f.Add(storedZip(f, plainEntries("<p>One.</p>")...))
+	f.Add(testsupport.Bodies(f, plainMetadata, "<p>One.</p>", "<h1>Two</h1>"))
+	f.Add(storedZip(f, testsupport.BodiesFiles(plainMetadata, "<p>One.</p>")))
 	f.Add([]byte("PK\x03\x04"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		_, lines, err := parse(data)
