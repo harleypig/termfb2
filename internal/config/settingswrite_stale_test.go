@@ -105,6 +105,20 @@ func TestSaveKeepsTempFilesThatAreNotStale(t *testing.T) {
 	}
 	kept = append(kept, filepath.Base(subdir))
 
+	// A link of a temporary file's name to an old regular file: removing
+	// it would take what somebody put there, and only a stat that follows
+	// the link sees a regular file at all. Without the link the check
+	// below cannot tell Lstat from Stat, so it goes red on Stat only
+	// because of this entry. Windows may refuse a link to a user that may
+	// not make one; the rest of the test still runs there.
+	target := writeAged(t, dir, "someone-elses-file", old)
+	link := "." + common.CONFIGFILE + ".77.tmp"
+	if err := os.Symlink(target, filepath.Join(dir, link)); err == nil {
+		kept = append(kept, link, target)
+	} else {
+		t.Logf("no symbolic link here, its case is not run: %v", err)
+	}
+
 	if _, _, err := mustInitConfigIn(t, dir).SaveSettings([]Change{{"readerPages", "two"}}); err != nil {
 		t.Fatal(err)
 	}
