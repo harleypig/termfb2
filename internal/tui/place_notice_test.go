@@ -156,3 +156,58 @@ func TestPlaceNoticeCarriesNoControlCharacter(t *testing.T) {
 		t.Errorf("the bottom line is %q, want the printable text of the notice", s.bottomRow())
 	}
 }
+
+// The place notice and the search share the bottom line (issues #173 and
+// #175). The entry line takes all of it while it is open; else a notice
+// that answers the last key shows; the place notice shows only until the
+// first key, paste or mouse event, whatever that is, and not again after
+// it. A resize is no key.
+//
+// Goes red if the place notice outranks the entry line or a search notice,
+// comes back once the first key has been pressed, is taken down by a
+// resize, or if a resize closes the entry line.
+func TestPlaceNoticeAndSearch(t *testing.T) {
+	t.Run("slash first shows the entry line", func(t *testing.T) {
+		s := guessedBook(t, true)
+		s.wantNotice(true, "on opening")
+		s.press("/")
+		if got := s.bottomText(); got != "/" {
+			t.Errorf("after / as the first key the bottom line is %q, want the entry line %q", got, "/")
+		}
+	})
+
+	t.Run("escape from the entry shows the hint", func(t *testing.T) {
+		s := guessedBook(t, true)
+		s.press("/")
+		s.typeText("abc")
+		s.press("Escape")
+		s.wantNotice(false, "after / and Escape from the entry line")
+	})
+
+	t.Run("a search first shows its notice", func(t *testing.T) {
+		s := guessedBook(t, true)
+		s.press("/")
+		s.enter("no such words")
+		if got, want := s.bottomText(), noticeNotFound+"no such words"; got != want {
+			t.Errorf("after a search as the first action the bottom line is %q, want %q", got, want)
+		}
+		s.press("Down")
+		s.wantNotice(false, "after the search and a key")
+	})
+
+	t.Run("a resize before a key keeps the notice", func(t *testing.T) {
+		s := guessedBook(t, true)
+		s.resize(70, 20)
+		s.wantNotice(true, "after a resize before any key")
+	})
+
+	t.Run("a resize keeps the entry line", func(t *testing.T) {
+		s := guessedBook(t, true)
+		s.press("/")
+		s.typeText("abc")
+		s.resize(70, 20)
+		if got := s.bottomText(); got != "/abc" {
+			t.Errorf("after a resize with the entry line open the bottom line is %q, want %q", got, "/abc")
+		}
+	})
+}
