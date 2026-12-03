@@ -186,10 +186,10 @@ func TestMergeBooks(t *testing.T) {
 				if len(books) != 2 {
 					t.Errorf("%s: %d records, want the merged one and the other book: %+v", lib.name, len(books), books)
 				}
-				if got, _ := lib.d.BookByFilePath(tt.newPath); got != tt.want {
+				if got, _ := lib.d.BookByFilePath(tt.newPath); !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("%s: merged record\n got  %+v\n want %+v", lib.name, got, tt.want)
 				}
-				if got, _ := lib.d.BookByFilePath(other); got != o {
+				if got, _ := lib.d.BookByFilePath(other); !reflect.DeepEqual(got, o) {
 					t.Errorf("%s: the other book changed: %+v", lib.name, got)
 				}
 			}
@@ -266,7 +266,7 @@ func TestMergeBooksRemoveFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "cannot remove a second library record") {
 		t.Errorf("error = %v, want one that says the second record was not removed", err)
 	}
-	if got, found := d.BookByFilePath(a.FilePath); !found || got != a {
+	if got, found := d.BookByFilePath(a.FilePath); !found || !reflect.DeepEqual(got, a) {
 		t.Errorf("record that could not be removed = %+v (found %v), want %+v", got, found, a)
 	}
 	if got, found := d.BookByFilePath("/bin/books/a.fb2"); !found || got.Id != "b" || got.LineLast != 5 {
