@@ -80,6 +80,12 @@ func TestContentsEPUBThatLies(t *testing.T) {
 		{"titles empty, white space, 500 characters", "",
 			ncxOf(point("", "ch1.xhtml", "") + point(" \t\n ", "ch1.xhtml#mid", "") + point(long, "ch2.xhtml", "")), false,
 			"1 " + strings.TrimSpace(long) + " -> Two"},
+		// a title of characters the text leaves out, and nothing else, is
+		// empty once they are left out, and so no entry
+		{"a title of a soft hyphen and a byte order mark only",
+			navOf(`<nav epub:type="toc"><ol><li><a href="../ch1.xhtml">` + string(rune(0xad)) + string(rune(0xfeff)) +
+				`</a></li><li><a href="../ch2.xhtml">Two</a></li></ol></nav>`), "", false,
+			"1 Two -> Two"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,15 +101,18 @@ func TestContentsEPUBThatLies(t *testing.T) {
 // out (fb2text.Invisible) - a soft hyphen, a zero-width space, a byte
 // order mark, a C1 control - is shown without them, as a heading with the
 // same text is, in a navigation document and in an NCX file alike. A line
-// break or a tab inside it is a space.
+// break or a tab inside it is a space; NEL (U+0085), which Go counts as
+// white space, is a C1 control and is left out, as the text leaves it out.
 //
 // Red if a table title skips the filter the text has: the soft hyphen
 // would reach the list and the top line, where a terminal may show it, and
-// the C1 control would be drawn as a space in the middle of a word.
+// the C1 control would be drawn as a space in the middle of a word. Red
+// also if white space is told by unicode.IsSpace rather than the
+// converter's isSpace: NEL would split "xy" into "x y".
 func TestContentsEPUBTitleInvisibles(t *testing.T) {
 	odd := "Soft" + string(rune(0xad)) + "hy" + string(rune(0x200b)) + "phen" + string(rune(0xfeff)) +
-		"\tC1" + string(rune(0x9b)) + "x"
-	const want = "1 Softhyphen C1x -> Two"
+		"\tC1" + string(rune(0x9b)) + "x" + string(rune(0x85)) + "y"
+	const want = "1 Softhyphen C1xy -> Two"
 	for _, c := range []struct{ name, nav, ncx string }{
 		{"navigation document", navOf(`<nav epub:type="toc"><ol><li><a href="../ch2.xhtml">` + odd + `</a></li></ol></nav>`), ""},
 		{"NCX file", "", ncxOf(point(odd, "ch2.xhtml", ""))},

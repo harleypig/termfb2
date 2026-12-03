@@ -9,7 +9,6 @@ import (
 	"os"
 	"path"
 	"strings"
-	"unicode"
 
 	"golang.org/x/net/html"
 
@@ -162,7 +161,7 @@ func fragmentOf(ref string) string {
 func tableTitle(s string) string {
 	return clean(strings.Map(func(r rune) rune {
 		switch {
-		case unicode.IsSpace(r):
+		case isSpace(r):
 			return ' '
 		case fb2text.Invisible(r):
 			return -1
