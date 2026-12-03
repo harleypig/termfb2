@@ -202,3 +202,94 @@ func TestPicturesCostTheirLength(t *testing.T) {
 		})
 	}
 }
+
+// A picture's At is in runes, as a Row's Offset is (#195), so the row
+// RowOf finds for it holds the character the picture stands before, at
+// every width, also after characters of two cells and combining marks.
+// Counted in bytes or in cells, At would name a later character, or one
+// past the line.
+func TestPictureAtFindsItsRow(t *testing.T) {
+	acute := string(rune(0x301))
+	lines := parseBody(t, `<section><p>漢字漢字 e`+acute+`e`+acute+` <image l:href="#a"/>after 漢字<image l:href="#b"/>漢 more words e`+
+		acute+`<image l:href="#c"/>x to wrap the line onto rows</p></section>`)
+	if len(lines) != 2 || len(lines[1].Pictures) != 3 {
+		t.Fatalf("lines\n%s", show(lines))
+	}
+	text := []rune(lines[1].Text)
+	for k, want := range []rune{'a', '漢', 'x'} {
+		if at := lines[1].Pictures[k].At; at >= len(text) || text[at] != want {
+			t.Errorf("picture %d stands at %d, not before %q, in %q", k, at, want, lines[1].Text)
+		}
+	}
+	for _, width := range []int{MinWidth, 33} {
+		rows, err := FormatRows(lines, width, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, p := range lines[1].Pictures {
+			r := rows[RowOf(rows, 1, p.At)]
+			// a paragraph's first row begins with its indent, which is
+			// no text of the line; no row's text begins with a space
+			row := []rune(strings.TrimLeft(r.Text, " "))
+			if i := p.At - r.Offset; r.Line != 1 || i < 0 || i >= len(row) || row[i] != text[p.At] {
+				t.Errorf("width %d: picture %d at %d is found in row %+v", width, k, p.At, r)
+			}
+		}
+	}
+}
+
+// A picture's link lands where a text link to the same address lands
+// (#195): in its line and before a line, to an element in the middle of a
+// line and to a section, which lands on its first line with text.
+func TestPictureLinkLandsAsTextLink(t *testing.T) {
+	lines := parseBody(t, `<section id="s"><title><p>Head</p></title>`+
+		`<p>See <a l:href="#t">this</a> <a l:href="#t"><image l:href="#p"/></a> and <a l:href="#gone">that</a>`+
+		`<a l:href="#gone"><image l:href="#p"/></a>.</p>`+
+		`<p><a l:href="#s"><image l:href="#p"/></a>Back to <a l:href="#s">the top</a>.</p>`+
+		`<p>More <emphasis id="t">target</emphasis>.</p></section>`)
+	texts := map[string]Link{}
+	for _, l := range lines {
+		for _, link := range l.Links {
+			texts[link.Href] = link
+		}
+	}
+	var compared, landed int
+	for i, l := range lines {
+		for _, p := range l.Pictures {
+			link, ok := texts[p.Href]
+			if !ok {
+				t.Fatalf("no text link to %q", p.Href)
+			}
+			if p.Lands != link.Lands || p.Target != link.Target {
+				t.Errorf("picture of line %d lands %v at %v; its text link %v at %v", i, p.Lands, p.Target, link.Lands, link.Target)
+			}
+			compared++
+			if p.Lands {
+				landed++
+			}
+		}
+	}
+	if compared != 3 || landed != 2 {
+		t.Errorf("%d pictures compared, %d landing; want 3 and 2\n%s", compared, landed, show(lines))
+	}
+	if target := texts["#t"].Target; target.Offset != 5 {
+		t.Errorf("the link lands at %v, not on the word target", target)
+	}
+}
+
+// The pictures of a book that breaks off are kept (#195): those after its
+// last line, and those of the line it breaks off in, which is not added,
+// stand after the last line there is.
+func TestPicturesOfADamagedBook(t *testing.T) {
+	const head = `<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description><title-info>` +
+		`<book-title>Cut</book-title></title-info></description><body>`
+	_, lines, err := ParseBook(testsupport.TempFile(t, "book.fb2",
+		[]byte(head+`<section><p>One.</p><image l:href="#a"/><p>Two <image l:href="#b"/>and`)), true)
+	if err == nil {
+		t.Fatal("a book cut off is read without an error")
+	}
+	if got := picturesIn(lines); got != "1 after #a; 1 after #b" {
+		t.Errorf("pictures %q\n%s", got, show(lines))
+	}
+}

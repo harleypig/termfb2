@@ -3,6 +3,7 @@ package epub
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -224,5 +225,139 @@ func TestPicturesCostTheirLength(t *testing.T) {
 				t.Errorf("four times the pictures took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
 			}
 		})
+	}
+}
+
+// Pictures carried across documents without lines cost memory in
+// proportion to their number (#195). The time check above cannot see a
+// copy of the waiting pictures for each document at its size, as a
+// document costs far more than a picture there: such a copy measured 7.6
+// times the time for four times the documents, under the bound. The bytes
+// allocated see it, and do not depend on the machine: linear work
+// allocates about four times as much for four times the documents, and
+// copying the waiting pictures for each one allocates about sixteen. What
+// this does not cover is work that allocates nothing, which the time check
+// above is for.
+func TestCarriedPicturesAllocateTheirLength(t *testing.T) {
+	book := func(n int) []byte {
+		var docs []string
+		for k := range n {
+			docs = append(docs, fmt.Sprintf("p%d.xhtml", k), `<a href="last.xhtml#t"><img src="../images/cover.png"/></a>`)
+		}
+		return pictureBook(t, append(docs, "last.xhtml", `<p id="t">T</p>`)...)
+	}
+	allocated := func(n int) uint64 {
+		data := book(n)
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		_, lines, err := Parse(bytes.NewReader(data), int64(len(data)), true)
+		runtime.ReadMemStats(&after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// all n pictures arrive, on the start of the last document
+		if got := len(lines[0].Pictures); got != n {
+			t.Fatalf("%d pictures on the first line, want %d", got, n)
+		}
+		return after.TotalAlloc - before.TotalAlloc
+	}
+	const n = 1000
+	small, large := allocated(n), allocated(4*n)
+	t.Logf("%d documents: %d bytes, %d documents: %d bytes", n, small, 4*n, large)
+	if growth := float64(large) / float64(small); growth > 6 {
+		t.Errorf("four times the documents allocated %.1f times as much, want at most 6", growth)
+	}
+}
+
+// A picture's At is in runes, as a Row's Offset is (#195), so the row
+// RowOf finds for it holds the character the picture stands before, at
+// every width, also after characters of two cells and combining marks.
+// Counted in bytes or in cells, At would name a later character, or one
+// past the line.
+func TestPictureAtFindsItsRow(t *testing.T) {
+	acute := string(rune(0x301))
+	lines := convertHTML([]byte(`<p>漢字漢字 e` + acute + `e` + acute + ` <img src="a.png"/>after 漢字<img src="b.png"/>漢 more words e` +
+		acute + `<img src="c.png"/>x to wrap the line onto rows</p>`))
+	if len(lines) != 1 || len(lines[0].Pictures) != 3 {
+		t.Fatalf("lines %v", lines)
+	}
+	text := []rune(lines[0].Text)
+	for k, want := range []rune{'a', '漢', 'x'} {
+		if at := lines[0].Pictures[k].At; at >= len(text) || text[at] != want {
+			t.Errorf("picture %d stands at %d, not before %q, in %q", k, at, want, lines[0].Text)
+		}
+	}
+	for _, width := range []int{fb2text.MinWidth, 33} {
+		rows, err := fb2text.FormatRows(lines, width, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, p := range lines[0].Pictures {
+			r := rows[fb2text.RowOf(rows, 0, p.At)]
+			// a paragraph's first row begins with its indent, which is
+			// no text of the line; no row's text begins with a space
+			row := []rune(strings.TrimLeft(r.Text, " "))
+			if i := p.At - r.Offset; r.Line != 0 || i < 0 || i >= len(row) || row[i] != text[p.At] {
+				t.Errorf("width %d: picture %d at %d is found in row %+v", width, k, p.At, r)
+			}
+		}
+	}
+}
+
+// A picture's link lands where a text link to the same address lands
+// (#195): in its line, before a line, and carried from a document without
+// lines; to an element in the middle of a line, and to a fragment that is
+// in no element, which falls back.
+func TestPictureLinkLandsAsTextLink(t *testing.T) {
+	img := `<img src="../images/cover.png"/>`
+	lines := parseData(t, pictureBook(t,
+		"cover.xhtml", `<a href="two.xhtml#t">`+img+`</a>`,
+		"one.xhtml", `<p>See <a href="two.xhtml#t">this</a> <a href="two.xhtml#t">`+img+`</a> and <a href="two.xhtml#gone">that</a>`+
+			`<a href="two.xhtml#gone">`+img+`</a>.</p><p><a href="two.xhtml#t">`+img+`</a>Again.</p>`,
+		"two.xhtml", `<p>Text.</p><p>More <span id="t">target</span>.</p>`,
+	))
+	texts := map[string]fb2text.Link{}
+	for _, l := range lines {
+		for _, link := range l.Links {
+			texts[link.Href] = link
+		}
+	}
+	var compared, fellBack int
+	for i, l := range lines {
+		for _, p := range l.Pictures {
+			link, ok := texts[p.Href]
+			if !ok {
+				t.Fatalf("no text link to %q", p.Href)
+			}
+			if !p.Lands || p.Target != link.Target || p.Fallback != link.Fallback {
+				t.Errorf("picture of line %d lands %v at %v (fallback %v); its text link at %v (fallback %v)",
+					i, p.Lands, p.Target, p.Fallback, link.Target, link.Fallback)
+			}
+			compared++
+			if p.Fallback {
+				fellBack++
+			}
+		}
+	}
+	if compared != 4 || fellBack != 1 {
+		t.Errorf("%d pictures compared, %d falling back; want 4 and 1\n%v", compared, fellBack, lines)
+	}
+	if target := texts["two.xhtml#t"].Target; target.Offset != 5 {
+		t.Errorf("the link lands at %v, not on the word target", target)
+	}
+}
+
+// A picture in a note is on a line of the note, which says it is one: in
+// its line, and before its first line.
+func TestPictureInANote(t *testing.T) {
+	lines := convertHTML([]byte(`<p>Text <a href="#n1" epub:type="noteref">1</a>.</p>` +
+		`<aside epub:type="footnote" id="n1"><p>The <img src="n.png"/>note.</p></aside>` +
+		`<aside epub:type="footnote" id="n2"><img src="m.png"/><p>Second.</p></aside>`))
+	if got := epubPictures(lines); got != "1 in@4 n.png; 2 before m.png" {
+		t.Fatalf("pictures %q\n%v", got, lines)
+	}
+	if lines[1].Note != "n1" || lines[2].Note != "n2" {
+		t.Errorf("notes of the lines with pictures: %q, %q", lines[1].Note, lines[2].Note)
 	}
 }
