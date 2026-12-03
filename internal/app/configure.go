@@ -55,6 +55,10 @@ func (s *Session) Config() *cf.Config {
 //     kind.
 //   - textColor, backColor and readerMouse: the display keeps them, and
 //     takes them from the result.
+//   - readerStyles: the rows carry the marks of the book whatever it says,
+//     and TextStyles reads the setting whenever it is asked, so the next
+//     drawing shows the new looks; nothing is formatted again and the rows
+//     stay as they are.
 //   - useDb: the library is opened once, at the start; the new value is
 //     kept for the next start (the settings file) and changes nothing now.
 func (s *Session) Configure(conf *cf.Config, width int) Configured {

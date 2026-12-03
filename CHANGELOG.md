@@ -32,6 +32,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Library: opening it with F2 saves the place in the open book for the next start as well, and that save counts as the save while reading; before, only the library's row was saved then, and the save while reading wrote the same place again 30 seconds after the last move, with the library open. A save at F2 that fails is still tried again then
 - [*] An FB2 book with thousands of emphasis tags nested in one another and thousands of paragraphs inside them is read in a time that grows with its length; before, every paragraph cost the depth of the emphasis around it, and such a book took seconds to open
 - [*] `-add` of a directory counts and names a zip archive whose `.fb2` file is packed in a way termreader cannot unpack with the books that could not be read, as it does when that archive is named; before, such an archive was passed over in silence as no book
+- [+] Reader: italic, bold, bold italic, underlined, struck and fixed-width text each have a look of their own (`readerStyles`, on by default and in the settings screen; `readerStyles = off` gives the plain text of before). Its expressive form says how each kind looks, as `readerStyles = italic:underline+cyan, fixed:plain`. The place, the search and the copy key see the same text either way, and a match of the search is in reverse video over a style
 
 ## 0.9.0 (2026-12-02)
 

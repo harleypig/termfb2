@@ -90,7 +90,7 @@ func TestBoxTextAtInnerWidth(t *testing.T) {
 			for i := range want {
 				w := want[i]
 				w.Frame, w.Indent = FrameText, FrameIndent
-				if inside[i] != w {
+				if !reflect.DeepEqual(inside[i], w) {
 					t.Errorf("justify %v width %d row %d: %+v, want %+v", justify, width, i, inside[i], w)
 				}
 			}
