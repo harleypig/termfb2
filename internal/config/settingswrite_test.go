@@ -186,21 +186,38 @@ func TestSaveSettingsOnlyThisLine(t *testing.T) {
 	}
 }
 
-// A line the reader cannot read stops the reading of the file; such a file
-// is not changed, as a change after that line would not be read.
+// Goes red if a save refuses a file with a line too long for the reader,
+// changes such a line, takes one for the option's line or for its
+// commented-out line, or leaves a file the reader then reads otherwise
+// than the save meant. The reader reads past such a line (#160), so the
+// writer keeps it byte for byte and sets the option on another line.
 func TestSaveSettingsLineTooLongForTheReader(t *testing.T) {
-	dir := t.TempDir()
-	content := strings.Repeat("x", 70000) + "\nreaderPages = one\n"
-	writeConfig(t, dir, content)
-	conf := &Config{settingsPath: dir}
-
-	_, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
-	var writeErr *SettingsWriteError
-	if !errors.As(err, &writeErr) || !strings.Contains(err.Error(), "line 1") {
-		t.Errorf("err = %v, want a *SettingsWriteError naming line 1", err)
+	long := strings.Repeat("x", 70000)
+	longOption := padTo("readerPages = one", maxSettingsLine+1)
+	tests := []struct{ name, content, want string }{
+		{"before the option's line", long + "\nreaderPages = one\n", long + "\nreaderPages = two\n"},
+		{"the option's line itself", longOption + "\n", longOption + "\nreaderPages = two\n"},
+		{"commented out", "#" + longOption + "\n", "#" + longOption + "\nreaderPages = two\n"},
+		{"exactly the bound is changed", padTo("readerPages = one", maxSettingsLine) + "\n",
+			padTo("readerPages = two", maxSettingsLine) + "\n"},
 	}
-	if data, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(data) != content {
-		t.Error("the file was changed")
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, tt.content)
+			conf := &Config{settingsPath: dir}
+
+			if _, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}}); err != nil {
+				t.Fatalf("SaveSettings: %v", err)
+			}
+			if data, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(data) != tt.want {
+				t.Errorf("the file is %d bytes, want %d", len(data), len(tt.want))
+			}
+			if got := mustInitConfigIn(t, dir).Pages; got != PagesTwo {
+				t.Errorf("the reader reads readerPages %v from the saved file, want two", pagesValues[got])
+			}
+		})
 	}
 }
 
@@ -646,6 +663,120 @@ func TestSaveSettingsRenameRefusedWhileInUse(t *testing.T) {
 		savesTwo(t, conf, dir)
 		if calls != 3 {
 			t.Errorf("%d renames, want 3", calls)
+		}
+	})
+}
+
+// The read of a save is tried again as the rename is (#160): Windows can
+// refuse to open the file while another process replaces it.
+//
+// Goes red if a save fails on a refused read that ends within the bound,
+// if a refusal that lasts is not told with the file unchanged, if another
+// error is tried again, or if, on a system other than Windows, the errors
+// Windows refuses with are tried again.
+func TestSaveSettingsReadRefusedWhileInUse(t *testing.T) {
+	inUse := errors.New("in use by another process")
+	// refuse makes readFile refuse with refusal its first refusals times
+	// and then read; it returns the count of calls.
+	refuse := func(t *testing.T, refusals int, refusal error) *int {
+		calls := 0
+		saved := readFile
+		readFile = func(path string) ([]byte, error) {
+			calls++
+			if calls <= refusals {
+				return nil, &fs.PathError{Op: "open", Path: path, Err: refusal}
+			}
+			return os.ReadFile(path)
+		}
+		t.Cleanup(func() { readFile = saved })
+		return &calls
+	}
+	inUseIs := func(t *testing.T, errs ...error) {
+		saved := renameInUse
+		renameInUse = errs
+		t.Cleanup(func() { renameInUse = saved })
+	}
+	start := func(t *testing.T) (*Config, string) {
+		dir := t.TempDir()
+		writeConfig(t, dir, "readerPages = one\n")
+		return mustInitConfigIn(t, dir), dir
+	}
+
+	t.Run("refused a few times, then free", func(t *testing.T) {
+		conf, dir := start(t)
+		inUseIs(t, inUse)
+		calls := refuse(t, 3, inUse)
+		if _, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}}); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(got) != "readerPages = two\n" || *calls != 4 {
+			t.Errorf("file %q after %d reads; want readerPages = two after 4", got, *calls)
+		}
+	})
+
+	t.Run("refused for longer than the bound", func(t *testing.T) {
+		conf, dir := start(t)
+		inUseIs(t, inUse)
+		saved := renameRetryFor
+		renameRetryFor = 30 * time.Millisecond
+		t.Cleanup(func() { renameRetryFor = saved })
+		// Refused until a second has gone, far past the bound, so that a
+		// loop that ignores the bound fails here instead of hanging.
+		calls, began := 0, time.Now()
+		readFile = func(path string) ([]byte, error) {
+			calls++
+			if time.Since(began) < time.Second {
+				return nil, &fs.PathError{Op: "open", Path: path, Err: inUse}
+			}
+			return os.ReadFile(path)
+		}
+		t.Cleanup(func() { readFile = os.ReadFile })
+
+		_, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
+		var writeErr *SettingsWriteError
+		if !errors.As(err, &writeErr) || !errors.Is(err, inUse) || calls < 2 {
+			t.Errorf("err = %v after %d reads in %v; want the refusal, after more than one, within the bound",
+				err, calls, time.Since(began))
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(got) != "readerPages = one\n" {
+			t.Errorf("file %q, want it unchanged", got)
+		}
+	})
+
+	t.Run("the read after the file is made", func(t *testing.T) {
+		dir := t.TempDir()
+		conf := mustInitConfigIn(t, dir)
+		inUseIs(t, inUse)
+		// the first read finds no file; the read of the file just made is
+		// refused twice
+		calls := 0
+		readFile = func(path string) ([]byte, error) {
+			calls++
+			if calls == 2 || calls == 3 {
+				return nil, &fs.PathError{Op: "open", Path: path, Err: inUse}
+			}
+			return os.ReadFile(path)
+		}
+		t.Cleanup(func() { readFile = os.ReadFile })
+
+		_, created, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
+		got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE))
+		if err != nil || !created || calls != 4 || !strings.Contains(string(got), "\nreaderPages = two") {
+			t.Errorf("err = %v, created %v, %d reads; want the file made and saved after 4", err, created, calls)
+		}
+	})
+
+	t.Run("another error, or this system's errors elsewhere", func(t *testing.T) {
+		others := []error{fs.ErrPermission}
+		if runtime.GOOS != "windows" {
+			others = append(others, syscall.Errno(5), syscall.Errno(32))
+		}
+		for _, other := range others {
+			conf, _ := start(t)
+			calls := refuse(t, 1, other)
+			if _, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}}); !errors.Is(err, other) || *calls != 1 {
+				t.Errorf("%v: err = %v after %d reads; want the error after 1", other, err, *calls)
+			}
 		}
 	})
 }

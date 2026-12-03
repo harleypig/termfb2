@@ -308,6 +308,10 @@ func runWriteConfig(stdout, stderr io.Writer, conf *cf.Config) int {
 func showPaths(w io.Writer, conf *cf.Config) {
 	state := func(path string) string {
 		_, err := os.Stat(path)
+		if target, ok := cf.LinkNowhere(path); ok {
+			return cf.LinkNowhereText(target)
+		}
+
 		if errors.Is(err, fs.ErrNotExist) {
 			return "does not exist"
 		}

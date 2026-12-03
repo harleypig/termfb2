@@ -7,6 +7,7 @@ import (
 	"github.com/harleypig/termreader"
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -156,6 +157,11 @@ type LastFileInfo struct {
 	// last file written before the place was kept, which holds only
 	// Position and Length.
 	Place *common.Place
+
+	// _ makes == on a LastFileInfo fail to compile: with Place a pointer,
+	// == compares addresses, and two records of the same place read apart
+	// would differ. Compare the fields, or with reflect.DeepEqual.
+	_ [0]func()
 }
 
 // InitConfigIn finds the directories of the program (see detectPaths) and
@@ -395,11 +401,71 @@ func (conf *Config) SettingsFile() string {
 type SettingsFileExistsError struct {
 	// Path is the file that is there, under the new name or the old one.
 	Path string
+	// Target is what Path leads to when it is a symbolic link that leads
+	// nowhere (see LinkNowhere); empty otherwise.
+	Target string
 }
 
 // Error names the file and says that it is not changed.
 func (e *SettingsFileExistsError) Error() string {
+	if e.Target != "" {
+		return "the settings file " + e.Path + " is " + LinkNowhereText(e.Target) + "; it is left as it is"
+	}
 	return "the settings file " + e.Path + " is there already; it is left as it is"
+}
+
+// LinkNowhere reports whether path is a symbolic link that leads to nothing,
+// itself or through other links, and returns the name that is not there:
+// the target as path names it, or, past a link to another link, the last
+// link's target with that link's directory in front of a relative one, as
+// it is read from there and not from path's directory.
+func LinkNowhere(path string) (target string, ok bool) {
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+
+	// 40 links is where Linux stops following; Stat above already ended a
+	// loop with an error that is not ErrNotExist.
+	link := path
+	for range 40 {
+		next, err := os.Readlink(link)
+		if err != nil {
+			return "", false
+		}
+
+		// The directory is resolved first: Join cleans ".." by the name, and
+		// the system reads it from where a linked directory really is.
+		resolved := next
+		if !filepath.IsAbs(next) {
+			dir := filepath.Dir(link)
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				dir = real
+			}
+			resolved = filepath.Join(dir, next)
+		}
+		if link == path {
+			target = next
+		} else {
+			target = resolved
+		}
+
+		info, err := os.Lstat(resolved)
+		if errors.Is(err, fs.ErrNotExist) {
+			return target, true
+		}
+		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+			return "", false
+		}
+		link = resolved
+	}
+	return "", false
+}
+
+// LinkNowhereText says of a link that leads nowhere what it is, in the
+// words both -paths and -write-config use: "a link to TARGET, which does
+// not exist".
+func LinkNowhereText(target string) string {
+	return "a link to " + target + ", which does not exist"
 }
 
 // Is makes errors.Is(err, fs.ErrExist) true.
@@ -427,7 +493,10 @@ func (conf *Config) WriteSettingsFile() (string, error) {
 	// there. 0666 is the mode os.Create gives a new file.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0666)
 	if errors.Is(err, fs.ErrExist) {
-		return path, &SettingsFileExistsError{Path: path}
+		// A link that leads nowhere is refused too, as O_EXCL refuses it:
+		// writing through it would make a file wherever it points.
+		target, _ := LinkNowhere(path)
+		return path, &SettingsFileExistsError{Path: path, Target: target}
 	}
 
 	if err != nil {
@@ -598,11 +667,7 @@ func (conf *Config) readOptions() []Problem {
 		problems = append(problems, Problem{File: path, Line: line, Text: fmt.Sprintf(format, args...)})
 	}
 
-	lineNo := 0
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		lineNo++
-		line := scanner.Text()
+	lines, err := eachSettingsLine(file, func(lineNo int, line string, long bool) {
 		if lineNo == 1 {
 			// some editors on Windows start the file with a byte order mark
 			line = strings.TrimPrefix(line, "\ufeff")
@@ -611,20 +676,63 @@ func (conf *Config) readOptions() []Problem {
 		// No value can hold # or /, but a comment is only a whole line: one
 		// syntax for comments is enough.
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") {
-			continue
+			return
+		}
+
+		if long {
+			report(lineNo, "the line is longer than %d KiB and is not read", maxSettingsLine/1024)
+			return
 		}
 
 		lineReport := func(format string, args ...any) { report(lineNo, format, args...) }
 		if !conf.setOption(line, lineReport, true) {
 			report(lineNo, "%q %s", trimmed, notAnOption)
 		}
-	}
+	})
 
-	if err := scanner.Err(); err != nil {
-		report(lineNo+1, "cannot read the settings: %v", err)
+	if err != nil {
+		report(lines+1, "cannot read the settings: %v", err)
 	}
 
 	return problems
+}
+
+// maxSettingsLine is the most bytes of a line of the settings file, its line
+// end aside, that are read: the bound bufio.Scanner gave the reader before.
+// The writer keeps a longer line as it is (settingsText.find).
+const maxSettingsLine = bufio.MaxScanTokenSize
+
+// eachSettingsLine calls line for each line of r, numbered from 1, without
+// its "\n" or "\r\n", as bufio.ScanLines splits them. A line of more than
+// maxSettingsLine bytes is read past: line gets its first bytes and long,
+// and no more than that is held. It returns the number of lines read, and
+// an error of r that stopped the reading after them.
+func eachSettingsLine(r io.Reader, line func(lineNo int, text string, long bool)) (int, error) {
+	in := bufio.NewReaderSize(r, maxSettingsLine+1)
+	n := 0
+	for {
+		chunk, err := in.ReadSlice('\n')
+		text := string(chunk)
+		long := false
+		for errors.Is(err, bufio.ErrBufferFull) {
+			long = true
+			_, err = in.ReadSlice('\n')
+		}
+
+		if err != nil && !errors.Is(err, io.EOF) {
+			return n, err
+		}
+		if text == "" {
+			return n, nil
+		}
+
+		n++
+		text = strings.TrimSuffix(text, "\n")
+		line(n, strings.TrimSuffix(text, "\r"), long)
+		if err != nil {
+			return n, nil
+		}
+	}
 }
 
 // setOption reads line, "name = value", and sets the option it names; what
@@ -640,37 +748,75 @@ func (conf *Config) setOption(line string, report func(string, ...any), fromFile
 
 	value := strings.TrimSpace(items[1])
 
-	switch {
-	case strings.EqualFold(name, "useDb"):
-		conf.UseDb = readBool(report, "useDb", value, conf.UseDb, fromFile)
-	case strings.EqualFold(name, "justify"):
-		conf.Justify = readBool(report, "justify", value, conf.Justify, fromFile)
-	case strings.EqualFold(name, "textColor"):
-		conf.TextColor = readColour(report, "textColor", value, conf.TextColor, fromFile)
-	case strings.EqualFold(name, "backColor"):
-		conf.BackColor = readColour(report, "backColor", value, conf.BackColor, fromFile)
-	case strings.EqualFold(name, "readerMouse"):
-		conf.MouseSelects = readMouse(report, value, conf.MouseSelects, fromFile)
-	case strings.EqualFold(name, "readerPages"):
-		conf.Pages = readPages(report, value, conf.Pages, fromFile)
-	case strings.EqualFold(name, "readerMaxWidth"):
-		conf.MaxPageWidth = readMaxWidth(report, value, conf.MaxPageWidth, fromFile)
-	case strings.EqualFold(name, "readerParagraphSpace"):
-		conf.ParagraphSpace = readCount(report, "readerParagraphSpace", value, conf.ParagraphSpace, MaxParagraphSpace, fromFile)
-	case strings.EqualFold(name, "readerMargin"):
-		conf.Margin = readCount(report, "readerMargin", value, conf.Margin, MaxMargin, fromFile)
-	case strings.EqualFold(name, "readerTopLine"):
-		conf.TopLine = readTopLine(report, value, conf.TopLine, fromFile)
-	case strings.EqualFold(name, "readerSearch"):
-		conf.SearchRegexp = readSearch(report, value, conf.SearchRegexp, fromFile)
-	case strings.EqualFold(name, "readerBoxes"):
-		conf.NoBoxes = !readBool(report, "readerBoxes", value, !conf.NoBoxes, fromFile)
-	case strings.EqualFold(name, "readerStyles"):
-		conf.Styles = readStyles(report, value, conf.Styles, fromFile)
-	default:
-		report("unknown option %q; the options are useDb, textColor, backColor, justify, readerMouse, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBoxes and readerStyles", name)
+	for _, opt := range readerOptions {
+		if strings.EqualFold(name, opt.name) {
+			opt.set(conf, report, opt.name, value, fromFile)
+			return true
+		}
 	}
+
+	report("unknown option %q; the options are %s", name, optionNames())
 	return true
+}
+
+// readerOption is an option of the settings file: its name, as the example
+// spells it, and what reads a value of it into conf (see setOption for
+// report and fromFile).
+type readerOption struct {
+	name string
+	set  func(conf *Config, report func(string, ...any), name, value string, fromFile bool)
+}
+
+// readerOptions are the options the reader takes, in the order the message
+// for an unknown option names them. An option is added to the reader here
+// and nowhere else in this file; TestReaderOptionsEverywhere goes red while
+// the example file or the settings list lacks it.
+var readerOptions = []readerOption{
+	{"useDb", func(c *Config, r func(string, ...any), n, v string, f bool) { c.UseDb = readBool(r, n, v, c.UseDb, f) }},
+	{"textColor", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.TextColor = readColour(r, n, v, c.TextColor, f)
+	}},
+	{"backColor", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.BackColor = readColour(r, n, v, c.BackColor, f)
+	}},
+	{"justify", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.Justify = readBool(r, n, v, c.Justify, f)
+	}},
+	{"readerMouse", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.MouseSelects = readMouse(r, v, c.MouseSelects, f)
+	}},
+	{"readerPages", func(c *Config, r func(string, ...any), _, v string, f bool) { c.Pages = readPages(r, v, c.Pages, f) }},
+	{"readerMaxWidth", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.MaxPageWidth = readMaxWidth(r, v, c.MaxPageWidth, f)
+	}},
+	{"readerParagraphSpace", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.ParagraphSpace = readCount(r, n, v, c.ParagraphSpace, MaxParagraphSpace, f)
+	}},
+	{"readerMargin", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.Margin = readCount(r, n, v, c.Margin, MaxMargin, f)
+	}},
+	{"readerTopLine", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.TopLine = readTopLine(r, v, c.TopLine, f)
+	}},
+	{"readerSearch", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.SearchRegexp = readSearch(r, v, c.SearchRegexp, f)
+	}},
+	{"readerBoxes", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.NoBoxes = !readBool(r, n, v, !c.NoBoxes, f)
+	}},
+	{"readerStyles", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.Styles = readStyles(r, v, c.Styles, f)
+	}},
+}
+
+// optionNames returns the names of readerOptions as a sentence: "a, b and
+// c".
+func optionNames() string {
+	names := make([]string, len(readerOptions))
+	for i, opt := range readerOptions {
+		names[i] = opt.name
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // readBool reads the value of an option that is on or off, and reports a

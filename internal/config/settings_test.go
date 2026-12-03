@@ -2,15 +2,14 @@ package config
 
 import (
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
+	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/harleypig/termreader"
 	"github.com/harleypig/termreader/internal/common"
 )
 
@@ -18,50 +17,48 @@ import (
 // out on purpose, each with why.
 var settingsNotListed = map[string]string{}
 
-// readerOptionNames returns the names setOption knows, read from its source:
-// every strings.EqualFold(name, "...") in it. Read from the code, so that
-// an option added to the reader is seen here without a list kept by hand.
-func readerOptionNames(t *testing.T) []string {
-	t.Helper()
-	file, err := parser.ParseFile(token.NewFileSet(), "config.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var names []string
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "setOption" {
-			continue
-		}
-		ast.Inspect(fn, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) != 2 {
-				return true
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			lit, isLit := call.Args[1].(*ast.BasicLit)
-			if ok && sel.Sel.Name == "EqualFold" && isLit && lit.Kind == token.STRING {
-				name, err := strconv.Unquote(lit.Value)
-				if err != nil {
-					t.Fatal(err)
-				}
-				names = append(names, name)
-			}
-			return true
-		})
+// readerOptionNames returns the names of the options the reader takes, from
+// the one list setOption reads.
+func readerOptionNames() []string {
+	names := make([]string, len(readerOptions))
+	for i, opt := range readerOptions {
+		names[i] = opt.name
 	}
 	return names
+}
+
+// Goes red when an option the reader takes is not taken by setOption, is
+// missing from the message for an unknown option, or has no line
+// "#name = ..." in the example file (the settings list is
+// TestSettingsListEveryOption's).
+func TestReaderOptionsEverywhere(t *testing.T) {
+	var unknown string
+	(&Config{}).setOption("noSuchOption = 1", func(format string, args ...any) {
+		unknown = fmt.Sprintf(format, args...)
+	}, true)
+
+	for _, name := range readerOptionNames() {
+		var problems []string
+		report := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+		if !(&Config{}).setOption(name+" = x", report, true) ||
+			(len(problems) > 0 && strings.HasPrefix(problems[0], "unknown option")) {
+			t.Errorf("setOption does not take %s: %v", name, problems)
+		}
+
+		if !regexp.MustCompile(`[ ,]` + name + `(,| and |$)`).MatchString(unknown) {
+			t.Errorf("the message for an unknown option does not name %s: %q", name, unknown)
+		}
+
+		if !regexp.MustCompile(`(?m)^#` + name + ` = `).MatchString(termreader.ConfigExample) {
+			t.Errorf("the example file has no line \"#%s = ...\"", name)
+		}
+	}
 }
 
 // Goes red when an option the reader knows has neither a row in the list
 // nor a reason in settingsNotListed, or a row names no option.
 func TestSettingsListEveryOption(t *testing.T) {
-	known := readerOptionNames(t)
-	if len(known) < 9 {
-		t.Fatalf("read %d option names from setOption (%v); the reading of the source is broken", len(known), known)
-	}
-
+	known := readerOptionNames()
 	for _, name := range known {
 		_, listed := findRow(name)
 		if _, why := settingsNotListed[name]; !listed && !why {

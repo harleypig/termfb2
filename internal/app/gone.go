@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -31,6 +32,40 @@ var fileCheckWait = time.Second
 
 // statFile is os.Stat, a variable so that a test can make it slow.
 var statFile = os.Stat
+
+// fileChecksEnded is called once the look at the files has handed on all it
+// found; a variable for DelayFileChecks.
+var fileChecksEnded = func() {}
+
+// DelayFileChecks makes the look at the files of a library that is opened
+// from now on end after the list is first shown, as on a slow drive, for a
+// test of a display, which cannot slow the look down itself. The list gives
+// up waiting for it at once, and nothing is looked at until release is
+// called; release returns once all is found, so the next list takes it.
+// Release only after one library was opened. restore puts the look back as
+// it was. Not for two tests at once.
+func DelayFileChecks() (release, restore func()) {
+	stat, wait, ended := statFile, fileCheckWait, fileChecksEnded
+	held, done := make(chan struct{}), make(chan struct{})
+
+	statFile = func(name string) (os.FileInfo, error) {
+		<-held
+		return stat(name)
+	}
+	fileCheckWait = 0
+	var ending sync.Once
+	fileChecksEnded = func() { ending.Do(func() { close(done) }) }
+
+	var once sync.Once
+	release = func() {
+		once.Do(func() {
+			close(held)
+			<-done
+		})
+	}
+	restore = func() { statFile, fileCheckWait, fileChecksEnded = stat, wait, ended }
+	return release, restore
+}
 
 // GoneStatus is put in front of the text of the line under the table while
 // the selected cell is in the row of a book whose file is gone.
@@ -62,7 +97,7 @@ func (s *Session) checkFiles() {
 	}
 	// taken here, so that a test that changes statFile or nameInvalid does
 	// not race with a goroutine of an earlier test
-	stat, invalid := statFile, nameInvalid
+	stat, invalid, ended := statFile, nameInvalid, fileChecksEnded
 	go func() {
 		defer close(found)
 		for i, path := range paths {
@@ -72,6 +107,7 @@ func (s *Session) checkFiles() {
 			}
 			found <- fileState{path: path, gone: fileGone(err, invalid), info: info}
 		}
+		ended()
 	}()
 
 	s.fileChecks = found
