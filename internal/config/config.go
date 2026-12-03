@@ -103,6 +103,11 @@ type Config struct {
 	// the program then takes only the wheel, where the terminal sends it as
 	// arrow keys. Off, the reader takes the mouse: a click turns the page.
 	MouseSelects bool
+	// ClickArea is the height of each band of the reader where a click
+	// turns the page, in percent of the terminal's height (readerClickArea,
+	// issue #225), 0 to MaxClickArea: the top band turns back, the bottom
+	// band on, and a click between them does nothing. 0 is no band.
+	ClickArea int
 	// Pages is how many pages side by side the reader shows (readerPages,
 	// issue #121).
 	Pages Pages
@@ -641,6 +646,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.BackColor = Colour{}
 	conf.TextColor = Colour{}
 	conf.MouseSelects = false
+	conf.ClickArea = DefaultClickArea
 	conf.Pages = PagesAuto
 	conf.MaxPageWidth = 0
 	conf.ParagraphSpace = DefaultParagraphSpace
@@ -784,6 +790,9 @@ var readerOptions = []readerOption{
 	}},
 	{"readerMouse", func(c *Config, r func(string, ...any), _, v string, f bool) {
 		c.MouseSelects = readMouse(r, v, c.MouseSelects, f)
+	}},
+	{"readerClickArea", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.ClickArea = readCount(r, n, v, c.ClickArea, MaxClickArea, f)
 	}},
 	{"readerPages", func(c *Config, r func(string, ...any), _, v string, f bool) { c.Pages = readPages(r, v, c.Pages, f) }},
 	{"readerMaxWidth", func(c *Config, r func(string, ...any), _, v string, f bool) {
@@ -944,8 +953,11 @@ func readMaxWidth(report func(string, ...any), value string, old int, fromFile b
 	return old
 }
 
-// The bounds and defaults of readerParagraphSpace and readerMargin.
+// The bounds and defaults of readerClickArea, readerParagraphSpace and
+// readerMargin.
 const (
+	MaxClickArea          = 50
+	DefaultClickArea      = 10
 	MaxParagraphSpace     = 2
 	DefaultParagraphSpace = 1
 	MaxMargin             = 4

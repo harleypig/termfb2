@@ -203,12 +203,13 @@ func readSettingsScreenConf(t *testing.T, path string) string {
 }
 
 // The rows of the list before the values of readerTopLine; justify is the
-// fourth, and readerParagraphSpace and readerMargin (#187) follow
-// readerMaxWidth.
+// fourth, readerClickArea (#225) follows readerMouse, and
+// readerParagraphSpace and readerMargin (#187) follow readerMaxWidth.
 const (
-	settingsRowJustify  = 3
-	settingsRowMaxWidth = 6
-	settingsRowMargin   = settingsRowMaxWidth + 2
+	settingsRowJustify   = 3
+	settingsRowClickArea = 5
+	settingsRowMaxWidth  = 7
+	settingsRowMargin    = settingsRowMaxWidth + 2
 )
 
 // settingsRowSearch is the row of readerSearch: after the rows of the
@@ -344,6 +345,8 @@ func TestSettingsScreenKeepsForThisRun(t *testing.T) {
 	}
 
 	openSettingsScreen(s)
+	// the eighth row is below the seven the window shows at first
+	settingsSelect(s, settingsRowMaxWidth)
 	waitSettingsRow(s, "readerMaxWidth", "40", "for this run")
 	s.Press("Escape")
 	s.WaitGone(settingsScreenTitle)

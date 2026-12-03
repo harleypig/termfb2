@@ -77,22 +77,6 @@ func TestMarginInTheNarrowestTerminal(t *testing.T) {
 	}
 }
 
-// A click in a page's margin is a click on that page.
-func TestMarginClick(t *testing.T) {
-	s := capBook(t, 200, "readerMargin = 2\n")
-	// terminal columns: the left page's right margin at 96 and 97, the
-	// right page's left margin at 102 and 103, the gap between them
-	for _, tt := range []struct {
-		x    int
-		page int
-		ok   bool
-	}{{1, 0, true}, {96, 0, true}, {97, 0, true}, {98, 0, false}, {101, 0, false}, {102, 1, true}, {103, 1, true}, {198, 1, true}} {
-		if page, ok := s.display.pageAt(tt.x); page != tt.page || ok != tt.ok {
-			t.Errorf("column %d: page %d %v, want %d %v", tt.x, page, ok, tt.page, tt.ok)
-		}
-	}
-}
-
 // Paragraphs have an empty row between them on the screen, and none with
 // readerParagraphSpace = 0.
 func TestParagraphSpaceOnTheScreen(t *testing.T) {

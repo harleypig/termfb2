@@ -117,8 +117,10 @@ func TestPlaceNoticeShownForAGuess(t *testing.T) {
 	s.wantAt(30)
 }
 
-// Goes red if a key, a paste, a click or the wheel leaves the notice up, or
-// if a resize takes it down.
+// Goes red if a key, a paste, a click that turns the page or the wheel
+// leaves the notice up, or if a resize takes it down. The click is in the
+// bottom band of the 20 rows (2 rows); one between the bands keeps it
+// (TestClickBetweenTheBandsKeepsTheScreen).
 func TestPlaceNoticeGoneAtTheFirstEvent(t *testing.T) {
 	events := []struct {
 		name string
@@ -126,7 +128,7 @@ func TestPlaceNoticeGoneAtTheFirstEvent(t *testing.T) {
 	}{
 		{"key", func(s *shown) { s.press("Down") }},
 		{"paste", func(s *shown) { s.send(tea.PasteMsg{Content: "text"}) }},
-		{"click", func(s *shown) { s.click(0, 10, 10) }},
+		{"click", func(s *shown) { s.click(0, 10, 20) }},
 		{"wheel", func(s *shown) { s.click(65, 10, 10) }},
 	}
 	for _, e := range events {

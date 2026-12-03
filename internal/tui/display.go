@@ -200,7 +200,7 @@ func (d display) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // update returns the display after a message, apart from the save while
 // reading.
 func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if !keepsNotices(msg) {
+	if !d.keepsNotices(msg) {
 		d = d.withoutNotices(msg)
 	}
 
@@ -270,12 +270,20 @@ func (d display) withoutNotices(msg tea.Msg) display {
 	return d
 }
 
-// keepsNotices tells whether msg is a key that leaves the notices of the
-// bottom line where they are (#160): a modifier key alone, which is no key
-// here, and Ctrl+L, which draws the same screen again, notice and all.
-func keepsNotices(msg tea.Msg) bool {
-	key, ok := msg.(tea.KeyPressMsg)
-	return ok && (isModifierKey(tea.Key(key)) || isRedraw(tea.Key(key)))
+// keepsNotices tells whether msg leaves the notices of the bottom line
+// where they are: a modifier key alone, which is no key here, and Ctrl+L,
+// which draws the same screen again, notice and all (#160); and a click in
+// the reader that does not turn the page, any button, which changes nothing
+// on the screen (#225).
+func (d display) keepsNotices(msg tea.Msg) bool {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return isModifierKey(tea.Key(msg)) || isRedraw(tea.Key(msg))
+	case tea.MouseClickMsg:
+		return d.readerHasClick() &&
+			(msg.Button != tea.MouseLeft || d.mouseSelects || d.clickTurn(msg.Y) == 0)
+	}
+	return false
 }
 
 // resized returns the display in a terminal of another size. The frames
@@ -449,7 +457,15 @@ func (d display) clicked(mouse tea.Mouse) display {
 	case d.search.entering:
 		return d
 	}
-	return d.readerClicked(mouse.X, mouse.Y)
+	return d.readerClicked(mouse.Y)
+}
+
+// readerHasClick tells whether the reader is the view a click goes to: no
+// question, list or entry line over it, the help closed and the terminal
+// large enough.
+func (d display) readerHasClick() bool {
+	return !d.tooSmall() && !d.helpOpen && !d.asking && !d.libraryOpen && !d.contentsOpen &&
+		!d.settingsOpen && !d.search.entering
 }
 
 // released returns the display after a mouse button was let go. Only the

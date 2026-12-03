@@ -48,9 +48,9 @@ func TestReaderMouseSelects(t *testing.T) {
 	}
 
 	mouseButton("the reader", "0")
-	// two clicks in the lower half, which would turn two pages
+	// two clicks in the bottom band, which would turn two pages
 	readerMouse(r.Session, 0, 40, 23)
-	readerMouse(r.Session, 0, 40, 20)
+	readerMouse(r.Session, 0, 40, 24)
 	r.Press("Down", "Down", "Down")
 	r.WaitAt(3)
 	r.Press("Up")
@@ -67,7 +67,7 @@ func TestReaderMouseSelects(t *testing.T) {
 	r.Press("F1")
 	screen := r.WaitTitle("Keys: Reader")
 	text := strings.Join(screen, "\n")
-	if !strings.Contains(text, "Drag") || strings.Contains(text, "Shift+drag") || strings.Contains(text, "upper/lower half") {
+	if !strings.Contains(text, "Drag") || strings.Contains(text, "Shift+drag") || strings.Contains(text, "top/bottom rows") {
 		t.Errorf("the help of the reader that leaves the mouse is\n%s", text)
 	}
 	if !strings.Contains(text, "copy the text on the screen") {
@@ -108,7 +108,19 @@ func TestReaderCopyKeyWritesTheClipboard(t *testing.T) {
 	before := strings.Count(s.RawSoFar(), start)
 	s.Press("c")
 	s.WaitFor("sent to the clipboard")
+	// The bytes reach the file of RawSoFar through a pipe of tmux's own
+	// (pipe-pane into cat), which can be behind the screen tmux already
+	// shows: the notice can be on the screen before the sequence written
+	// ahead of it is in the file. So the file is read until the sequence
+	// has come whole, its end included, or the wait is over.
 	raw := s.RawSoFar()
+	for deadline := time.Now().Add(waitTimeout); time.Now().Before(deadline); raw = s.RawSoFar() {
+		if i := strings.LastIndex(raw, start); strings.Count(raw, start) > before &&
+			strings.ContainsAny(raw[i+len(start):], "\a\x1b") {
+			break
+		}
+		time.Sleep(pollInterval)
+	}
 	if n := strings.Count(raw, start) - before; n != 1 {
 		t.Fatalf("c wrote %d clipboard sequences, want 1", n)
 	}

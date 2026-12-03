@@ -221,18 +221,21 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 				s.click(64, 40, 12)
 				s.wantAt(50)
 			},
-			"upper/lower half, left/right page: a page up/down": func(t *testing.T, _ string) {
+			"top/bottom rows: a page up/down": func(t *testing.T, _ string) {
+				// 24 rows: the bands are rows 1-2 and 23-24, from 1
 				s := readerAt(t)
-				s.click(0, 40, 20)
+				s.click(0, 40, 23)
 				s.wantAt(71)
-				s.click(0, 40, 3)
+				s.click(0, 40, 2)
+				s.wantAt(50)
+				s.click(0, 40, 12)
 				s.wantAt(50)
 
-				// with two pages the page clicked, whatever the half
+				// with two pages the same rows, on either page
 				w := openWide(t, "")
-				w.click(0, w.display.pageLeft(1)+1, 2)
+				w.click(0, w.display.pageLeft(0)+1, wideRows)
 				w.wantPages(2*wideRowsOfText - 1)
-				w.click(0, w.display.pageLeft(0)+1, wideRows-1)
+				w.click(0, w.display.pageLeft(1)+1, 1)
 				w.wantPages(0)
 			},
 			// the terminal's own selection: the program never sees it
