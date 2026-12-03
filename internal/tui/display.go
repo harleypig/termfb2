@@ -200,18 +200,8 @@ func (d display) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // update returns the display after a message, apart from the save while
 // reading.
 func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg.(type) {
-	case tea.WindowSizeMsg, tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
-		d.copied = false
-		d.search.notice = ""
-		d.noContents = false
-		d.settingsNotice = pathNotice{}
-	}
-	switch msg.(type) {
-	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
-		if !d.tooSmall() {
-			d.book.placeNotice = ""
-		}
+	if !keepsNotices(msg) {
+		d = d.withoutNotices(msg)
 	}
 
 	switch msg := msg.(type) {
@@ -256,6 +246,36 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return d, nil
+}
+
+// withoutNotices returns the display with the notices of the bottom line
+// taken down that go with msg: a key, a paste, a click or a turn of the
+// wheel takes down every notice, a change of the terminal all but the
+// guessed place, and in a terminal that is too small, where it cannot be
+// seen, the guessed place stays.
+func (d display) withoutNotices(msg tea.Msg) display {
+	switch msg.(type) {
+	case tea.WindowSizeMsg, tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
+		d.copied = false
+		d.search.notice = ""
+		d.noContents = false
+		d.settingsNotice = pathNotice{}
+	}
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseWheelMsg, tea.MouseClickMsg:
+		if !d.tooSmall() {
+			d.book.placeNotice = ""
+		}
+	}
+	return d
+}
+
+// keepsNotices tells whether msg is a key that leaves the notices of the
+// bottom line where they are (#160): a modifier key alone, which is no key
+// here, and Ctrl+L, which draws the same screen again, notice and all.
+func keepsNotices(msg tea.Msg) bool {
+	key, ok := msg.(tea.KeyPressMsg)
+	return ok && (isModifierKey(tea.Key(key)) || isRedraw(tea.Key(key)))
 }
 
 // resized returns the display in a terminal of another size. The frames
