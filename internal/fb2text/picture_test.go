@@ -1,0 +1,146 @@
+package fb2text
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// picturesIn writes the pictures of lines in a short form, one picture a
+// part, in the order of the lines: "line place ref", with "@at" after an
+// InLine place, the alt and the title after the reference where the book
+// gives them, and the link the picture stands in as a link of linksOf.
+func picturesIn(lines []Line) string {
+	places := map[PicturePlace]string{InLine: "in", BeforeLine: "before", AfterLine: "after"}
+	var out []string
+	for i, l := range lines {
+		for _, p := range l.Pictures {
+			s := fmt.Sprintf("%d %s", i, places[p.Place])
+			if p.Place == InLine {
+				s += fmt.Sprintf("@%d", p.At)
+			} else if p.At != 0 {
+				s += fmt.Sprintf("@%d?", p.At)
+			}
+			s += " " + p.Ref
+			if p.Alt != "" || p.Title != "" {
+				s += fmt.Sprintf(" %q %q", p.Alt, p.Title)
+			}
+			if p.Href != "" {
+				s += " >" + p.Href
+				if p.Note {
+					s += "!"
+				}
+				if p.Lands {
+					s += fmt.Sprintf("@%d:%d", p.Target.Line, p.Target.Offset)
+				}
+			}
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// A picture leaves a trace in the lines (#195): on the line it stands in,
+// at the character it stands before, or carried to the next line when no
+// text of a line stands before it, or after the last line at the end of
+// the book. The text of the lines is that of the book without pictures.
+func TestPicturesAreCarried(t *testing.T) {
+	for _, c := range []struct{ name, body, text, want string }{
+		{"inside a paragraph", `<section><p>Before <image l:href="#a" alt="A" title="T"/>after.</p></section>`,
+			"Before after.", `1 in@7 #a "A" "T"`},
+		// counted in runes, as a Place is: in bytes it would be 7
+		{"after letters of two bytes", `<section><p>Жар <image l:href="#r"/>птица</p></section>`,
+			"Жар птица", "1 in@4 #r"},
+		{"at the end of a paragraph", `<section><p>The end <image l:href="#e"/></p></section>`,
+			"The end", "1 in@7 #e"},
+		{"between paragraphs", `<section><p>One.</p><image l:href="#b"/><p>Two.</p></section>`,
+			"One.|Two.", "2 before #b"},
+		{"before the text of its paragraph", `<section><p>One.</p><p><image l:href="#b"/> Two.</p></section>`,
+			"One.|Two.", "2 before #b"},
+		{"first thing in the book", `<image l:href="#f"/><section><p>One.</p></section>`,
+			"One.", "0 before #f"},
+		{"last thing in the book", `<section><p>One.</p></section><image l:href="#l"/>`,
+			"One.", "1 after #l"},
+		{"two in a row", `<section><p>One.</p><image l:href="#c"/><image l:href="#d"/><p>Two <image l:href="#x"/><image l:href="#y"/>words.</p></section>`,
+			"One.|Two words.", "2 before #c; 2 before #d; 2 in@4 #x; 2 in@4 #y"},
+		{"alone in a paragraph", `<section><p>One.</p><p> <image l:href="#p"/> </p><p>Two.</p></section>`,
+			"One.|Two.", "2 before #p"},
+		{"in a paragraph that asks for an empty line", `<section><p>One.</p><p>&#160;<image l:href="#e"/></p><p>Two.</p></section>`,
+			"One.||Two.", "2 before #e"},
+		{"with no reference", `<section><p><image alt="no picture"/>Text.</p></section>`,
+			"Text.", `1 before  "no picture" ""`},
+		{"in a title", `<section><title><p><image l:href="#t"/>Title</p></title><p>Text.</p></section>`,
+			"Title|Text.", "1 before #t"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lines := parseBody(t, c.body)
+			var texts []string
+			for _, l := range lines {
+				if l.Kind != SectionStart {
+					texts = append(texts, l.Text)
+				}
+			}
+			if got := strings.Join(texts, "|"); got != c.text {
+				t.Errorf("text %q, want %q", got, c.text)
+			}
+			if got := picturesIn(lines); got != c.want {
+				t.Errorf("pictures %q, want %q\n%s", got, c.want, show(lines))
+			}
+		})
+	}
+}
+
+// A picture in a note is on the line of the note, which says it is one.
+func TestPictureInANote(t *testing.T) {
+	lines := parseBody(t, `<section><p>Text <a l:href="#n1" type="note">1</a>.</p></section></body>`+
+		`<body name="notes"><section id="n1"><p>The <image l:href="#n"/>note.</p></section>`)
+	if got := picturesIn(lines); got != "3 in@4 #n" {
+		t.Fatalf("pictures %q\n%s", got, show(lines))
+	}
+	if lines[3].Note != "n1" {
+		t.Errorf("the line of the picture %v is not the note: %q", lines[3], lines[3].Note)
+	}
+}
+
+// A link around a picture, with no text of its own, is carried by the
+// picture with where it leads, also where no text of its line is before
+// it and the link itself is in no line.
+func TestPictureCarriesItsLink(t *testing.T) {
+	lines := parseBody(t, `<section><p><a l:href="#t"><image l:href="#p"/></a></p>`+
+		`<p id="t">Target <a l:href="#n1" type="note"><image l:href="#q"/></a>here.</p>`+
+		`<p><a l:href="https://example.org">see <image l:href="#r"/></a></p></section></body>`+
+		`<body name="notes"><section id="n1"><p>Note.</p></section>`)
+	want := "1 before #p >#t@1:0; 1 in@7 #q >#n1!@4:0; 2 in@3 #r >https://example.org"
+	if got := picturesIn(lines); got != want {
+		t.Errorf("pictures\n%s\nwant\n%s\n%s", got, want, show(lines))
+	}
+	if got := linksOf(lines[1]); got != ">#n1!@4:0" {
+		t.Errorf("links of %v: %s", lines[1], got)
+	}
+}
+
+// The pictures of a book from a file: those of the body, and not the cover
+// in the description, which is not the text of the book.
+func TestPicturesOfABook(t *testing.T) {
+	_, lines, err := ParseBook(filepath.Join("testdata", "inline.fb2"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range lines {
+		for _, p := range l.Pictures {
+			got = append(got, fmt.Sprintf("%d %q", p.Place, l.Text[:len(string([]rune(l.Text)[:p.At]))]))
+		}
+	}
+	want := []string{
+		`1 ""`, // between paragraphs
+		`1 ""`, // starts a paragraph
+		`0 "A picture "`,
+		`0 "A picture in the middle of a paragraph, and a picture"`,
+		`0 "A picture ends this paragraph."`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("pictures\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

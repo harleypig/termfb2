@@ -129,6 +129,54 @@ type Line struct {
 	// What makes a note is in the documentation of each parser. A note
 	// without an id cannot be reached and is not marked.
 	Note string
+	// Pictures holds the pictures of the book that stand in the line or
+	// next to it, in the order of the book; see Picture for where each
+	// one stands. A picture adds no line and no text. FormatBook does not
+	// show pictures.
+	Pictures []Picture
+}
+
+// PicturePlace is where a picture stands to the line that holds it.
+type PicturePlace uint8
+
+// The places of a picture.
+const (
+	// InLine is a picture after text of its line: before the character
+	// Picture.At, or after the last one when At is the length of the text.
+	InLine PicturePlace = iota
+	// BeforeLine is a picture that stood before any text of the line: at
+	// the start of its block, between blocks, or in a block (or an EPUB
+	// document) that has no line, carried on to the next line there is.
+	BeforeLine
+	// AfterLine is a picture that stood after the last line of the book,
+	// on that line.
+	AfterLine
+)
+
+// Picture is a picture the book puts in its text (Line.Pictures). Only
+// what the book says of it is carried: the picture's bytes are never read.
+type Picture struct {
+	// At is the character of the line's Text an InLine picture stands
+	// before, counted in runes from 0 as Place.Offset and Row.Offset are,
+	// so that the row holding it is found by RowOf; 0 for the other places.
+	At    int
+	Place PicturePlace
+	// Ref is the picture as the parser finds it: what each parser makes of
+	// the book's reference is in its documentation. Empty for a picture
+	// without one.
+	Ref string
+	// Alt and Title are the picture's text in place of it and its title,
+	// as the book gives them; empty where it gives none.
+	Alt, Title string
+	// Href, Note, Lands and Target are those of a Link (see there), for
+	// the innermost link the picture stands in; Href is empty if it stands
+	// in none. The link is carried here as well as in Line.Links, where a
+	// link without text of its own is found only if text of its line
+	// stands before it.
+	Href   string
+	Note   bool
+	Lands  bool
+	Target Place
 }
 
 // Block is the kind of block of the book a line came from (Line.Block).

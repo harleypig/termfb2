@@ -248,10 +248,11 @@ func isInBookContent(path []string) bool {
 // isInline reports whether an FB2 tag sits inside a line of text: a link or
 // a footnote reference (a), sub, sup, strikethrough, code, style, and image.
 // Such a tag does not start or end a paragraph. Its text, if any, is a part
-// of the paragraph around it; an image has none and leaves no trace.
+// of the paragraph around it; an image has none and is a Picture.
 //
 // An image can also stand between paragraphs. It needs nothing special there:
-// no line is being collected at that place.
+// no line is being collected at that place, so its picture waits for the
+// next line.
 //
 // emphasis and strong are inline as well, but they leave marks in the line
 // and are dealt with separately.
@@ -360,6 +361,46 @@ type lineBuilder struct {
 	// links and openLinks are the same for the links of the line.
 	links     []Link
 	openLinks []int
+
+	// pictures are the pictures after text of the line, InLine; pending
+	// those that wait for the next line added, BeforeLine, which a new
+	// line keeps (reset).
+	pictures, pending []Picture
+}
+
+// picture notes a picture of the book where the text is now: in the line
+// after its text, or, before any, on the next line added. It stands in
+// the innermost open link.
+func (b *lineBuilder) picture(p Picture) {
+	if n := len(b.openLinks); n > 0 {
+		l := b.links[b.openLinks[n-1]]
+		p.Href, p.Note = l.Href, l.Note
+	}
+	if len(b.text) == 0 {
+		p.Place = BeforeLine
+		b.pending = append(b.pending, p)
+		return
+	}
+	p.Place, p.At = InLine, b.textOffset()
+	b.pictures = append(b.pictures, p)
+}
+
+// picturesOf returns the pictures of l, the line being added: those
+// pending before it, then those in its text, and forgets them. In a line
+// without text (an EmptyLine of non-breaking spaces) they stand before it.
+func (b *lineBuilder) picturesOf(l Line) []Picture {
+	out := b.pending
+	n := utf8.RuneCountInString(l.Text)
+	for _, p := range b.pictures {
+		if n == 0 {
+			p.Place, p.At = BeforeLine, 0
+		}
+		// the space after the last word is not in the text
+		p.At = min(p.At, n)
+		out = append(out, p)
+	}
+	b.pending, b.pictures = nil, nil
+	return out
 }
 
 // linkOn begins a link where the text is now.
@@ -429,9 +470,15 @@ func (b *lineBuilder) trimmed(start, end int) Span {
 	return Span{Start: start, End: end}
 }
 
-// reset starts a new line of the given kind.
+// reset starts a new line of the given kind. The pictures of a line that
+// was not added wait for the next one.
 func (b *lineBuilder) reset(kind LineKind) {
-	*b = lineBuilder{kind: kind}
+	pending := b.pending
+	for _, p := range b.pictures {
+		p.Place, p.At = BeforeLine, 0
+		pending = append(pending, p)
+	}
+	*b = lineBuilder{kind: kind, pending: pending}
 }
 
 // add adds a piece of text, in which the spaces are squeezed already.
@@ -577,20 +624,29 @@ func (p *idPlaces) lineAdded(line int) {
 	p.pending = p.pending[:0]
 }
 
-// resolve tells each link of lines whose address is "#id" where it lands.
+// resolve tells each link of lines whose address is "#id" where it lands,
+// and each picture that stands in one.
 func (p *idPlaces) resolve(lines []Line) {
 	for i := range lines {
 		for k := range lines[i].Links {
 			l := &lines[i].Links[k]
-			id, inBook := strings.CutPrefix(l.Href, "#")
-			if !inBook {
-				continue
-			}
-			if at, found := p.places[id]; found {
-				l.Lands, l.Target = true, at
-			}
+			l.Lands, l.Target = p.landing(l.Href)
+		}
+		for k := range lines[i].Pictures {
+			pic := &lines[i].Pictures[k]
+			pic.Lands, pic.Target = p.landing(pic.Href)
 		}
 	}
+}
+
+// landing returns where an address "#id" lands, if it does.
+func (p *idPlaces) landing(href string) (bool, Place) {
+	id, inBook := strings.CutPrefix(href, "#")
+	if !inBook {
+		return false, Place{}
+	}
+	at, found := p.places[id]
+	return found, at
 }
 
 // markedParts returns the marks that hold some text.
@@ -671,8 +727,8 @@ func (b *lineBuilder) markedParts() []Mark {
 // strikethrough, code, style) leave only their text, in its place: a
 // footnote reference [1] stays where the author put it. What they are is
 // beside the text, in Marks and Links, with the rest the parser hands on
-// (see the package documentation). An image inside a paragraph leaves
-// nothing.
+// (see the package documentation). An image leaves no text either; it is in
+// Pictures, on its line or the next.
 func ParseBook(fileName string, parseBody bool) (BookInfo, []Line, error) {
 	return parseBook(fileName, parseBody, nil)
 }
@@ -706,6 +762,16 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 	// are read, also those of a damaged book
 	var ids idPlaces
 	defer func() { ids.resolve(lines) }()
+	// pictures after the last line stand after it, also those of the line
+	// a damaged book breaks off in
+	defer func() {
+		if n := len(lines); n > 0 {
+			for _, p := range append(curr.pending, curr.pictures...) {
+				p.Place, p.At = AfterLine, 0
+				lines[n-1].Pictures = append(lines[n-1].Pictures, p)
+			}
+		}
+	}()
 	// In a body of notes, note is the id of the note being read, the
 	// outermost section with an id, and noteDepth how deep its tag is.
 	notesBody, note, noteDepth := false, "", 0
@@ -734,7 +800,9 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 						kind = SectionStart
 						toc.startSection()
 					}
-					lines = append(lines, Line{Kind: kind, Note: note})
+					line := Line{Kind: kind, Note: note}
+					line.Pictures = curr.picturesOf(line)
+					lines = append(lines, line)
 				}
 				curr.reset(Paragraph)
 			} else if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
@@ -747,6 +815,8 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 					curr.markOn(kind, attrOf(se, "name"))
 				} else if se.Name.Local == "a" {
 					curr.linkOn(attrOf(se, "href"), attrOf(se, "type") == "note")
+				} else if se.Name.Local == "image" && isInBookContent(tags) {
+					curr.picture(Picture{Ref: attrOf(se, "href"), Alt: attrOf(se, "alt"), Title: attrOf(se, "title")})
 				}
 			} else if se.Name.Local == "sequence" {
 				// Only the sequence of the book itself: <publish-info> has
@@ -882,6 +952,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 							ids.lineAdded(len(lines))
 						}
 						line.Note = note
+						line.Pictures = curr.picturesOf(line)
 						lines = append(lines, line)
 					}
 					curr.reset(Paragraph)
