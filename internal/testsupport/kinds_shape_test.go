@@ -22,10 +22,11 @@ import (
 // a title or a heading, or if the table of contents of epub-toc changes its
 // entries, their nesting or where they point.
 //
-// It pins the kinds as they are built today, not as they should be: the
-// navigation document points each nested section at its parent's file with
-// no fragment, so epub-toc has three entries at ch1.xhtml (#166 noted it).
-// What it does not cover: the text of the paragraphs (TestKindsRead and
+// Each section inside a chapter of epub-toc has an id, and both of its
+// tables point at it, so that every entry of the table lands on its own
+// heading (#160); before, the nested entries pointed at their chapter's
+// file with no fragment, and the NCX listed the chapters only. What it does
+// not cover: the text of the paragraphs (TestKindsRead and
 // TestBookLines hold that), and the other kinds.
 func TestKindsShape(t *testing.T) {
 	for _, tt := range []struct {
@@ -78,14 +79,17 @@ section
 list
   entry ch1.xhtml "Chapter One"
   list
-    entry ch1.xhtml "Part A"
-    entry ch1.xhtml "Part B"
+    entry ch1.xhtml#s1-1 "Part A"
+    entry ch1.xhtml#s1-2 "Part B"
     list
-      entry ch1.xhtml "Part B.1"
+      entry ch1.xhtml#s1-2-1 "Part B.1"
   entry ch2.xhtml "Chapter Two"
 `},
 		{"epub-toc", "OEBPS/toc.ncx", `
 entry ch1.xhtml "Chapter One"
+  entry ch1.xhtml#s1-1 "Part A"
+  entry ch1.xhtml#s1-2 "Part B"
+    entry ch1.xhtml#s1-2-1 "Part B.1"
 entry ch2.xhtml "Chapter Two"
 `},
 	} {
@@ -162,7 +166,8 @@ func epubEntry(t *testing.T, data []byte, name string) []byte {
 //   - XHTML: "section" for each <div>, and `h2 "…"` for a heading;
 //   - a navigation document: "list" for each <ol>, and `entry <href> "…"`
 //     for each link in it;
-//   - an NCX: `entry <src> "…"` for each <navPoint>.
+//   - an NCX: `entry <src> "…"` for each <navPoint>, a point inside a
+//     point one level in.
 //
 // A <body> is not a level, so a book's top sections are at the left.
 func xmlOutline(t *testing.T, data []byte) string {
@@ -174,7 +179,7 @@ func xmlOutline(t *testing.T, data []byte) string {
 	var out strings.Builder
 	depth := 0
 	// what is being read: a title, a heading or a link, and its text
-	var open, label, href string
+	var open, label string
 	var text strings.Builder
 	write := func(line string) {
 		out.WriteString(strings.Repeat("  ", depth) + line + "\n")
@@ -207,13 +212,22 @@ func xmlOutline(t *testing.T, data []byte) string {
 				open, label = n, n
 				text.Reset()
 			case "a":
-				open, label, href = n, "entry "+attr(tok, "href"), ""
+				open, label = n, "entry "+attr(tok, "href")
 				text.Reset()
 			case "navPoint":
-				open, label = n, "entry"
+				open = n
 				text.Reset()
+				depth++
 			case "content":
-				href = attr(tok, "src")
+				// a navigation point is written at its content, which
+				// follows its label and comes before the points inside it,
+				// at the level the point itself is at
+				if open == "navPoint" {
+					depth--
+					write("entry " + attr(tok, "src") + " " + quoteSpace(text.String()))
+					depth++
+					open = ""
+				}
 			}
 		case xml.CharData:
 			if open != "" {
@@ -221,14 +235,11 @@ func xmlOutline(t *testing.T, data []byte) string {
 			}
 		case xml.EndElement:
 			switch n := tok.Name.Local; {
-			case n == "section" || n == "div" || n == "ol":
+			case n == "section" || n == "div" || n == "ol" || n == "navPoint":
 				depth--
 			case n == open:
-				if href != "" {
-					label += " " + href
-				}
 				write(label + " " + quoteSpace(text.String()))
-				open, href = "", ""
+				open = ""
 			}
 		}
 	}
