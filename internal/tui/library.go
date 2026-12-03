@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/common"
 )
 
 // The library: the list of the books the program knows, as a table that
@@ -50,6 +52,9 @@ type library struct {
 	// row and col are the selected cell, from 0; row is -1 if the list is
 	// empty.
 	row, col int
+	// file is the FilePath of the book of the selected row when it was
+	// selected, for failed to find it again.
+	file string
 	// top is the first row that is on the screen and left the first column.
 	top, left int
 
@@ -149,15 +154,19 @@ func (d display) tableHeight() int {
 	return d.height - 2 - 1
 }
 
-// scrolledBack returns the library with its first column on the screen if
-// the table has no scroll bar of the columns: a table that was moved
-// sideways in a narrower terminal shows all of its columns in one that is
-// wide enough for them.
-func (l library) scrolledBack(t tableLayout) library {
+// fittedSideways returns the library with the columns on the screen that a
+// table laid out as t shows. Without a scroll bar of the columns that is
+// all of them from the first: a table that was moved sideways in a narrower
+// terminal shows all of its columns in one that is wide enough for them.
+// With one, the selected column stays in full as colMoved put it, also when
+// the scroll bar of the rows has come since and taken a cell, after a resize
+// or a change of the filter.
+func (l library) fittedSideways(t tableLayout) library {
 	if !t.colsBar {
 		l.left = 0
+		return l
 	}
-	return l
+	return l.colMoved(l.col, t.columnsWidth())
 }
 
 // statusWidth returns the width of the line under the table.
@@ -212,8 +221,18 @@ func (l library) fitted(page int) library {
 // line under the table.
 func (d display) cellShown() display {
 	d.library.status = d.session.LibraryStatus(d.library.row, d.library.col)
+	d.library.file = ""
+	if d.library.row >= 0 {
+		d.library.file, _ = d.session.LibraryCell(d.library.row, filePathColumn)
+	}
 	return d
 }
+
+// filePathColumn is the column of the table that shows the FilePath of a
+// book: what tells the books of the library apart.
+var filePathColumn = slices.IndexFunc(libraryColumns, func(c app.LibraryColumn) bool {
+	return c.Field == common.FIELD_FILEPATH
+})
 
 // failed returns the display with the reason why something could not be
 // done in the line under the table. The line shows only the beginning of a
@@ -221,11 +240,34 @@ func (d display) cellShown() display {
 // (app.StatusText).
 //
 // A book that failed to open may have turned out to be gone, which can give
-// the numbers of the rows the cell for its mark.
+// the numbers of the rows the cell for its mark. The rows may have moved
+// too, the user doing nothing for it: the look at the files that ended
+// after the list was drawn, or the save of a book, changes the order of a
+// list sorted by Done. The book that was selected stays selected.
 func (d display) failed(err error) display {
 	d.library.status = app.StatusText(err, d.statusWidth())
 	d.library.marks = d.session.LibraryList().Gone
+	d.library = d.library.reselected(d.session).fitted(d.libraryPage())
 	return d
+}
+
+// reselected returns the library with the row selected that has the book
+// of l.file, wherever the list has it now; as it is if no row has it.
+func (l library) reselected(session *app.Session) library {
+	if l.file == "" {
+		return l
+	}
+	if file, _ := session.LibraryCell(l.row, filePathColumn); file == l.file {
+		return l
+	}
+
+	for row := range l.books {
+		if file, _ := session.LibraryCell(row, filePathColumn); file == l.file {
+			l.row = row
+			break
+		}
+	}
+	return l
 }
 
 // libraryPressed returns the display after a key in the library.
@@ -238,7 +280,7 @@ func (d display) failed(err error) display {
 // book of the selected row, Escape and F2 close the library.
 func (d display) libraryPressed(key tea.Key) display {
 	t := d.layout()
-	d.library = d.library.scrolledBack(t)
+	d.library = d.library.fittedSideways(t)
 	page, width := d.pageWith(t.colsBar), t.columnsWidth()
 
 	if rows := libraryRowEnd(key); rows != 0 {
@@ -489,7 +531,7 @@ func (d display) libraryClicked(x, y int) display {
 		return d
 	}
 
-	d.library = d.library.scrolledBack(t)
+	d.library = d.library.fittedSideways(t)
 	l := d.library
 	page, width := d.pageWith(t.colsBar), t.columnsWidth()
 	before := l
@@ -528,7 +570,7 @@ func (d display) libraryClicked(x, y int) display {
 
 	case y < tableHeaderRows:
 		// the names of the columns and the line under them
-		if col := l.colAt(x); col >= 0 {
+		if col := l.colAt(x, width); col >= 0 {
 			return d.sortedBy(col)
 		}
 
@@ -538,7 +580,7 @@ func (d display) libraryClicked(x, y int) display {
 			break
 		}
 		l.row = row
-		if col := l.colAt(x); col >= 0 {
+		if col := l.colAt(x, width); col >= 0 {
 			l = l.colMoved(col, width)
 		}
 	}
@@ -547,10 +589,11 @@ func (d display) libraryClicked(x, y int) display {
 	return d.selectionMoved(before)
 }
 
-// colAt returns the column that is at cell x of the table, from its left
-// edge; -1 for the numbers of the rows. What is right of the last column
-// belongs to it.
-func (l library) colAt(x int) int {
+// colAt returns the column that is at cell x of a table that has width
+// cells for the numbers of the rows and the columns, from its left edge; -1
+// for the numbers of the rows. What is right of the last column belongs to
+// it.
+func (l library) colAt(x, width int) int {
 	at := l.numberWidth() + 1
 	if x < at {
 		return -1
@@ -558,10 +601,12 @@ func (l library) colAt(x int) int {
 
 	for col := l.left; col < len(libraryColumns)-1; col++ {
 		at += libraryColumns[col].Width
-		if x < at {
+		// The line between two columns belongs to the one after it, but for
+		// a line in the last cell: no cell of the next column is on the
+		// screen, and a click would select a column nothing shows.
+		if x < at || x == at && at+1 >= width {
 			return col
 		}
-		// the line between two columns belongs to the one after it
 		at++
 	}
 	return len(libraryColumns) - 1

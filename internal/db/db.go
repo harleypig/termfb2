@@ -499,13 +499,22 @@ func (db *FileDb) MergeBooks(paths []string, newPath string) error {
 		what = "cannot move the library record of " + paths[0] + " to " + newPath
 	}
 
+	// Every record under a path, in the order of paths: two records can have
+	// one path (a reader and -add at the same time), and the index of the
+	// paths has only one of them.
 	books := make([]*common.BookRecord, 0, len(paths))
-	for _, p := range paths {
-		b, found := db.byPath[p]
-		if !found {
+	for i, p := range paths {
+		if _, found := db.byPath[p]; !found {
 			return fmt.Errorf("%s: %s is not in the library", what, p)
 		}
-		books = append(books, b)
+		if slices.Contains(paths[:i], p) {
+			continue
+		}
+		for _, b := range db.books {
+			if b.FilePath == p {
+				books = append(books, b)
+			}
+		}
 	}
 	if len(books) == 0 {
 		return nil

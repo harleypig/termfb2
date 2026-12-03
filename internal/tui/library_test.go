@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -593,6 +594,22 @@ func TestLibraryMarksABookWhenItFailsToOpen(t *testing.T) {
 	s.wantSelected("!2", "Villette", "[file not found] Villette")
 }
 
+// The book that is selected stays selected when the rows move under it
+// while a message is shown: a look at the files that ends after the list was
+// drawn changes the order of a list sorted by Done. The look cannot be made
+// late from here, so the order is changed behind the display, the way it
+// does: the session's list is sorted by title, last first, and Bleak House
+// goes from row 3 to row 4.
+func TestLibraryRowsMovedUnderAMessage(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	s.press("Down", "Down", "Right")
+	s.wantSelected("3", "Bleak House", "Bleak House")
+
+	s.session.SortLibrary(1, app.SortDesc)
+	s.display = s.display.failed(errors.New("something went wrong"))
+	s.wantSelected("4", "Bleak House", "something went wrong")
+}
+
 // Delete on the book that is open: no question, and the line under the
 // table says why. In an empty list Delete does nothing at all.
 func TestLibraryDeleteWithoutAQuestion(t *testing.T) {
@@ -712,6 +729,27 @@ func TestLibraryMouse(t *testing.T) {
 	s.click(left, 79, 22)
 	if l := s.display.library; l.row != 0 || l.col != len(libraryColumns)-1 {
 		t.Errorf("after End and a click where the corner would be the cell %d,%d is selected", l.row, l.col)
+	}
+}
+
+// The last cell of the table in 80 columns, column 79, is the line after
+// Genre, and no cell of Lang is on the screen. A click there is one on Genre,
+// the column it shows the end of; it does not select Lang, which no cell
+// shows, and the table does not move.
+func TestLibraryClickAfterTheLastColumnShown(t *testing.T) {
+	s := openLibrary(t, standardLibrary())
+	const left = 0
+	const shown = "# Author Title Done Sequence Genre"
+
+	s.click(left, 79, 4)
+	s.wantSelected("1", "sf", "sf")
+	if got := strings.Join(s.header(), " "); got != shown {
+		t.Errorf("after a click on the last cell of a row the names of the columns are %q, want %q", got, shown)
+	}
+
+	s.click(left, 79, 2)
+	if got := s.header(); got[len(got)-1] != "Genre"+markAscending {
+		t.Errorf("after a click on the last cell of the names the names are %q", got)
 	}
 }
 
@@ -888,6 +926,42 @@ func TestLibraryWideEnoughShowsTheFirstColumn(t *testing.T) {
 	file := s.file("book.fb2")
 	cell, _ := cut(file, libraryColumns[len(libraryColumns)-1].Width, s.display.cells)
 	s.wantSelected("1", cell, s.underTable(file))
+}
+
+// The selected column stays on the screen in full when the scroll bar of the
+// rows comes and takes a cell from the columns. At 80x25 the 19 books have a
+// row each, and Genre, the last column with room, fills the table to its
+// last cell; at 80x24 they do not, and the bar of the rows is there. A
+// filter that lets through fewer books takes the bar away again, and
+// clearing it brings it back.
+func TestLibrarySelectedColumnInFullWhenTheBarComes(t *testing.T) {
+	o := manyBooks(19)
+	o.cols, o.rows = 80, 25
+	s := openLibrary(t, o)
+	s.press("Right", "Right", "Right", "Right")
+	const genre = "# Author Title Done Sequence Genre"
+	if got := strings.Join(s.header(), " "); got != genre {
+		t.Fatalf("with Genre selected at 80x25 the names of the columns are %q, want %q", got, genre)
+	}
+
+	// Genre in full, the table moved by one column for it, and Added cut
+	const moved = "# Title Done Sequence Genre Lang Added"
+	s.resize(80, 24)
+	if got := strings.Join(s.header(), " "); got != moved {
+		t.Errorf("with the bar of the rows at 80x24 the names of the columns are %q, want %q", got, moved)
+	}
+
+	// Tale 10 to Tale 19 have a row each at 80x24, and Genre fills the table
+	// again; the filter cleared, the bar is back
+	s.typeText("Tale 1")
+	s.press("Home", "Right", "Right", "Right", "Right")
+	if got := strings.Join(s.header(), " "); got != genre || s.display.library.books != 10 {
+		t.Fatalf("filtered to %d books the names of the columns are %q, want %q", s.display.library.books, got, genre)
+	}
+	s.press("BSpace", "BSpace", "BSpace", "BSpace", "BSpace", "BSpace")
+	if got := strings.Join(s.header(), " "); got != moved || s.display.library.books != 19 {
+		t.Errorf("with the filter cleared, %d books, the names of the columns are %q, want %q", s.display.library.books, got, moved)
+	}
 }
 
 // The table shows as many rows as the terminal has room for, and keeps the
