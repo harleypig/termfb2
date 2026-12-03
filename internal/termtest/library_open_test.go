@@ -183,7 +183,7 @@ func TestLibraryKeysInAnEmptyList(t *testing.T) {
 	if err := os.MkdirAll(lib.recordsDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_ = ReadOnlyDir // SCRATCH BREAK (#160, reverted)
+	ReadOnlyDir(t, lib.recordsDir())
 
 	s := lib.Start("extra.fb2", Options{})
 	reader := s.WaitTitle("[1%] [1/63] M.Shelley - Frankenstein")
