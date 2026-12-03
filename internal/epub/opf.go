@@ -49,9 +49,20 @@ type opf struct {
 	toc string
 }
 
-// clean removes the white space around a value and squeezes it inside.
+// clean removes the white space around a value, squeezes it inside, and
+// leaves out the characters the text of a book leaves out
+// (fb2text.Invisible), as the FB2 reader does with its description. NEL
+// (U+0085) is one of those, though Go counts it as white space.
 func clean(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		switch {
+		case isSpace(r):
+			return ' '
+		case fb2text.Invisible(r):
+			return -1
+		}
+		return r
+	}, s)), " ")
 }
 
 // parsePackage reads a package file. With an error, what was read before it

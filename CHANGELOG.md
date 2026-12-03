@@ -30,6 +30,11 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: the empty line of `?` reads "the help is F1 - search backward", and only "the help is F1" where the whole does not fit, so that the narrowest terminal still names F1
 - [*] A soft hyphen typed or pasted into the line of a search or the filter of the library, or in any other text the program draws, is drawn as nothing; before, a terminal that gives it a column (tmux does) showed the frame one cell off. The search still gets it as typed, and the filter leaves it out, as the text of a book does
 - [*] Help: a version too long for a row, as a build from a clone has, is broken after a hyphen in it, not in the middle of a number
+- [*] EPUB: the title, author, language, genre and series of a book leave out soft hyphens, zero-width spaces and control characters, as those of an FB2 book do
+- [*] EPUB: a reference with a query (`style.css?v=2`) finds its file, for a document of the book, a stylesheet, a link, a picture and an entry of the table of contents alike; before, such a link led nowhere and such a stylesheet drew no box
+- [*] EPUB: a book whose table of contents cannot be used, made of its headings instead, no longer gets the heading of its own contents page ("Contents") as an entry
+- [*] EPUB: a table cell whose text begins with a paragraph or another block, after a cell with text, starts its line with `| `, so that it reads as the next cell and not as more of the one before. This changes the text of those lines: a place saved in such a line by an earlier version opens on the same line, but where the line runs over several rows it can open one row before the saved one, once and without a notice
+- [*] EPUB: the stylesheets of a book are read up to 16 MiB together; a book that links more makes no box from the stylesheets past that, and opens as before otherwise
 
 ## 0.9.0 (2026-12-02)
 
