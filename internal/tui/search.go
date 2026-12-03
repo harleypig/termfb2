@@ -143,13 +143,23 @@ func (d display) entryLine(room int, cells ansi.Method) string {
 	return prompt + typed
 }
 
+// entryHelpHint is what the empty entry line of a backward search says
+// after its block (#160): ? opened the help before it searched backward, so
+// whoever presses it for the help is told where the help is now.
+const entryHelpHint = " search backward - the help is F1"
+
 // drawEntry draws the entry line in the bottom line of the frame, with a
 // block in reverse video after what is typed, where the next character
-// goes.
+// goes. Before anything is typed into the line of ?, entryHelpHint follows
+// the block, as far as it fits.
 func (d display) drawEntry(screen *canvas) {
 	room := d.width - 2
 	used := screen.text(1, d.height-1, room, d.entryLine(room, screen.count), lookTerminal)
-	if used < room {
-		screen.set(1+used, d.height-1, " ", 1, lookSelected)
+	if used >= room {
+		return
+	}
+	screen.set(1+used, d.height-1, " ", 1, lookSelected)
+	if d.search.backward && d.search.typed == "" {
+		screen.text(2+used, d.height-1, room-used-1, entryHelpHint, lookTerminal)
 	}
 }
