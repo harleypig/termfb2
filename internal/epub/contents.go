@@ -72,15 +72,14 @@ type tocLink struct {
 }
 
 // contents is what the table of contents is made of, collected while the
-// book is read: the entries of the table files, the ids they need, and
-// where in the lines of the book each document, id and heading is.
+// book is read: the entries of the table files, and where in the lines of
+// the book each document, id and heading is. The links inside the book use
+// the places too (readBook).
 type contents struct {
 	nav, ncx []tocLink
-	// wanted holds the fragments the entries name, by document.
-	wanted map[*zip.File]map[string]bool
 
 	// starts is the first line of each document with text, and ids the
-	// places of the wanted ids found in it.
+	// places of the ids found in it.
 	starts   map[*zip.File]int
 	ids      map[*zip.File]map[string]textPlace
 	headings []heading
@@ -125,19 +124,6 @@ func (c *contents) readTables(a *archive, pkg *opf, dir string) {
 	}
 	c.nav = read(navItem, parseNav)
 	c.ncx = read(ncxItem, parseNCX)
-
-	c.wanted = map[*zip.File]map[string]bool{}
-	for _, links := range [][]tocLink{c.nav, c.ncx} {
-		for _, l := range links {
-			if l.file == nil || l.fragment == "" {
-				continue
-			}
-			if c.wanted[l.file] == nil {
-				c.wanted[l.file] = map[string]bool{}
-			}
-			c.wanted[l.file][l.fragment] = true
-		}
-	}
 }
 
 // fragmentOf returns the fragment of a reference, without the '#' and
@@ -212,6 +198,22 @@ func (c *contents) entries() []fb2text.ContentsEntry {
 	return toc
 }
 
+// find returns where a reference to a document, with a fragment or without
+// one, lands in the lines of the book: the element with the id of the
+// fragment, else the first line of the document. ok is false for a
+// document that has no lines in the book.
+func (c *contents) find(f *zip.File, fragment string) (at textPlace, ok bool) {
+	start, ok := c.starts[f]
+	if f == nil || !ok {
+		return textPlace{}, false
+	}
+	at = textPlace{line: start}
+	if p, found := c.ids[f][fragment]; fragment != "" && found {
+		at = p
+	}
+	return at, true
+}
+
 // place returns the entries of a table file that can be found in the text.
 func (c *contents) place(links []tocLink) []fb2text.ContentsEntry {
 	var toc []fb2text.ContentsEntry
@@ -222,13 +224,9 @@ func (c *contents) place(links []tocLink) []fb2text.ContentsEntry {
 			depth[i] = depth[l.parent]
 		}
 
-		start, ok := c.starts[l.file]
-		if l.file == nil || !ok || l.title == "" {
+		at, ok := c.find(l.file, l.fragment)
+		if !ok || l.title == "" {
 			continue
-		}
-		at := textPlace{line: start}
-		if p, found := c.ids[l.file][l.fragment]; l.fragment != "" && found {
-			at = p
 		}
 		depth[i]++
 		toc = append(toc, fb2text.ContentsEntry{Title: l.title, Depth: depth[i], Line: at.line, Offset: at.offset})
