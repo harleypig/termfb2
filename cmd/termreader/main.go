@@ -10,7 +10,6 @@ import (
 	"github.com/harleypig/termreader/internal/tui"
 	"io"
 	"os"
-	"time"
 )
 
 const (
@@ -162,20 +161,12 @@ func run(args []string, stderr io.Writer, startUI func(*cf.Config, *app.Session,
 		return stop(err)
 	}
 
-	// SCRATCH BREAK (#160, reverted): the warning written while the UI is up
-	if warning != nil && os.Getenv("TERMREADER_BREAK") != "" {
-		go func() {
-			time.Sleep(300 * time.Millisecond)
-			fmt.Fprintf(stderr, "termreader: warning: %v\n", warning)
-		}()
-	}
-
 	// the terminal is restored when the display returns
 	err = startUI(conf, session, book)
 
 	// shown after the UI has closed, so that the UI does not draw over it
 	showConfigProblems(stderr, conf)
-	if warning != nil && os.Getenv("TERMREADER_BREAK") != "during" {
+	if warning != nil {
 		fmt.Fprintf(stderr, "termreader: warning: %v\n", warning)
 	}
 	showOldHomeNotice(stderr, conf)
