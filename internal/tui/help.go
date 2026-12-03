@@ -15,7 +15,7 @@ import (
 //   - the bottom line of the frame of every view names the key of the help
 //     and the key that leaves the view, such as "F1 help  q quit"
 //     (app.KeyHint);
-//   - the help, which F1 opens in every view, and ? and h in the reader: a
+//   - the help, which F1 opens in every view, and h in the reader: a
 //     window that fills the terminal over the view, with the keys of that
 //     view in two columns. What does not fit scrolls.
 //
