@@ -26,14 +26,15 @@ A demo of termreader in action (the application is in portable mode with changed
 * The columns of the library show short text, but if you select a cell, the line under the list shows its full value
 * F1 shows the keys of the view you are in, and the bottom line of the frame says so
 * The text follows the terminal: when the terminal is resized, the open book is formatted again for the new width and the text that was at the top of the reader stays at the top. The place in a book is saved as a paragraph and a position in it, so a book opened again in a terminal of another width opens at the same text
-* Mouse support: the mouse wheel and a click scroll the text in the reader; in the library the wheel moves the selection and a click selects a cell or sorts by a column (see *Hotkeys* below). Hold Shift while you drag to select text in the terminal, or set `readerMouse=select` to select with a plain drag (see the configuration file below)
+* A table of contents: `t` in the reader lists the entries of the book's table, each indented by how deep it is nested, with the one you are in selected; Enter goes to the selected entry, putting its first line at the top, and Escape or `t` closes the list where you were. An EPUB book's own table is used (its navigation document, else its NCX file); an FB2 book's table is made from the titles of its sections, and so is an EPUB book's that has none, from its headings. A book with neither has no table, and `t` says so in the bottom line
+* Mouse support: the mouse wheel and a click scroll the text in the reader; in the library the wheel moves the selection and a click selects a cell or sorts by a column; in the table of contents the wheel moves the selection and a click goes to an entry (see *Hotkeys* below). Hold Shift while you drag to select text in the terminal, or set `readerMouse=select` to select with a plain drag (see the configuration file below)
 * Copy the text on the screen with `c`: the reader sends it to the terminal's clipboard without the frame, each paragraph on one line (see *Copying text* below)
 * Two pages side by side in a very wide terminal, like an open book: when the text of the reader is at least 160 columns wide, the text runs down the left page and on at the top of the right one, with four empty columns between them. A page key moves by both pages and keeps the last line of the right page as the first line of the left one; a line key moves the text by one line through both pages; a click on the left page turns back and on the right page turns on; `c` copies both pages. The place in the book is the line at the top of the left page, and means the same text with one page and with two. Set `readerPages=one` to keep one page, or `readerPages=two` to have two in any terminal they fit in, and `readerMaxWidth` to keep each page from growing wider than a number of columns, in the middle of the window (see the configuration file below)
 
 ## Limitations
 * No colors (besides the text color and the background color, which can be changed in termreader.conf). The reader understands FB2 tags like **strong** and **emphasis** but shows their text as plain text
 * Footnotes are not links. The reader reads the text of every FB2 **body** section, so the notes, which most books keep in a second body, are shown after the end of the book, and a footnote mark like [1] stays where it is in the text
-* Of an EPUB book only the text is shown: no images, styles or tables as tables, and its table of contents is not used for navigation. EPUB books with DRM cannot be read
+* Of an EPUB book only the text is shown: no images, styles or tables as tables. EPUB books with DRM cannot be read
 * Only FB2 and EPUB books are supported. A PDF, DjVu or Kindle (MOBI, AZW) file is recognised and the reader says what it is instead of opening it
 * An FB2 book of more than 256 MiB, unpacked, is read only up to that size, and the reader says so (see *Troubleshooting*)
 * The terminal must be at least 27 columns wide and 17 lines high. In a smaller terminal the reader shows a notice that says so instead of its windows, and goes on when the terminal is made large enough
@@ -143,12 +144,23 @@ Reader:
   N                       the match before
   Esc                     take the marks of the matches away
   F2                      open the library
+  t                       show the table of contents
   F1, h                   show the keys
   c                       copy the text on the screen, without the frame
   q                       quit
   Wheel                   three lines up or down
   Click                   upper/lower half, left/right page: a page up/down
   Shift+drag              select text in the terminal
+
+Contents:
+  Up, Down                the entry above, below
+  Page Up, Page Down      a page of entries up, down
+  Home, End               the first, the last entry
+  Enter                   go to the selected entry
+  F1                      show the keys
+  Esc, t                  close the table
+  Wheel                   three entries up or down
+  Click                   go to the entry clicked
 
 Library:
   Up, Down                the row above, below
@@ -195,7 +207,8 @@ A few things the list does not say:
 * Pasted text goes into the filter of the library as well, and into the line of a search
 * `/` and `?` open a line in the bottom of the frame for what to find; Backspace and Ctrl+U edit it as in the filter of the library, Enter searches, and Escape closes it without a search. Enter on an empty line searches again for the last text. The search looks at the whole text of the book, the notes of an FB2 book included, and a phrase is found where the screen breaks it over two rows. Letter case does not matter, also beyond English: `strasse` finds `Straße`. The row with the beginning of the match becomes the top row (of the left page with two pages); forward the search begins at the row after the top one and backward at the row before it, so `n` and `N` always move on. Past the end of the book it goes on from the start, and before the start from the end, and the bottom line says so; text that is not in the book is told there and the place does not change. The matches on the screen are shown in reverse video until Escape; `c` copies the text without them. Going to a match saves the place like any other move. Set `readerSearch=regexp` to search with a regular expression (see the configuration file below)
 * Delete removes only the information about the book from the library; the file itself is not deleted. The book that is open in the reader cannot be removed. In the question, **Cancel** is chosen at first
-* In the library a click on a scroll bar moves the selection. A scroll bar is shown only while there is something to scroll: the one at the right while some books have no row on the screen, the one at the bottom while some columns are not on the screen in full
+* The table of contents covers the reader. Its title line says which entry is selected of how many, as `[5/12] Contents`. An entry nested five levels deep or deeper is indented as far as one five levels deep (ten columns), and a title too long for the row ends in `…`. Enter on the entry you are in already puts its first line at the top, and moves the text if you had read on. The other keys of the reader (`q`, `c`, F2, the letters that move the text) do nothing while the table is shown. It takes the mouse also with `readerMouse=select`, as the library does. With two pages, the entry you are in is the one at the top of the left page
+* In the library and in the table of contents a click on a scroll bar moves the selection. A scroll bar is shown only while there is something to scroll: the one at the right while some books have no row on the screen, the one at the bottom while some columns are not on the screen in full
 
 With `readerMouse=select` the reader's help lists the mouse as `Wheel - up or down, where the terminal sends it as arrow keys` and `Drag - select text in the terminal` instead of the last three lines of the reader above.
 
