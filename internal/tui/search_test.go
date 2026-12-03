@@ -482,6 +482,10 @@ func TestSearchBackwardEntryNamesTheHelp(t *testing.T) {
 	if bottom := screen[len(screen)-1]; !strings.HasSuffix(bottom, "╝") || len([]rune(bottom)) != app.MinTerminalWidth {
 		t.Errorf("in the narrowest terminal the bottom line is %q", bottom)
 	}
+	// there the hint keeps the words that name F1 (#160)
+	if got := narrow.bottomText(); got != "? "+entryHelpShort {
+		t.Errorf("in the narrowest terminal the line of ? is %q, want %q", got, "? "+entryHelpShort)
+	}
 }
 
 // While the entry line is open a click on the text and the wheel do not

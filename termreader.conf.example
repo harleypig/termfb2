@@ -37,10 +37,12 @@
 #useDb = 0
 
 ## color of the text for reader: black, red, green, yellow, blue,
-## magenta, cyan or white, with bold or bright for a lighter color, and
-## underline or reverse if you like; separate the words with spaces, +
-## or |. Set color to 'default', or leave the option out, to use the
-## default text color of the terminal
+## magenta, cyan or white. Set color to 'default', or leave the option
+## out, to use the default text color of the terminal
+##
+## In this file the color can also have bold or bright for a lighter
+## color, and underline or reverse if you like; separate the words with
+## spaces, + or |
 #textColor = white
 
 ## color of the background for reader

@@ -33,6 +33,13 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Library: opening it with F2 saves the place in the open book for the next start as well, and that save counts as the save while reading; before, only the library's row was saved then, and the save while reading wrote the same place again 30 seconds after the last move, with the library open. A save at F2 that fails is still tried again then
 - [*] An FB2 book with thousands of emphasis tags nested in one another and thousands of paragraphs inside them is read in a time that grows with its length; before, every paragraph cost the depth of the emphasis around it, and such a book took seconds to open
 - [*] `-add` of a directory counts and names a zip archive whose `.fb2` file is packed in a way termreader cannot unpack with the books that could not be read, as it does when that archive is named; before, such an archive was passed over in silence as no book
+- [*] Settings screen: the help of `textColor` names only the colours the screen offers; that the settings file also takes bold, bright, underline and reverse is said in a paragraph of its own there
+- [*] Settings screen: where another running reader has saved the settings file since this one started, a setting still shows the value this reader runs with, and says what the file now says (`the file now says red`) in place of `from the file`; before, it said `from the file` for a value the file no longer had
+- [*] Settings screen: the notice of a save that went wrong says the changes are kept for this run only where they are, and that the file is not changed only where it is not
+- [*] Settings screen: a path too long for a row of the screen's notice is cut to the room after the words before it, so the notice of a file that cannot be saved takes a row less; the help, the settings screen and its question wrap text by the cells of the terminal, so a row of two-cell characters is no longer wider than the screen
+- [*] Reader: the empty line of `?` reads "the help is F1 - search backward", and only "the help is F1" where the whole does not fit, so that the narrowest terminal still names F1
+- [*] A soft hyphen typed or pasted into the line of a search or the filter of the library, or in any other text the program draws, is drawn as nothing; before, a terminal that gives it a column (tmux does) showed the frame one cell off. The search still gets it as typed, and the filter leaves a pasted one out, as the text of a book does
+- [*] Help: a version too long for a row, as a build from a clone has, is broken after a hyphen in it, not in the middle of a number
 
 ## 0.9.0 (2026-12-02)
 

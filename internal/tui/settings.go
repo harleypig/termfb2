@@ -99,6 +99,10 @@ type settingsView struct {
 	// - a save that failed, a setting that cannot be changed here - until
 	// the next key; empty for nothing.
 	notice pathNotice
+	// fileSays is, by name, what the settings file sets when the screen was
+	// opened, for each setting it sets to another value than the one the
+	// program runs with (fileSays).
+	fileSays map[string]string
 }
 
 // settingEditable tells whether the screen can change s.
@@ -165,9 +169,37 @@ func (v settingsView) changed(name string) bool {
 func (d display) openSettings() display {
 	base := d.session.Config()
 	list := base.Settings()
-	d.settings = settingsView{base: base, baseList: list, list: list}
+	d.settings = settingsView{base: base, baseList: list, list: list, fileSays: fileSays(base, list)}
 	d.settingsOpen = true
 	return d
+}
+
+// fileSays returns, by name, the value the settings file sets now for each
+// setting of list that the program runs with another value of, where that
+// value is the file's own: the file read at the start, or the default. That
+// happens when another running reader saved since (#160); the screen shows
+// what this reader runs with, and says what the file says. A value given
+// with -o or kept for this run is meant to differ from the file, and is
+// left out.
+func fileSays(base *cf.Config, list []cf.Setting) map[string]string {
+	if base.SettingsDir() == "" {
+		return nil
+	}
+	file, err := cf.InitConfigIn(base.SettingsDir())
+	if err != nil {
+		return nil
+	}
+
+	says := map[string]string{}
+	for _, inFile := range file.Settings() {
+		for _, running := range list {
+			if running.Name == inFile.Name && inFile.Source == cf.SourceFile && inFile.Value != running.Value &&
+				(running.Source == cf.SourceFile || running.Source == cf.SourceDefault) {
+				says[inFile.Name] = inFile.Value
+			}
+		}
+	}
+	return says
 }
 
 // configured returns the display after the running program was given conf
@@ -457,11 +489,11 @@ func (d display) leaveAnswered(answer int) display {
 	case leaveSave:
 		path, created, err := v.base.SaveSettings(v.changes)
 		if err != nil {
-			return d.saveFailed(err)
+			return d.saveFailed(err, false)
 		}
 		conf, err := v.base.WithChanges(v.changes, true)
 		if err != nil {
-			return d.saveFailed(err)
+			return d.saveFailed(err, true)
 		}
 		d = d.configured(conf)
 		d.settingsNotice = pathNotice{before: "settings saved to", path: path}
@@ -479,33 +511,40 @@ func (d display) leaveAnswered(answer int) display {
 	return d
 }
 
-// saveFailed returns the display after the changes could not be saved: the
-// screen says why, with the path of the file, and the changes are kept for
-// this run; leaving asks nothing about them any more.
-func (d display) saveFailed(err error) display {
+// saveFailed returns the display after the changes could not be saved, or
+// were saved and the running program could not take them (saved): the
+// screen says why, with the path of the file, whether the file is changed,
+// and whether the changes are kept for this run, which they are where the
+// running program can take them; leaving then asks nothing about them any
+// more.
+func (d display) saveFailed(err error, saved bool) display {
 	conf, keepErr := d.settings.base.WithChanges(d.settings.changes, false)
 	if keepErr == nil {
 		d.settings.base, d.settings.changes = conf, nil
 		d.settings.list = conf.Settings()
 		d.settings.baseList = d.settings.list
+		// what the file says is worked out again: a setting kept for this
+		// run is meant to differ from it
+		d.settings.fileSays = fileSays(conf, d.settings.list)
 		d = d.configured(conf)
 	}
 
 	// A refusal before anything is written - a line put meanwhile in a form
-	// the list cannot show - leaves the file as it is too; the changes are
-	// kept for this run where the running program could take them.
-	d.settings.notice = pathNotice{before: err.Error() + "; the file is not changed"}
-	if keepErr == nil {
-		d.settings.notice.before += "; the changes are kept for this run"
-	}
+	// the list cannot show - leaves the file as it is too.
+	notice := pathNotice{before: err.Error()}
 	var writeErr *cf.SettingsWriteError
 	if errors.As(err, &writeErr) {
-		d.settings.notice = pathNotice{
-			before: "cannot save the settings to",
-			path:   writeErr.Path,
-			after:  ": " + withoutPath(writeErr.Err).Error() + "; the file is not changed; the changes are kept for this run",
-		}
+		notice = pathNotice{before: "cannot save the settings to", path: writeErr.Path, after: ": " + withoutPath(writeErr.Err).Error()}
 	}
+	if saved {
+		notice.after += "; the file is saved"
+	} else {
+		notice.after += "; the file is not changed"
+	}
+	if keepErr == nil {
+		notice.after += "; the changes are kept for this run"
+	}
+	d.settings.notice = notice
 	return d
 }
 
