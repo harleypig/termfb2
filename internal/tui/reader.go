@@ -42,8 +42,9 @@ type reader struct {
 	placeNotice string
 	// pages is the number of pages side by side, and pageWidth the width
 	// of each (app.PageLayout, issue #121): the text runs down the left page
-	// and on at the top of the right one.
-	pages, pageWidth int
+	// and on at the top of the right one. margin is the number of empty
+	// columns at each side of a page (readerMargin, issue #187).
+	pages, pageWidth, margin int
 }
 
 // readerOf returns the reader for a book as the session shows it.
@@ -51,6 +52,7 @@ func readerOf(view app.BookView) reader {
 	return reader{
 		lines: view.Lines, top: view.Position, title: view.Title, notice: view.Notice,
 		placeNotice: view.PlaceNotice, pages: max(view.Pages, 1), pageWidth: view.PageWidth,
+		margin: view.PageMargin,
 	}
 }
 
@@ -230,28 +232,29 @@ func (d display) readerClicked(x, y int) display {
 	return d.scrolled(d.page())
 }
 
-// pageLeft returns the column of the terminal a page of the reader begins
-// in, counted from 0 for the left page. The pages and the gaps between them
-// are centred in the text (issue #163); where the room left over is odd, the
-// spare column is right of the last page, as it is where the pages fill the
-// text but for one column.
+// pageLeft returns the column of the terminal the text of a page of the
+// reader begins in, counted from 0 for the left page. Each page has its
+// margin at both sides (issue #187); the pages with their margins and the
+// gaps between them are centred in the text (issue #163); where the room
+// left over is odd, the spare column is right of the last page, as it is
+// where the pages fill the text but for one column.
 func (d display) pageLeft(page int) int {
-	pages := d.book.pages
-	used := pages*d.book.pageWidth + (pages-1)*app.PageGap
-	margin := max(d.width-2-used, 0) / 2
-	return 1 + margin + page*(d.book.pageWidth+app.PageGap)
+	pages, room := d.book.pages, d.book.pageWidth+2*d.book.margin
+	used := pages*room + (pages-1)*app.PageGap
+	centre := max(d.width-2-used, 0) / 2
+	return 1 + centre + d.book.margin + page*(room+app.PageGap)
 }
 
 // pageAt returns the page of the reader column x of the terminal is on, and
-// false for a column between the pages. A column of the margin left of the
-// first page or right of the last, the spare column included, is on that
-// page.
+// false for a column between the pages. A page's margins are on the page,
+// and so is a column left of the first page or right of the last, the spare
+// column included.
 func (d display) pageAt(x int) (int, bool) {
 	for page := range d.book.pages {
-		if x < d.pageLeft(page) {
+		if x < d.pageLeft(page)-d.book.margin {
 			return 0, page == 0
 		}
-		if x < d.pageLeft(page)+d.book.pageWidth {
+		if x < d.pageLeft(page)+d.book.pageWidth+d.book.margin {
 			return page, true
 		}
 	}

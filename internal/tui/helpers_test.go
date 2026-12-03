@@ -194,6 +194,7 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 	if err != nil {
 		t.Fatal(err)
 	}
+	unspaced(conf)
 	path := writeBook(t, dir, o)
 	// The records above have no stamp of their book's file, as those of
 	// v0.8.0 had, so a book file newer than its record is one that has
@@ -224,6 +225,23 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 		t.Fatal(err)
 	}
 	return conf, session, book
+}
+
+// unspaced sets readerParagraphSpace and readerMargin to 0, the look of the
+// reader before they were known (#187), where the settings file does not
+// set them: the tests that pin a screen pin it for that look.
+func unspaced(conf *cf.Config) {
+	for _, s := range conf.Settings() {
+		if s.Source != cf.SourceDefault {
+			continue
+		}
+		switch s.Name {
+		case "readerParagraphSpace":
+			conf.ParagraphSpace = 0
+		case "readerMargin":
+			conf.Margin = 0
+		}
+	}
 }
 
 // openBook opens a book in a display the way Run does.

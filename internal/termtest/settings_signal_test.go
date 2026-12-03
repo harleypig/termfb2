@@ -35,7 +35,7 @@ func TestSettingsNotWrittenOnASignal(t *testing.T) {
 			dir := t.TempDir()
 			confDir := filepath.Join(dir, "conf")
 			path := agedSettingsConf(t, confDir, "termreader.conf", conf)
-			s := Start(t, Options{Dir: dir, ConfDir: confDir}, settingsScreenBook(t, dir))
+			s := Start(t, Options{Dir: dir, ConfDir: confDir, Spaced: true}, settingsScreenBook(t, dir))
 			s.WaitTitle("Settings Sample")
 
 			settingsChangeJustify(s, "on")

@@ -410,6 +410,20 @@ func expectSavedIn(t *testing.T, confDir, storedName string) {
 	}
 }
 
+// systemSettingsBase is the system's directory for settings
+// (os.UserConfigDir) of a program started with the environment of the
+// tests below: the variables of the system set to directories in system,
+// and the home directory home.
+func systemSettingsBase(system, home string) string {
+	switch runtime.GOOS {
+	case "windows":
+		return filepath.Join(system, "AppData")
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support")
+	}
+	return filepath.Join(system, "XDG_CONFIG_HOME")
+}
+
 func TestStartupConfigDir(t *testing.T) {
 	t.Run("TERMREADER_CONFIG_DIR", func(t *testing.T) {
 		dir := t.TempDir()
@@ -432,7 +446,9 @@ func TestStartupConfigDir(t *testing.T) {
 		optionDir := filepath.Join(dir, "from-option")
 		book := Book(t, dir, "english.fb2")
 
-		s := Start(t, Options{Dir: dir, ConfDir: envDir, Env: []string{"HOME=" + home}},
+		// the settings are read from optionDir, and envDir must stay empty
+		pinUnspaced(t, optionDir)
+		s := Start(t, Options{Dir: dir, ConfDir: envDir, Env: []string{"HOME=" + home}, Spaced: true},
 			"-config-dir", optionDir, book)
 		readAndQuit(t, s)
 
@@ -446,7 +462,8 @@ func TestStartupConfigDir(t *testing.T) {
 		home := filepath.Join(dir, "home")
 		book := Book(t, dir, "english.fb2")
 
-		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, Env: []string{"HOME=" + home, "TERMREADER_CONFIG_DIR="}}},
+		pinUnspaced(t, filepath.Join(dir, "settings", "here"))
+		s := StartShell(t, ShellOptions{Options: Options{Dir: dir, Env: []string{"HOME=" + home, "TERMREADER_CONFIG_DIR="}, Spaced: true}},
 			inDir(dir, shellLine(binary, "-config-dir", "settings/here", "english.fb2")))
 		readAndQuit(t, s.Session)
 
@@ -465,7 +482,8 @@ func TestStartupConfigDir(t *testing.T) {
 
 		// An empty TERMREADER_CONFIG_DIR is the same as none. (On Windows the
 		// home directory is USERPROFILE.)
-		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "USERPROFILE=" + home, "TERMREADER_CONFIG_DIR="}}, book)
+		pinUnspaced(t, oldDir)
+		s := Start(t, Options{Dir: dir, Env: []string{"HOME=" + home, "USERPROFILE=" + home, "TERMREADER_CONFIG_DIR="}, Spaced: true}, book)
 		readAndQuit(t, s)
 
 		expectSavedIn(t, oldDir, book)
@@ -490,7 +508,10 @@ func TestStartupConfigDir(t *testing.T) {
 			dataDir = filepath.Join(home, "Library", "Application Support", "termreader")
 		}
 
-		s := Start(t, Options{Dir: dir, Env: env}, book)
+		// the settings are read from the system's directory for settings,
+		// and s.ConfDir must not be made
+		pinUnspaced(t, filepath.Join(systemSettingsBase(system, home), "termreader"))
+		s := Start(t, Options{Dir: dir, Env: env, Spaced: true}, book)
 		readAndQuit(t, s)
 
 		expectSavedIn(t, dataDir, book)
@@ -520,7 +541,15 @@ func TestStartupConfigDir(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		s := Start(t, Options{Dir: dir, Env: env}, book)
+		// the settings are read from termreader in the system's directory
+		// for settings, or from oldDir where that directory is the one for
+		// data as well (macOS), since only termfb2 is there then
+		settings := filepath.Join(systemSettingsBase(system, home), "termreader")
+		if runtime.GOOS == "darwin" {
+			settings = oldDir
+		}
+		pinUnspaced(t, settings)
+		s := Start(t, Options{Dir: dir, Env: env, Spaced: true}, book)
 		readAndQuit(t, s)
 
 		expectSavedIn(t, oldDir, book)
@@ -560,6 +589,7 @@ func TestStartupPortableMode(t *testing.T) {
 		home = filepath.Join(top, "home")
 		program = CopyBinary(t, dir)
 		testsupport.WriteFile(t, filepath.Join(dir, "termreader.conf"), []byte("# kept next to the program\n"))
+		pinUnspaced(t, dir)
 		opts = ShellOptions{Options: Options{
 			Dir: dir, ConfDir: dir,
 			Env: []string{"TERMREADER_CONFIG_DIR=", "HOME=" + home, "USERPROFILE=" + home},
@@ -642,6 +672,7 @@ func TestStartupPortableMode(t *testing.T) {
 		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
 		optionDir := filepath.Join(t.TempDir(), "from-option")
 
+		pinUnspaced(t, optionDir)
 		s := StartProgram(t, opts, program, "-config-dir", optionDir, book)
 		readAndQuit(t, s.Session)
 
@@ -665,6 +696,10 @@ func TestStartupPortableMode(t *testing.T) {
 		}
 		book := PutBook(t, "english.fb2", filepath.Join(dir, "books", "english.fb2"))
 
+		// the settings are read from oldDir now, and dir must not get a
+		// settings file back
+		pinUnspaced(t, oldDir)
+		opts.Spaced = true
 		s := StartProgram(t, opts, program, book)
 		readAndQuit(t, s.Session)
 

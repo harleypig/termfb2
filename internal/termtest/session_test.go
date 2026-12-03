@@ -103,6 +103,81 @@ type Options struct {
 	// so a test of another terminal type runs "env TERM=linux termreader ...".
 	// The words are for a POSIX system; the Windows console has no "env".
 	Wrap []string
+	// Spaced leaves the space between paragraphs and the margin (#187) as
+	// the settings file has them, the program's defaults if it does not set
+	// them, and leaves the file alone. Without it, Start pins both to 0 in
+	// the settings file (pinUnspaced): the screen the tests were written for.
+	Spaced bool
+}
+
+// The settings of #187, which Start pins to 0 for a test that is not about
+// them.
+var unspacedSettings = []string{"readerParagraphSpace", "readerMargin"}
+
+// unspacedConf is the settings file pinUnspaced makes where there was none.
+const unspacedConf = "readerParagraphSpace = 0\nreaderMargin = 0\n"
+
+// pinUnspaced adds "readerParagraphSpace = 0" and "readerMargin = 0" at the
+// end of the settings file in confDir, each unless the file already sets
+// it, and makes the file if there is none. Where only the old name
+// termfb2.conf is there it adds to that one, which the program reads then.
+//
+// A settings file, not -o: an option given on the command line shows on the
+// settings screen as such, and makes a different start of the program.
+func pinUnspaced(t *testing.T, confDir string) {
+	t.Helper()
+	path := filepath.Join(confDir, "termreader.conf")
+	if _, err := os.Stat(path); err != nil {
+		if old := filepath.Join(confDir, "termfb2.conf"); fileThere(old) {
+			path = old
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("cannot read the settings file: %v", err)
+	}
+
+	text := string(data)
+	add := ""
+	for _, name := range unspacedSettings {
+		if !confSets(text, name) {
+			add += name + " = 0\n"
+		}
+	}
+	if add == "" {
+		return
+	}
+
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		add = "\n" + add
+	}
+	if err := os.MkdirAll(confDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text+add), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// confSets tells whether a line of a settings file sets the option name:
+// the name first on the line, in any case, then an equals sign. A byte
+// order mark before it is passed over, as the program does.
+func confSets(text, name string) bool {
+	bom := string(rune(0xFEFF))
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimLeft(strings.TrimPrefix(line, bom), " \t")
+		key, _, found := strings.Cut(line, "=")
+		if found && strings.EqualFold(strings.TrimSpace(key), name) {
+			return true
+		}
+	}
+	return false
+}
+
+// fileThere tells whether there is a file at path.
+func fileThere(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // Start runs termreader with the given arguments in a new terminal.
@@ -127,6 +202,9 @@ func Start(t *testing.T, opts Options, args ...string) *Session {
 		s.ConfDir = filepath.Join(s.Dir, "conf")
 	}
 	s.stderrFile = filepath.Join(t.TempDir(), "stderr")
+	if !opts.Spaced {
+		pinUnspaced(t, s.ConfDir)
+	}
 
 	// The program draws on the terminal directly, so its standard error can
 	// go to a file: that is where its messages before and after the UI are.

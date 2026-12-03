@@ -27,7 +27,7 @@ func TestPageLayout(t *testing.T) {
 		{cf.PagesTwo, 2*(MinTerminalWidth-2) + PageGap - 1, 1, 2*(MinTerminalWidth-2) + PageGap - 1},
 	}
 	for _, tt := range tests {
-		if pages, pageWidth := PageLayout(tt.mode, tt.width, 0); pages != tt.pages || pageWidth != tt.pageWidth {
+		if pages, pageWidth, _ := PageLayout(tt.mode, tt.width, 0, 0); pages != tt.pages || pageWidth != tt.pageWidth {
 			t.Errorf("PageLayout(%v, %d, 0) = %d, %d, want %d, %d", tt.mode, tt.width, pages, pageWidth, tt.pages, tt.pageWidth)
 		}
 	}
@@ -67,7 +67,7 @@ func TestTwoPagesKeepThePlace(t *testing.T) {
 			place := s.rowPlace(line)
 
 			resized := s.ReaderResized(w[1], 20)
-			if pages, _ := PageLayout(cf.PagesAuto, w[1], 0); resized.Pages != pages {
+			if pages, _, _ := PageLayout(cf.PagesAuto, w[1], 0, 0); resized.Pages != pages {
 				t.Errorf("resized to %d: %d pages, want %d", w[1], resized.Pages, pages)
 			}
 			checkHolds(t, s, place, "resized")

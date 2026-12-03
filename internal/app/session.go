@@ -44,10 +44,11 @@ type Session struct {
 	file string
 	// lines are the lines of the book, formatted for width, the width of a
 	// page of the reader, and pages the number of pages it shows side by
-	// side (pages.go).
-	lines []fbutils.Row
-	width int
-	pages int
+	// side, with margin empty columns at each side of a page (pages.go).
+	lines  []fbutils.Row
+	width  int
+	pages  int
+	margin int
 	// position is the line at the top of the reader, from 0, and length
 	// the number of lines the book has; 0 as long as no book is shown.
 	position int
@@ -180,9 +181,12 @@ type BookView struct {
 	// Pages is the number of pages the reader shows side by side, 1 or 2,
 	// and PageWidth the width of each in characters, which the lines are
 	// formatted for (PageLayout). The text runs down the first page and on
-	// at the top of the next.
-	Pages     int
-	PageWidth int
+	// at the top of the next. PageMargin is the number of empty columns at
+	// each side of a page, between it and the frame or the gap between the
+	// pages (readerMargin, issue #187).
+	Pages      int
+	PageWidth  int
+	PageMargin int
 }
 
 // showAt makes position the line the book is read at, and place the place
@@ -199,11 +203,12 @@ func (s *Session) showAt(position int, place common.Place) BookView {
 // view returns what the reader shows of the book at the line it is read at.
 func (s *Session) view() BookView {
 	view := BookView{
-		Lines:     s.length,
-		Position:  s.position,
-		Title:     s.topLine(s.position, s.length),
-		Pages:     max(s.pages, 1),
-		PageWidth: s.width,
+		Lines:      s.length,
+		Position:   s.position,
+		Title:      s.topLine(s.position, s.length),
+		Pages:      max(s.pages, 1),
+		PageWidth:  s.width,
+		PageMargin: s.margin,
 		// told once
 		PlaceNotice: s.placeNotice,
 	}
@@ -276,7 +281,7 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 func (s *Session) ReaderResized(width, rows int) BookView {
 	s.rows = rows
 	if width = s.layout(width); width != s.width && s.length > 0 {
-		if lines, err := fbutils.FormatRows(s.shownLines(s.book.parsed), width, s.conf.Justify); err == nil && len(lines) > 0 {
+		if lines, err := s.formatRows(s.book.parsed, width); err == nil && len(lines) > 0 {
 			s.lines, s.width = lines, width
 			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
 			s.length = len(lines)

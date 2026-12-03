@@ -26,7 +26,8 @@
 ## is in it: a termreader.conf next to the executable makes it portable.
 ## Uncommented, the options below turn the library off, justify the text,
 ## show white text on a black background, leave the mouse of the reader
-## to the terminal, keep the reader to one page and put the page counter
+## to the terminal, keep the reader to one page, set the text against the
+## frame with no empty row between paragraphs, and put the page counter
 ## in the line at the top in place of the line counter.
 
 ## save information about all books to the library
@@ -64,6 +65,18 @@
 ## 0 (the default) for no limit. A narrower page is set in the middle of
 ## the window, and two pages together
 #readerMaxWidth = 80
+
+## the number of empty rows between two paragraphs in the reader: 0 to 2,
+## 1 by default. There is no space next to a title, an epigraph or an
+## empty line of the book, nor where a box begins or ends
+#readerParagraphSpace = 0
+
+## the number of empty columns between the frame and the text of the
+## reader, on both sides of every page, and between the side of a box and
+## its text: 0 to 4, 1 by default. A box keeps one space inside its sides
+## at 0, and in a terminal too narrow for the margin it gives way before
+## the text does
+#readerMargin = 0
 
 ## what the line at the top of the reader shows: a list of percent, lines,
 ## pages, author, title and chapter in the order you want them, separated

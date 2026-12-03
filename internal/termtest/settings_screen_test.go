@@ -54,14 +54,23 @@ func settingsScreenBook(t *testing.T, dir string) string {
 	})
 }
 
-// settingsScreenFormat returns the rows of a book formatted for a width.
+// settingsScreenWidth is the width of a page at 80 columns with the
+// default margin (#187): the tests of the settings screen run on the
+// program's defaults for the space between paragraphs and the margin, since
+// the screen shows and changes the settings file, which Start would pin.
+const settingsScreenWidth = 78 - 2*cf.DefaultMargin
+
+// settingsScreenFormat returns the rows of a book formatted for a page
+// width, with the default space between paragraphs.
 func settingsScreenFormat(t *testing.T, path string, width int, justify bool) []fb2text.Row {
 	t.Helper()
 	_, parsed, err := fb2text.ParseBook(path, true)
 	if err != nil {
 		t.Fatalf("cannot parse %s: %v", path, err)
 	}
-	rows, err := fb2text.FormatRows(parsed, width, justify)
+	rows, err := fb2text.FormatLayout(parsed, fb2text.Layout{
+		Width: width, Justify: justify, Space: cf.DefaultParagraphSpace, BoxMargin: cf.DefaultMargin,
+	})
 	if err != nil {
 		t.Fatalf("cannot format %s for width %d: %v", path, width, err)
 	}
@@ -115,7 +124,7 @@ func settingsScreenRow(line string) (name, value, source string) {
 		from, to = min(from, len(cells)), min(to, len(cells))
 		return strings.TrimSpace(strings.TrimSuffix(string(cells[from:to]), "║"))
 	}
-	return column(0, 16), column(16, 30), column(30, len(cells))
+	return column(0, 21), column(21, 35), column(35, len(cells))
 }
 
 // waitSettingsRow waits until the settings screen shows a setting with this
@@ -193,15 +202,17 @@ func readSettingsScreenConf(t *testing.T, path string) string {
 }
 
 // The rows of the list before the values of readerTopLine; justify is the
-// fourth.
+// fourth, and readerParagraphSpace and readerMargin (#187) follow
+// readerMaxWidth.
 const (
 	settingsRowJustify  = 3
 	settingsRowMaxWidth = 6
+	settingsRowMargin   = settingsRowMaxWidth + 2
 )
 
 // settingsRowSearch is the row of readerSearch: after the rows of the
 // values of the line at the top, one for each name it can show.
-var settingsRowSearch = settingsRowMaxWidth + 1 + len(cf.TopLineNames())
+var settingsRowSearch = settingsRowMargin + 1 + len(cf.TopLineNames())
 
 // settingsSelect moves the selection from the first row down to a row.
 func settingsSelect(s *Session, row int) {
@@ -222,7 +233,7 @@ func settingsScreenStart(t *testing.T, conf string) (s *Session, book, confPath 
 		writeSettingsScreenConf(t, confDir, conf)
 	}
 	book = settingsScreenBook(t, dir)
-	s = Start(t, Options{Dir: dir, ConfDir: confDir}, book)
+	s = Start(t, Options{Dir: dir, ConfDir: confDir, Spaced: true}, book)
 	s.WaitTitle("Settings Sample")
 	return s, book, confPath
 }
@@ -241,8 +252,8 @@ func TestSettingsScreenSaves(t *testing.T) {
 	const before = "# my own settings\r\nnoSuchOption = 3\r\njustify = 0\r\n"
 	const after = "# my own settings\r\nnoSuchOption = 3\r\njustify = 1\r\n"
 	s, book, confPath := settingsScreenStart(t, before)
-	plain := settingsScreenFormat(t, book, 78, false)
-	justified := settingsScreenFormat(t, book, 78, true)
+	plain := settingsScreenFormat(t, book, settingsScreenWidth, false)
+	justified := settingsScreenFormat(t, book, settingsScreenWidth, true)
 	if !settingsRowsDiffer(plain, justified) {
 		t.Fatal("justification changes none of the rows the tests compare")
 	}
@@ -265,7 +276,7 @@ func TestSettingsScreenSaves(t *testing.T) {
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	s = Start(t, Options{Dir: s.Dir, ConfDir: s.ConfDir}, book)
+	s = Start(t, Options{Dir: s.Dir, ConfDir: s.ConfDir, Spaced: true}, book)
 	s.WaitTitle("Settings Sample")
 	waitReaderRows(s, "the justified text at the next start", justified, 0)
 	openSettingsScreen(s)
@@ -279,7 +290,7 @@ func TestSettingsScreenSaves(t *testing.T) {
 // line, or if the bottom line does not say that it was made, and where.
 func TestSettingsScreenMakesTheFile(t *testing.T) {
 	s, book, confPath := settingsScreenStart(t, "")
-	justified := settingsScreenFormat(t, book, 78, true)
+	justified := settingsScreenFormat(t, book, settingsScreenWidth, true)
 	if !strings.Contains(termreader.ConfigExample, "\n#justify = 1\n") {
 		t.Fatal(`the example has no line "#justify = 1" to switch on`)
 	}
@@ -310,7 +321,7 @@ func TestSettingsScreenMakesTheFile(t *testing.T) {
 func TestSettingsScreenKeepsForThisRun(t *testing.T) {
 	const conf = "readerPages = one\n# a comment\r\n"
 	s, book, confPath := settingsScreenStart(t, conf)
-	wide := settingsScreenFormat(t, book, 78, false)
+	wide := settingsScreenFormat(t, book, settingsScreenWidth, false)
 	narrow := settingsScreenFormat(t, book, 40, false)
 
 	s.Press("PageDown")
@@ -347,8 +358,8 @@ func TestSettingsScreenKeepsForThisRun(t *testing.T) {
 func TestSettingsScreenDrops(t *testing.T) {
 	const conf = "justify = off\n"
 	s, book, confPath := settingsScreenStart(t, conf)
-	plain := settingsScreenFormat(t, book, 78, false)
-	justified := settingsScreenFormat(t, book, 78, true)
+	plain := settingsScreenFormat(t, book, settingsScreenWidth, false)
+	justified := settingsScreenFormat(t, book, settingsScreenWidth, true)
 
 	openSettingsScreen(s)
 	settingsSelect(s, settingsRowJustify)
@@ -372,7 +383,7 @@ func TestSettingsScreenDrops(t *testing.T) {
 func TestSettingsScreenCannotSave(t *testing.T) {
 	const conf = "justify = 0\n"
 	s, book, confPath := settingsScreenStart(t, conf)
-	justified := settingsScreenFormat(t, book, 78, true)
+	justified := settingsScreenFormat(t, book, settingsScreenWidth, true)
 	ReadOnlyDir(t, s.ConfDir)
 
 	openSettingsScreen(s)
@@ -456,7 +467,7 @@ func TestSettingsScreenSearchKept(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, book, _ := settingsScreenStart(t, "")
-			wide := settingsScreenFormat(t, book, 78, false)
+			wide := settingsScreenFormat(t, book, settingsScreenWidth, false)
 			match := -1
 			for i, row := range wide {
 				if strings.HasPrefix(strings.TrimSpace(row.Text), "Paragraph 05 (") {

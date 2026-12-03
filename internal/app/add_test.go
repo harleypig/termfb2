@@ -30,6 +30,7 @@ func addConf(t *testing.T, dir string) *cf.Config {
 		t.Fatalf("InitConfigIn: %v", err)
 	}
 	conf.UseDb = true
+	unspaced(conf)
 	return conf
 }
 

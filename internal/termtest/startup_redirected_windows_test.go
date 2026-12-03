@@ -39,6 +39,9 @@ func TestStartupRedirectedInAConsole(t *testing.T) {
 			testsupport.WriteFile(t, out+".in", []byte("jjjj\r\n"))
 
 			s := &Session{t: t, Dir: dir, ConfDir: filepath.Join(dir, "conf"), stderrFile: filepath.Join(dir, "stderr")}
+			// the counters this test waits for are those of the reader
+			// without space or margin (#187), as Start pins them
+			pinUnspaced(t, s.ConfDir)
 			var words []string
 			for _, word := range []string{binary, book, out, s.stderrFile} {
 				quoted, err := cmdQuote(word)
