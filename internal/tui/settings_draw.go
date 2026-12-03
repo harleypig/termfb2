@@ -154,7 +154,9 @@ func (d display) settingsListRows() int {
 // the default.
 func settingSource(s cf.Setting, changed bool) string {
 	switch {
-	case s.Expressive:
+	// A line at the top in another order than the screen's is plain to the
+	// reader, but the screen leaves it alone as it does a pattern.
+	case s.Expressive, s.Kind == cf.KindNames && !topLineEditable(s):
 		return "set in the file"
 	case changed && s.NextStart:
 		return "changed here, for the next start"

@@ -97,7 +97,7 @@ func TestSettingsHelpFromExample(t *testing.T) {
 		t.Errorf("useDb help = %q, want it to start %q", help["useDb"], want)
 	}
 	// the first paragraph only: the pattern form is for the file
-	if h := help["readerTopLine"]; strings.Contains(h, "For more") || !strings.HasSuffix(h, "[5/12]") {
+	if h := help["readerTopLine"]; strings.Contains(h, "For more") || !strings.HasSuffix(h, "empty for a\nbook without one") {
 		t.Errorf("readerTopLine help = %q, want the first paragraph only", h)
 	}
 }
