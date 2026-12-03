@@ -131,16 +131,18 @@ func TestSettingsValuesAndSources(t *testing.T) {
 		expressive bool
 	}
 	wants := map[string]want{
-		"useDb":          {"on", "on", SourceDefault, false},
-		"textColor":      {"red", "default", SourceFile, false},
-		"backColor":      {"default", "default", SourceDefault, false},
-		"justify":        {"on", "off", SourceFile, false},
-		"readerMouse":    {"select", "page", SourceCommandLine, false},
-		"readerPages":    {"one", "auto", SourceFile, false},
-		"readerMaxWidth": {"0", "0", SourceDefault, false}, // 5 is not taken
-		"readerTopLine":  {DefaultTopLine, DefaultTopLine, SourceDefault, false},
-		"readerSearch":   {"text", "text", SourceDefault, false},
-		"readerBoxes":    {"on", "on", SourceDefault, false},
+		"useDb":                {"on", "on", SourceDefault, false},
+		"textColor":            {"red", "default", SourceFile, false},
+		"backColor":            {"default", "default", SourceDefault, false},
+		"justify":              {"on", "off", SourceFile, false},
+		"readerMouse":          {"select", "page", SourceCommandLine, false},
+		"readerPages":          {"one", "auto", SourceFile, false},
+		"readerMaxWidth":       {"0", "0", SourceDefault, false}, // 5 is not taken
+		"readerParagraphSpace": {"1", "1", SourceDefault, false},
+		"readerMargin":         {"1", "1", SourceDefault, false},
+		"readerTopLine":        {DefaultTopLine, DefaultTopLine, SourceDefault, false},
+		"readerSearch":         {"text", "text", SourceDefault, false},
+		"readerBoxes":          {"on", "on", SourceDefault, false},
 	}
 
 	settings := conf.Settings()

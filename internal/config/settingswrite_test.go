@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -209,6 +210,9 @@ func exampleValues(row settingRow) []string {
 	case KindOnOff:
 		return onOffChoices
 	case KindNumber:
+		if row.max > 0 {
+			return []string{strconv.Itoa(row.min), strconv.Itoa(row.max)}
+		}
 		return []string{"0", "20", "80", "500"}
 	case KindNames:
 		return append(TopLineNames(), DefaultTopLine, "title author", "pages lines percent author title")

@@ -34,7 +34,7 @@ func TestPageLayoutMaxWidth(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if pages, pageWidth := PageLayout(tt.mode, tt.width, tt.maxWidth); pages != tt.pages || pageWidth != tt.pageWidth {
+			if pages, pageWidth, _ := PageLayout(tt.mode, tt.width, tt.maxWidth, 0); pages != tt.pages || pageWidth != tt.pageWidth {
 				t.Errorf("PageLayout(%v, %d, %d) = %d, %d, want %d, %d", tt.mode, tt.width, tt.maxWidth, pages, pageWidth, tt.pages, tt.pageWidth)
 			}
 		})
@@ -140,13 +140,13 @@ func TestPageLayoutMatchesTheOldRule(t *testing.T) {
 	for _, mode := range []cf.Pages{cf.PagesAuto, cf.PagesOne, cf.PagesTwo} {
 		for width := -10; width <= 600; width++ {
 			wantPages, wantWidth := oldPageLayout(mode, width)
-			if pages, pageWidth := PageLayout(mode, width, 0); pages != wantPages || pageWidth != wantWidth {
+			if pages, pageWidth, _ := PageLayout(mode, width, 0, 0); pages != wantPages || pageWidth != wantWidth {
 				t.Errorf("PageLayout(%v, %d, 0) = %d, %d, the old rule gives %d, %d", mode, width, pages, pageWidth, wantPages, wantWidth)
 			}
 
 			for _, maxWidth := range []int{20, 21, 25, 53, 80, 97, 98, 600} {
 				capped := min(wantWidth, maxWidth)
-				if pages, pageWidth := PageLayout(mode, width, maxWidth); pages != wantPages || pageWidth != capped {
+				if pages, pageWidth, _ := PageLayout(mode, width, maxWidth, 0); pages != wantPages || pageWidth != capped {
 					t.Errorf("PageLayout(%v, %d, %d) = %d, %d, want %d, %d", mode, width, maxWidth, pages, pageWidth, wantPages, capped)
 				}
 			}

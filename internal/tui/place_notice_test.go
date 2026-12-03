@@ -52,6 +52,7 @@ func guessedBook(t *testing.T, changed bool) *shown {
 	if err != nil {
 		t.Fatal(err)
 	}
+	unspaced(conf)
 	s.conf, s.session = conf, app.NewSession(conf)
 	b, err := app.ReadBook(s.session.ChooseBook(book))
 	if err != nil {

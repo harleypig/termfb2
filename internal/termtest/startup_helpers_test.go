@@ -88,6 +88,9 @@ func StartShell(t *testing.T, opts ShellOptions, line string) *ShellSession {
 	if s.ConfDir == "" {
 		s.ConfDir = filepath.Join(s.Dir, "conf")
 	}
+	if !opts.Spaced {
+		pinUnspaced(t, s.ConfDir)
+	}
 	run := t.TempDir()
 	s.stderrFile = filepath.Join(run, "stderr")
 	s.rawFile = filepath.Join(run, "raw")

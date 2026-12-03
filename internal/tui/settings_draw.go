@@ -16,8 +16,8 @@ import (
 //	║ the reader, with the changes                                         ║
 //	║ ...                                                                  ║
 //	╔[1-6/13] Settings═════════════════════════════════════════════════════╗
-//	║useDb           on            from the file                           ║
-//	║textColor       yellow        changed here                            ║
+//	║useDb                on            from the file                      ║
+//	║textColor            yellow        changed here                       ║
 //	║ ...                                                                  ║
 //	║the colour of the text of a book: default, black, red, ...            ║
 //	╚F1 help  Esc back═════════════════════════════════════════════════════╝
@@ -30,8 +30,9 @@ const (
 	// a higher one it takes the lower half.
 	settingsMinHeight = 10
 	// settingsLabelWidth and settingsValueWidth are the widths of the
-	// columns of the names and of the values.
-	settingsLabelWidth = 16
+	// columns of the names and of the values. The names' column holds the
+	// longest name, readerParagraphSpace, and a column after it.
+	settingsLabelWidth = 21
 	settingsValueWidth = 14
 	// settingsListMin is the fewest rows the list keeps when the help is
 	// long.
@@ -121,7 +122,7 @@ func (d display) settingsHelp(width int) []string {
 	case s.Kind == cf.KindNames:
 		text = append(text, "Each value on or off; the line shows them in this order.")
 	case s.Kind == cf.KindNumber:
-		text = append(text, fmt.Sprintf("Left and Right step by %d; or type a number and Enter.", numberStep))
+		text = append(text, fmt.Sprintf("Left and Right step by %d; or type a number and Enter.", stepOf(s)))
 	}
 	if s.NextStart {
 		text = append(text, "A change takes effect at the next start.")
