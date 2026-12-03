@@ -172,12 +172,16 @@ func TestSettingsNotWrittenUnlessSaved(t *testing.T) {
 // old file name passed over for a new file, or the new line added where an
 // existing or commented-out one should have taken it.
 func TestSettingsSaveKeepsEveryOtherByte(t *testing.T) {
+	// A Windows checkout made before .gitattributes kept the example's LF
+	// lines gives the embedded example CRLF line ends; the cases below write
+	// their own line ends, so they start from the example with LF.
+	plainExample := strings.ReplaceAll(termreader.ConfigExample, "\r\n", "\n")
 	example := strings.NewReplacer(
 		"\n#readerPages = one\n", "\nreaderPages = one\n## two pages make my eyes hurt\n",
 		"\n#justify = 1\n", "\n## I like ragged lines\njustify = 0\n",
-	).Replace(termreader.ConfigExample)
+	).Replace(plainExample)
 	exampleWant := strings.Replace(example, "\njustify = 0\n", "\njustify = 1\n", 1)
-	if example == termreader.ConfigExample || exampleWant == example {
+	if example == plainExample || exampleWant == example {
 		t.Fatal("the example has not the lines this test switches on")
 	}
 	bom := string([]byte{0xef, 0xbb, 0xbf})
