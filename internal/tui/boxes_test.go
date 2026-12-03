@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -206,35 +207,39 @@ func TestBoxOnAPageTooNarrowForSides(t *testing.T) {
 }
 
 // Characters two cells wide fill a box to its inner edge: none is split,
-// none covers the space before the right side, and every one is drawn.
+// none covers the space before the right side, and every one is drawn. At
+// a page of 42 the rows fill the inner width to its last cell; at 41 one
+// cell is left over, which no half of a character takes.
 //
 // Goes red if the text is drawn one cell further right, over the space
 // before the side.
 func TestBoxWideCharacters(t *testing.T) {
-	wide := strings.Repeat(string(rune(0x6F22)), 40)
-	s := openBoxBook(t, bookOptions{conf: "readerPages = one\nreaderMaxWidth = 41\n"}, boxNote(wide))
-	x, width := s.display.pageLeft(0), s.display.book.pageWidth
-	c := s.drawn()
-	count := 0
-	for y := 1; y <= 22; y++ {
-		if rowKind(c, x, width, y) != "S" {
-			continue
-		}
-		cells := cellsAt(c, x, y, width)
-		if cells[1] != " " || cells[width-2] != " " {
-			t.Errorf("row %d: %q, want a space next to each side", y, cells)
-		}
-		for i, cell := range cells[2 : width-2] {
-			if cell == string(rune(0x6F22)) {
-				count++
-				if cells[2+i+1] != "" {
-					t.Errorf("row %d: the character in cell %d is split", y, 2+i)
+	char := string(rune(0x6F22))
+	for _, width := range []int{41, 42} {
+		s := openBoxBook(t, bookOptions{conf: fmt.Sprintf("readerPages = one\nreaderMaxWidth = %d\n", width)}, boxNote(strings.Repeat(char, 40)))
+		x := s.display.pageLeft(0)
+		c := s.drawn()
+		count := 0
+		for y := 1; y <= 22; y++ {
+			if rowKind(c, x, width, y) != "S" {
+				continue
+			}
+			cells := cellsAt(c, x, y, width)
+			if cells[1] != " " || cells[width-2] != " " {
+				t.Errorf("page of %d, row %d: %q, want a space next to each side", width, y, cells)
+			}
+			for i, cell := range cells[2 : width-2] {
+				if cell == char {
+					count++
+					if cells[2+i+1] != "" {
+						t.Errorf("page of %d, row %d: the character in cell %d is split", width, y, 2+i)
+					}
 				}
 			}
 		}
-	}
-	if count != 40 {
-		t.Errorf("%d characters are drawn, want 40", count)
+		if count != 40 {
+			t.Errorf("page of %d: %d characters are drawn, want 40", width, count)
+		}
 	}
 }
 
@@ -388,6 +393,23 @@ func TestBoxCopy(t *testing.T) {
 		if r >= 0x2500 && r <= 0x257F {
 			t.Errorf("c copies a frame character %q: %q", r, text)
 		}
+	}
+
+	// a screen whose last row is the top line of a note copies none of it
+	s = openBoxBook(t, bookOptions{}, "<p>"+strings.Join(boxParagraphs("Before", 30), "</p><p>")+"</p>"+boxNote("A note below the screen."))
+	top := 0
+	for s.session.BookRow(top).Frame != fb2text.FrameTop {
+		top++
+	}
+	for range top - s.display.textRows() + 1 {
+		s.press("Down")
+	}
+	if s.pageKinds(0) != strings.Repeat(".", 21)+"T" {
+		t.Fatalf("the screen is %s, want the top line of the note in its last row", s.pageKinds(0))
+	}
+	text, _ = clipboardOf(s.pressShown("c"))
+	if !strings.HasSuffix(text, "Before 30.") || strings.Contains(text, "note") {
+		t.Errorf("c copies %q, want the paragraphs and nothing of the note", text)
 	}
 }
 
