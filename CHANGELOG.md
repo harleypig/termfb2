@@ -16,6 +16,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A `termreader.conf` that is a symbolic link to a file that is not there is called "a link to …, which does not exist" by both `-paths` and `-write-config`; before, `-paths` said it does not exist and `-write-config` that it is there already. `-write-config` still leaves it as it is and ends with exit code 1
 - [*] A line of more than 64 KiB in the settings file is reported with its number ("the line is longer than 64 KiB and is not read") and the reading goes on after it; before, the reading stopped there, the options after it were not read, and a save from the settings screen was refused. A comment that long is a comment, and a save keeps such a line as it is
 - [*] A save from the settings screen removes the `.termreader.conf.NUMBER.tmp` that an earlier save left beside the file when it was killed before it finished, once that file is more than 10 minutes old; a younger one may be another running reader's in the middle of its save, and is left
+- [*] Windows: a save from the settings screen tries the read of the settings file again for up to two seconds when Windows refuses it while another process replaces the file, as it already did for the move of the new file into place
 
 ## 0.9.0 (2026-12-02)
 

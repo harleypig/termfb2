@@ -666,3 +666,83 @@ func TestSaveSettingsRenameRefusedWhileInUse(t *testing.T) {
 		}
 	})
 }
+
+// The read of a save is tried again as the rename is (#160): Windows can
+// refuse to open the file while another process replaces it.
+//
+// Goes red if a save fails on a refused read that ends within the bound,
+// if a refusal that lasts is not told with the file unchanged, if another
+// error is tried again, or if, on a system other than Windows, the errors
+// Windows refuses with are tried again.
+func TestSaveSettingsReadRefusedWhileInUse(t *testing.T) {
+	inUse := errors.New("in use by another process")
+	// refuse makes readFile refuse with refusal its first refusals times
+	// and then read; it returns the count of calls.
+	refuse := func(t *testing.T, refusals int, refusal error) *int {
+		calls := 0
+		saved := readFile
+		readFile = func(path string) ([]byte, error) {
+			calls++
+			if calls <= refusals {
+				return nil, &fs.PathError{Op: "open", Path: path, Err: refusal}
+			}
+			return os.ReadFile(path)
+		}
+		t.Cleanup(func() { readFile = saved })
+		return &calls
+	}
+	inUseIs := func(t *testing.T, errs ...error) {
+		saved := renameInUse
+		renameInUse = errs
+		t.Cleanup(func() { renameInUse = saved })
+	}
+	start := func(t *testing.T) (*Config, string) {
+		dir := t.TempDir()
+		writeConfig(t, dir, "readerPages = one\n")
+		return mustInitConfigIn(t, dir), dir
+	}
+
+	t.Run("refused a few times, then free", func(t *testing.T) {
+		conf, dir := start(t)
+		inUseIs(t, inUse)
+		calls := refuse(t, 3, inUse)
+		if _, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}}); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(got) != "readerPages = two\n" || *calls != 4 {
+			t.Errorf("file %q after %d reads; want readerPages = two after 4", got, *calls)
+		}
+	})
+
+	t.Run("refused for longer than the bound", func(t *testing.T) {
+		conf, dir := start(t)
+		inUseIs(t, inUse)
+		saved := renameRetryFor
+		renameRetryFor = 30 * time.Millisecond
+		t.Cleanup(func() { renameRetryFor = saved })
+		calls := refuse(t, 1<<30, inUse)
+
+		_, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
+		var writeErr *SettingsWriteError
+		if !errors.As(err, &writeErr) || !errors.Is(err, inUse) || *calls < 2 {
+			t.Errorf("err = %v after %d reads; want the refusal, after more than one", err, *calls)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(got) != "readerPages = one\n" {
+			t.Errorf("file %q, want it unchanged", got)
+		}
+	})
+
+	t.Run("another error, or this system's errors elsewhere", func(t *testing.T) {
+		others := []error{fs.ErrPermission}
+		if runtime.GOOS != "windows" {
+			others = append(others, syscall.Errno(5), syscall.Errno(32))
+		}
+		for _, other := range others {
+			conf, _ := start(t)
+			calls := refuse(t, 1, other)
+			if _, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}}); !errors.Is(err, other) || *calls != 1 {
+				t.Errorf("%v: err = %v after %d reads; want the error after 1", other, err, *calls)
+			}
+		}
+	})
+}

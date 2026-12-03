@@ -86,7 +86,7 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 		return fail(fmt.Errorf("the directory %s is not there any more: %w", conf.settingsPath, fs.ErrNotExist))
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := readWhenFree(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		var made string
 		made, err = conf.WriteSettingsFile()
@@ -100,7 +100,7 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 			return fail(errors.Unwrap(err))
 		}
 		path = made
-		data, err = os.ReadFile(path)
+		data, err = readWhenFree(path)
 	}
 	if err != nil {
 		return fail(err)
@@ -133,14 +133,34 @@ var renameFile = os.Rename
 // may not replace, which Windows refuses with the same error.
 var renameRetryFor = 2 * time.Second
 
-// renameWhenFree is renameFile, tried again for renameRetryFor, at growing
-// intervals, while it is refused with one of renameInUse; the last error
-// is returned.
+// renameWhenFree is renameFile, tried again while it is refused (whenFree).
 func renameWhenFree(from, to string) error {
+	return whenFree(func() error { return renameFile(from, to) })
+}
+
+// readFile is os.ReadFile, a variable so that a test can make it fail.
+var readFile = os.ReadFile
+
+// readWhenFree is readFile, tried again while it is refused (whenFree):
+// Windows can refuse to open the file while another process replaces it,
+// as the go command found (cmd/internal/robustio, ReadFile). A file that
+// is not there is not waited for: it is made (SaveSettings).
+func readWhenFree(path string) ([]byte, error) {
+	var data []byte
+	err := whenFree(func() (err error) {
+		data, err = readFile(path)
+		return err
+	})
+	return data, err
+}
+
+// whenFree calls op, and again for renameRetryFor, at growing intervals,
+// while it fails with one of renameInUse; the last error is returned.
+func whenFree(op func() error) error {
 	deadline := time.Now().Add(renameRetryFor)
 	wait := time.Millisecond
 	for {
-		err := renameFile(from, to)
+		err := op()
 		inUse := slices.ContainsFunc(renameInUse, func(e error) bool { return errors.Is(err, e) })
 		if err == nil || !inUse || time.Now().Add(wait).After(deadline) {
 			return err
