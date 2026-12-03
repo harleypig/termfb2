@@ -923,10 +923,15 @@ func TestPlaceIsSavedBesideTheLine(t *testing.T) {
 	}
 	place = other
 
-	// A copy the library hands out shares nothing with it.
+	// A copy the library hands out shares nothing with it. A save that lost
+	// the place has been reported above; with no place there is no copy to
+	// change, so the test stops here rather than panic on it.
 	b, _ := d.BookByFilePath(pathFoundation)
+	if b.Place == nil {
+		t.Fatalf("the library holds no place to hand out a copy of")
+	}
 	b.Place.Offset = 0
-	if again, _ := d.BookByFilePath(pathFoundation); again.Place.Offset != place.Offset {
-		t.Errorf("a change of a copy changed the library: offset %d", again.Place.Offset)
+	if again, _ := d.BookByFilePath(pathFoundation); again.Place == nil || again.Place.Offset != place.Offset {
+		t.Errorf("a change of a copy changed the library: place %v", again.Place)
 	}
 }
