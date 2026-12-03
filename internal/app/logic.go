@@ -141,8 +141,9 @@ func (s *Session) stampFile(fileName string) {
 // (fbutils.RowOf), and stays the place. A place with a mark is first moved
 // to the text the mark is of, if the line at its number is not that text
 // now (followMark): the file of the book has changed, or what the parser
-// makes of it. If the text is nowhere, the saved number decides, without a
-// word to the reader. A place that is not in the book any
+// makes of it. If that text is nowhere, the place goes beside the text that
+// was next to it; if that is gone as well, the saved number decides. Either
+// way the reader is not told. A place that is not in the book any
 // more - its file has changed since - is the nearest that is, and the place
 // of the line found takes its place then. The place returned has no mark and
 // no file: they are taken again when the place is saved (savedPlace).
