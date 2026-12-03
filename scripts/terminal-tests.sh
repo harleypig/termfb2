@@ -18,13 +18,6 @@
 #            it is the same as
 #            go test -tags terminal ./internal/termtest
 #   both     one after the other.
-#
-# An environment variable of the tests (see internal/termtest/doc.go) is
-# handed on to the tests wherever they run, the Linux subsystem included:
-#
-#   TERMREADER_KNOWN_BUGS=1  run the tests that are skipped for a known bug too
-#
-#   TERMREADER_KNOWN_BUGS=1 scripts/terminal-tests.sh both
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -57,9 +50,7 @@ run_wsl() {
     esac
   done
 
-  # WSLENV names the variables of Windows that the Linux subsystem is given;
-  # one that is not set here is not set there.
-  WSLENV="${WSLENV:+$WSLENV:}TERMREADER_KNOWN_BUGS" MSYS_NO_PATHCONV=1 \
+  MSYS_NO_PATHCONV=1 \
     wsl.exe --cd "$pkg" -e env "TERMREADER_BIN=$pkg/.wsl/termreader" \
     ./.wsl/termtest.test -test.v "${flags[@]}"
 }

@@ -3,6 +3,7 @@
 package termtest
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -130,19 +131,18 @@ func TestHarnessLongRunOfArrowKeys(t *testing.T) {
 	}
 }
 
+// A missing book is reported before the UI starts. The screen after the
+// program ended cannot show that: a UI started and left again takes its
+// frame with it. So the test reads what the program wrote to the terminal
+// (ExpectCleanFailure, through ExpectNoUI): in tmux no escape sequence at
+// all, on Windows no frame of a window; and the screen after it as well.
+// Goes red if the UI is started for a moment before the error, which the
+// screen alone let pass.
 func TestMissingBookNeverStartsTheUI(t *testing.T) {
 	dir := t.TempDir()
-	s := Start(t, Options{Dir: dir}, dir+"/no-such-book.fb2")
+	s := StartProgram(t, ShellOptions{Options: Options{Dir: dir}}, binary, filepath.Join(dir, "no-such-book.fb2"))
 
-	if code := s.WaitExit(); code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
-	}
-	if stderr := s.Stderr(); !strings.Contains(stderr, "termreader: cannot open book") || !strings.Contains(stderr, "no-such-book.fb2") {
-		t.Errorf("standard error = %q, want the reason and the file name", stderr)
-	}
-	if screen := strings.Join(s.Screen(), "\n"); strings.ContainsAny(screen, "╔║╚") {
-		t.Errorf("the UI was drawn:\n%s", screen)
-	}
+	s.ExpectCleanFailure(1, "termreader: cannot open book", "no-such-book.fb2")
 }
 
 func TestNoBookShowsUsage(t *testing.T) {
