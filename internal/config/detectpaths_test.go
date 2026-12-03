@@ -154,30 +154,34 @@ func mkOldDir(t *testing.T, home string) string {
 	return dir
 }
 
-// Each branch of the order in which detectPaths looks for the directories,
-// in a home directory of its own, with the names from before the rename
-// (termfb2) beside the current ones.
-func TestDetectPathsOrder(t *testing.T) {
+// pathsCase is a branch of the order in which detectPaths looks for the
+// directories; see pathsCases.
+type pathsCase struct {
+	name string
+	// what is there before the start: given is -config-dir, env and
+	// oldEnv the two environment variables, noEnv that neither is set
+	// at all; portable and oldPortable a termreader.conf and a
+	// termfb2.conf beside the executable; oldDir .rionnag/termfb2 and
+	// fallbackDir .rionnag/termreader in the home directory; the
+	// directories named termreader and termfb2 in the system's
+	// directories for settings and for data
+	given, env, oldEnv, noEnv  bool
+	portable, oldPortable      bool
+	oldDir, fallbackDir        bool
+	newSettings, newData       bool
+	oldNewSettings, oldNewData bool
+	configErr, dataErr         error
+	// where the settings and the rest are: a key of dirs
+	settings, data string
+}
+
+// pathsCases are the branches of the order in which detectPaths looks for
+// the directories, with the names from before the rename (termfb2) beside
+// the current ones. Each is set up by arrangePaths.
+func pathsCases() []pathsCase {
 	failing := errors.New("no such directory here")
 
-	tests := []struct {
-		name string
-		// what is there before the start: given is -config-dir, env and
-		// oldEnv the two environment variables, noEnv that neither is set
-		// at all; portable and oldPortable a termreader.conf and a
-		// termfb2.conf beside the executable; oldDir .rionnag/termfb2 and
-		// fallbackDir .rionnag/termreader in the home directory; the
-		// directories named termreader and termfb2 in the system's
-		// directories for settings and for data
-		given, env, oldEnv, noEnv  bool
-		portable, oldPortable      bool
-		oldDir, fallbackDir        bool
-		newSettings, newData       bool
-		oldNewSettings, oldNewData bool
-		configErr, dataErr         error
-		// where the settings and the rest are: a key of dirs
-		settings, data string
-	}{
+	return []pathsCase{
 		{name: "new installation", settings: "newSettings", data: "newData"},
 		{name: "earlier installation", oldDir: true, settings: "old", data: "old"},
 		{name: "no directory for settings", configErr: failing, settings: "fallback", data: "fallback"},
@@ -210,67 +214,78 @@ func TestDetectPathsOrder(t *testing.T) {
 		{name: "-config-dir wins over all", given: true, env: true, oldEnv: true, portable: true, oldDir: true,
 			settings: "given", data: "given"},
 	}
+}
 
-	for _, tt := range tests {
+// arrangePaths makes what tt says is there before the start, in a home
+// directory of its own, and returns the directories by their keys, which of
+// them were made, and the -config-dir to give.
+func arrangePaths(t *testing.T, tt pathsCase) (dirs map[string]string, made map[string]bool, given string) {
+	t.Helper()
+	home := t.TempDir()
+	dirs = map[string]string{
+		"given":          filepath.Join(home, "given"),
+		"env":            filepath.Join(home, "env"),
+		"oldEnv":         filepath.Join(home, "oldEnv"),
+		"bin":            noPortableExecutable(t),
+		"old":            filepath.Join(home, common.VENDOR, common.OLDAPPNAME),
+		"fallback":       filepath.Join(home, common.VENDOR, common.APPNAME),
+		"newSettings":    filepath.Join(home, "config", common.APPNAME),
+		"newData":        filepath.Join(home, "data", common.APPNAME),
+		"oldNewSettings": filepath.Join(home, "config", common.OLDAPPNAME),
+		"oldNewData":     filepath.Join(home, "data", common.OLDAPPNAME),
+	}
+	swap(t, &userHomeDir, func() (string, error) { return home, nil })
+	swap(t, &userConfigDir, func() (string, error) { return filepath.Join(home, "config"), tt.configErr })
+	swap(t, &userDataDir, func(h string) (string, error) {
+		if h != home {
+			t.Errorf("userDataDir(%q), want the home directory %q", h, home)
+		}
+		return filepath.Join(home, "data"), tt.dataErr
+	})
+
+	t.Setenv(ConfigDirEnv, "")
+	t.Setenv(OldConfigDirEnv, "")
+	if tt.env {
+		t.Setenv(ConfigDirEnv, dirs["env"])
+	}
+	if tt.oldEnv {
+		t.Setenv(OldConfigDirEnv, dirs["oldEnv"])
+	}
+	if tt.noEnv {
+		// t.Setenv above puts the variable back after the test
+		os.Unsetenv(ConfigDirEnv)
+	}
+	if tt.portable {
+		writeConfig(t, dirs["bin"], "")
+	}
+	if tt.oldPortable {
+		testsupport.WriteFile(t, filepath.Join(dirs["bin"], common.OLDCONFIGFILE), nil)
+	}
+	made = map[string]bool{}
+	for key, there := range map[string]bool{
+		"old": tt.oldDir, "fallback": tt.fallbackDir,
+		"newSettings": tt.newSettings, "newData": tt.newData,
+		"oldNewSettings": tt.oldNewSettings, "oldNewData": tt.oldNewData,
+	} {
+		made[key] = there
+		if !there {
+			continue
+		}
+		if err := os.MkdirAll(dirs[key], 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tt.given {
+		given = dirs["given"]
+	}
+	return dirs, made, given
+}
+
+// Each branch of the order in which detectPaths looks for the directories.
+func TestDetectPathsOrder(t *testing.T) {
+	for _, tt := range pathsCases() {
 		t.Run(tt.name, func(t *testing.T) {
-			home := t.TempDir()
-			dirs := map[string]string{
-				"given":          filepath.Join(home, "given"),
-				"env":            filepath.Join(home, "env"),
-				"oldEnv":         filepath.Join(home, "oldEnv"),
-				"bin":            noPortableExecutable(t),
-				"old":            filepath.Join(home, common.VENDOR, common.OLDAPPNAME),
-				"fallback":       filepath.Join(home, common.VENDOR, common.APPNAME),
-				"newSettings":    filepath.Join(home, "config", common.APPNAME),
-				"newData":        filepath.Join(home, "data", common.APPNAME),
-				"oldNewSettings": filepath.Join(home, "config", common.OLDAPPNAME),
-				"oldNewData":     filepath.Join(home, "data", common.OLDAPPNAME),
-			}
-			swap(t, &userHomeDir, func() (string, error) { return home, nil })
-			swap(t, &userConfigDir, func() (string, error) { return filepath.Join(home, "config"), tt.configErr })
-			swap(t, &userDataDir, func(h string) (string, error) {
-				if h != home {
-					t.Errorf("userDataDir(%q), want the home directory %q", h, home)
-				}
-				return filepath.Join(home, "data"), tt.dataErr
-			})
-
-			t.Setenv(ConfigDirEnv, "")
-			t.Setenv(OldConfigDirEnv, "")
-			if tt.env {
-				t.Setenv(ConfigDirEnv, dirs["env"])
-			}
-			if tt.oldEnv {
-				t.Setenv(OldConfigDirEnv, dirs["oldEnv"])
-			}
-			if tt.noEnv {
-				// t.Setenv above puts the variable back after the test
-				os.Unsetenv(ConfigDirEnv)
-			}
-			if tt.portable {
-				writeConfig(t, dirs["bin"], "")
-			}
-			if tt.oldPortable {
-				testsupport.WriteFile(t, filepath.Join(dirs["bin"], common.OLDCONFIGFILE), nil)
-			}
-			made := map[string]bool{}
-			for key, there := range map[string]bool{
-				"old": tt.oldDir, "fallback": tt.fallbackDir,
-				"newSettings": tt.newSettings, "newData": tt.newData,
-				"oldNewSettings": tt.oldNewSettings, "oldNewData": tt.oldNewData,
-			} {
-				made[key] = there
-				if !there {
-					continue
-				}
-				if err := os.MkdirAll(dirs[key], 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			given := ""
-			if tt.given {
-				given = dirs["given"]
-			}
+			dirs, made, given := arrangePaths(t, tt)
 
 			conf := mustInitConfigIn(t, given)
 
