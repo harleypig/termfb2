@@ -2,10 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termreader/internal/app"
 )
 
@@ -125,16 +126,16 @@ func (d display) helpLastTop() int {
 
 // helpRows returns the rows of the help as it is shown inside the frame.
 func (d display) helpRows() []string {
-	return helpText(d.keysOf(d.help.view), d.width-2)
+	return helpText(d.keysOf(d.help.view), app.VersionLine(), d.width-2, d.cells)
 }
 
-// helpText returns the rows of a help of width characters: the keys
-// (keyRows), an empty row, and last the version (app.VersionLine, issue
-// #188), which `-version` prints too. The version is added here and not to
-// the list of the keys, which the README shows and which has no version.
-func helpText(lines []app.KeyHelp, width int) []string {
-	rows := append(keyRows(lines, width), "")
-	return append(rows, wrapUnits(strings.Fields(app.VersionLine()), width)...)
+// helpText returns the rows of a help of width cells: the keys (keyRows),
+// an empty row, and last the version, the line `-version` prints
+// (app.VersionLine, issue #188). The version is added here and not to the
+// list of the keys, which the README shows and which has no version.
+func helpText(lines []app.KeyHelp, version string, width int, cells ansi.Method) []string {
+	rows := append(keyRows(lines, width, cells), "")
+	return append(rows, wrapUnits(strings.Fields(version), width, cells)...)
 }
 
 // keysOf returns the lines of the help of a view (app.KeysOf). The reader
@@ -147,14 +148,14 @@ func (d display) keysOf(view app.KeyView) []app.KeyHelp {
 	return app.KeysOf(view)
 }
 
-// keyRows lays out the lines of a help in rows of at most width characters:
-// the keys in a column at the left, what they do at the right. A text that
-// does not fit into its column goes on in the rows below; the keys are
-// broken between two keys where they can.
-func keyRows(lines []app.KeyHelp, width int) []string {
+// keyRows lays out the lines of a help in rows of at most width cells: the
+// keys in a column at the left, what they do at the right. A text that does
+// not fit into its column goes on in the rows below; the keys are broken
+// between two keys where they can.
+func keyRows(lines []app.KeyHelp, width int, cells ansi.Method) []string {
 	longest := 0
 	for _, line := range lines {
-		longest = max(longest, utf8.RuneCountInString(strings.Join(line.Keys, ", ")))
+		longest = max(longest, cellsOf(strings.Join(line.Keys, ", "), cells))
 	}
 	// The keys get at most two fifths of the width: what they do is the
 	// longer text. A wider window gets a wider gap between the columns.
@@ -174,8 +175,8 @@ func keyRows(lines []app.KeyHelp, width int) []string {
 			}
 			keys[i] = key
 		}
-		left := wrapUnits(keys, keysWidth)
-		right := wrapUnits(strings.Fields(line.What), whatWidth)
+		left := wrapUnits(keys, keysWidth, cells)
+		right := wrapUnits(strings.Fields(line.What), whatWidth, cells)
 
 		for i := range max(len(left), len(right)) {
 			var l, r string
@@ -185,49 +186,70 @@ func keyRows(lines []app.KeyHelp, width int) []string {
 			if i < len(right) {
 				r = right[i]
 			}
-			row := l + strings.Repeat(" ", keysWidth-utf8.RuneCountInString(l)+gap) + r
+			row := l + strings.Repeat(" ", max(keysWidth-cellsOf(l, cells), 0)+gap) + r
 			rows = append(rows, strings.TrimRight(row, " "))
 		}
 	}
 	return rows
 }
 
-// wrapUnits joins units with a space into lines of at most width
-// characters, breaking between two units. A unit that is longer than a line
-// is broken at its own spaces, and a word of it that is still too long is
-// cut into pieces. It is for text whose characters take one cell each.
-func wrapUnits(units []string, width int) []string {
+// wrapUnits joins units with a space into lines of at most width cells of
+// the terminal, breaking between two units. A unit that is longer than a
+// line is broken at its own spaces, and a word of it that is still too long
+// is cut into pieces, never inside a character, and after a hyphen where
+// the piece has one, as in a long version. cells is how the terminal
+// counts.
+func wrapUnits(units []string, width int, cells ansi.Method) []string {
 	var lines []string
-	line := ""
-	add := func(unit string) {
+	line, used := "", 0
+	add := func(unit string, w int) {
 		switch {
 		case line == "":
-			line = unit
-		case utf8.RuneCountInString(line)+1+utf8.RuneCountInString(unit) <= width:
-			line += " " + unit
+			line, used = unit, w
+		case used+1+w <= width:
+			line, used = line+" "+unit, used+1+w
 		default:
 			lines = append(lines, line)
-			line = unit
+			line, used = unit, w
 		}
 	}
 
 	for _, unit := range units {
-		if utf8.RuneCountInString(unit) <= width {
-			add(unit)
+		if w := cellsOf(unit, cells); w <= width {
+			add(unit, w)
 			continue
 		}
 		for _, word := range strings.Fields(unit) {
-			for utf8.RuneCountInString(word) > width {
-				add(string([]rune(word)[:width]))
-				word = string([]rune(word)[width:])
+			for w := cellsOf(word, cells); w > width; w = cellsOf(word, cells) {
+				head, hw := cut(word, width, cells)
+				if at := strings.LastIndex(head, "-"); at > 0 {
+					head = head[:at+1]
+					hw = cellsOf(head, cells)
+				}
+				if head == "" {
+					// a character wider than the line goes on a line of its
+					// own
+					head, hw = ansi.FirstGraphemeCluster(word, cells)
+				}
+				add(head, hw)
+				word = word[len(head):]
 			}
-			add(word)
+			if word != "" {
+				add(word, cellsOf(word, cells))
+			}
 		}
 	}
 	if line != "" {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// cellsOf returns the number of cells text takes in the terminal; cells is
+// how the terminal counts.
+func cellsOf(text string, cells ansi.Method) int {
+	_, used := cut(text, math.MaxInt, cells)
+	return used
 }
 
 // helpTitle returns the title of the help: whose keys it shows, and before

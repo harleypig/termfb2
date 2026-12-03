@@ -65,13 +65,37 @@ const (
 // and Bubble Tea reads the text it is given for such commands as well. Text
 // that only looks like a command of another kind, such as "<c:red>", is text
 // here and is shown as it is.
+//
+// A soft hyphen is left out (#160): the program counts it as no cell, as
+// the text of a book leaves it out, while a terminal such as tmux gives it
+// a column, which would push the rest of the row into the frame.
 func plain(text string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
+		if r == softHyphen {
+			return -1
 		}
-		return r
+		return blank(r)
 	}, text)
+}
+
+// softHyphen is the character plain leaves out, U+00AD.
+const softHyphen = rune(0xad)
+
+// blanked returns text with every character a terminal takes for a command
+// replaced by a space, as plain does, but with its soft hyphens kept: for
+// text that is kept, such as what is typed into the entry line of the
+// search, whose soft hyphen the search decides about.
+func blanked(text string) string {
+	return strings.Map(blank, text)
+}
+
+// blank returns a space for a character a terminal takes for a command,
+// and the character otherwise.
+func blank(r rune) rune {
+	if unicode.IsControl(r) {
+		return ' '
+	}
+	return r
 }
 
 // cut returns the beginning of text that fits into width cells of the
