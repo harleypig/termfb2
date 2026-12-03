@@ -14,7 +14,7 @@ import (
 // what the user did and View is what the screen shows then; neither needs a
 // terminal.
 //
-// These are the views, each on top of the one before it:
+// These are the views, and what each one covers:
 //
 //   - the reader, with the open book (reader.go);
 //   - the table of contents of the book, which t opens and which covers the
@@ -96,14 +96,15 @@ type display struct {
 	// terminal: the bottom line of the frame says so meanwhile.
 	copied bool
 
-	// search is the search in the reader: its entry line, the marks of the
-	// matches and its notice (search.go, issue #175).
-	search searchState
 	// noContents is set when the key of the table of contents was pressed
 	// in a book that has none, until the next key, move of the mouse or
 	// change of the terminal: the bottom line of the frame says so
 	// meanwhile.
 	noContents bool
+
+	// search is the search in the reader: its entry line, the marks of the
+	// matches and its notice (search.go, issue #175).
+	search searchState
 }
 
 // altScroll is the mode of a terminal that sends the arrow keys for the
@@ -251,7 +252,8 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // many rows as it has room for now.
 func (d display) resized(width, height int) display {
 	d.width, d.height = width, height
-	// the session tells a place that is a guess once; it stays until a key
+	// the session tells a place that is a guess once; it stays until the
+	// first key, paste or mouse event (update)
 	placeNotice := d.book.placeNotice
 	d.book = readerOf(d.session.ReaderResized(textWidth(width), drawnRowsOf(width, height)))
 	d.book.placeNotice = placeNotice
