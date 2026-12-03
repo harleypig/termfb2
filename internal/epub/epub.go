@@ -146,6 +146,9 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 	var styleWork int
 	var lines []fb2text.Line
 	var total int64
+	// pictures that wait for the next line of the book, from the end of a
+	// document or from one without lines
+	var waiting []carriedPicture
 	for _, doc := range docs {
 		remaining := maxBookSize - total
 		if remaining <= 0 {
@@ -168,51 +171,130 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 		if boxes {
 			finder = &boxFinder{styles: a.styleSheets(dir, sheets), work: &styleWork}
 		}
-		if text := convertDocument(decode(data), true, finder); len(text.lines) > 0 {
+		text := convertDocument(decode(data), true, finder)
+		for i := range text.lines {
+			a.pictureRefs(dir, text.lines[i].Pictures)
+		}
+		a.pictureRefs(dir, text.pictures)
+		if len(text.lines) > 0 {
 			lines = append(lines, fb2text.Line{Kind: fb2text.SectionStart})
+			inside = carryPictures(inside, lines, len(lines)-1, waiting, fb2text.BeforeLine)
+			waiting = nil
 			toc.addDocument(doc, len(lines), text)
 			inside = a.insideLinks(inside, doc, dir, len(lines), text.lines)
 			lines = append(lines, text.lines...)
 		}
+		for _, p := range text.pictures {
+			c := carriedPicture{pic: p}
+			c.file, c.fragment = a.insideTarget(doc, dir, p.Href)
+			waiting = append(waiting, c)
+		}
+	}
+	if n := len(lines); n > 0 {
+		inside = carryPictures(inside, lines, n-1, waiting, fb2text.AfterLine)
 	}
 
 	for _, l := range inside {
 		if at, ok := toc.find(l.file, l.fragment); ok {
-			link := &lines[l.line].Links[l.link]
-			link.Lands, link.Target = true, fb2text.Place{Line: at.line, Offset: at.offset}
+			target := fb2text.Place{Line: at.line, Offset: at.offset}
+			if l.picture {
+				p := &lines[l.line].Pictures[l.link]
+				p.Lands, p.Target = true, target
+			} else {
+				link := &lines[l.line].Links[l.link]
+				link.Lands, link.Target = true, target
+			}
 		}
 	}
 	return info, lines, firstErr
 }
 
 // insideLink is a link of a line that leads to a document of the archive:
-// the line in the book, the link in it, and where it leads.
+// the line in the book, the link in it, and where it leads. With picture
+// it is the link a picture stands in, and link is the picture's index.
 type insideLink struct {
 	line, link int
+	picture    bool
 	file       *zip.File
 	fragment   string
 }
 
 // insideLinks adds to found the links of the lines of the document doc, in
-// the directory dir, that lead to a document of the archive; the lines
-// begin at line start of the book. A link with a scheme (https:, mailto:)
-// leads out of the book, and one with nothing but a fragment to doc.
+// the directory dir, that lead to a document of the archive, and those the
+// pictures of the lines stand in; the lines begin at line start of the
+// book.
 func (a *archive) insideLinks(found []insideLink, doc *zip.File, dir string, start int, lines []fb2text.Line) []insideLink {
 	for i, line := range lines {
 		for k, l := range line.Links {
-			if u, err := url.Parse(strings.TrimSpace(l.Href)); err != nil || u.Scheme != "" {
-				continue
+			if f, fragment := a.insideTarget(doc, dir, l.Href); f != nil {
+				found = append(found, insideLink{line: start + i, link: k, file: f, fragment: fragment})
 			}
-			f := doc
-			if !strings.HasPrefix(strings.TrimSpace(l.Href), "#") {
-				f = a.findRef(dir, l.Href)
-			}
-			if f != nil {
-				found = append(found, insideLink{line: start + i, link: k, file: f, fragment: fragmentOf(l.Href)})
+		}
+		for k, p := range line.Pictures {
+			if f, fragment := a.insideTarget(doc, dir, p.Href); f != nil {
+				found = append(found, insideLink{line: start + i, link: k, picture: true, file: f, fragment: fragment})
 			}
 		}
 	}
 	return found
+}
+
+// insideTarget returns the document of the archive an address in the
+// document doc, in the directory dir, leads to, and its fragment; nil if
+// it leads to none. An address with a scheme (https:, mailto:) leads out of
+// the book, and one with nothing but a fragment to doc.
+func (a *archive) insideTarget(doc *zip.File, dir, href string) (*zip.File, string) {
+	if u, err := url.Parse(strings.TrimSpace(href)); err != nil || u.Scheme != "" {
+		return nil, ""
+	}
+	f := doc
+	if !strings.HasPrefix(strings.TrimSpace(href), "#") {
+		f = a.findRef(dir, href)
+	}
+	if f == nil {
+		return nil, ""
+	}
+	return f, fragmentOf(href)
+}
+
+// carriedPicture is a picture carried on past the end of its document, and
+// the document and fragment the link it stands in leads to; file is nil if
+// it leads to none.
+type carriedPicture struct {
+	pic      fb2text.Picture
+	file     *zip.File
+	fragment string
+}
+
+// carryPictures puts the carried pictures on the line at of lines, at the
+// given place, and adds to found those whose link leads to a document of
+// the archive.
+func carryPictures(found []insideLink, lines []fb2text.Line, at int, carried []carriedPicture, place fb2text.PicturePlace) []insideLink {
+	line := &lines[at]
+	for _, c := range carried {
+		c.pic.Place, c.pic.At = place, 0
+		if c.file != nil {
+			found = append(found, insideLink{line: at, link: len(line.Pictures), picture: true, file: c.file, fragment: c.fragment})
+		}
+		line.Pictures = append(line.Pictures, c.pic)
+	}
+	return found
+}
+
+// pictureRefs makes the reference of each picture of a document in the
+// directory dir the name of its file in the archive, where the archive has
+// one; a reference with a scheme (data:, https:) or to no file of the
+// archive stays as the book gives it.
+func (a *archive) pictureRefs(dir string, pictures []fb2text.Picture) {
+	for i := range pictures {
+		ref := pictures[i].Ref
+		if u, err := url.Parse(strings.TrimSpace(ref)); err != nil || u.Scheme != "" {
+			continue
+		}
+		if f := a.findRef(dir, ref); f != nil {
+			pictures[i].Ref = f.Name
+		}
+	}
 }
 
 // styleSheets returns what reads the stylesheet a link of a document in the
