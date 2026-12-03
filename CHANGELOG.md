@@ -7,7 +7,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] The project is no longer a fork of termfb2 on GitHub but a repository of its own, still based on termfb2 and crediting its author, Vladimir Markelov, in the README and the licence; nothing in the program changes
 - [*] Library: a click on the line at the right edge of the table, after the last column shown, selects that column; before, it selected the next column, which no cell showed, and moved the table to it
 - [*] Library: the selected column stays on the screen in full when the scroll bar at the right appears after a resize or a change of the filter; before, it could lose its last cell until the selection moved
-- [*] Library: when a book fails to open or cannot be removed, the selection stays on that book even if the rows move meanwhile, as a list sorted by Done can when the look at the book files ends late; before, the selection stayed on the row and so landed on another book
+- [*] Library: when a book fails to open, the selection stays on that book even if the rows move meanwhile, as a list sorted by Done can when the look at the book files ends late; before, the selection stayed on the row and so landed on another book
 - [*] Library: two records under the very same file name, which a reader running beside `-add` can leave, are merged into one when the library opens, as records under two spellings of one name already were; before, both stayed and the book had two rows
 
 ## 0.9.0 (2026-12-02)
