@@ -140,6 +140,10 @@ type converter struct {
 
 	// How many open elements skip their content, emphasise it and so on.
 	skip, em, title, epi, epiAuth, pre int
+	// skippedBy is the name of the element that skips its content, while
+	// skip is not 0: only the outermost one counts, as what is inside it
+	// is skipped already.
+	skippedBy string
 
 	// The line being collected: its text, what it is, which is known when
 	// its first character is, and its emphasised parts.
@@ -163,6 +167,9 @@ type converter struct {
 	endBreak bool
 	// note is the id of the outermost open note, empty outside one.
 	note string
+	// pictures are those after text of the line, InLine; waiting those
+	// before any text, BeforeLine, which wait for the next line emitted.
+	pictures, waiting []fb2text.Picture
 	// White space that is written only if more text follows.
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
@@ -219,11 +226,14 @@ type heading struct {
 	title       string
 }
 
-// document is what convertDocument finds in an HTML document.
+// document is what convertDocument finds in an HTML document. pictures are
+// those after its last line, or all of a document without lines, BeforeLine:
+// they stand before the next line of the book.
 type document struct {
 	lines    []fb2text.Line
 	ids      map[string]textPlace
 	headings []heading
+	pictures []fb2text.Picture
 }
 
 // convertHTML returns the text of an HTML document as lines for
@@ -258,7 +268,7 @@ func convertDocument(data []byte, findIDs bool, boxes *boxFinder) document {
 				c.endBox()
 			}
 			c.trimEmpty()
-			return document{lines: c.lines, ids: c.ids, headings: c.headings}
+			return document{lines: c.lines, ids: c.ids, headings: c.headings, pictures: c.waiting}
 
 		case html.TextToken:
 			if c.skip == 0 {
@@ -294,7 +304,9 @@ func localName(raw []byte) string {
 
 // tagOf returns the name of the tag the tokenizer is at, without a namespace
 // prefix, and the attributes that matter: the id, and the name of an old
-// <a name>; of a <link> its rel and href, of an <a> its href.
+// <a name>; of a <link> its rel and href, of an <a> its href; of an <img>
+// its src, alt and title, and of an SVG <image> its href (or xlink:href) as
+// src.
 func tagOf(z *html.Tokenizer) (string, map[string]string) {
 	raw, hasAttr := z.TagName()
 	name := localName(raw)
@@ -319,8 +331,14 @@ func tagOf(z *html.Tokenizer) (string, map[string]string) {
 			if name == "link" {
 				set(k, string(val))
 			}
-		case "href":
-			if name == "link" || name == "a" {
+		case "href", "xlink:href":
+			if name == "image" {
+				set("src", string(val))
+			} else if k == "href" && (name == "link" || name == "a") {
+				set(k, string(val))
+			}
+		case "src", "alt", "title":
+			if name == "img" {
 				set(k, string(val))
 			}
 		}
@@ -464,6 +482,11 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	}
 
 	if c.skip > 0 {
+		// a picture in an <svg>, as a cover page often is, though the
+		// rest of the drawing is skipped
+		if name == "image" && c.skippedBy == "svg" {
+			c.picture(attrs)
+		}
 		// The elements inside skipped content are counted, to find the end
 		// tag that belongs to the skipped element.
 		if !selfClosing && !voidTags[name] {
@@ -495,6 +518,10 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		if c.hasText {
 			c.cellSep = true
 		}
+	case "img":
+		if !isHidden(name, attrs) {
+			c.picture(attrs)
+		}
 	}
 	if selfClosing || voidTags[name] {
 		return
@@ -505,6 +532,7 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	case skipTags[name] || isHidden(name, attrs):
 		flags = fSkip
 		c.skip++
+		c.skippedBy = name
 		c.push(name, flags)
 		return
 	case markTags[name] != 0:
@@ -581,6 +609,23 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	}
 
 	c.push(name, flags)
+}
+
+// picture notes a picture where the text is now: in the line after its
+// text, or, before any, on the next line emitted. It stands in the
+// innermost open link.
+func (c *converter) picture(attrs map[string]string) {
+	p := fb2text.Picture{Ref: attrs["src"], Alt: attrs["alt"], Title: attrs["title"]}
+	if n := len(c.openLinks); n > 0 {
+		p.Href, p.Note = c.openLinks[n-1].href, c.openLinks[n-1].note
+	}
+	if !c.hasText {
+		p.Place = fb2text.BeforeLine
+		c.waiting = append(c.waiting, p)
+		return
+	}
+	p.Place, p.At = fb2text.InLine, c.nextOffset()
+	c.pictures = append(c.pictures, p)
 }
 
 // hasWord tells whether one of the words of s, separated by spaces, is word
@@ -800,15 +845,22 @@ func (c *converter) flush() {
 				c.openLinks[i].at = -1
 			}
 		}
+		// white space after the last word is not written
+		if len(c.pictures) > 0 {
+			n := utf8.RuneCountInString(c.cur.String())
+			for i := range c.pictures {
+				c.pictures[i].At = min(c.pictures[i].At, n)
+			}
+		}
 		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links,
-			Block: c.block, Break: c.endBreak})
+			Block: c.block, Break: c.endBreak, Pictures: c.pictures})
 	case c.blank:
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
 
 	c.cur.Reset()
 	c.counted, c.runes = 0, 0
-	c.emphasis, c.marks, c.links = nil, nil, nil
+	c.emphasis, c.marks, c.links, c.pictures = nil, nil, nil, nil
 	c.block, c.endBreak = fb2text.PlainBlock, false
 	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
 	c.spaces, c.nbsp = 0, 0
@@ -844,7 +896,8 @@ func (c *converter) emit(line fb2text.Line) {
 		// a heading in the middle of a document starts a section
 		if last != fb2text.SectionStart && last != fb2text.Title {
 			c.trimEmpty()
-			c.lines = append(c.lines, fb2text.Line{Kind: fb2text.SectionStart, Box: c.boxOf(fb2text.SectionStart)})
+			c.lines = append(c.lines, fb2text.Line{Kind: fb2text.SectionStart, Box: c.boxOf(fb2text.SectionStart),
+				Pictures: c.takeWaiting(nil)})
 		}
 		// The lines of a heading follow each other; a heading of another
 		// level right after it is a heading of its own.
@@ -867,7 +920,19 @@ func (c *converter) emit(line fb2text.Line) {
 	}
 	line.Box = c.boxOf(line.Kind)
 	line.Note = c.note
+	line.Pictures = c.takeWaiting(line.Pictures)
 	c.lines = append(c.lines, line)
+}
+
+// takeWaiting returns the waiting pictures followed by pictures, and
+// forgets them.
+func (c *converter) takeWaiting(pictures []fb2text.Picture) []fb2text.Picture {
+	if len(c.waiting) == 0 {
+		return pictures
+	}
+	out := append(c.waiting, pictures...)
+	c.waiting = nil
+	return out
 }
 
 // findID notes an element whose id is wanted, if it is the first with
@@ -887,29 +952,44 @@ func (c *converter) findID(name string, attrs map[string]string) {
 		return
 	}
 
-	// at the character put writes next, after what waits for it
-	offset := 0
-	if c.hasText {
-		// counted on from where the last id counted to, as counting the
-		// whole line for each of its ids costs their square (#195)
-		c.runes += utf8.RuneCountInString(c.cur.String()[c.counted:])
-		c.counted = c.cur.Len()
-		offset = c.runes
-		switch {
-		case c.cellSep:
-			offset += len(" | ")
-		case c.spaces > 0:
-			offset += c.spaces
-		default:
-			offset += c.nbsp
-		}
-	}
-	c.pending = append(c.pending, pendingID{id: id, offset: offset})
+	c.pending = append(c.pending, pendingID{id: id, offset: c.nextOffset()})
 }
 
-// trimEmpty removes empty lines from the end of the result.
-func (c *converter) trimEmpty() {
-	for n := len(c.lines); n > 0 && c.lines[n-1].Kind == fb2text.EmptyLine; n-- {
-		c.lines = c.lines[:n-1]
+// nextOffset returns the character of the line put writes next, after what
+// waits for it, counted in runes. It counts on from where it counted to
+// last, as the line only grows until flush: counting it all for each id or
+// picture of a long paragraph cost their square (#195).
+func (c *converter) nextOffset() int {
+	if !c.hasText {
+		return 0
 	}
+	c.runes += utf8.RuneCountInString(c.cur.String()[c.counted:])
+	c.counted = c.cur.Len()
+	offset := c.runes
+	switch {
+	case c.cellSep:
+		offset += len(" | ")
+	case c.spaces > 0:
+		offset += c.spaces
+	default:
+		offset += c.nbsp
+	}
+	return offset
+}
+
+// trimEmpty removes empty lines from the end of the result. Their pictures
+// wait for the next line again, before those waiting already.
+func (c *converter) trimEmpty() {
+	n := len(c.lines)
+	for n > 0 && c.lines[n-1].Kind == fb2text.EmptyLine {
+		n--
+	}
+	var back []fb2text.Picture
+	for _, l := range c.lines[n:] {
+		back = append(back, l.Pictures...)
+	}
+	if back != nil {
+		c.waiting = append(back, c.waiting...)
+	}
+	c.lines = c.lines[:n]
 }
