@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -650,6 +651,260 @@ func TestSessionRemoveBook(t *testing.T) {
 	}
 	if list.Books != 3 {
 		t.Errorf("the list after a failure has %d books, want the 3 the library has", list.Books)
+	}
+}
+
+// The rows of a list sorted by Done can move while the question is open:
+// the save while reading, whose time was set before the library was shown,
+// falls due then, and a resize since has brought the last line of the open
+// book onto the screen, which takes it to 100%. Remove removes the book the
+// question named, wherever its row is now (#160 - remove by book).
+func TestRemoveAskedBookAfterTheRowsMoved(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+
+	// the second book was read half way
+	s, view := startSession(t, confDir, second, true)
+	s.ReaderMoved(view.Lines/2, view.Lines)
+	if err := s.Finish(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, view = startSession(t, confDir, first, true)
+	c := &clock{at: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
+	s.now = c.now
+	s.ReaderMoved(view.Lines/4, view.Lines)
+	s.ReaderKey(KeyF2)
+	s.SortLibrary(2, SortDesc)
+	if rowOf(t, s, second) != 0 || rowOf(t, s, first) != 1 {
+		t.Fatalf("sorted by Done the half read book is not first: %+v", s.library.FilteredBooks())
+	}
+
+	if title, ask, err := s.AskRemoveBook(0); !ask || err != nil {
+		t.Fatalf("AskRemoveBook(0) = %q, %v, %v; want the question", title, ask, err)
+	}
+	s.ReaderResized(60, view.Lines)
+	c.at = c.at.Add(saveInterval)
+	s.SaveIfDue()
+	if rowOf(t, s, first) != 0 {
+		t.Fatalf("the save did not move the open book to the top: %+v", s.library.FilteredBooks())
+	}
+
+	list, err := s.RemoveAskedBook()
+	if err != nil || list.Books != 1 {
+		t.Fatalf("RemoveAskedBook = %+v, %v; want one book left", list, err)
+	}
+	if _, found := s.library.BookByFilePath(second); found {
+		t.Errorf("the book the question named, %s, is still in the library", second)
+	}
+	if _, found := s.library.BookByFilePath(first); !found {
+		t.Errorf("the open book, %s, was removed in place of the one asked about", first)
+	}
+}
+
+// A book that is no longer in the list when the question is answered is
+// not removed, and no other book is removed in its place; the error says so.
+func TestRemoveAskedBookThatIsGone(t *testing.T) {
+	dir := t.TempDir()
+	fake := &fakeDb{books: []common.BookRecord{
+		{Id: "1", FilePath: filepath.Join(dir, "a.fb2"), Title: "Villette"},
+		{Id: "2", FilePath: filepath.Join(dir, "b.fb2"), Title: "Shirley"},
+	}}
+	s := &Session{library: fake, file: filepath.Join(dir, "open.fb2")}
+
+	if _, ask, err := s.AskRemoveBook(0); !ask || err != nil {
+		t.Fatalf("AskRemoveBook(0) = %v, %v; want the question", ask, err)
+	}
+	fake.books = fake.books[1:]
+
+	list, err := s.RemoveAskedBook()
+	if len(fake.deleted) != 0 {
+		t.Errorf("rows %v were removed; want none", fake.deleted)
+	}
+	want := "'Villette' is not in the list any more, and nothing was removed"
+	if err == nil || err.Error() != want {
+		t.Errorf("RemoveAskedBook error = %v, want %q", err, want)
+	}
+	if list.Books != 1 {
+		t.Errorf("the list has %d books, want the 1 the library has", list.Books)
+	}
+}
+
+// The asked book is the open book's neighbour, and the save that falls due
+// while the question is open moves the open book past it, in either order
+// of a list sorted by Done: up past it in descending order, down past it in
+// ascending order. Either way the asked book is removed and the open book
+// stays (#160 - remove by book). Red if Remove takes the asked row number:
+// in both orders the open book holds that row by then.
+func TestRemoveAskedBookNextToTheOpenBook(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		order SortOrder
+		// the rows of the asked and of the open book before the save
+		asked, open int
+	}{
+		{"descending", SortDesc, 0, 1},
+		{"ascending", SortAsc, 1, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			confDir := t.TempDir()
+			first, second := twoBooks(t)
+
+			// second was read half way; first, the open book, a quarter
+			s, view := startSession(t, confDir, second, true)
+			s.ReaderMoved(view.Lines/2, view.Lines)
+			if err := s.Finish(); err != nil {
+				t.Fatal(err)
+			}
+			s, view = startSession(t, confDir, first, true)
+			c := &clock{at: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
+			s.now = c.now
+			s.ReaderMoved(view.Lines/4, view.Lines)
+			s.ReaderKey(KeyF2)
+			s.SortLibrary(2, tt.order)
+			if rowOf(t, s, second) != tt.asked || rowOf(t, s, first) != tt.open {
+				t.Fatalf("before the save: %+v", s.library.FilteredBooks())
+			}
+
+			if _, ask, err := s.AskRemoveBook(tt.asked); !ask || err != nil {
+				t.Fatalf("AskRemoveBook(%d) = %v, %v; want the question", tt.asked, ask, err)
+			}
+			// the last line of the open book comes onto the screen, and
+			// the save takes it to 100%
+			s.ReaderResized(60, view.Lines)
+			c.at = c.at.Add(saveInterval)
+			s.SaveIfDue()
+			if rowOf(t, s, first) != tt.asked {
+				t.Fatalf("the save did not move the open book into the asked row: %+v", s.library.FilteredBooks())
+			}
+
+			if _, err := s.RemoveAskedBook(); err != nil {
+				t.Fatal(err)
+			}
+			if _, found := s.library.BookByFilePath(second); found {
+				t.Errorf("the asked book %s is still in the library", second)
+			}
+			if _, found := s.library.BookByFilePath(first); !found {
+				t.Errorf("the open book %s was removed in place of the asked one", first)
+			}
+		})
+	}
+}
+
+// removeLibrary returns a session over a real library of three records,
+// sorted by title: Emma of the genre prose, Shirley and Villette of the
+// genre zqgenre, a word no temporary path holds, for a filter that lets
+// through only those two. No book is open. It returns the records' Ids too,
+// by title.
+func removeLibrary(t *testing.T, dir string) (*Session, map[string]string) {
+	t.Helper()
+	s := sessionIn(t, dir, true)
+	if err := s.OpenLibrary(); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, b := range []struct{ title, genre string }{
+		{"Emma", "prose"}, {"Shirley", "zqgenre"}, {"Villette", "zqgenre"},
+	} {
+		path := filepath.Join(dir, b.title+".fb2")
+		record := common.BookRecord{Title: b.title, Genre: b.genre}
+		if err := s.library.SaveBookPlace(path, 0, 10, common.Place{}, false, false, &record); err != nil {
+			t.Fatal(err)
+		}
+		saved, _ := s.library.BookByFilePath(path)
+		ids[b.title] = saved.Id
+	}
+	s.library.SetSortMode(common.FIELD_TITLE, true)
+	return s, ids
+}
+
+// libraryTitles returns the titles of the whole library, whatever the
+// filter lets through, in the order of their names.
+func libraryTitles(s *Session) string {
+	var titles []string
+	for _, b := range s.library.Books() {
+		titles = append(titles, b.Title)
+	}
+	sort.Strings(titles)
+	return strings.Join(titles, " ")
+}
+
+// A filter typed before the question: the row asked about is a row of the
+// filtered list, and the book of that row is removed, not another (#160 -
+// remove by book). Red if Remove looks the record up in the whole library
+// and removes that index of the filtered list: Shirley is row 1 of the
+// whole library sorted by title, and row 1 of the filtered list is
+// Villette.
+func TestRemoveAskedBookWithAFilter(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := removeLibrary(t, dir)
+	s.library.SetFilter("zqgenre")
+	if title, ask, err := s.AskRemoveBook(0); !ask || err != nil || title != "Shirley" {
+		t.Fatalf("AskRemoveBook(0) = %q, %v, %v; want Shirley", title, ask, err)
+	}
+
+	list, err := s.RemoveAskedBook()
+	if err != nil || list.Books != 1 {
+		t.Fatalf("RemoveAskedBook = %+v, %v; want one book left in the filtered list", list, err)
+	}
+	if got := libraryTitles(s); got != "Emma Villette" {
+		t.Errorf("the library holds %q, want %q", got, "Emma Villette")
+	}
+}
+
+// The record file of the asked book is deleted by hand while the question
+// is open: Remove takes the book out of the list all the same, with no
+// error, and no other book goes (#160 - remove by book). The library in
+// memory is not read again, so the book is still in the list then. Red if
+// the removal of a record whose file is gone failed (db.FileDb ignores
+// fs.ErrNotExist there): the error would say the book could not be removed
+// while the list still showed it.
+func TestRemoveAskedBookWhoseRecordWasDeleted(t *testing.T) {
+	dir := t.TempDir()
+	s, ids := removeLibrary(t, dir)
+	if title, ask, err := s.AskRemoveBook(1); !ask || err != nil || title != "Shirley" {
+		t.Fatalf("AskRemoveBook(1) = %q, %v, %v; want Shirley", title, ask, err)
+	}
+	record := filepath.Join(dir, "book.db", "books", ids["Shirley"]+".json")
+	if err := os.Remove(record); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.RemoveAskedBook(); err != nil {
+		t.Fatalf("RemoveAskedBook: %v; want no error", err)
+	}
+	if got := libraryTitles(s); got != "Emma Villette" {
+		t.Errorf("the library holds %q, want %q", got, "Emma Villette")
+	}
+	for _, title := range []string{"Emma", "Villette"} {
+		if _, err := os.Stat(filepath.Join(dir, "book.db", "books", ids[title]+".json")); err != nil {
+			t.Errorf("the record file of %s: %v", title, err)
+		}
+	}
+}
+
+// Two records of one path, which a reader running beside -add can leave
+// until the library is next opened: the one asked about is removed, found
+// by its Id, and the other stays (#160 - remove by book). Red if Remove
+// found the record by its path alone: the first of the two, row 0, would
+// go.
+func TestRemoveAskedBookOfTwoRecordsOfOnePath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.fb2")
+	fake := &fakeDb{books: []common.BookRecord{
+		{Id: "1", FilePath: path, Title: "Villette"},
+		{Id: "2", FilePath: path, Title: "Villette"},
+	}}
+	s := &Session{library: fake, file: filepath.Join(dir, "open.fb2")}
+
+	if _, ask, err := s.AskRemoveBook(1); !ask || err != nil {
+		t.Fatalf("AskRemoveBook(1) = %v, %v; want the question", ask, err)
+	}
+	if _, err := s.RemoveAskedBook(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fake.deleted, []int{1}) {
+		t.Errorf("rows %v were removed; want [1], the record with Id 2", fake.deleted)
 	}
 }
 

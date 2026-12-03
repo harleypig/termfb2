@@ -373,14 +373,14 @@ func LibraryBookAt(db common.BookDb, row int) (common.BookRecord, bool) {
 
 // LibraryCellText returns the text of a library table cell, with its times in
 // zone. The second value is false if the row is outside the filtered book
-// list.
+// list, -1 included.
 func LibraryCellText(db common.BookDb, row, col int, zone *time.Location) (string, bool) {
-	filtered := db.FilteredBooks()
-	if row >= len(filtered) {
+	book, ok := LibraryBookAt(db, row)
+	if !ok {
 		return "", false
 	}
 
-	return GetBookColumnText(filtered[row], col, zone), true
+	return GetBookColumnText(book, col, zone), true
 }
 
 // LibraryStatusText returns the text for the bottom line of the library
