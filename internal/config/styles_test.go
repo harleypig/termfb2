@@ -67,6 +67,12 @@ func TestStylesExpressiveForm(t *testing.T) {
 		{"Struck:Dim+Strike UNDERLINE:underlined+bold", "italic=italic bold=bold bolditalic=bold+italic underline=bold+underline struck=dim+strike fixed=dim"},
 		{"italic:bold italic:italic+default", defaultLooksText},
 		{"  fixed:white  ,,  ", "italic=italic bold=bold bolditalic=bold+italic underline=underline struck=strike fixed=white"},
+		// Spaces around ":" and "+", as a user may write them: the value
+		// reads as two kind:look, and is kept as it was written (String),
+		// so a save of another option leaves the line as it was. Goes red
+		// if the spaces split a kind from its look again.
+		{"italic : underline + cyan, fixed:\tplain", "italic=underline+cyan bold=bold bolditalic=bold+underline+cyan underline=underline struck=strike fixed=plain"},
+		{"bold: yellow", "italic=italic bold=yellow bolditalic=italic+yellow underline=underline struck=strike fixed=dim"},
 	} {
 		s, problem := parseStyles(tt.value)
 		if problem != "" {
@@ -87,12 +93,17 @@ func TestStylesProblems(t *testing.T) {
 		{"", "is not on or off"},
 		{"italic:underline bold", `"bold" is no kind:look, as in italic:underline`},
 		{"slanted:underline", `"slanted" is none of italic, bold, bolditalic, underline, struck and fixed`},
-		{"italic:blink", `italic:blink: "blink" is none of bold, dim, italic, underline, strike and plain, nor a colour: default, black, red, green, yellow, blue, magenta, cyan and white`},
-		{"italic:reverse", "italic:reverse: reverse is how the matches of a search are shown, and no look of a kind"},
-		{"bold:red+blue", "bold:red+blue: two colours, red and blue"},
-		{"bold:plain+bold", "bold:plain+bold: plain is no look at all, and goes with nothing else"},
-		{"bold:", "bold:: a look is missing; plain shows the kind as plain text"},
-		{"bold:+red", "bold:+red: a look is missing"},
+		{"italic:blink", `"italic:blink": "blink" is none of bold, dim, italic, underline, strike and plain, nor a colour: default, black, red, green, yellow, blue, magenta, cyan and white`},
+		{"italic:reverse", `"italic:reverse": reverse is how the matches of a search are shown, and no look of a kind`},
+		{"bold:red+blue", `"bold:red+blue": two colours, red and blue`},
+		{"bold:plain+bold", `"bold:plain+bold": plain is no look at all, and goes with nothing else`},
+		{"bold:", `"bold:": a look is missing; plain shows the kind as plain text`},
+		{"bold:+red", `"bold:+red": a look is missing`},
+		// spaces around ":" and "+" join; a look still has to follow
+		{"bold: ", `"bold:": a look is missing`},
+		{"bold : red + blue", `"bold:red+blue": two colours, red and blue`},
+		// a kind:look and a bare word after it stay two parts
+		{"italic:underline cyan", `"cyan" is no kind:look`},
 	} {
 		if _, problem := parseStyles(tt.value); !strings.HasPrefix(problem, tt.problem) {
 			t.Errorf("%q: problem %q, want %q", tt.value, problem, tt.problem)
@@ -108,7 +119,7 @@ func TestReaderStylesOption(t *testing.T) {
 	conf := &Config{settingsPath: dir}
 	problems := conf.readOptions()
 	want := []string{
-		`readerStyles = "italic:wobbly": italic:wobbly: "wobbly" is none of`,
+		`readerStyles = "italic:wobbly": "italic:wobbly": "wobbly" is none of`,
 		`readerStyles = "maybe": is not on or off;`,
 	}
 	if len(problems) != len(want) {
@@ -206,5 +217,39 @@ func TestLookWith(t *testing.T) {
 	}
 	if !(Look{}).Plain() || a.Plain() || StyleKind(99).String() != "style 99" || (Styles{}).Look(StyleKind(-1)) != (Look{}) {
 		t.Error("Plain, String or Look of a kind that is none")
+	}
+}
+
+// An expressive value written by hand, spaces, letter case and all, is
+// left as it is by a save of another option from the settings screen, and
+// still reads as it did. The settings screen cannot change that value
+// (ExpressiveError), so a save that rewrote its line, normalised it to on,
+// or dropped it would lose what the user wrote with nothing to say so.
+// Goes red if a save rewrites every option's line, or if the value read
+// back loses a look. Does not cover a save of readerStyles itself, which
+// TestReaderStylesInTheList does.
+func TestReaderStylesExpressiveKeptBySaveOfAnother(t *testing.T) {
+	dir := t.TempDir()
+	line := "  readerStyles   =   Italic : Underline + Cyan ,  fixed:plain"
+	writeConfig(t, dir, "useDb = 0\n"+line+"\njustify = 0\n")
+	conf := mustInitConfigIn(t, dir)
+
+	path, _, err := conf.SaveSettings([]Change{{"justify", "on"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// justify is written in the spelling its line had (0 → 1); only its
+	// line may change
+	if want := "useDb = 0\n" + line + "\njustify = 1\n"; string(data) != want {
+		t.Errorf("saved file\n%q\nwant\n%q", data, want)
+	}
+
+	back := mustInitConfigIn(t, dir)
+	if got, want := looksOf(back.Styles), "italic=underline+cyan bold=bold bolditalic=bold+underline+cyan underline=underline struck=strike fixed=plain"; got != want {
+		t.Errorf("read back: %s\nwant %s", got, want)
 	}
 }

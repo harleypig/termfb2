@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -220,7 +221,11 @@ func parseStyles(value string) (Styles, string) {
 	}
 
 	styles := Styles{text: value, set: true}
-	for _, part := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+	// Spaces around ":" and "+" are dropped before the value is split at
+	// spaces, so "italic : underline + cyan" is one kind:look as it reads,
+	// and not three parts of which none says what it is.
+	joined := spacedJoin.ReplaceAllString(value, "$1")
+	for _, part := range strings.FieldsFunc(joined, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		name, words, ok := strings.Cut(part, ":")
 		if !ok {
 			return Styles{}, fmt.Sprintf("%q is no kind:look, as in italic:underline", part)
@@ -231,12 +236,16 @@ func parseStyles(value string) (Styles, string) {
 		}
 		look, problem := parseLook(words)
 		if problem != "" {
-			return Styles{}, fmt.Sprintf("%s: %s", part, problem)
+			return Styles{}, fmt.Sprintf("%q: %s", part, problem)
 		}
 		styles.looks[kind], styles.given[kind] = look, true
 	}
 	return styles, ""
 }
+
+// spacedJoin is a ":" or a "+" of a value of readerStyles with the spaces
+// around it.
+var spacedJoin = regexp.MustCompile(`\s*([:+])\s*`)
 
 // styleKindNamed returns the kind called name, in any letter case.
 func styleKindNamed(name string) (StyleKind, bool) {
