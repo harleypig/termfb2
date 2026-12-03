@@ -44,6 +44,10 @@ type BookRecord struct {
 	SequenceNumber string `json:",omitempty"`
 	Language       string
 	Genre          string
+
+	// _ makes == on a record a compile error: with Place a pointer it
+	// compares where two places are, not what they hold.
+	_ [0]func()
 }
 
 // Place is a place in a book that means the same text at every width:

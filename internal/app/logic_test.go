@@ -946,7 +946,7 @@ func TestBookRecordFromInfo(t *testing.T) {
 		FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
 		Sequence: "Samples", SequenceNumber: "2", Language: "en", Genre: "sf",
 	}
-	if got := BookRecordFromInfo(info); got != want {
+	if got := BookRecordFromInfo(info); !reflect.DeepEqual(got, want) {
 		t.Errorf("BookRecordFromInfo() = %+v, want %+v", got, want)
 	}
 }
@@ -961,7 +961,7 @@ func TestLibraryBookAt(t *testing.T) {
 	}
 	// -1 is "no selection"; 2 is a row that a filter or delete just removed.
 	for _, row := range []int{-1, -5, 2, 100} {
-		if b, ok := LibraryBookAt(db, row); ok || b != (common.BookRecord{}) {
+		if b, ok := LibraryBookAt(db, row); ok || !reflect.DeepEqual(b, common.BookRecord{}) {
 			t.Errorf("row %d = %+v, %v; want nothing", row, b, ok)
 		}
 	}
