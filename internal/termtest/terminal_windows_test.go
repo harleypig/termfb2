@@ -394,24 +394,35 @@ func (t *consoleTerminal) Screen() (string, error) {
 	return out.String(), nil
 }
 
-// The bits of vt10x.Glyph.Mode for reverse video and bold text (attrReverse
-// and attrBold in vt10x, which does not export them).
+// The bits of vt10x.Glyph.Mode for reverse video, underlined, bold and
+// italic text (attrReverse, attrUnderline, attrBold and attrItalic in
+// vt10x, which does not export them). vt10x keeps no dim and no struck
+// text.
 const (
-	glyphReverse = 1 << 0
-	glyphBold    = 1 << 2
+	glyphReverse   = 1 << 0
+	glyphUnderline = 1 << 1
+	glyphBold      = 1 << 2
+	glyphItalic    = 1 << 4
 )
+
+// glyphAttributes are the attributes Colours writes, in the order it writes
+// them, with the parameter that selects each.
+var glyphAttributes = []struct {
+	bit  int16
+	code string
+}{{glyphBold, "1"}, {glyphItalic, "3"}, {glyphUnderline, "4"}, {glyphReverse, "7"}}
 
 // Colours writes the screen the way "tmux capture-pane -e" does, so that
 // the tests can read the colours in one form: when a cell differs from the
 // one before it, the attributes come first, in one escape sequence (1 for
-// bold, 7 for reverse video; with a 0 in front if one is switched off, and
-// then both colours are written again), then the colour of the text, then
-// the background.
+// bold, 3 for italic, 4 for underlined, 7 for reverse video; with a 0 in
+// front if one is switched off, and then both colours are written again),
+// then the colour of the text, then the background.
 //
 // The console host hands on what the program selects: the colours, also
-// "the terminal's own", bold, and reverse video. Two things the emulator
-// keeps in a way of its own, and they are written as the program means
-// them:
+// "the terminal's own", bold, and reverse video; italic and underlined
+// text as far as it hands them on (#191). Two things the emulator keeps in
+// a way of its own, and they are written as the program means them:
 //
 //   - Reverse video: the emulator keeps such a cell with its two colours
 //     swapped, next to the mark that it is one. Here it has the colours the
@@ -420,7 +431,8 @@ const (
 //     in the bright colour. That is bold text in the plain colour here.
 func (t *consoleTerminal) Colours(first, last int) (string, error) {
 	var out strings.Builder
-	bold, reverse, fg, bg := false, false, vt10x.DefaultFG, vt10x.DefaultBG
+	var attrs int16
+	fg, bg := vt10x.DefaultFG, vt10x.DefaultBG
 	for _, line := range t.glyphs(first, last) {
 		for i := range line {
 			g := &line[i]
@@ -438,20 +450,19 @@ func (t *consoleTerminal) Colours(first, last int) (string, error) {
 			end--
 		}
 		for _, g := range line[:end] {
-			gBold, gReverse := g.Mode&glyphBold != 0, g.Mode&glyphReverse != 0
+			gAttrs := g.Mode & (glyphBold | glyphItalic | glyphUnderline | glyphReverse)
 			var codes []string
-			reset := bold && !gBold || reverse && !gReverse
+			reset := attrs&^gAttrs != 0
 			if reset {
 				codes = append(codes, "0")
-				bold, reverse = false, false
+				attrs = 0
 			}
-			if gBold && !bold {
-				codes = append(codes, "1")
+			for _, a := range glyphAttributes {
+				if gAttrs&a.bit != 0 && attrs&a.bit == 0 {
+					codes = append(codes, a.code)
+				}
 			}
-			if gReverse && !reverse {
-				codes = append(codes, "7")
-			}
-			bold, reverse = gBold, gReverse
+			attrs = gAttrs
 			if len(codes) > 0 {
 				out.WriteString("\x1b[" + strings.Join(codes, ";") + "m")
 			}

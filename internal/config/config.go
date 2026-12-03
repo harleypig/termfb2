@@ -127,6 +127,10 @@ type Config struct {
 	// issue #172): an author's note of an EPUB book runs on as ordinary
 	// text. Off, which is the default, such a block is shown in a frame.
 	NoBoxes bool
+	// Styles is how the reader shows italic, bold and the other styles of
+	// a book's text (readerStyles, issue #191); the zero value is on, with
+	// the default looks.
+	Styles Styles
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -644,6 +648,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.TopLine = TopLine{}
 	conf.SearchRegexp = false
 	conf.NoBoxes = false
+	conf.Styles = Styles{}
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -798,6 +803,9 @@ var readerOptions = []readerOption{
 	}},
 	{"readerBoxes", func(c *Config, r func(string, ...any), n, v string, f bool) {
 		c.NoBoxes = !readBool(r, n, v, !c.NoBoxes, f)
+	}},
+	{"readerStyles", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.Styles = readStyles(r, v, c.Styles, f)
 	}},
 }
 

@@ -35,6 +35,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: the empty line of `?` reads "the help is F1 - search backward", and only "the help is F1" where the whole does not fit, so that the narrowest terminal still names F1
 - [*] A soft hyphen typed or pasted into the line of a search or the filter of the library, or in any other text the program draws, is drawn as nothing; before, a terminal that gives it a column (tmux does) showed the frame one cell off. The search still gets it as typed, and the filter leaves a pasted one out, as the text of a book does
 - [*] Help: a version too long for a row, as a build from a clone has, is broken after a hyphen in it, not in the middle of a number
+- [+] Reader: italic, bold, bold italic, underlined, struck and fixed-width text each have a look of their own (`readerStyles`, on by default and in the settings screen; `readerStyles = off` gives the plain text of before). Its expressive form says how each kind looks, as `readerStyles = italic:underline+cyan, fixed:plain`. The place, the search and the copy key see the same text either way, and a match of the search is in reverse video over a style
 
 ## 0.9.0 (2026-12-02)
 
