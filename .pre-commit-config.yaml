@@ -25,6 +25,11 @@ repos:
         args: [--assume-in-merge]
       - id: check-added-large-files
       - id: check-yaml
+      # Changes reach master through a pull request. It refuses on master
+      # whatever the files, so CI's pre-commit job, which runs on pushes to
+      # master, skips it (SKIP in ci.yml).
+      - id: no-commit-to-branch
+        args: [--branch, master]
 
   # The Go toolchain on the machine, as CI's setup-go provides it there.
   - repo: local

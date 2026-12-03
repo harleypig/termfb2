@@ -140,5 +140,9 @@ jobs:
         with:
           go-version: stable
 
+      # no-commit-to-branch refuses on master, where this job runs after a
+      # merge; on a pull request it would pass without checking anything.
       - name: pre-commit run --all-files
+        env:
+          SKIP: no-commit-to-branch
         run: pipx run --spec pre-commit==4.6.2 pre-commit run --all-files --show-diff-on-failure
