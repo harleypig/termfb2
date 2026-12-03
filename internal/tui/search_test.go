@@ -425,7 +425,7 @@ func TestSearchEntryLine(t *testing.T) {
 	s.wantAt(60)
 
 	s.press("?")
-	if got := s.bottomText(); got != "?" {
+	if got := s.bottomText(); got != "? "+entryHelpHint {
 		t.Errorf("after ? the entry line is %q", got)
 	}
 	s.typeText("Paragraph 010")
@@ -443,6 +443,69 @@ func TestSearchEntryLine(t *testing.T) {
 	if got := s.bottomText(); got != noticeWrappedForward {
 		t.Errorf("after n the bottom line is %q, want %q", got, noticeWrappedForward)
 	}
+}
+
+// The empty entry line of ? says after its block where the help is, for
+// whoever pressed ? for the help as before (#160); the line of / does not,
+// a character typed takes it away and Backspace back to empty brings it
+// again. F1 opens the help from it, and the hint is cut at the frame in the
+// narrowest terminal.
+//
+// Goes red if the hint is not drawn, is drawn for /, stays after a
+// character is typed, or runs over the corner of the frame.
+func TestSearchBackwardEntryNamesTheHelp(t *testing.T) {
+	s := readerAt(t)
+	s.press("/")
+	if got := s.bottomText(); got != "/" {
+		t.Errorf("the line of / is %q, want only /", got)
+	}
+	s.press("Escape", "?")
+	if got := s.bottomText(); got != "? "+entryHelpHint {
+		t.Errorf("the line of ? is %q, want the hint after the block", got)
+	}
+	s.typeText("x")
+	if got := s.bottomText(); got != "?x" {
+		t.Errorf("after a character the line is %q, want ?x", got)
+	}
+	s.press("BSpace")
+	if got := s.bottomText(); got != "? "+entryHelpHint {
+		t.Errorf("after Backspace the line is %q, want the hint again", got)
+	}
+	s.press("F1")
+	if !s.display.helpOpen {
+		t.Error("F1 on the line of ? did not open the help")
+	}
+
+	narrow := openBook(t, bookOptions{cols: app.MinTerminalWidth, rows: app.MinTerminalHeight})
+	narrow.press("?")
+	screen := narrow.screen()
+	if bottom := screen[len(screen)-1]; !strings.HasSuffix(bottom, "╝") || len([]rune(bottom)) != app.MinTerminalWidth {
+		t.Errorf("in the narrowest terminal the bottom line is %q", bottom)
+	}
+}
+
+// While the entry line is open a click on the text and the wheel do not
+// move the book, and the line stays open with what is typed; once it is
+// closed they move it again (#160).
+//
+// Goes red if the reader takes a click or the wheel while the line is open:
+// the page turns, or the text moves by app.WheelLines.
+func TestSearchEntryLineKeepsTheMouse(t *testing.T) {
+	s := readerAt(t)
+	s.press("/")
+	s.typeText("Para")
+	s.click(0, 40, 20)
+	s.click(65, 40, 20)
+	s.click(64, 40, 20)
+	s.click(65, 40, 20)
+	s.wantAt(50)
+	if got := s.bottomText(); !s.display.search.entering || got != "/Para" {
+		t.Errorf("after the mouse the entry line is %q, open %v", got, s.display.search.entering)
+	}
+
+	s.press("Escape")
+	s.click(65, 40, 20)
+	s.wantAt(50 + app.WheelLines)
 }
 
 // What is typed into a long entry line shows its end, and the line keeps
