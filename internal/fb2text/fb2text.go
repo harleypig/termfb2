@@ -677,14 +677,20 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 }
 
 // epiMaxWidth returns the width of the longest line of the epigraph that
-// begins at lineStart.
+// begins at lineStart. An epigraph ends where a box begins or ends, as its
+// rows there have another width.
 func epiMaxWidth(parsed []Line, lineStart int) int {
 	maxWidth := 0
 	ll := len(parsed)
+	first := lineStart
 
 	for lineStart < ll {
 		line := parsed[lineStart]
 		if line.Kind != Epigraph && line.Kind != EpigraphAuthor && line.Kind != EmptyLine {
+			break
+		}
+		if lineStart > first && ((line.Box == 0) != (parsed[first].Box == 0) ||
+			line.Box&BoxStart != 0 || parsed[lineStart-1].Box&BoxEnd != 0) {
 			break
 		}
 
@@ -741,6 +747,13 @@ func FormatBook(parsed []Line, maxWidth int, justify bool) ([]string, error) {
 // The text of a line is shown as it is, whatever is in it. Emphasis is not
 // shown.
 //
+// The lines of a box (Line.Box) are framed: a FrameTop row, the lines
+// formatted as above for the width less 2*FrameIndent, each row a FrameText
+// row, and a FrameBottom row (see Frame). Where that inner width would be
+// less than MinWidth the box has a RuleAbove and a RuleBelow row instead, and
+// its lines are formatted for the full width as if they were in no box. A
+// book without boxes has rows exactly as it had before boxes were known.
+//
 // ErrTooNarrow is returned if maxWidth is less than MinWidth.
 func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
 	if maxWidth < MinWidth {
@@ -751,65 +764,115 @@ func FormatRows(parsed []Line, maxWidth int, justify bool) ([]Row, error) {
 	inEpi := false
 	epiWidth := 0
 
+	inner := maxWidth - 2*FrameIndent
+	sides := inner >= MinWidth
+	inBox := false
+	closeBox := func() {
+		last := formatted[len(formatted)-1]
+		bottom := Row{Line: last.Line, Offset: last.Offset, Frame: FrameBottom}
+		if !sides {
+			bottom.Frame = RuleBelow
+		}
+		formatted = append(formatted, bottom)
+		inBox, inEpi = false, false
+	}
+
 	for ind, line := range parsed {
-		// the rows of the line, each with its Offset set
-		var made []Row
-
-		switch line.Kind {
-		case SectionStart:
-			// A section that begins the book needs no empty row to set it
-			// apart from what is before it.
-			if len(formatted) > 0 {
-				made = []Row{{}}
+		if inBox && (line.Box == 0 || line.Box&BoxStart != 0) {
+			closeBox()
+		}
+		if !inBox && line.Box != 0 {
+			top := Row{Line: ind, Frame: FrameTop}
+			if !sides {
+				top.Frame = RuleAbove
 			}
-			inEpi = false
-
-		case Title:
-			inEpi = false
-			s := line.Text
-			if cellsOf(s, TerminalCells) <= maxWidth {
-				made = []Row{{Text: center(s, maxWidth)}}
-			} else {
-				made = rows(s, maxWidth, maxWidth, false)
-			}
-
-		case Epigraph, EpigraphAuthor:
-			if !inEpi {
-				inEpi = true
-				epiWidth = epiMaxWidth(parsed, ind)
-			}
-
-			s := line.Text
-			if epiWidth <= maxWidth {
-				spNo := maxWidth - epiWidth
-				made = []Row{{Text: strings.Repeat(" ", spNo) + s}}
-			} else {
-				// A long epigraph takes the right two thirds of the width.
-				mx := maxWidth * 2 / 3
-				shift := strings.Repeat(" ", maxWidth-mx)
-				made = rows(s, mx, mx, justify)
-				for k := range made {
-					made[k].Text = shift + made[k].Text
-				}
-			}
-
-		case EmptyLine:
-			// An empty line inside an epigraph does not end it.
-			made = []Row{{}}
-
-		default:
-			inEpi = false
-			made = rows(line.Text, maxWidth-len(paragraphIndent), maxWidth, justify)
-			if made[0].Text != "" {
-				made[0].Text = paragraphIndent + made[0].Text
+			formatted = append(formatted, top)
+			inBox, inEpi = true, false
+		}
+		width := maxWidth
+		if inBox && sides {
+			width = inner
+		}
+		rows := formatLine(parsed, ind, width, justify, len(formatted) > 0, &inEpi, &epiWidth)
+		if inBox && sides {
+			for k := range rows {
+				rows[k].Frame, rows[k].Indent = FrameText, FrameIndent
 			}
 		}
-
-		for _, r := range made {
-			r.Line = ind
-			formatted = append(formatted, r)
+		formatted = append(formatted, rows...)
+		if inBox && line.Box&BoxEnd != 0 {
+			closeBox()
 		}
+	}
+	if inBox {
+		closeBox()
 	}
 
 	return formatted, nil
+}
+
+// formatLine returns the rows of the line ind of parsed for the width
+// maxWidth, as FormatRows describes them, each with its Line and Offset set.
+// notFirst tells that rows come before them; inEpi and epiWidth carry
+// whether an epigraph is being formatted, and the width of its longest line,
+// from one line to the next.
+func formatLine(parsed []Line, ind, maxWidth int, justify, notFirst bool, inEpi *bool, epiWidth *int) []Row {
+	line := parsed[ind]
+	// the rows of the line, each with its Offset set
+	var made []Row
+
+	switch line.Kind {
+	case SectionStart:
+		// A section that begins the book needs no empty row to set it
+		// apart from what is before it.
+		if notFirst {
+			made = []Row{{}}
+		}
+		*inEpi = false
+
+	case Title:
+		*inEpi = false
+		s := line.Text
+		if cellsOf(s, TerminalCells) <= maxWidth {
+			made = []Row{{Text: center(s, maxWidth)}}
+		} else {
+			made = rows(s, maxWidth, maxWidth, false)
+		}
+
+	case Epigraph, EpigraphAuthor:
+		if !*inEpi {
+			*inEpi = true
+			*epiWidth = epiMaxWidth(parsed, ind)
+		}
+
+		s := line.Text
+		if *epiWidth <= maxWidth {
+			spNo := maxWidth - *epiWidth
+			made = []Row{{Text: strings.Repeat(" ", spNo) + s}}
+		} else {
+			// A long epigraph takes the right two thirds of the width.
+			mx := maxWidth * 2 / 3
+			shift := strings.Repeat(" ", maxWidth-mx)
+			made = rows(s, mx, mx, justify)
+			for k := range made {
+				made[k].Text = shift + made[k].Text
+			}
+		}
+
+	case EmptyLine:
+		// An empty line inside an epigraph does not end it.
+		made = []Row{{}}
+
+	default:
+		*inEpi = false
+		made = rows(line.Text, maxWidth-len(paragraphIndent), maxWidth, justify)
+		if made[0].Text != "" {
+			made[0].Text = paragraphIndent + made[0].Text
+		}
+	}
+
+	for k := range made {
+		made[k].Line = ind
+	}
+	return made
 }
