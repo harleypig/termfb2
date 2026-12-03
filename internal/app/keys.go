@@ -42,11 +42,13 @@ const (
 	ViewQuestion
 	// ViewHelp is the help, which shows the keys of the view under it.
 	ViewHelp
+	// ViewContents is the table of contents of the open book (issue #166).
+	ViewContents
 )
 
 // KeyViews are the views in the order the help on the command line lists
 // them.
-var KeyViews = []KeyView{ViewReader, ViewLibrary, ViewQuestion, ViewHelp}
+var KeyViews = []KeyView{ViewReader, ViewContents, ViewLibrary, ViewQuestion, ViewHelp}
 
 // KeyHelp is a line of the help: the keys that do one thing.
 type KeyHelp struct {
@@ -86,12 +88,23 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"N"}, What: "the match before"},
 		{Keys: []string{"Esc"}, What: "take the marks of the matches away"},
 		{Keys: []string{"F2"}, What: "open the library"},
+		{Keys: []string{"t"}, What: "show the table of contents"},
 		{Keys: []string{"F1", "h"}, What: "show the keys", Hint: "help"},
 		{Keys: []string{"c"}, What: "copy the text on the screen, without the frame"},
 		{Keys: []string{"q"}, What: "quit", Hint: "quit"},
 		{Keys: []string{"Wheel"}, What: "three lines up or down"},
 		{Keys: []string{"Click"}, What: "upper/lower half, left/right page: a page up/down"},
 		{Keys: []string{"Shift+drag"}, What: "select text in the terminal"},
+	},
+	ViewContents: {
+		{Keys: []string{"Up", "Down"}, What: "the entry above, below"},
+		{Keys: []string{"Page Up", "Page Down"}, What: "a page of entries up, down"},
+		{Keys: []string{"Home", "End"}, What: "the first, the last entry"},
+		{Keys: []string{"Enter"}, What: "go to the selected entry"},
+		{Keys: []string{"F1"}, What: "show the keys", Hint: "help"},
+		{Keys: []string{"Esc", "t"}, What: "close the table", Hint: "back"},
+		{Keys: []string{"Wheel"}, What: "three entries up or down"},
+		{Keys: []string{"Click"}, What: "go to the entry clicked"},
 	},
 	ViewLibrary: {
 		{Keys: []string{"Up", "Down"}, What: "the row above, below"},
@@ -162,6 +175,8 @@ func KeyViewName(view KeyView) string {
 		return "Remove book"
 	case ViewHelp:
 		return "Help"
+	case ViewContents:
+		return "Contents"
 	}
 	return "Reader"
 }

@@ -180,6 +180,12 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 				}
 				s.wantAt(59)
 			},
+			"show the table of contents": func(t *testing.T, key string) {
+				s := nestedBook(t, bookOptions{})
+				s.toEntry(2)
+				s.pressShown(key)
+				s.selectedEntry(2)
+			},
 			"open the library": func(t *testing.T, key string) {
 				s := readerAt(t)
 				s.pressShown(key)
@@ -229,6 +235,8 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 			// the terminal's own selection: the program never sees it
 			"select text in the terminal": nil,
 		}),
+
+		app.ViewContents: contentsKeyChecks(),
 
 		app.ViewLibrary: with(everywhere(library), map[string]keyCheck{
 			"the row above, below": func(t *testing.T, key string) {

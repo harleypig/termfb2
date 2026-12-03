@@ -54,6 +54,9 @@ type bookOptions struct {
 	// cut is set for a book whose file ends in the middle of a paragraph
 	// after the paragraphs: a damaged book (issue #117).
 	cut bool
+	// fb2 is the whole file of the book, in the place of the one made of
+	// the fields above but file (issue #166: books with sections).
+	fb2 []byte
 }
 
 // The book most tests read: longBookParagraphs paragraphs that fit into one
@@ -114,8 +117,12 @@ func writeBook(t *testing.T, dir string, o bookOptions) string {
 	if o.file == "" {
 		o.file = "book.fb2"
 	}
+	data := []byte(b.String())
+	if o.fb2 != nil {
+		data = o.fb2
+	}
 	path := filepath.Join(dir, o.file)
-	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return path

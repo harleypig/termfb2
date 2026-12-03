@@ -46,6 +46,8 @@ func (d display) keyView() app.KeyView {
 		return app.ViewQuestion
 	case d.libraryOpen:
 		return app.ViewLibrary
+	case d.contentsOpen:
+		return app.ViewContents
 	}
 	return app.ViewReader
 }
@@ -246,7 +248,10 @@ func (d display) drawHelp(screen *canvas) {
 // After the copy key it says instead that the text was sent: whether the
 // terminal took it, the program cannot know. While the entry line of the
 // search is open the line is that, and after a search it says where the
-// search went round, or that it found nothing (issue #175).
+// search went round, or that it found nothing (issue #175). After the key
+// of the table of contents in a book that has none it says that. Each
+// notice answers the key just pressed and goes with the next key, so only
+// one is ever due; the entry line, while it is open, comes before both.
 func (d display) drawKeyHint(screen *canvas) {
 	room := d.width - 2
 	hint := app.KeyHint(d.keyView())
@@ -261,9 +266,16 @@ func (d display) drawKeyHint(screen *canvas) {
 			hint = copiedNotice
 		}
 	}
+	if d.noContents && d.keyView() == app.ViewReader {
+		hint = noContentsNotice
+	}
 	screen.text(1, d.height-1, room, shownTitle(hint, room, screen.count), lookTerminal)
 }
 
 // copiedNotice is what the bottom line of the reader says after the copy
 // key.
 const copiedNotice = "text of the screen sent to the clipboard"
+
+// noContentsNotice is what the bottom line of the reader says after the key
+// of the table of contents in a book that has none.
+const noContentsNotice = "this book has no table of contents"
