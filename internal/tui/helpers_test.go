@@ -78,7 +78,11 @@ type shown struct {
 	// path is the file of the book.
 	path string
 	// lines is the text of the book, formatted here for the width of the
-	// reader, and info its description.
+	// reader, and info its description. Formatted apart from the program,
+	// so that wantAt checks the display against something it did not make
+	// itself, and with no space between paragraphs and no margin: the rows
+	// of a reader with readerParagraphSpace or readerMargin are not these
+	// lines, and wantAt refuses such a reader.
 	lines []string
 	info  fb2text.BookInfo
 	// waits are the times the timers of the save while reading were
@@ -366,6 +370,11 @@ func (s *shown) frame() frame {
 // place.
 func (s *shown) wantAt(line int) {
 	s.t.Helper()
+
+	if s.conf.ParagraphSpace != 0 || s.conf.Margin != 0 {
+		s.t.Fatalf("wantAt compares the rows with lines that have no space between paragraphs and no margin (shown.lines), and this reader has readerParagraphSpace = %d, readerMargin = %d: its rows would differ for that alone",
+			s.conf.ParagraphSpace, s.conf.Margin)
+	}
 
 	inner := s.display.width - 2
 	title := app.ReaderPageTitle(line, len(s.lines), s.display.textRows(), s.info)
