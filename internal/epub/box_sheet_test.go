@@ -81,6 +81,10 @@ func TestBoxStylesheetLinks(t *testing.T) {
 		// an alternate stylesheet is one the reader of a browser picks; it
 		// is not in force until then
 		{"an alternate stylesheet", `<link rel="alternate stylesheet" href="style.css"/>`, []entry{{"style.css", rule}}, false},
+		{"alternate after stylesheet", `<link rel="stylesheet alternate" href="style.css"/>`, []entry{{"style.css", rule}}, false},
+		// preload is a hint to fetch early; the stylesheet is in force
+		{"preload and stylesheet", `<link rel="preload stylesheet" href="style.css"/>`, []entry{{"style.css", rule}}, true},
+		{"an empty rel", `<link rel="" href="style.css"/>`, []entry{{"style.css", rule}}, false},
 		{"two, the second takes it away", `<link rel="stylesheet" href="a.css"/><link rel="stylesheet" href="b.css"/>`,
 			[]entry{{"a.css", rule}, {"b.css", `.n{border:none}`}}, false},
 		{"two, the second gives it", `<link rel="stylesheet" href="a.css"/><link rel="stylesheet" href="b.css"/>`,
