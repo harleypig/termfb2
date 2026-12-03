@@ -662,6 +662,10 @@ func earlierTime(t, than string) bool {
 // If the record cannot be removed from disk, the error is returned and the
 // book stays in the library. A record that is already gone from disk is not
 // an error: the book is dropped from memory as asked.
+//
+// The book that is open in the reader is deleted like any other: the
+// library does not know which book that is. The session does, and refuses
+// it before it calls this (app.Session.RemoveAskedBook).
 func (db *FileDb) DeleteBookByIndex(index int) error {
 	if index < 0 || index >= len(db.view) {
 		return nil

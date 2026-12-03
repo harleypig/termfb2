@@ -523,12 +523,20 @@ func (s *Session) AskedTitle() string {
 // an error if the book could not be removed: it is still in the list in that
 // case. A book that is no longer in the list is not removed, nor is any
 // other in its place, and the error says so.
+//
+// The book that is open in the reader is refused here as well as when the
+// question is asked (checkBookRemovable): the library would delete it, as
+// it does not know which book is open (db.FileDb.DeleteBookByIndex).
 func (s *Session) RemoveAskedBook() (LibraryList, error) {
-	row := slices.IndexFunc(s.library.FilteredBooks(), func(b common.BookRecord) bool {
+	books := s.library.FilteredBooks()
+	row := slices.IndexFunc(books, func(b common.BookRecord) bool {
 		return b.Id == s.askedID && b.FilePath == s.askedPath
 	})
 	if row < 0 {
 		return s.LibraryList(), fmt.Errorf("'%s' is not in the list any more, and nothing was removed", s.askedTitle)
+	}
+	if err := s.checkBookRemovable(books[row]); err != nil {
+		return s.LibraryList(), err
 	}
 	err := s.library.DeleteBookByIndex(row)
 
