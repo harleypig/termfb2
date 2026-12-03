@@ -16,4 +16,45 @@
 // how). For a book with none of that the text is still the same. The files
 // in testdata show what is produced today; a change to them is a change to
 // what a reader sees.
+//
+// # The parser hands on what the book says
+//
+// A parser makes no choice about what is shown: whoever shows the book does
+// (#195). Everything the book says about its text reaches the caller beside
+// the text of a Line, never in it: the kind of each mark (Line.Marks), every
+// link with its address and where it lands inside the book (Line.Links),
+// what block a line came from and whether a line break ended it
+// (Line.Block, Line.Break), that a line is a note (Line.Note), and whether
+// it lies in a box (Line.Box). A caller that wants less asks for less, as
+// WithoutBoxes does; FormatBook reads none of it but the boxes, so a book
+// looks as it did. The next person to add a tag hands it on the same way,
+// or adds it to the list below with the reason.
+//
+// In FB2, <emphasis> is Emphasised, <strong> Strong, <strikethrough>
+// Struck, <code> Code, <sub> Subscript, <sup> Superscript, and <style>
+// Styled with its name. An <a> is a Link, with its l:href, type="note" as
+// Note, and an address "#id" landing on the element with that id. <v> is a
+// VerseBlock, <subtitle> a SubtitleBlock, a <p> of a <cite> a CiteBlock,
+// <text-author> outside an epigraph an AuthorBlock, <td> and <th> a
+// TableBlock. A line of a <section> with an id in a <body name="notes"> (or
+// "comments") has that id as its Note.
+//
+// What is not handed on, and why:
+//
+//   - A picture (<image>), inside a paragraph or between paragraphs: its
+//     reference, alt and title are not read yet. Not a decision: the work
+//     was handed on from #195 (a picture standing before any text of its
+//     line was to be noted on the next line).
+//   - <binary>, the picture data: bytes the text cannot name; a picture's
+//     reference would find them.
+//   - The description beyond BookInfo (annotation, keywords, date, cover
+//     page, translator, document-info, publish-info, custom-info): it is
+//     not the text of the book, and no caller asks for it.
+//   - The structure of a <poem>, <stanza> and <table> beyond the block of
+//     each line, a <date> in a poem (a Paragraph), and xml:lang: no caller
+//     asks for them, and each would be a field on every line.
+//   - The id of an element, except as where a link lands: a field on every
+//     line for the few a link names.
+//   - White space is squeezed and Invisible characters are left out: that
+//     is what XML says white space is, not a choice of display.
 package fb2text

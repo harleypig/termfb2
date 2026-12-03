@@ -66,7 +66,8 @@
 //   - em, i, strong and b are emphasis: their text is listed in the Emphasis
 //     of its line, without the white space around it. Emphasis that goes on
 //     over several lines is noted in each of them, and emphasis inside
-//     emphasis is one emphasised part.
+//     emphasis is one emphasised part. Each is also a mark of its own kind
+//     (see below).
 //   - li starts with a marker: "- " in ul, the number and a dot in ol (the
 //     start attribute is honoured). Nested lists are not indented.
 //   - A table row is one paragraph, its cells separated by " | ". A cell
@@ -101,6 +102,68 @@
 // as navigation is another matter. If it is in the spine it is a document
 // like any other and its table of contents is a list in the text, as a
 // contents page of an EPUB 2 book is.
+//
+// # The parser hands on what the book says
+//
+// The rule of package fb2text holds here (#195): no choice about what is
+// shown is made in the parser, and what the book says about its text is
+// handed on beside it, in the fields of fb2text.Line.
+//
+//   - Marks: em is Emphasised, i Italic, strong Strong, b Bold, u
+//     Underlined, s and strike Struck, del Deleted, ins Inserted; code, tt,
+//     kbd and samp are Code (all computer text, all fixed-width); sub,
+//     sup, cite, small and mark are Subscript, Superscript, Cited, Small and
+//     Highlighted. A mark over a line break is noted in each line.
+//   - Links: every a with an href, its address as the book gives it,
+//     epub:type="noteref" or role="doc-noteref" as Note. An address with a
+//     scheme leads out of the book; any other that names a document of the
+//     reading order lands on the element with the id of its fragment, or
+//     on the document's first line; with a fragment that is in no element
+//     of it, the link says so (Fallback). Every id of every document is
+//     found for this while the book is read; no line holds ids.
+//   - Block: blockquote, li, pre, a table row, figcaption and caption.
+//     Break: a line ended by br, or by a line break in pre.
+//   - Note: a line inside an element with an id whose epub:type has the
+//     word footnote, endnote, rearnote or note, or whose role is
+//     doc-footnote or doc-endnote.
+//
+// What is not handed on, and why:
+//
+//   - Pictures (img, and an image in svg): their src, alt and title are not
+//     read yet, and a document that holds only a picture (a cover) leaves
+//     nothing. Not a decision: the work was handed on from #195.
+//   - A link with no text of its own that stands where no line has text yet
+//     (a link around a picture alone in a block): it has no place in a
+//     line. A link without text inside a line is handed on.
+//   - A mark inside 16 open marks of which one is of its own kind, and a
+//     link inside 16 open links: its text stays, the mark or link is not
+//     handed on. A mark of a kind not open yet is handed on at any depth,
+//     so every kind on a part of the text reaches the caller; what is lost
+//     is only a mark nested in one of its kind, whose text that one marks
+//     already. A mark open over a line break is noted again in every line,
+//     so nesting without bound costs its depth times the lines: a book of
+//     40 KB nesting 4,000 marks over 4,000 line breaks took a gigabyte. No
+//     book meant to be read nests so deep.
+//   - What a stylesheet and the classes of an element say beyond a box's
+//     border: #190's.
+//   - var, dfn, abbr and its title, big, bdi, bdo, font, ruby as such, lang
+//     and dir: no caller asks for them yet; each is a kind of mark or a
+//     field to add the way the others were.
+//   - The heading level of a title line (kept for the table of contents
+//     only), and that an empty line was an hr.
+//   - A list item's marker, the " | " between table cells and the quotation
+//     marks of q are written into the text. These are display choices made
+//     in the parser; taking them out changes Text, and with it every saved
+//     place and fingerprint in such a line, so it waits for an issue that
+//     moves the places with it.
+//   - What skipTags and hidden elements hold (script, math, audio, video,
+//     object, iframe, form controls, page break markers, a navigation
+//     document's page list and landmarks): no text the parser can name, or
+//     text the book itself does not show. A page break marker is the page
+//     number of a print edition; carrying it would be a field on every line
+//     for a number no caller asks for.
+//   - Documents outside the reading order, and linear="no" ones while
+//     linear ones exist.
 //
 // # Errors
 //
