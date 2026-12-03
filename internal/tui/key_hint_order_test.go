@@ -8,9 +8,9 @@ import (
 
 // The order of what the bottom line of the reader says, when two things
 // that it can say are due at once (drawKeyHint, issue #160). Highest first:
-// the entry line of the search, a notice of the search, the copy notice,
-// the notice of a book without a table of contents, the notice of a guessed
-// place.
+// the entry line of the search, a notice of the search, the notice of a
+// save from the settings screen (issue #168), the copy notice, the notice
+// of a book without a table of contents, the notice of a guessed place.
 //
 // The states are set on the display directly, not reached through keys:
 // any key takes the place notice down before the line is drawn, and each
@@ -38,6 +38,12 @@ func TestKeyHintOrder(t *testing.T) {
 		{"a search notice", func(d *display) {
 			d.search.notice = noticeNotFound + "xyz"
 		}, noticeNotFound + "xyz"},
+		// the notice of a save from the settings screen (issue #168): it
+		// answers a key, as the search notice and the copy notice do, and
+		// sits between them
+		{"the settings notice", func(d *display) {
+			d.settingsNotice = pathNotice{before: "settings saved to", path: "/c/termreader.conf"}
+		}, "settings saved to /c/termreader.conf"},
 		{"the copy notice", func(d *display) { d.copied = true }, copiedNotice},
 		{"the no-table notice", func(d *display) { d.noContents = true }, noContentsNotice},
 		{"the place notice", func(d *display) {
