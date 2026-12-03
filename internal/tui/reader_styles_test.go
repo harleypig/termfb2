@@ -215,6 +215,30 @@ func TestReaderStylesUnderASearchMark(t *testing.T) {
 	}
 }
 
+// A match that covers a letter and the combining mark after it, inside a
+// stretch: the cell of the two is the match's, and the stretch goes on in
+// its look after the match. The book writes "é" as e and a combining acute
+// accent, the search types it as one character (#160).
+//
+// Goes red if the styles are drawn after the marks, or if a style takes a
+// cell by a character the mark does not look at (the combining mark).
+func TestReaderStylesUnderAMarkOnACombiningMark(t *testing.T) {
+	acute := string(rune(0x301))
+	s := openBoxBook(t, bookOptions{}, "<p>Plain and <em>cafe"+acute+" noir</em> end.</p>")
+	s.press("/")
+	s.enter("caf" + string(rune(0xE9)))
+	c := s.drawn()
+	left := columnOf(s, 1, "caf")
+	for x := left; x < left+4; x++ {
+		if l := c.at(x, 1).look; l != lookMatch {
+			t.Errorf("column %d (%q) of the match is in look %d, want the match's", x, c.at(x, 1).text, l)
+		}
+	}
+	if got := runTexts(styledRuns(c)); !slices.Equal(got, []string{" noir|italic"}) {
+		t.Errorf("the styled runs are %q, want \" noir|italic\"", got)
+	}
+}
+
 // readerStyles off draws every character plain; the expressive form gives
 // a kind the look it says, a colour included, and the plain look takes a
 // kind's look away.
