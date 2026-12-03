@@ -53,7 +53,8 @@ type library struct {
 	// empty.
 	row, col int
 	// file is the FilePath of the book of the selected row when it was
-	// selected, for failed to find it again.
+	// selected, so that failed can select that book again wherever the
+	// list has it then.
 	file string
 	// top is the first row that is on the screen and left the first column.
 	top, left int

@@ -162,10 +162,14 @@ func (d display) answered(a answer) display {
 		return d
 	}
 
-	// the real list: the book is still there if removing it failed
+	// the real list: the book is still there if removing it failed, and
+	// stays selected wherever the list has it now (failed); listChanged
+	// takes the book of the old row number, which may be another one
+	asked := d.library.file
 	list, err := d.session.RemoveAskedBook()
 	d = d.listChanged(list)
 	if err != nil {
+		d.library.file = asked
 		d = d.failed(err)
 	}
 	return d
