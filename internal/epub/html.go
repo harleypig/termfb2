@@ -25,7 +25,25 @@ const (
 	fList
 	fQuote
 	fBox
+	fMark
 )
+
+// markTags are the elements that put a mark on their text, and its kind.
+var markTags = map[string]fb2text.MarkKind{
+	"em": fb2text.Emphasised, "i": fb2text.Italic, "strong": fb2text.Strong,
+	"b": fb2text.Bold, "u": fb2text.Underlined, "s": fb2text.Struck,
+	"strike": fb2text.Struck, "del": fb2text.Deleted, "ins": fb2text.Inserted,
+	"code": fb2text.Code, "tt": fb2text.Code, "kbd": fb2text.Code,
+	"samp": fb2text.Code, "sub": fb2text.Subscript, "sup": fb2text.Superscript,
+	"cite": fb2text.Cited, "small": fb2text.Small, "mark": fb2text.Highlighted,
+}
+
+// openMark is a mark whose element is open: its kind, and its index in the
+// marks of the line, -1 until the line has a character of it.
+type openMark struct {
+	kind fb2text.MarkKind
+	at   int
+}
 
 // blockTags are the elements that end the line collected so far, at their
 // start and at their end.
@@ -90,6 +108,10 @@ type converter struct {
 	// An emphasised part of the line began at emStart and has not ended.
 	emOpen  bool
 	emStart int
+	// The marks of the line, in the order they began, and the open ones,
+	// innermost last.
+	marks     []fb2text.Mark
+	openMarks []openMark
 	// White space that is written only if more text follows.
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
@@ -307,6 +329,13 @@ func (c *converter) pop() {
 			c.endEmphasis()
 		}
 	}
+	if e.flags&fMark != 0 {
+		m := c.openMarks[len(c.openMarks)-1]
+		c.openMarks = c.openMarks[:len(c.openMarks)-1]
+		if m.at >= 0 {
+			c.marks[m.at].End = c.cur.Len()
+		}
+	}
 	if e.flags&fTitle != 0 {
 		c.title--
 	}
@@ -401,9 +430,13 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		c.skip++
 		c.push(name, flags)
 		return
-	case name == "em" || name == "i" || name == "strong" || name == "b":
-		flags |= fEm
-		c.em++
+	case markTags[name] != 0:
+		flags |= fMark
+		c.openMarks = append(c.openMarks, openMark{kind: markTags[name], at: -1})
+		if name == "em" || name == "i" || name == "strong" || name == "b" {
+			flags |= fEm
+			c.em++
+		}
 	case len(name) == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6':
 		flags |= fTitle
 		if c.title == 0 {
@@ -608,6 +641,12 @@ func (c *converter) put(r rune) {
 	if c.em > 0 && !c.emOpen {
 		c.emOpen, c.emStart = true, c.cur.Len()
 	}
+	for i := range c.openMarks {
+		if c.openMarks[i].at < 0 {
+			c.openMarks[i].at = len(c.marks)
+			c.marks = append(c.marks, fb2text.Mark{Span: fb2text.Span{Start: c.cur.Len()}, Kind: c.openMarks[i].kind})
+		}
+	}
 
 	c.cur.WriteRune(r)
 }
@@ -626,13 +665,20 @@ func (c *converter) flush() {
 		if c.emOpen {
 			c.endEmphasis()
 		}
-		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis})
+		// a mark that goes on past the line goes on in the next one
+		for i := range c.openMarks {
+			if at := c.openMarks[i].at; at >= 0 {
+				c.marks[at].End = c.cur.Len()
+				c.openMarks[i].at = -1
+			}
+		}
+		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks})
 	case c.blank:
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
 
 	c.cur.Reset()
-	c.emphasis = nil
+	c.emphasis, c.marks = nil, nil
 	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
 	c.spaces, c.nbsp = 0, 0
 }

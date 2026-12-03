@@ -105,6 +105,98 @@ type Line struct {
 	// Box says whether the line lies in a box, and whether it begins or
 	// ends one. It never changes Text.
 	Box Box
+	// Marks holds every mark the book puts on a part of Text, each with
+	// its kind, in the order the marks begin. Unlike Emphasis, which merges
+	// four of these kinds, marks may overlap and nest, and a mark inside a
+	// mark of the same kind is a mark of its own. A part does not begin or
+	// end with a space and does not split a character. FormatBook does not
+	// show marks.
+	Marks []Mark
+}
+
+// MarkKind is what a mark on a part of a line says about it, as the book
+// names it. Nothing in it depends on the format of the book.
+type MarkKind uint8
+
+// The kinds of mark. Where a format has several tags that mean one thing
+// and look alike, they are one kind; which tags make each kind is in the
+// documentation of each parser.
+const (
+	// Emphasised is stressed text: FB2 <emphasis>, EPUB <em>.
+	Emphasised MarkKind = iota + 1
+	// Italic is text in another voice: EPUB <i>.
+	Italic
+	// Strong is important text: FB2 <strong>, EPUB <strong>.
+	Strong
+	// Bold is text set apart: EPUB <b>.
+	Bold
+	// Underlined is EPUB <u>.
+	Underlined
+	// Struck is text struck out: FB2 <strikethrough>, EPUB <s>, <strike>.
+	Struck
+	// Deleted is text marked as removed: EPUB <del>.
+	Deleted
+	// Inserted is text marked as added: EPUB <ins>.
+	Inserted
+	// Code is computer text: FB2 <code>, EPUB <code>, <tt>, <kbd>, <samp>.
+	Code
+	// Subscript is FB2 <sub>, EPUB <sub>.
+	Subscript
+	// Superscript is FB2 <sup>, EPUB <sup>.
+	Superscript
+	// Cited is the title of a work: EPUB <cite>.
+	Cited
+	// Small is a side comment or small print: EPUB <small>.
+	Small
+	// Highlighted is EPUB <mark>.
+	Highlighted
+	// Styled is an FB2 <style>, whose name is the Mark's Name.
+	Styled
+)
+
+// String returns the name of the kind.
+func (k MarkKind) String() string {
+	switch k {
+	case Emphasised:
+		return "emphasised"
+	case Italic:
+		return "italic"
+	case Strong:
+		return "strong"
+	case Bold:
+		return "bold"
+	case Underlined:
+		return "underlined"
+	case Struck:
+		return "struck"
+	case Deleted:
+		return "deleted"
+	case Inserted:
+		return "inserted"
+	case Code:
+		return "code"
+	case Subscript:
+		return "subscript"
+	case Superscript:
+		return "superscript"
+	case Cited:
+		return "cited"
+	case Small:
+		return "small"
+	case Highlighted:
+		return "highlighted"
+	case Styled:
+		return "styled"
+	}
+	return fmt.Sprintf("mark %d", uint8(k))
+}
+
+// Mark is a mark on a part of a line: Text[Start:End] is marked as Kind.
+type Mark struct {
+	Span
+	Kind MarkKind
+	// Name is the name the book gives a Styled mark; empty for the others.
+	Name string
 }
 
 // WithoutBoxes returns lines with every line taken out of its box, as a

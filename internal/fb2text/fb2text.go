@@ -262,6 +262,18 @@ func isInline(tag string) bool {
 	return false
 }
 
+// attrOf returns the value of the attribute of an element with the given
+// local name, in whatever namespace (l:href and xlink:href are both href);
+// empty if it has none.
+func attrOf(se xml.StartElement, name string) string {
+	for _, a := range se.Attr {
+		if a.Name.Local == name {
+			return a.Value
+		}
+	}
+	return ""
+}
+
 func isInside(path []string, sectionName string) bool {
 	n := len(path) - 1
 	// A tag at the root of the file; the loop below would say the same.
@@ -338,6 +350,61 @@ type lineBuilder struct {
 	// How many emphasis tags are open, and where in the text the outermost
 	// one began.
 	emOpen, emStart int
+
+	// marks are the marks of the line in the order they began; an open one
+	// is in open, by its index in marks, and has no End yet.
+	marks []Mark
+	open  []int
+}
+
+// markOf returns the kind of mark an FB2 tag puts on its text.
+func markOf(tag string) (MarkKind, bool) {
+	switch tag {
+	case "emphasis":
+		return Emphasised, true
+	case "strong":
+		return Strong, true
+	case "strikethrough":
+		return Struck, true
+	case "code":
+		return Code, true
+	case "sub":
+		return Subscript, true
+	case "sup":
+		return Superscript, true
+	case "style":
+		return Styled, true
+	}
+	return 0, false
+}
+
+// markOn begins a mark of the given kind where the text is now.
+func (b *lineBuilder) markOn(kind MarkKind, name string) {
+	b.open = append(b.open, len(b.marks))
+	b.marks = append(b.marks, Mark{Span: Span{Start: len(b.text)}, Kind: kind, Name: name})
+}
+
+// markOff ends the innermost open mark where the text is now, without the
+// spaces at its ends, as endSpan does for emphasis.
+func (b *lineBuilder) markOff() {
+	if len(b.open) == 0 {
+		return
+	}
+	m := &b.marks[b.open[len(b.open)-1]]
+	b.open = b.open[:len(b.open)-1]
+	m.Span = b.trimmed(m.Start, len(b.text))
+}
+
+// trimmed returns the part of the text from start to end without the
+// spaces at its ends; it is empty if there is nothing else.
+func (b *lineBuilder) trimmed(start, end int) Span {
+	for start < end && b.text[start] == ' ' {
+		start++
+	}
+	for end > start && b.text[end-1] == ' ' {
+		end--
+	}
+	return Span{Start: start, End: end}
 }
 
 // reset starts a new line of the given kind.
@@ -415,14 +482,28 @@ func (b *lineBuilder) line() Line {
 		b.emOpen = 0
 		b.endSpan()
 	}
+	for len(b.open) > 0 {
+		b.markOff()
+	}
 
 	// The space at the end of the text is not in the line. No emphasised
-	// part reaches it: see endSpan.
+	// or marked part reaches it: see endSpan.
 	text := b.content()
 	if text != "" && strings.Trim(text, " "+noBreakSpace) == "" {
 		return Line{Kind: EmptyLine}
 	}
-	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis}
+	return Line{Kind: b.kind, Text: text, Emphasis: b.emphasis, Marks: b.markedParts()}
+}
+
+// markedParts returns the marks that hold some text.
+func (b *lineBuilder) markedParts() []Mark {
+	var marks []Mark
+	for _, m := range b.marks {
+		if m.Start < m.End {
+			marks = append(marks, m)
+		}
+	}
+	return marks
 }
 
 // ParseBook reads an FB2 file and returns its description and its text as a
@@ -551,8 +632,13 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 				curr.reset(Paragraph)
 			} else if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
 				curr.emphasisOn()
+				kind, _ := markOf(se.Name.Local)
+				curr.markOn(kind, "")
 			} else if isInline(se.Name.Local) {
 				// the line collected so far goes on
+				if kind, ok := markOf(se.Name.Local); ok {
+					curr.markOn(kind, attrOf(se, "name"))
+				}
 			} else if se.Name.Local == "sequence" {
 				// Only the sequence of the book itself: <publish-info> has
 				// the publisher's, and <src-title-info> that of the
@@ -616,6 +702,9 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 			}
 			if isInline(se.Name.Local) {
 				// the block the tag is in ends the line
+				if _, ok := markOf(se.Name.Local); ok {
+					curr.markOff()
+				}
 			} else if isInBookInfo(tags) {
 				if se.Name.Local == "genre" {
 					// the first one that is not empty
@@ -644,6 +733,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 			} else if isInBookContent(tags) {
 				if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
 					curr.emphasisOff()
+					curr.markOff()
 				} else {
 					// A tag without text is no line, unless it asks for an
 					// empty one.
