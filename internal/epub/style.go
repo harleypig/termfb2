@@ -79,14 +79,14 @@ type styleSheet struct {
 // class a rule requires among the block's. A block is matched only to the
 // rules found under its classes, so an honest book costs a few units a
 // block: with 300 rules giving borders, 5,000 blocks of two classes that
-// each have a rule are 30,000 units, about a hundredth of a percent of the
-// bound, and with 2,000 rules, 60,000 such blocks are 360,000, about a
-// tenth of a percent. A stylesheet is content from anywhere, though, and
-// 50,000 rules that all name a class every paragraph has still cost the
-// rules for each paragraph; the bound stops that after a few seconds. A
-// step that would take the work past it is not taken: from that block on,
-// the stylesheets are not read and only noteClasses make a box.
-const maxStyleWork = 1 << 28
+// each have a rule are 30,000 units, under a twentieth of a percent of the
+// bound, and with 2,000 rules, 60,000 such blocks are 360,000, about half a
+// percent. A stylesheet is content from anywhere, though, and 50,000 rules
+// that all name a class every paragraph has still cost the rules for each
+// paragraph; the bound stops that after a few tenths of a second. A step that
+// would take the work past it is not taken: from that block on, the
+// stylesheets are not read and only noteClasses make a box.
+const maxStyleWork = 1 << 26
 
 // classSet is the classes of an element, each once, in the order they are
 // first written.
