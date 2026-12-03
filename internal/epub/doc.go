@@ -146,10 +146,10 @@
 //   - A picture's bytes: no text the parser can name, and found in the
 //     archive by its Ref. A picture in a book with no line at all is lost
 //     with the book's text.
-//   - The rest of an svg (its drawing, its title), srcset and the sources of
-//     a picture element, and a picture shown by object, embed or CSS: one
-//     reference per picture is what a caller can use; the rest is drawing
-//     or styling.
+//   - The rest of an svg (its drawing, its title, the text it draws, also
+//     in an svg that holds no picture), srcset and the sources of a picture
+//     element, and a picture shown by object, embed or CSS: one reference
+//     per picture is what a caller can use; the rest is drawing or styling.
 //   - A link with no text of its own and no picture in it that stands where
 //     no line has text yet: it has no place in a line. A link around a
 //     picture is carried by the picture, and a link without text inside a
@@ -167,7 +167,9 @@
 //     border: #190's.
 //   - var, dfn, abbr and its title, big, bdi, bdo, font, ruby as such, lang
 //     and dir: no caller asks for them yet; each is a kind of mark or a
-//     field to add the way the others were.
+//     field to add the way the others were. Of a ruby, the text of rt stays
+//     in the line after the text it stands over, and rp (the brackets a
+//     reader that shows no ruby puts around it) is left out.
 //   - The heading level of a title line (kept for the table of contents
 //     only), and that an empty line was an hr.
 //   - A list item's marker, the " | " between table cells and the quotation
@@ -176,11 +178,13 @@
 //     place and fingerprint in such a line, so it waits for an issue that
 //     moves the places with it.
 //   - What skipTags and hidden elements hold (script, math, audio, video,
-//     object, iframe, form controls, page break markers, a navigation
-//     document's page list and landmarks): no text the parser can name, or
-//     text the book itself does not show. A page break marker is the page
-//     number of a print edition; carrying it would be a field on every line
-//     for a number no caller asks for.
+//     object, iframe, canvas, map, template, noscript, noembed, noframes,
+//     form controls, page break markers, a navigation document's page list
+//     and landmarks): no text the parser can name, or text the book itself
+//     does not show. A page break marker is the page number of a print
+//     edition; carrying it would be a field on every line for a number no
+//     caller asks for: a string is 16 bytes a line, 1.6 MB of the 102,003
+//     lines of the large book BenchmarkParseLargeBook reads.
 //   - Documents outside the reading order, and linear="no" ones while
 //     linear ones exist.
 //

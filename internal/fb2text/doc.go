@@ -60,6 +60,12 @@
 //   - The structure of a <poem>, <stanza> and <table> beyond the block of
 //     each line, a <date> in a poem (a Paragraph), and xml:lang: no caller
 //     asks for them, and each would be a field on every line.
+//   - That a title is that of a <poem> or a <stanza>: it is a Title line,
+//     as a section's title is, and only a section's title is in the table
+//     of contents. No caller asks to tell them apart.
+//   - That a paragraph is part of the <annotation> of a section: it is a
+//     Paragraph with no block of its own. No caller asks for it; it would
+//     be a block kind to add the way the others were.
 //   - The id of an element, except as where a link lands: a field on every
 //     line for the few a link names.
 //   - White space is squeezed and Invisible characters are left out: that
