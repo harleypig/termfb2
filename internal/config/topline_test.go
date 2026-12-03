@@ -39,8 +39,9 @@ func render(t *testing.T, value string, values map[string]string) string {
 }
 
 // The plain form: each name alone, in another order, and the empty list.
-// An author directly followed by the title keeps the dash of the default
-// line, also without an author; anywhere else an empty part is left out.
+// An author directly followed by the title is joined to it with the dash
+// of the default line only when the book has both; anywhere else an empty
+// part is left out.
 func TestTopLinePlain(t *testing.T) {
 	tests := []struct {
 		name, value string
@@ -61,8 +62,10 @@ func TestTopLinePlain(t *testing.T) {
 		{"commas and spaces, any letter case", " Pages,,TITLE ", sampleValues, "[5/12] The Golden Sample"},
 		{"an empty list", "", sampleValues, ""},
 		{"an empty author alone is left out", "percent author pages", noAuthor, "[35%] [5/12]"},
-		{"author and title without an author, as the default", "author title", noAuthor, " - The Golden Sample"},
-		{"author and title without either, as the default", "percent author title", map[string]string{"percent": "1"}, "[1%]  - "},
+		{"author and title without an author have no dash", "author title", noAuthor, "The Golden Sample"},
+		{"the default without an author has no dash", DefaultTopLine, noAuthor, "[35%] [56/160] The Golden Sample"},
+		{"author and title without a title have no dash", "author title pages", map[string]string{"author": "J.Doe", "pages": "1/2"}, "J.Doe [1/2]"},
+		{"author and title without either are left out", "percent author title", map[string]string{"percent": "1"}, "[1%]"},
 		{"an empty page counter is left out", "percent pages title", map[string]string{"percent": "0", "title": "T"}, "[0%] T"},
 	}
 	for _, tt := range tests {
@@ -159,13 +162,18 @@ func TestTopLineForms(t *testing.T) {
 	}
 }
 
+// patternHint ends the refusal of a word in the plain form, which may be
+// text the user meant to show and which only the pattern form takes.
+const patternHint = "; for text between the values, write the pattern form, as in %{title} - %{author}"
+
 // What is wrong with a value is told with where it is, counted in
 // characters from 1.
 func TestTopLineProblems(t *testing.T) {
 	names := "percent, lines, pages, author, title and chapter"
 	tests := []struct{ value, want string }{
-		{"percent titel", `"titel" is none of ` + names},
-		{"percent, Chapters", `"Chapters" is none of ` + names},
+		{"percent titel", `"titel" is none of ` + names + patternHint},
+		{"percent, Chapters", `"Chapters" is none of ` + names + patternHint},
+		{"title - author", `"-" is none of ` + names + patternHint},
 		{"[%{percent}%%] %{titel}", "at character 16, %{titel} is none of " + names},
 		{"%{}", "at character 1, %{} is none of " + names},
 		{"ж %{title", "at character 3, %{ is not closed with }"},
@@ -236,6 +244,35 @@ func TestReaderTopLineOption(t *testing.T) {
 	}
 }
 
+// A value is trimmed, so a space at either end of a pattern is written in a
+// group without values, which is always shown: from the file and with -o,
+// "%( %)%{title}%( %)" gives the title with a space on each side. Goes red
+// if a group without values is dropped, or the space in it is trimmed.
+//
+// — agent-authored
+func TestReaderTopLineSpaceAtTheEnds(t *testing.T) {
+	const value = "%( %)%{title}%( %)"
+	want := " " + sampleValues["title"] + " "
+
+	dir := t.TempDir()
+	writeConfig(t, dir, "readerTopLine =  "+value+"  \n")
+	fromFile := &Config{settingsPath: dir}
+	if problems := fromFile.readOptions(); len(problems) != 0 {
+		t.Fatalf("problems %v", problems)
+	}
+
+	fromOption := &Config{}
+	if err := fromOption.SetOption("readerTopLine=" + value); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, conf := range map[string]*Config{"the file": fromFile, "-o": fromOption} {
+		if got := conf.TopLine.Render(func(n string) string { return sampleValues[n] }); got != want {
+			t.Errorf("from %s, readerTopLine = %q gives %q, want %q", name, value, got, want)
+		}
+	}
+}
+
 // With -o the value arrives as the shell left it: spaces, brackets and
 // percent signs survive, and a wrong value is an error.
 func TestReaderTopLineSetOption(t *testing.T) {
@@ -291,6 +328,7 @@ func TestTopLinePlainEdges(t *testing.T) {
 	}{
 		{"a casual title alone", "title", sampleValues, "The Golden Sample"},
 		{"a casual list with commas", "author, title, percent", sampleValues, "J.Doe - The Golden Sample [35%]"},
+		{"a casual list with commas, no author", "author, title, percent", noAuthor, "The Golden Sample [35%]"},
 		{"a name twice", "title title", sampleValues, "The Golden Sample The Golden Sample"},
 		{"author not directly before title", "author percent title", sampleValues, "J.Doe [35%] The Golden Sample"},
 		{"author not before title, no author", "author percent title", noAuthor, "[35%] The Golden Sample"},
@@ -309,11 +347,11 @@ func TestTopLinePlainEdges(t *testing.T) {
 
 	names := "percent, lines, pages, author, title and chapter"
 	for value, want := range map[string]string{
-		"page":            `"page" is none of ` + names,
-		"titles":          `"titles" is none of ` + names,
-		"percentage":      `"percentage" is none of ` + names,
-		"title; percent":  `"title;" is none of ` + names,
-		"title author by": `"by" is none of ` + names,
+		"page":            `"page" is none of ` + names + patternHint,
+		"titles":          `"titles" is none of ` + names + patternHint,
+		"percentage":      `"percentage" is none of ` + names + patternHint,
+		"title; percent":  `"title;" is none of ` + names + patternHint,
+		"title author by": `"by" is none of ` + names + patternHint,
 	} {
 		if _, got := parseTopLine(value); got != want {
 			t.Errorf("readerTopLine = %q: problem %q, want %q", value, got, want)
@@ -357,7 +395,9 @@ func TestTopLinePatternEdges(t *testing.T) {
 	for value, want := range map[string]string{
 		"%{title} %":    "at character 10, the pattern ends in a single %; write %% for a percent sign",
 		"%)%{title}":    "at character 1, %) closes no group",
-		"%{ title }":    "at character 1, %{ title } is none of " + names,
+		"%{ title }":    "at character 1, %{ title } has spaces in the braces; write %{title}",
+		"x%{Title }":    "at character 2, %{Title } has spaces in the braces; write %{Title}",
+		"%{ titel }":    "at character 1, %{ titel } is none of " + names,
 		"%{title}%(":    "at character 9, %( is not closed with %)",
 		"%(a%)%(b%(c%)": "at character 6, %( is not closed with %)",
 	} {
