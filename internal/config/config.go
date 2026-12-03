@@ -120,6 +120,12 @@ type Config struct {
 
 	// problems found in the configuration file; see Problems
 	problems []Problem
+	// overrides are the options, by name in lower case, set over the file:
+	// with -o, or kept for this run only; see Settings
+	overrides map[string]Source
+	// settingsDirFound tells that SettingsDir was there at start; see
+	// SaveSettings
+	settingsDirFound bool
 }
 
 // LastFileInfo is what the "last file" holds: the book that was open when
@@ -147,6 +153,7 @@ func InitConfigIn(configDir string) (*Config, error) {
 		return nil, err
 	}
 	conf.problems = conf.readOptions()
+	conf.settingsDirFound = exists(conf.settingsPath)
 
 	return conf, nil
 }
@@ -846,5 +853,10 @@ func (conf *Config) SetOption(opt string) error {
 	if problems != nil {
 		return errors.New(strings.Join(problems, "; "))
 	}
+
+	if conf.overrides == nil {
+		conf.overrides = map[string]Source{}
+	}
+	conf.overrides[strings.ToLower(strings.TrimSpace(strings.SplitN(opt, "=", 2)[0]))] = SourceCommandLine
 	return nil
 }

@@ -162,6 +162,13 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 				s.pressShown(key)
 				s.wantAt(map[string]int{"n": 69, "N": 49}[key])
 			},
+			"open the settings": func(t *testing.T, key string) {
+				s := readerAt(t)
+				s.pressShown(key)
+				if !s.display.settingsOpen {
+					t.Errorf("%s did not open the settings", key)
+				}
+			},
 			"take the marks of the matches away": func(t *testing.T, key string) {
 				s := readerAt(t)
 				s.press("/")
@@ -399,6 +406,9 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 				}
 			},
 		}),
+
+		app.ViewSettings:      with(everywhere(settingsAt), settingsKeyChecks()),
+		app.ViewLeaveSettings: with(everywhere(leavingAt), leaveKeyChecks()),
 
 		app.ViewHelp: with(everywhere(helpOpen), map[string]keyCheck{
 			"scroll the help": func(t *testing.T, key string) {

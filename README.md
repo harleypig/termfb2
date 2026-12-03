@@ -19,7 +19,7 @@ A demo of termreader in action (the application is in portable mode with changed
 * The library has a simple lookup: an incremental filter. Just start typing inside the library and the book list is filtered as you type. You do not need to choose a column to filter by - the application looks for the typed text in the author's first and last name, the title, the sequence with its number (as "Foundation #2"), the genre and the file path at the same time, but not in the language, whose short codes would match almost every book. Upper and lower case letters are the same to the filter
 * A book whose file is gone stays in the library, marked with `!` before its row number; the line under the list starts with `[file not found]` for it. Remove it with Delete if you no longer want it
 * When the library opens, records that older versions saved under another spelling of a book's path are renamed to the current form, and two records of one book are merged into one, without asking. If the library cannot be written, the records stay as they are and the reason is printed when the reader closes
-* The reader does not have settings inside the application, but there is a configuration file you edit by hand (please see [termreader.conf.example](termreader.conf.example) as an example, and *Files used and created by the application* below for the options). `termreader -write-config` makes it where the reader reads it, with every option explained and switched off, and prints its path; `termreader -paths` shows where it and the other files are. The application reads it at start and writes it only when asked to with `-write-config`, which never changes a file that is there, so you can edit it as you wish and all changes are kept. `-o NAME=VALUE` on the command line sets an option for one start
+* Press `s` in the reader for the settings screen: it lists the settings that have a plain form with their values and where each comes from, shows a change at once in the reader behind it, and on leaving asks whether to save the changes to the configuration file, keep them for this run only, or drop them. The configuration file stays the full way to set things, and you edit it by hand (please see [termreader.conf.example](termreader.conf.example) as an example, and *Files used and created by the application* below for the options). `termreader -write-config` makes it where the reader reads it, with every option explained and switched off, and prints its path; `termreader -paths` shows where it and the other files are. The application reads it at start and writes it only when asked: `-write-config` never changes a file that is there, and a save from the settings screen changes only the lines of the options you changed there, so whatever you wrote in the file that the screen did not change is kept byte for byte. `-o NAME=VALUE` on the command line sets an option for one start
 * The reader is not portable by default: it keeps its files in the user's directories (see *Files used and created by the application* below). To make it portable, create a file named termreader.conf (it can be empty) in the same directory as the executable before you start the reader. Where the file is makes the reader portable, not what is in it
 * Two ways of displaying the text: with and without justification. For examples of how both modes look, please see the images in the [fb2text repository](https://github.com/VladimirMarkelov/fb2text). The first line of a paragraph is indented by two spaces. Wide characters (Chinese, Japanese, Korean) take two columns. When the environment variable `RUNEWIDTH_EASTASIAN` is true (`1`, `t`, `true`), characters of ambiguous width, such as Cyrillic and Greek letters and many symbols, take two columns, in the text of a book as on the rest of the screen; set it only if your terminal draws them two columns wide
 * When the text is scrolled by a page up or down, the last or first visible line is kept on the screen to make reading more comfortable
@@ -144,6 +144,7 @@ Reader:
   Esc                     take the marks of the matches away
   F2                      open the library
   t                       show the table of contents
+  s                       open the settings
   F1, h                   show the keys
   c                       copy the text on the screen, without the frame
   q                       quit
@@ -185,6 +186,24 @@ Remove book:
   F1                      show the keys
   Esc                     cancel
   Click                   press a button; [■] cancels
+
+Settings:
+  Up, Down                the setting above, below
+  Right, Enter            the next value; on and off flip
+  Left                    the value before
+  Digits                  type a number, then Enter
+  F1                      show the keys
+  Esc                     leave; asks about the changes
+  Wheel                   the setting above or below
+  Click                   select a setting; on the selected one: change it
+
+Settings changed:
+  Tab, Shift+Tab, Left, Right
+                          choose another answer
+  Enter, Space            give the chosen answer
+  F1                      show the keys
+  Esc                     back to the settings
+  Click                   give the answer of a button
 
 Help:
   Up, Down, Page Up, Page Down, Home, End

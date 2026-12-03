@@ -1,0 +1,317 @@
+package tui
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
+	cf "github.com/harleypig/termreader/internal/config"
+)
+
+// How the settings screen is drawn (settings.go). In a terminal of 80x24:
+//
+//	╔[35%] [56/160] J.Doe - The Golden Sample══════════════════════════════╗
+//	║ the reader, with the changes                                         ║
+//	║ ...                                                                  ║
+//	╔[1-6/13] Settings═════════════════════════════════════════════════════╗
+//	║useDb           on            from the file                           ║
+//	║textColor       yellow        changed here                            ║
+//	║ ...                                                                  ║
+//	║the colour of the text of a book: default, black, red, ...            ║
+//	╚F1 help  Esc back═════════════════════════════════════════════════════╝
+//
+// The rows of the list, the help of the selected setting below them, and
+// what went wrong, if anything, before the help.
+
+const (
+	// settingsMinHeight is the height of the window in a low terminal; in
+	// a higher one it takes the lower half.
+	settingsMinHeight = 10
+	// settingsLabelWidth and settingsValueWidth are the widths of the
+	// columns of the names and of the values.
+	settingsLabelWidth = 16
+	settingsValueWidth = 14
+	// settingsListMin is the fewest rows the list keeps when the help is
+	// long.
+	settingsListMin = 3
+	// leaveWidth is the width of the window of the question on leaving.
+	leaveWidth = 48
+)
+
+// pathNotice is a notice of the settings screen: the words before a path,
+// the path, and what follows it; a notice without a path has only before.
+// Where a path does not fit, it gives way at its start, with the dots
+// there, so that its end - the name of the file, the one part the reader
+// needs - stays, and the words around it stay whole.
+type pathNotice struct {
+	before, path, after string
+}
+
+// text returns the whole notice, empty for none.
+func (n pathNotice) text() string {
+	if n.path == "" {
+		return n.before + n.after
+	}
+	return n.before + " " + n.path + n.after
+}
+
+// line returns the notice as a line of room cells shows it: all of it, or
+// the path cut at its start; and the beginning and the dots, as a title,
+// where not even the words around the path fit.
+func (n pathNotice) line(room int, cells ansi.Method) string {
+	whole := plain(n.text())
+	if _, used := cut(whole, math.MaxInt, cells); used <= room || n.path == "" {
+		return shownTitle(whole, room, cells)
+	}
+
+	before, after := plain(n.before)+" ", plain(n.after)
+	_, around := cut(before+titleEllipsis+after, math.MaxInt, cells)
+	if around >= room {
+		return shownTitle(whole, room, cells)
+	}
+	tail, _ := cutEnd(plain(n.path), room-around, cells)
+	return before + titleEllipsis + tail + after
+}
+
+// rows returns the notice in rows of width cells: the words wrapped, and
+// the path, with what is joined to its end, kept in one row and cut at its
+// start where it is longer than a row.
+func (n pathNotice) rows(width int, cells ansi.Method) []string {
+	if n.path == "" {
+		return wrapUnits(strings.Fields(plain(n.text())), width)
+	}
+
+	units := strings.Fields(plain(n.before))
+	path, after := plain(n.path), plain(n.after)
+	if joined, rest, _ := strings.Cut(after, " "); !strings.HasPrefix(after, " ") {
+		// what is joined to the path, such as a colon, stays with it
+		path, after = path+joined, rest
+	}
+	if _, used := cut(path, math.MaxInt, cells); used > width && width > len(titleEllipsis) {
+		path, _ = cutEnd(path, width-len(titleEllipsis), cells)
+		path = titleEllipsis + path
+	}
+	units = append(units, path)
+	return wrapUnits(append(units, strings.Fields(after)...), width)
+}
+
+// settingsWindow returns the top row of the window of the settings screen
+// and its height: the lower half of the terminal, and settingsMinHeight
+// rows at least.
+func (d display) settingsWindow() (y, height int) {
+	height = min(d.height, max(d.height-d.height/2, settingsMinHeight))
+	return d.height - height, height
+}
+
+// settingsHelp returns the rows below the list: what went wrong, and what
+// the selected setting does, in rows of width characters.
+func (d display) settingsHelp(width int) []string {
+	s, item := d.settings.selected()
+	text := []string{strings.ReplaceAll(s.Help, "\n", " ")}
+
+	switch {
+	case s.Expressive || (s.Kind == cf.KindNames && item.name == ""):
+		text = append(text, "Set in the file as "+s.Value+"; change it there.")
+	case s.Kind == cf.KindNames:
+		text = append(text, "Each value on or off; the line shows them in this order.")
+	case s.Kind == cf.KindNumber:
+		text = append(text, fmt.Sprintf("Left and Right step by %d; or type a number and Enter.", numberStep))
+	}
+	if s.NextStart {
+		text = append(text, "A change takes effect at the next start.")
+	}
+	if s.Source == cf.SourceCommandLine {
+		text = append(text, "Given with -o for this start: saved only if changed here.")
+	}
+
+	rows := d.settings.notice.rows(width, d.cells)
+	for _, part := range text {
+		if part != "" {
+			rows = append(rows, wrapUnits(strings.Fields(plain(part)), width)...)
+		}
+	}
+	return rows
+}
+
+// settingsListArea returns the first row of the list on the screen and the
+// number of its rows.
+func (d display) settingsListArea() (top, rows int) {
+	y, height := d.settingsWindow()
+	inner := height - 2
+	help := min(len(d.settingsHelp(d.width-2)), max(inner-min(len(d.settings.items()), settingsListMin), 0))
+	return y + 1, inner - help
+}
+
+// settingsListRows returns the number of rows of the list on the screen.
+func (d display) settingsListRows() int {
+	_, rows := d.settingsListArea()
+	return rows
+}
+
+// settingSource says where the value of a setting comes from: nothing for
+// the default.
+func settingSource(s cf.Setting, changed bool) string {
+	switch {
+	case s.Expressive:
+		return "set in the file"
+	case changed && s.NextStart:
+		return "changed here, for the next start"
+	case changed:
+		return "changed here"
+	}
+
+	switch s.Source {
+	case cf.SourceFile:
+		return "from the file"
+	case cf.SourceCommandLine:
+		return "-o for this start"
+	case cf.SourceThisRun:
+		return "for this run"
+	}
+	return ""
+}
+
+// settingRow returns what a row of the settings screen shows: the name of
+// the setting, its value and where the value comes from. Of the rows of the
+// values of readerTopLine the first has the name and the source.
+func (d display) settingRow(i int, item settingItem) (label, value, note string) {
+	s := d.settings.list[item.setting]
+	first := item.name == "" || i == 0 || d.settings.items()[i-1].setting != item.setting
+	if first {
+		label, note = s.Name, settingSource(s, d.settings.changed(s.Name))
+	}
+
+	switch {
+	case item.name != "":
+		mark := "[ ]"
+		if strings.Contains(" "+s.Value+" ", " "+item.name+" ") {
+			mark = "[x]"
+		}
+		value = mark + " " + item.name
+	case d.settings.typing && i == d.settings.item:
+		value = d.settings.typed + "_"
+	default:
+		value = s.Value
+	}
+	return label, plain(value), note
+}
+
+// settingsTitle returns the title of the window: before the name which of
+// the rows are on the screen, if not all of them fit.
+func (d display) settingsTitle() string {
+	rows, count := d.settingsListRows(), len(d.settings.items())
+	if count > rows {
+		return fmt.Sprintf("[%d-%d/%d] Settings", d.settings.top+1, min(d.settings.top+rows, count), count)
+	}
+	return "Settings"
+}
+
+// drawSettings draws the settings screen over the lower part of the reader,
+// and the question on leaving over it while it is asked.
+func (d display) drawSettings(screen *canvas) {
+	y, height := d.settingsWindow()
+	inner := d.width - 2
+	frameLines := frameOnTop
+	if d.settings.leaving {
+		frameLines = frameBehind
+	}
+	screen.fill(0, y, d.width, height, lookTerminal)
+	screen.window(0, y, d.width, height, d.settingsTitle(), frameLines, false)
+
+	labelWidth := min(settingsLabelWidth, inner/2)
+	valueWidth := min(settingsValueWidth, max(inner-labelWidth, 0))
+	top, rows := d.settingsListArea()
+	items := d.settings.items()
+	for row := range rows {
+		i := d.settings.top + row
+		if i >= len(items) {
+			break
+		}
+		look := lookTerminal
+		if i == d.settings.item {
+			look = lookSelected
+			screen.fill(1, top+row, inner, 1, look)
+		}
+		label, value, note := d.settingRow(i, items[i])
+		screen.text(1, top+row, labelWidth-1, label, look)
+		screen.text(1+labelWidth, top+row, valueWidth-1, value, look)
+		screen.text(1+labelWidth+valueWidth, top+row, inner-labelWidth-valueWidth, note, look)
+	}
+
+	help := d.settingsHelp(inner)
+	for row := range height - 2 - rows {
+		if row < len(help) {
+			screen.text(1, top+rows+row, inner, help[row], lookTerminal)
+		}
+	}
+
+	if d.settings.leaving {
+		d.drawLeave(screen)
+	}
+}
+
+// leaveLayout returns the window of the question on leaving: its top left
+// corner, its size, and the question in lines.
+func (d display) leaveLayout() (x, y, width, height int, lines []string) {
+	width = min(d.width-2, leaveWidth)
+	lines = wrapUnits(strings.Fields(leaveQuestion), width-4)
+	// the frame, an empty row, the question, an empty row, the buttons, an
+	// empty row
+	height = min(len(lines)+6, d.height)
+	return (d.width - width) / 2, (d.height - height) / 2, width, height, lines
+}
+
+// leaveButtons returns the column each button of the question on leaving
+// begins in, its width and the row of the buttons. The buttons are the
+// names with a space at each side, side by side in the middle of the
+// window.
+func (d display) leaveButtons() (xs, widths [leaveAnswers]int, row int) {
+	x, y, width, height, _ := d.leaveLayout()
+	total, gap := 0, 2
+	for i, name := range leaveNames {
+		widths[i] = utf8.RuneCountInString(name) + 2
+		total += widths[i]
+	}
+	if total+gap*(leaveAnswers-1) > width-2 {
+		gap = 0
+	}
+	at := x + 1 + max(width-2-total-gap*(leaveAnswers-1), 0)/2
+	for i := range leaveNames {
+		xs[i] = at
+		at += widths[i] + gap
+	}
+	return xs, widths, y + height - 3
+}
+
+// leaveButtonAt returns the answer of the button in column x of row y of
+// the terminal, and false where there is none.
+func (d display) leaveButtonAt(x, y int) (int, bool) {
+	xs, widths, row := d.leaveButtons()
+	for i := range leaveNames {
+		if y == row && x >= xs[i] && x < xs[i]+widths[i] {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// drawLeave draws the question on leaving the settings screen.
+func (d display) drawLeave(screen *canvas) {
+	x, y, width, height, lines := d.leaveLayout()
+	screen.fill(x, y, width, height, lookTerminal)
+	screen.window(x, y, width, height, "Settings changed", frameOnTop, false)
+	for i, line := range lines {
+		screen.text(x+2, y+2+i, width-4, line, lookTerminal)
+	}
+
+	xs, widths, row := d.leaveButtons()
+	for i, name := range leaveNames {
+		look := lookTerminal
+		if i == d.settings.answer {
+			look = lookSelected
+		}
+		screen.text(xs[i], row, widths[i], " "+name+" ", look)
+	}
+}

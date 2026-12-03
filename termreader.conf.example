@@ -1,5 +1,6 @@
-## The application never changes this configuration file
-## so everything you add to the file is preserved.
+## The application changes this file only when you save from its settings
+## screen, and then only the lines of the options you changed there, so
+## everything else you add to the file is preserved.
 ##
 ## Each option is one line, name = value. Spaces around the name and the
 ## value do not matter, and the name can be written in any letter case.

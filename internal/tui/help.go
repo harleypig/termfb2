@@ -48,6 +48,10 @@ func (d display) keyView() app.KeyView {
 		return app.ViewLibrary
 	case d.contentsOpen:
 		return app.ViewContents
+	case d.settingsOpen && d.settings.leaving:
+		return app.ViewLeaveSettings
+	case d.settingsOpen:
+		return app.ViewSettings
 	}
 	return app.ViewReader
 }
@@ -265,6 +269,9 @@ func (d display) drawKeyHint(screen *canvas) {
 			return
 		case d.search.notice != "":
 			hint = d.search.notice
+		case d.settingsNotice != pathNotice{}:
+			screen.text(1, d.height-1, room, d.settingsNotice.line(room, screen.count), lookTerminal)
+			return
 		case d.copied:
 			hint = copiedNotice
 		case d.noContents:
