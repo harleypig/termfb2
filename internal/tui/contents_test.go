@@ -479,7 +479,7 @@ func TestContentsOtherKeysDoNothing(t *testing.T) {
 func TestContentsKeyInTheLibrary(t *testing.T) {
 	s := openLibrary(t, standardLibrary())
 	s.press("t")
-	if s.display.contentsOpen || !s.display.libraryOpen || !strings.Contains(s.display.library.title, "t") {
+	if s.display.contentsOpen || !s.display.libraryOpen || !strings.Contains(s.display.library.title, "[t]") {
 		t.Errorf("t in the library: table open %v, library open %v, title %q",
 			s.display.contentsOpen, s.display.libraryOpen, s.display.library.title)
 	}
