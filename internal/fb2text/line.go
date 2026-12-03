@@ -460,7 +460,10 @@ func (f Frame) IsRule() bool {
 }
 
 // isAbove tells whether a row of this kind has the place of the row of text
-// below it: a line above a box, or a row of space.
+// below it: a line above a box, or a row of space. RowOf relies on it only
+// for a line above a box: a row of space carries the very place of the row
+// of text below it, which comes after it, so RowOf's search lands on that
+// row and never on the space.
 func (f Frame) isAbove() bool {
 	return f == FrameTop || f == RuleAbove || f == Space || f == FrameSpace
 }
