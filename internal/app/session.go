@@ -534,6 +534,17 @@ func (s *Session) RemoveAskedBook() (LibraryList, error) {
 // reading of that time (issue #115).
 const saveInterval = 30 * time.Second
 
+// saveAfter is saveInterval, a variable for SaveAtOnce.
+var saveAfter = saveInterval
+
+// SaveAtOnce makes the save while reading due as soon as the reader has
+// moved, for a test of a display, which cannot steer the clock of the
+// session. restore puts the wait back. Not for two tests at once.
+func SaveAtOnce() (restore func()) {
+	saveAfter = 0
+	return func() { saveAfter = saveInterval }
+}
+
 // SaveWait tells whether the place in the book has to be saved while
 // reading, and in how much time: 0 if that is due now. Without a move since
 // the last save there is nothing to save, and no time to wait for.
@@ -541,7 +552,7 @@ func (s *Session) SaveWait() (time.Duration, bool) {
 	if !s.moved {
 		return 0, false
 	}
-	return max(s.movedAt.Add(saveInterval).Sub(s.now()), 0), true
+	return max(s.movedAt.Add(saveAfter).Sub(s.now()), 0), true
 }
 
 // SaveIfDue saves the place in the book if that is due (see SaveWait): to

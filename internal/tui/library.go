@@ -242,13 +242,47 @@ var filePathColumn = slices.IndexFunc(libraryColumns, func(c app.LibraryColumn) 
 //
 // A book that failed to open may have turned out to be gone, which can give
 // the numbers of the rows the cell for its mark. The rows may have moved
-// too, the user doing nothing for it: the look at the files that ended
-// after the list was drawn, or the save of a book, changes the order of a
-// list sorted by Done. The book that was selected stays selected.
+// too (listMoved).
 func (d display) failed(err error) display {
 	d.library.status = app.StatusText(err, d.statusWidth())
-	d.library.marks = d.session.LibraryList().Gone
+	return d.listMoved(d.session.LibraryList(), false)
+}
+
+// saveFallenDue returns the display after the timer of the save while
+// reading has ended: the session saves the place in the book if that is
+// due. A timer started before the library was shown can end while it is,
+// and the save then moves the open book in a list sorted by Done when the
+// save at F2 failed (listMoved).
+func (d display) saveFallenDue() display {
+	if !d.libraryOpen {
+		d.session.SaveIfDue()
+		return d
+	}
+
+	cell := d.library.status == d.session.LibraryStatus(d.library.row, d.library.col)
+	d.session.SaveIfDue()
+	return d.listMoved(d.session.LibraryList(), cell)
+}
+
+// listMoved returns the display after the rows of the list may have moved
+// while it was shown, the user doing nothing for it: the save of a book, or
+// the look at the files that ended after the list was drawn, changes the
+// order of a list sorted by Done. list is the list as the session returned
+// it. The book that was selected stays selected, wherever the list has it
+// now (reselected), so that Delete asks about the book the user selected.
+// cell tells whether the line under the table showed the selected cell: it
+// shows it again then, as it is now; a message there stays.
+//
+// A filter or an order the user asks for is the user's own change, and
+// keeps the row (listChanged).
+func (d display) listMoved(list app.LibraryList, cell bool) display {
+	d.library.title = list.Title
+	d.library.books = list.Books
+	d.library.marks = list.Gone
 	d.library = d.library.reselected(d.session).fitted(d.libraryPage())
+	if cell {
+		return d.cellShown()
+	}
 	return d
 }
 
