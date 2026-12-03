@@ -124,6 +124,11 @@ type Line struct {
 	// EPUB <br>, or a line of a <pre>), not at the end of the block: the
 	// next line is the same block going on. FormatBook does not read it.
 	Break bool
+	// Note is the id a link reaches a note by, on every line of the note
+	// that has text and its empty lines; empty for a line that is no note.
+	// What makes a note is in the documentation of each parser. A note
+	// without an id cannot be reached and is not marked.
+	Note string
 }
 
 // Block is the kind of block of the book a line came from (Line.Block).

@@ -27,7 +27,19 @@ const (
 	fBox
 	fMark
 	fLink
+	fNote
 )
+
+// isNote tells whether an element with these attributes is a note, by the
+// words of its epub:type or its role.
+func isNote(attrs map[string]string) bool {
+	for _, w := range []string{"footnote", "endnote", "rearnote", "note"} {
+		if hasWord(attrs["epub:type"], w) {
+			return true
+		}
+	}
+	return hasWord(attrs["role"], "doc-footnote") || hasWord(attrs["role"], "doc-endnote")
+}
 
 // openLink is a link whose element is open: what the line's link gets, and
 // its index in the links of the line, -1 until the line has a character of
@@ -129,6 +141,8 @@ type converter struct {
 	// whether a line break ends it.
 	block    fb2text.Block
 	endBreak bool
+	// note is the id of the outermost open note, empty outside one.
+	note string
 	// White space that is written only if more text follows.
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
@@ -351,6 +365,9 @@ func (c *converter) pop() {
 			c.endEmphasis()
 		}
 	}
+	if e.flags&fNote != 0 {
+		c.note = ""
+	}
 	if e.flags&fLink != 0 {
 		l := c.openLinks[len(c.openLinks)-1]
 		c.openLinks = c.openLinks[:len(c.openLinks)-1]
@@ -498,6 +515,10 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		c.put('"')
 	}
 
+	if c.note == "" && attrs["id"] != "" && isNote(attrs) {
+		flags |= fNote
+		c.note = attrs["id"]
+	}
 	if href, ok := attrs["href"]; ok && name == "a" {
 		flags |= fLink
 		note := hasWord(attrs["epub:type"], "noteref") || hasWord(attrs["role"], "doc-noteref")
@@ -806,6 +827,7 @@ func (c *converter) emit(line fb2text.Line) {
 		c.pending = c.pending[:0]
 	}
 	line.Box = c.boxOf(line.Kind)
+	line.Note = c.note
 	c.lines = append(c.lines, line)
 }
 

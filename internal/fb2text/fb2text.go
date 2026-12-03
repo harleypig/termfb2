@@ -704,6 +704,9 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 	// are read, also those of a damaged book
 	var ids idPlaces
 	defer func() { ids.resolve(lines) }()
+	// In a body of notes, note is the id of the note being read, the
+	// outermost section with an id, and noteDepth how deep its tag is.
+	notesBody, note, noteDepth := false, "", 0
 	for {
 		t, err := decoder.Token()
 		if err == io.EOF {
@@ -729,7 +732,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 						kind = SectionStart
 						toc.startSection()
 					}
-					lines = append(lines, Line{Kind: kind})
+					lines = append(lines, Line{Kind: kind, Note: note})
 				}
 				curr.reset(Paragraph)
 			} else if se.Name.Local == "emphasis" || se.Name.Local == "strong" {
@@ -801,7 +804,14 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 				toc.startTitle()
 			}
 			if isInBookContent(tags) {
-				ids.note(attrOf(se, "id"), curr.textOffset())
+				id := attrOf(se, "id")
+				ids.note(id, curr.textOffset())
+				if notesBody && note == "" && id != "" && se.Name.Local == "section" {
+					note, noteDepth = id, len(tags)
+				}
+			} else if se.Name.Local == "body" {
+				name := strings.TrimSpace(attrOf(se, "name"))
+				notesBody = name == "notes" || name == "comments"
 			}
 			tags = append(tags, se.Name.Local)
 		case xml.EndElement:
@@ -812,6 +822,9 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 				return binfo, lines, &DamagedError{Err: fmt.Errorf("unexpected end tag </%s>", se.Name.Local)}
 			}
 			tags = tags[:len(tags)-1]
+			if note != "" && len(tags) == noteDepth {
+				note = ""
+			}
 			if isInBookContent(tags) {
 				switch se.Name.Local {
 				case "section":
@@ -866,6 +879,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 						if line.Text != "" {
 							ids.lineAdded(len(lines))
 						}
+						line.Note = note
 						lines = append(lines, line)
 					}
 					curr.reset(Paragraph)
