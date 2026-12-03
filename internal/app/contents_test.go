@@ -136,7 +136,10 @@ func TestGoToEntry(t *testing.T) {
 				t.Error("going to an entry leaves nothing to save")
 			}
 			last := s.LastFileInfo()
-			if last.Place == nil || *last.Place != s.book.toc.entries[2].place || last.Position != view.Position {
+			// the saved place carries the mark of its text (#173) as
+			// after any move
+			if want := s.book.toc.entries[2].place; last.Place == nil || last.Place.Paragraph != want.Paragraph ||
+				last.Place.Offset != want.Offset || last.Place.Mark == "" || last.Position != view.Position {
 				t.Errorf("saved %+v at %d, want the entry's place %+v at %d", last.Place, last.Position, s.book.toc.entries[2].place, view.Position)
 			}
 

@@ -194,8 +194,29 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 	if err != nil {
 		t.Fatal(err)
 	}
+	path := writeBook(t, dir, o)
+	// The records above have no stamp of their book's file, as those of
+	// v0.8.0 had, so a book file newer than its record is one that has
+	// changed since (issue #173): the library would not show it read to its
+	// end, and a place of only a line would be told to be a guess. Written
+	// after the records, a book file is newer whenever the two writes fall
+	// in two ticks of the file system's clock, which a slow run (-race)
+	// makes likely. Every book file is made older than the records here.
+	aged := time.Now().Add(-time.Hour)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			if err := os.Chtimes(filepath.Join(dir, e.Name()), aged, aged); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
 	session = app.NewSession(conf)
-	book, err = app.ReadBook(session.ChooseBook(writeBook(t, dir, o)))
+	book, err = app.ReadBook(session.ChooseBook(path))
 	if err != nil {
 		t.Fatal(err)
 	}

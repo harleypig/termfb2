@@ -138,9 +138,12 @@ func TestLibraryKeysDoNotShowTheReader(t *testing.T) {
 
 	// Keys that change the screen, and one that does not (F3). The keys are
 	// handled in order, so when the selection is in the other row, the four
-	// keys of a round have been handled. The next round waits for that: a
-	// long row of keys does not arrive whole on the Windows console (see
-	// Session.Press).
+	// keys of a round have been handled. The next round waits for that. Not
+	// for fear of lost keys: a long run of keys arrives whole
+	// (TestHarnessLongRunOfArrowKeys). Keys that wait for each other are
+	// what makes the console host write the reader's title in a broken
+	// program (see above), and the waits keep the screen looked at for the
+	// whole run.
 	const rounds = 30
 	var v libraryView
 	for i := 0; i < rounds; i++ {

@@ -430,7 +430,10 @@ func (conf *Config) WriteSettingsFile() (string, error) {
 // program was closed, and where it was left. What is not there, or is not
 // the number it should be, is empty or 0; without the file all of it is.
 // The place is read from the fourth and the fifth line, the paragraph and
-// the offset, and is nil unless both are numbers that are not negative.
+// the offset, and is nil unless both are numbers that are not negative; its
+// mark from the sixth, if there is one, and the size and the time of the
+// file of the book from the seventh and the eighth, if the size is a number
+// that is not negative.
 func (conf *Config) ReadLastFileInfo() LastFileInfo {
 	var last LastFileInfo
 
@@ -470,6 +473,15 @@ func (conf *Config) ReadLastFileInfo() LastFileInfo {
 		place[i] = n
 	}
 	last.Place = &common.Place{Paragraph: place[0], Offset: place[1]}
+	if scanner.Scan() {
+		last.Place.Mark = strings.TrimSpace(scanner.Text())
+	}
+	if scanner.Scan() {
+		size, err := strconv.ParseInt(strings.TrimSpace(scanner.Text()), 10, 64)
+		if scanner.Scan() && err == nil && size >= 0 {
+			last.Place.FileSize, last.Place.FileTime = size, strings.TrimSpace(scanner.Text())
+		}
+	}
 
 	return last
 }
@@ -480,8 +492,9 @@ func (conf *Config) ReadLastFileInfo() LastFileInfo {
 //
 // The file has a line each for the name, the line and the number of lines,
 // as it had before the place was kept, and then, if last has a place, one
-// for its paragraph and one for its offset: a version that reads three lines
-// still reads the file.
+// for its paragraph and one for its offset, and if it has a mark or the size
+// and the time of the file of the book, one each for those three: a version
+// that reads three lines, or five, still reads the file.
 func (conf *Config) SaveLastFileInfo(last LastFileInfo) error {
 	if last.File == "" || last.Length == 0 {
 		return nil
@@ -494,6 +507,9 @@ func (conf *Config) SaveLastFileInfo(last LastFileInfo) error {
 	content := fmt.Sprintf("%v\n%v\n%v\n", last.File, last.Position, last.Length)
 	if last.Place != nil {
 		content += fmt.Sprintf("%v\n%v\n", last.Place.Paragraph, last.Place.Offset)
+		if last.Place.Mark != "" || last.Place.Stamped() {
+			content += fmt.Sprintf("%v\n%v\n%v\n", last.Place.Mark, last.Place.FileSize, last.Place.FileTime)
+		}
 	}
 	// Written to a temporary file that then replaces the old one, so that an
 	// interrupted write cannot leave a truncated file behind. 0666 is the

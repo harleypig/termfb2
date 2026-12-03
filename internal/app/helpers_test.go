@@ -100,6 +100,9 @@ func (f *fakeDb) SaveBookPlace(bookPath string, position, length int, place comm
 	return f.updateErr
 }
 
+// NoteBookFile tells that no file has changed.
+func (f *fakeDb) NoteBookFile(filePath string, size int64, modTime time.Time) bool { return false }
+
 func (f *fakeDb) SetSortMode(field string, asc bool) {
 	f.sortCalls = append(f.sortCalls, sortCall{field, asc})
 }
@@ -197,7 +200,7 @@ func rowsOf(lines ...string) []fbutils.Row {
 // placeOf returns the place a line of the book that is open in a session
 // begins at, as it is saved for that line.
 func placeOf(s *Session, line int) *common.Place {
-	place := s.rowPlace(line)
+	place := s.markPlace(s.rowPlace(line))
 	return &place
 }
 

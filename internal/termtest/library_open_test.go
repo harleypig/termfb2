@@ -178,16 +178,12 @@ func TestLibraryListsTheOpenBookOnTheFirstRun(t *testing.T) {
 // That is how the test gets its empty list, and why the program ends with an
 // error.
 func TestLibraryKeysInAnEmptyList(t *testing.T) {
-	SkipIfRoot(t)
 	lib := newLibrary(t)
 	book := lib.AddFile(libraryExtraBook())
 	if err := os.MkdirAll(lib.recordsDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(lib.recordsDir(), 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(lib.recordsDir(), 0o755) })
+	ReadOnlyDir(t, lib.recordsDir())
 
 	s := lib.Start("extra.fb2", Options{})
 	reader := s.WaitTitle("[1%] [1/63] M.Shelley - Frankenstein")
@@ -222,7 +218,7 @@ func TestLibraryKeysInAnEmptyList(t *testing.T) {
 	}
 	stderr := s.Stderr()
 	if !strings.HasPrefix(stderr, "termreader: cannot add "+book+" to the library: ") ||
-		!strings.HasSuffix(stderr, "permission denied\n") || strings.Count(stderr, "\n") != 1 {
+		!strings.HasSuffix(stderr, accessDenied+"\n") || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("standard error = %q, want one line that says that %s could not be added to the library, and why", stderr, book)
 	}
 	if got := lib.RecordFiles(); got != "" {

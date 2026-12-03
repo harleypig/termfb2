@@ -245,6 +245,7 @@ func (a *adder) addFile(path string, named bool) error {
 		a.unreadable(path, err)
 		return nil
 	}
+	s.stampFile(path)
 	s.showAt(0, s.rowPlace(0))
 	// setBook keeps the damage for Finish, which this session has not
 	s.failures = nil

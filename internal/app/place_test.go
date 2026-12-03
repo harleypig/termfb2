@@ -207,11 +207,11 @@ func TestOldPlacesOpenWhereTheyDid(t *testing.T) {
 	if err := s.Finish(); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := s.library.BookByFilePath(book); b.Place == nil || *b.Place != s.rowPlace(s.position) {
-		t.Errorf("record after the save: place %v, want %+v", b.Place, s.rowPlace(s.position))
+	if b, _ := s.library.BookByFilePath(book); b.Place == nil || *b.Place != *placeOf(s, s.position) {
+		t.Errorf("record after the save: place %v, want %+v", b.Place, *placeOf(s, s.position))
 	}
-	if last := s.conf.ReadLastFileInfo(); last.Place == nil || *last.Place != s.rowPlace(s.position) {
-		t.Errorf("last file after the save: place %v, want %+v", last.Place, s.rowPlace(s.position))
+	if last := s.conf.ReadLastFileInfo(); last.Place == nil || *last.Place != *placeOf(s, s.position) {
+		t.Errorf("last file after the save: place %v, want %+v", last.Place, *placeOf(s, s.position))
 	}
 }
 
@@ -231,8 +231,8 @@ func TestSavedPlaceKeepsTheLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	place := s.rowPlace(17)
-	if want := fmt.Sprintf("%s\n17\n%d\n%d\n%d\n", book, view.Lines, place.Paragraph, place.Offset); string(data) != want {
+	place := placeOf(s, 17)
+	if want := fmt.Sprintf("%s\n17\n%d\n%d\n%d\n%s\n%d\n%s\n", book, view.Lines, place.Paragraph, place.Offset, place.Mark, place.FileSize, place.FileTime); string(data) != want {
 		t.Errorf("last file:\n%q\nwant\n%q", data, want)
 	}
 	if b, _ := s.library.BookByFilePath(book); b.LineLast != 17 || b.LineTotal != view.Lines {

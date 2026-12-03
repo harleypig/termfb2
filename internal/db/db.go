@@ -7,6 +7,7 @@ import (
 	"github.com/harleypig/termreader/internal/common"
 	"io/fs"
 	"math/bits"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -144,6 +145,11 @@ func (db *FileDb) ReadDatabase() error {
 // new, has just been completed, or was saved at the end earlier without the
 // time. Once set, Completed is never changed. Both times are saved in UTC.
 //
+// The place has the size and the time of the file of the book
+// (common.Place.FileSize, FileTime): a record whose place has other ones is
+// written, and is of that file from then on (common.BookRecord.FileChanged
+// is cleared).
+//
 // If the record cannot be written, the error is returned and the library in
 // memory is left as it was, so it never shows progress that was not saved.
 func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, place common.Place, lastShown, completed bool, bookInfo *common.BookRecord) error {
@@ -158,7 +164,15 @@ func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, place common.P
 		completeNow := completed && book.Completed == ""
 		newNumber := bookInfo != nil && bookInfo.Sequence == book.Sequence &&
 			bookInfo.SequenceNumber != book.SequenceNumber
-		samePlace := book.Place == nil || *book.Place == place
+		// A place saved before marks and the file of the book were kept is
+		// the same without them, so that opening its book does not write the
+		// record only for those; unless the file has changed since, which the
+		// place has to say from now on.
+		samePlace := !book.FileChanged && (book.Place == nil ||
+			!book.Place.Stamped() && book.Place.Paragraph == place.Paragraph && book.Place.Offset == place.Offset)
+		if book.Place != nil && book.Place.Stamped() {
+			samePlace = *book.Place == place
+		}
 		if book.LineLast == pos && book.LineTotal == length && samePlace && book.AtEnd == atEnd && !completeNow && !newNumber {
 			return nil
 		}
@@ -170,6 +184,7 @@ func (db *FileDb) SaveBookPlace(bookPath string, pos, length int, place common.P
 		updated.LineTotal = length
 		updated.Place = &place
 		updated.AtEnd = atEnd
+		updated.FileChanged = false
 		if completeNow {
 			updated.Completed = now
 		}
@@ -555,14 +570,51 @@ func (db *FileDb) MergeBooks(paths []string, newPath string) error {
 	return removeErr
 }
 
+// NoteBookFile tells the library the size and the time of the file of the
+// book of the record with this FilePath, as it is now, and returns whether
+// the file has changed since the place of the record was saved; it is kept
+// in the record in memory (common.BookRecord.FileChanged) and changes the
+// order of a list sorted by how much is read. It is false for a path the
+// library does not have.
+//
+// A place that has the size and the time of the file is compared with
+// them. A record of an earlier version has none: its file has changed if it
+// is newer than the record, which is written whenever its place is saved.
+func (db *FileDb) NoteBookFile(filePath string, size int64, modTime time.Time) bool {
+	book, found := db.byPath[filePath]
+	if !found {
+		return false
+	}
+
+	var changed bool
+	if book.Place != nil && book.Place.Stamped() {
+		nowSize, nowTime := size, modTime.UTC().Format(time.RFC3339Nano)
+		changed = nowSize != book.Place.FileSize || nowTime != book.Place.FileTime
+	} else if info, err := os.Stat(filepath.Join(db.store.dir, book.Id+recordExt)); err == nil {
+		changed = modTime.After(info.ModTime())
+	}
+
+	if changed != book.FileChanged {
+		book.FileChanged = changed
+		db.rebuild()
+	}
+	return changed
+}
+
 // furtherRead tells whether b1 is read further than b2, as a share of its
 // lines: the line it is at of the last line. A record at its end
 // (common.BookRecord.AtEnd) or at its last line is read to the end, and one
-// without a number of lines is not read. The
+// without a number of lines is not read. A record whose book file has
+// changed since (common.BookRecord.FileChanged) is never read to the end:
+// it is at the line before the last at the most. The
 // shares are compared in 128 bits, so that no product overflows.
 func furtherRead(b1, b2 *common.BookRecord) bool {
 	share := func(b *common.BookRecord) (line, of uint64) {
 		switch {
+		case b.FileChanged && b.LineTotal > 1 && b.LineLast > 0:
+			return uint64(min(b.LineLast, b.LineTotal-2)), uint64(b.LineTotal - 1)
+		case b.FileChanged:
+			return 0, 1
 		case b.AtEnd && b.LineTotal > 0, common.LastLine(b.LineLast, b.LineTotal):
 			return 1, 1
 		case b.LineTotal <= 0 || b.LineLast <= 0:

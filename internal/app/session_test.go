@@ -402,7 +402,11 @@ func TestSessionLibraryKeyOpensBook(t *testing.T) {
 	if b, _ := s.library.BookByFilePath(first); b.LineLast != 2 || b.LineTotal != lines {
 		t.Errorf("library record of the book that was open = %d/%d, want 2/%d", b.LineLast, b.LineTotal, lines)
 	}
-	if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: first, Position: 2, Length: lines, Place: placeOf(s, 2)}); !reflect.DeepEqual(got, want) {
+	// the books are the same text in two files: the place is that of the
+	// open book, with the size and the time of the file of the first
+	firstPlace := placeOf(s, 2)
+	firstPlace.FileSize, firstPlace.FileTime = stampOf(t, first)
+	if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: first, Position: 2, Length: lines, Place: firstPlace}); !reflect.DeepEqual(got, want) {
 		t.Errorf("the last file holds %+v, want %+v", got, want)
 	}
 	if err := s.Finish(); err != nil {

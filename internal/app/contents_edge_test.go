@@ -96,7 +96,10 @@ func TestGoToEntryLastThenFirst(t *testing.T) {
 		t.Errorf("back at the first entry the book is still read to its end: %q", view.Title)
 	}
 	saved := s.LastFileInfo()
-	if saved.Place == nil || *saved.Place != s.book.toc.entries[0].place {
+	// the place of the entry, with the mark of its text (#173) as after
+	// any move
+	if want := s.book.toc.entries[0].place; saved.Place == nil || saved.Place.Paragraph != want.Paragraph ||
+		saved.Place.Offset != want.Offset || saved.Place.Mark == "" {
 		t.Errorf("the saved place is %+v, want the first entry's %+v", saved.Place, s.book.toc.entries[0].place)
 	}
 }

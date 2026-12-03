@@ -29,15 +29,6 @@ func searchSession(t *testing.T, lines []fbutils.Line, width int, justify, regex
 	}
 }
 
-// paragraphs returns the lines of a book of paragraphs.
-func paragraphs(texts ...string) []fbutils.Line {
-	var lines []fbutils.Line
-	for _, text := range texts {
-		lines = append(lines, fbutils.Line{Kind: fbutils.Paragraph, Text: text})
-	}
-	return lines
-}
-
 // The folded text and where each of its bytes comes from: ß is two bytes
 // of ss from one character, and a character of two bytes folds to two.
 //
