@@ -740,6 +740,7 @@ func TestLibraryCellText(t *testing.T) {
 		{1, 99, "", true}, // unknown column of an existing row
 		{2, 0, "", false}, // the table can ask for rows that were just filtered out
 		{10, 1, "", false},
+		{-1, 0, "", false}, // the row of an empty list (#160 - row -1)
 	}
 	for _, tt := range tests {
 		got, ok := LibraryCellText(db, tt.row, tt.col, time.UTC)
