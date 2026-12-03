@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A link lands on the character its target begins at, counted in runes as
@@ -71,38 +71,48 @@ func TestLinksLandOnTheirCharacter(t *testing.T) {
 // line was counted again for each id and each id was looked for among the
 // ones waiting for the line; it takes a tenth of a second now.
 //
-// Goes red, past the bound, if either comes back; the offsets read here
-// go red if the count that replaced them is wrong. The bound leaves room
-// for a runner many times slower than this machine.
+// Goes red if either comes back: four times the ids would take about
+// sixteen times as long, past testsupport.LinearBound. The ratio is read
+// rather than a time, as the race detector makes the linear work forty
+// times slower. The offsets read here go red if the count that replaced
+// the old one is wrong.
 func TestIDsOfOneLongParagraphCostItsLength(t *testing.T) {
-	const n = 100_000
-	var body strings.Builder
-	body.WriteString(`<p>`)
-	for k := range n {
-		fmt.Fprintf(&body, `<span id="i%d">漢%d</span> `, k, k)
+	// a book of one paragraph of n elements with an id each, and three
+	// links to them: the first, the second and the last
+	book := func(n int) []byte {
+		var body strings.Builder
+		body.WriteString(`<p>`)
+		for k := range n {
+			fmt.Fprintf(&body, `<span id="i%d">漢%d</span> `, k, k)
+		}
+		fmt.Fprintf(&body, `<a href="#i0">a</a> <a href="#i1">b</a> <a href="#i%d">c</a></p>`, n-1)
+		return zipOf(t,
+			entry{"mimetype", mimetype},
+			entry{"META-INF/container.xml", containerFor("OEBPS/content.opf")},
+			entry{"OEBPS/content.opf", packageOf(`<dc:title>Ids</dc:title>`, "one.xhtml")},
+			entry{"OEBPS/one.xhtml", page(body.String())},
+		)
 	}
-	body.WriteString(`<a href="#i0">a</a> <a href="#i1">b</a> <a href="#i99999">c</a></p>`)
-	data := zipOf(t,
-		entry{"mimetype", mimetype},
-		entry{"META-INF/container.xml", containerFor("OEBPS/content.opf")},
-		entry{"OEBPS/content.opf", packageOf(`<dc:title>Ids</dc:title>`, "one.xhtml")},
-		entry{"OEBPS/one.xhtml", page(body.String())},
-	)
 
-	start := time.Now()
+	data := book(20_000)
 	_, lines, err := Parse(bytes.NewReader(data), int64(len(data)), true)
-	if took := time.Since(start); took > 5*time.Second {
-		t.Errorf("one paragraph of %d ids took %v", n, took)
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	// element k is "漢", k's digits and a space; the last begins after the
-	// 99,999 before it, of 1 to 5 digits
-	offset := 3*10 + 4*90 + 5*900 + 6*9000 + 7*89999
-	want := fmt.Sprintf("a>#i0@1:0 b>#i1@1:3 c>#i99999@1:%d", offset)
+	// 19,999 before it, of 1 to 5 digits
+	offset := 3*10 + 4*90 + 5*900 + 6*9000 + 7*9999
+	want := fmt.Sprintf("a>#i0@1:0 b>#i1@1:3 c>#i19999@1:%d", offset)
 	if got := epubLinks(lines[1]); got != want {
 		t.Errorf("links %s, want %s", got, want)
+	}
+
+	growth := testsupport.Growth(t, 10_000, func(n int) func() {
+		data := book(n)
+		return func() { _, _, _ = Parse(bytes.NewReader(data), int64(len(data)), true) }
+	})
+	if growth > testsupport.LinearBound {
+		t.Errorf("four times the ids took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
 	}
 }
 
@@ -141,17 +151,26 @@ func TestDeepMarksAndLinksBounded(t *testing.T) {
 // The kind of block of a line costs nothing per open element (#195). A
 // line under 100,000 open elements searched all of them for a block, so
 // 100,000 lines under 100,000 spans were ten billion steps; it takes a
-// fraction of a second now. Goes red, past the bound, if the search comes
-// back; the bound leaves room for a runner many times slower.
+// fraction of a second now. Goes red if the search comes back: four times
+// the lines and spans would take sixteen times as long, past
+// testsupport.LinearBound.
 func TestBlockOfDeepLinesCostsNothingPerElement(t *testing.T) {
-	const n = 100_000
-	html := "<blockquote>" + strings.Repeat("<span>", n) + strings.Repeat("l<br/>", n) + "</blockquote>"
-	start := time.Now()
-	lines := convertHTML([]byte(html))
-	if took := time.Since(start); took > 5*time.Second {
-		t.Errorf("%d lines under %d spans took %v", n, n, took)
+	// n lines under n spans in a block quote
+	html := func(n int) []byte {
+		return []byte("<blockquote>" + strings.Repeat("<span>", n) + strings.Repeat("l<br/>", n) + "</blockquote>")
 	}
+
+	const n = 10_000
+	lines := convertHTML(html(n))
 	if len(lines) != n || lines[0].Block != fb2text.QuoteBlock || lines[n-1].Block != fb2text.QuoteBlock {
 		t.Errorf("%d lines; first %v block %d", len(lines), lines[0], lines[0].Block)
+	}
+
+	growth := testsupport.Growth(t, n, func(n int) func() {
+		data := html(n)
+		return func() { convertHTML(data) }
+	})
+	if growth > testsupport.LinearBound {
+		t.Errorf("four times the lines took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
 	}
 }

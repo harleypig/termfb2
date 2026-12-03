@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A link lands on the character its target begins at, counted in runes as
@@ -55,28 +56,38 @@ func TestLinksLandOnTheirCharacter(t *testing.T) {
 // line was counted again for each element and each id was looked for
 // among the ones waiting for the line; it takes a tenth of a second now.
 //
-// Goes red, past the bound, if either comes back; the offsets read here
-// go red if the count that replaced them is wrong. The bound leaves room
-// for a runner many times slower than this machine.
+// Goes red if either comes back: four times the elements would take about
+// sixteen times as long, past testsupport.LinearBound. The ratio is read
+// rather than a time, as the race detector makes the linear work forty
+// times slower. The offsets read here go red if the count that replaced
+// the old one is wrong.
 func TestIDsOfOneLongParagraphCostItsLength(t *testing.T) {
-	const n = 100_000
-	var body strings.Builder
-	body.WriteString(`<section><p>`)
-	for k := range n {
-		fmt.Fprintf(&body, `<emphasis id="i%d">漢%d</emphasis> `, k, k)
+	// one paragraph of n elements with an id each, and three links to
+	// them: the first, the second and the last
+	paragraph := func(n int) string {
+		var body strings.Builder
+		body.WriteString(`<section><p>`)
+		for k := range n {
+			fmt.Fprintf(&body, `<emphasis id="i%d">漢%d</emphasis> `, k, k)
+		}
+		fmt.Fprintf(&body, `<a l:href="#i0">a</a> <a l:href="#i1">b</a> <a l:href="#i%d">c</a></p></section>`, n-1)
+		return body.String()
 	}
-	body.WriteString(`<a l:href="#i0">a</a> <a l:href="#i1">b</a> <a l:href="#i99999">c</a></p></section>`)
 
-	start := time.Now()
-	lines := parseBody(t, body.String())
-	if took := time.Since(start); took > 5*time.Second {
-		t.Errorf("one paragraph of %d ids took %v", n, took)
-	}
+	lines := parseBody(t, paragraph(20_000))
 	// element k is "漢", k's digits and a space; the last begins after the
-	// 99,999 before it, of 1 to 5 digits
-	offset := 3*10 + 4*90 + 5*900 + 6*9000 + 7*89999
-	want := fmt.Sprintf("a>#i0@1:0 b>#i1@1:3 c>#i99999@1:%d", offset)
+	// 19,999 before it, of 1 to 5 digits
+	offset := 3*10 + 4*90 + 5*900 + 6*9000 + 7*9999
+	want := fmt.Sprintf("a>#i0@1:0 b>#i1@1:3 c>#i19999@1:%d", offset)
 	if got := linksOf(lines[1]); got != want {
 		t.Errorf("links %s, want %s", got, want)
+	}
+
+	growth := testsupport.Growth(t, 10_000, func(n int) func() {
+		body := paragraph(n)
+		return func() { parseBody(t, body) }
+	})
+	if growth > testsupport.LinearBound {
+		t.Errorf("four times the ids took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
 	}
 }
