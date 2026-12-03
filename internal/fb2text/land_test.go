@@ -1,0 +1,93 @@
+package fb2text
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/harleypig/termreader/internal/testsupport"
+)
+
+// A link lands on the character its target begins at, counted in runes as
+// Row counts them (#195): a target in the same line after two-cell
+// characters and a combining one, a second target later in that line, a
+// target in an earlier line, an id that is in no element, and an id given
+// twice in one line and twice in the book, which lands on its first
+// element.
+//
+// Goes red if the offset is counted in bytes (the link "jump" would land
+// at 16, not 11), if the spaces squeezed between two tags are counted as written, if
+// the count of a line is carried into the next, if a later element with
+// the same id wins, or if a link to no element says it lands.
+func TestLinksLandOnTheirCharacter(t *testing.T) {
+	// built from its number: an escape typed into the source is easily
+	// turned into the invisible character itself
+	acute := string(rune(0x301))
+	lines := parseBody(t, `<section><p id="top">Top.</p>`+
+		`<p>漢字 e`+acute+` <a l:href="#here">jump</a>  <strong id="here">x</strong> 字<emphasis id="two">y</emphasis> `+
+		`<a l:href="#top">up</a> <a l:href="#two">two</a> <a l:href="#none">no</a> <code id="two">z</code></p>`+
+		`<p id="here">Again.</p></section>`)
+	if got, want := lines[2].Text, "漢字 e"+acute+" jump x 字y up two no z"; got != want {
+		t.Fatalf("text %q, want %q\n%s", got, want, show(lines))
+	}
+	if got, want := linksOf(lines[2]), "jump>#here@2:11 up>#top@1:0 two>#two@2:14 no>#none"; got != want {
+		t.Errorf("links\n%s\nwant\n%s", got, want)
+	}
+	// the character a link lands on is the first of its target's text
+	for _, l := range lines[2].Links {
+		if !l.Lands {
+			continue
+		}
+		target := []rune(lines[l.Target.Line].Text)
+		if l.Target.Offset >= len(target) {
+			t.Errorf("%s lands past its line: %+v", l.Href, l.Target)
+			continue
+		}
+		first := map[string]rune{"#here": 'x', "#top": 'T', "#two": 'y'}[l.Href]
+		if target[l.Target.Offset] != first {
+			t.Errorf("%s lands on %q, want %q", l.Href, target[l.Target.Offset], first)
+		}
+	}
+}
+
+// Finding where the elements with an id are costs what the paragraph is
+// long, however many elements it holds (#195). One paragraph of 100,000
+// elements, each with an id, took about 37 seconds when the text of the
+// line was counted again for each element and each id was looked for
+// among the ones waiting for the line; it takes a tenth of a second now.
+//
+// Goes red if either comes back: four times the elements would take about
+// sixteen times as long, past testsupport.LinearBound. The ratio is read
+// rather than a time, as the race detector makes the linear work forty
+// times slower. The offsets read here go red if the count that replaced
+// the old one is wrong.
+func TestIDsOfOneLongParagraphCostItsLength(t *testing.T) {
+	// one paragraph of n elements with an id each, and three links to
+	// them: the first, the second and the last
+	paragraph := func(n int) string {
+		var body strings.Builder
+		body.WriteString(`<section><p>`)
+		for k := range n {
+			fmt.Fprintf(&body, `<emphasis id="i%d">漢%d</emphasis> `, k, k)
+		}
+		fmt.Fprintf(&body, `<a l:href="#i0">a</a> <a l:href="#i1">b</a> <a l:href="#i%d">c</a></p></section>`, n-1)
+		return body.String()
+	}
+
+	lines := parseBody(t, paragraph(20_000))
+	// element k is "漢", k's digits and a space; the last begins after the
+	// 19,999 before it, of 1 to 5 digits
+	offset := 3*10 + 4*90 + 5*900 + 6*9000 + 7*9999
+	want := fmt.Sprintf("a>#i0@1:0 b>#i1@1:3 c>#i19999@1:%d", offset)
+	if got := linksOf(lines[1]); got != want {
+		t.Errorf("links %s, want %s", got, want)
+	}
+
+	growth := testsupport.Growth(t, 10_000, func(n int) func() {
+		body := paragraph(n)
+		return func() { parseBody(t, body) }
+	})
+	if growth > testsupport.LinearBound {
+		t.Errorf("four times the ids took %.1f times as long, want at most %d", growth, testsupport.LinearBound)
+	}
+}

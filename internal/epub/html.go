@@ -25,7 +25,64 @@ const (
 	fList
 	fQuote
 	fBox
+	fMark
+	fLink
+	fNote
 )
+
+// isNote tells whether an element with these attributes is a note, by the
+// words of its epub:type or its role.
+func isNote(attrs map[string]string) bool {
+	for _, w := range []string{"footnote", "endnote", "rearnote", "note"} {
+		if hasWord(attrs["epub:type"], w) {
+			return true
+		}
+	}
+	return hasWord(attrs["role"], "doc-footnote") || hasWord(attrs["role"], "doc-endnote")
+}
+
+// openLink is a link whose element is open: what the line's link gets, and
+// its index in the links of the line, -1 until the line has a character of
+// it.
+type openLink struct {
+	href string
+	note bool
+	at   int
+}
+
+// markTags are the elements that put a mark on their text, and its kind.
+var markTags = map[string]fb2text.MarkKind{
+	"em": fb2text.Emphasised, "i": fb2text.Italic, "strong": fb2text.Strong,
+	"b": fb2text.Bold, "u": fb2text.Underlined, "s": fb2text.Struck,
+	"strike": fb2text.Struck, "del": fb2text.Deleted, "ins": fb2text.Inserted,
+	"code": fb2text.Code, "tt": fb2text.Code, "kbd": fb2text.Code,
+	"samp": fb2text.Code, "sub": fb2text.Subscript, "sup": fb2text.Superscript,
+	"cite": fb2text.Cited, "small": fb2text.Small, "mark": fb2text.Highlighted,
+}
+
+// maxOpen is how many marks, and how many links, may be open at once and
+// handed on; a link nested deeper, or a mark nested deeper inside a mark of
+// its own kind, keeps its text and is not handed on. No book meant to be
+// read nests so deep; a hostile one nesting thousands deep over thousands
+// of line breaks took a gigabyte without the bound (#195).
+const maxOpen = 16
+
+// markOpen tells whether a mark of the kind is open.
+func (c *converter) markOpen(kind fb2text.MarkKind) bool {
+	for _, m := range c.openMarks {
+		if m.kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// openMark is a mark whose element is open: its kind, and its index in the
+// marks of the line, -1 until the line has a character of it.
+type openMark struct {
+	kind fb2text.MarkKind
+	at   int
+}
 
 // blockTags are the elements that end the line collected so far, at their
 // start and at their end.
@@ -61,6 +118,9 @@ var voidTags = map[string]bool{
 type element struct {
 	name  string
 	flags uint16
+	// block is the kind of block its text is in: its own, or that of the
+	// element around it (blockOf).
+	block fb2text.Block
 }
 
 type list struct {
@@ -90,6 +150,19 @@ type converter struct {
 	// An emphasised part of the line began at emStart and has not ended.
 	emOpen  bool
 	emStart int
+	// The marks of the line, in the order they began, and the open ones,
+	// innermost last.
+	marks     []fb2text.Mark
+	openMarks []openMark
+	// The same for the links of the line.
+	links     []fb2text.Link
+	openLinks []openLink
+	// The block the line came from, known when its first character is, and
+	// whether a line break ends it.
+	block    fb2text.Block
+	endBreak bool
+	// note is the id of the outermost open note, empty outside one.
+	note string
 	// White space that is written only if more text follows.
 	spaces, nbsp int
 	// The line has nothing but non-breaking spaces: an empty line.
@@ -101,12 +174,15 @@ type converter struct {
 	// Right after <pre>: a line break here is not a line.
 	preStart bool
 
-	// What the table of contents needs (contents.go). wanted are the ids
-	// of the elements to find, nil for none; ids is where each one found
+	// What the table of contents and the links inside the book need
+	// (contents.go). With findIDs every id is found: ids is where each one
 	// is, and pending those found that wait for the line they are in.
-	wanted  map[string]bool
+	findIDs bool
 	ids     map[string]textPlace
 	pending []pendingID
+	// runes is the number of characters in the first counted bytes of the
+	// line (findID).
+	counted, runes int
 	// headings are the headings of the document, and level is that of the
 	// heading being read, 1 to 6.
 	headings []heading
@@ -155,20 +231,20 @@ type document struct {
 // reads to the end whatever the document looks like: the tokenizer knows no
 // error but the end of its input, which is in memory here.
 func convertHTML(data []byte) []fb2text.Line {
-	return convertDocument(data, nil, &boxFinder{}).lines
+	return convertDocument(data, false, &boxFinder{}).lines
 }
 
-// convertDocument is convertHTML, and finds as well where in the lines the
-// elements with the wanted ids are and what the headings are. An element
-// with a wanted id is at the first character of its text, or, if it has
+// convertDocument is convertHTML, and finds as well what the headings are
+// and, with findIDs, where in the lines the elements with an id are. An
+// element with an id is at the first character of its text, or, if it has
 // none, at the beginning of the next line with text. An id is found once,
 // at its first element.
 //
 // The lines of a block that boxes takes for a box are marked so
 // (fb2text.Line.Box); with boxes nil no line is. The marks change nothing
 // else: the lines and their text are the same either way.
-func convertDocument(data []byte, wanted map[string]bool, boxes *boxFinder) document {
-	c := &converter{open: map[string]int{}, wanted: wanted, boxes: boxes}
+func convertDocument(data []byte, findIDs bool, boxes *boxFinder) document {
+	c := &converter{open: map[string]int{}, findIDs: findIDs, boxes: boxes}
 
 	z := html.NewTokenizer(bytes.NewReader(data))
 	z.AllowCDATA(true)
@@ -190,57 +266,62 @@ func convertDocument(data []byte, wanted map[string]bool, boxes *boxFinder) docu
 			}
 
 		case html.StartTagToken:
-			name, attrs := tagOf(z, wanted != nil)
+			name, attrs := tagOf(z)
 			c.start(name, attrs, false)
 
 		case html.SelfClosingTagToken:
-			name, attrs := tagOf(z, wanted != nil)
+			name, attrs := tagOf(z)
 			// <title/> and <script/> are complete in XHTML; the tokenizer
 			// would take all that follows for their content.
 			z.NextIsNotRawText()
 			c.start(name, attrs, true)
 
 		case html.EndTagToken:
-			name, _ := tagOf(z, false)
-			c.end(name)
+			raw, _ := z.TagName()
+			c.end(localName(raw))
 		}
 	}
 }
 
-// tagOf returns the name of the tag the tokenizer is at, without a namespace
-// prefix, and the attributes that matter: with withID the id, and the name
-// of an old <a name>, as well; of a <link> its rel and href.
-func tagOf(z *html.Tokenizer, withID bool) (string, map[string]string) {
-	raw, hasAttr := z.TagName()
+// localName returns a tag name without its namespace prefix.
+func localName(raw []byte) string {
 	name := string(raw)
 	if i := strings.LastIndexByte(name, ':'); i >= 0 {
 		name = name[i+1:]
 	}
+	return name
+}
+
+// tagOf returns the name of the tag the tokenizer is at, without a namespace
+// prefix, and the attributes that matter: the id, and the name of an old
+// <a name>; of a <link> its rel and href, of an <a> its href.
+func tagOf(z *html.Tokenizer) (string, map[string]string) {
+	raw, hasAttr := z.TagName()
+	name := localName(raw)
 
 	var attrs map[string]string
+	set := func(k, v string) {
+		if attrs == nil {
+			attrs = map[string]string{}
+		}
+		attrs[k] = v
+	}
 	for hasAttr {
 		var key, val []byte
 		key, val, hasAttr = z.TagAttr()
 		switch k := string(key); k {
-		case "class", "epub:type", "hidden", "style", "start":
-			if attrs == nil {
-				attrs = map[string]string{}
-			}
-			attrs[k] = strings.ToLower(string(val))
+		case "class", "epub:type", "hidden", "style", "start", "role":
+			set(k, strings.ToLower(string(val)))
 		case "id", "name":
 			// an id is matched as it is written
-			if withID {
-				if attrs == nil {
-					attrs = map[string]string{}
-				}
-				attrs[k] = string(val)
-			}
-		case "rel", "href":
+			set(k, string(val))
+		case "rel":
 			if name == "link" {
-				if attrs == nil {
-					attrs = map[string]string{}
-				}
-				attrs[k] = string(val)
+				set(k, string(val))
+			}
+		case "href":
+			if name == "link" || name == "a" {
+				set(k, string(val))
 			}
 		}
 	}
@@ -267,7 +348,11 @@ func isHidden(name string, attrs map[string]string) bool {
 }
 
 func (c *converter) push(name string, flags uint16) {
-	c.stack = append(c.stack, element{name, flags})
+	block, ok := blockKinds[name]
+	if n := len(c.stack); !ok && n > 0 {
+		block = c.stack[n-1].block
+	}
+	c.stack = append(c.stack, element{name, flags, block})
 	c.open[name]++
 }
 
@@ -305,6 +390,27 @@ func (c *converter) pop() {
 		if c.em == 0 && c.emOpen {
 			// before the white space that may follow
 			c.endEmphasis()
+		}
+	}
+	if e.flags&fNote != 0 {
+		c.note = ""
+	}
+	if e.flags&fLink != 0 {
+		l := c.openLinks[len(c.openLinks)-1]
+		c.openLinks = c.openLinks[:len(c.openLinks)-1]
+		switch {
+		case l.at >= 0:
+			c.links[l.at].End = c.cur.Len()
+		case c.hasText:
+			// no text of its own: it stands where it is in the line
+			c.links = append(c.links, fb2text.Link{Span: fb2text.Span{Start: c.cur.Len(), End: c.cur.Len()}, Href: l.href, Note: l.note})
+		}
+	}
+	if e.flags&fMark != 0 {
+		m := c.openMarks[len(c.openMarks)-1]
+		c.openMarks = c.openMarks[:len(c.openMarks)-1]
+		if m.at >= 0 {
+			c.marks[m.at].End = c.cur.Len()
 		}
 	}
 	if e.flags&fTitle != 0 {
@@ -373,7 +479,7 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		}
 		c.flush()
 	}
-	if c.wanted != nil {
+	if c.findIDs {
 		c.findID(name, attrs)
 	}
 
@@ -401,9 +507,21 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		c.skip++
 		c.push(name, flags)
 		return
-	case name == "em" || name == "i" || name == "strong" || name == "b":
-		flags |= fEm
-		c.em++
+	case markTags[name] != 0:
+		// A mark open over a line break is noted again in every line, so
+		// marks nested without bound would cost depth times lines. Past
+		// maxOpen a mark is handed on only if no mark of its kind is open,
+		// so every kind on the text reaches the caller and no more than
+		// maxOpen plus the kinds are ever open (see the package
+		// documentation).
+		if len(c.openMarks) < maxOpen || !c.markOpen(markTags[name]) {
+			flags |= fMark
+			c.openMarks = append(c.openMarks, openMark{kind: markTags[name], at: -1})
+		}
+		if name == "em" || name == "i" || name == "strong" || name == "b" {
+			flags |= fEm
+			c.em++
+		}
 	case len(name) == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6':
 		flags |= fTitle
 		if c.title == 0 {
@@ -430,6 +548,17 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	case name == "q":
 		flags |= fQuote
 		c.put('"')
+	}
+
+	if c.note == "" && attrs["id"] != "" && isNote(attrs) {
+		flags |= fNote
+		c.note = attrs["id"]
+	}
+	// the same bound as for marks, for the same reason
+	if href, ok := attrs["href"]; ok && name == "a" && len(c.openLinks) < maxOpen {
+		flags |= fLink
+		note := hasWord(attrs["epub:type"], "noteref") || hasWord(attrs["role"], "doc-noteref")
+		c.openLinks = append(c.openLinks, openLink{href: href, note: note, at: -1})
 	}
 
 	marks := attrs["class"] + " " + attrs["epub:type"]
@@ -590,6 +719,7 @@ func (c *converter) put(r rune) {
 		}
 		c.cur.WriteString(c.marker)
 		c.marker = ""
+		c.block = c.blockOf()
 	}
 
 	switch {
@@ -608,8 +738,39 @@ func (c *converter) put(r rune) {
 	if c.em > 0 && !c.emOpen {
 		c.emOpen, c.emStart = true, c.cur.Len()
 	}
+	for i := range c.openLinks {
+		if l := &c.openLinks[i]; l.at < 0 {
+			l.at = len(c.links)
+			c.links = append(c.links, fb2text.Link{Span: fb2text.Span{Start: c.cur.Len()}, Href: l.href, Note: l.note})
+		}
+	}
+	for i := range c.openMarks {
+		if c.openMarks[i].at < 0 {
+			c.openMarks[i].at = len(c.marks)
+			c.marks = append(c.marks, fb2text.Mark{Span: fb2text.Span{Start: c.cur.Len()}, Kind: c.openMarks[i].kind})
+		}
+	}
 
 	c.cur.WriteRune(r)
+}
+
+// blockKinds are the elements that make a kind of block, and the kind.
+var blockKinds = map[string]fb2text.Block{
+	"blockquote": fb2text.QuoteBlock, "li": fb2text.ListBlock,
+	"pre": fb2text.PreBlock, "tr": fb2text.TableBlock, "td": fb2text.TableBlock,
+	"th": fb2text.TableBlock, "figcaption": fb2text.CaptionBlock,
+	"caption": fb2text.CaptionBlock,
+}
+
+// blockOf returns the kind of block the text is in now: that of the
+// innermost open element that makes one. Each element knows it from the
+// moment it opens (push): searching the open elements for each line cost
+// their depth times the lines (#195).
+func (c *converter) blockOf() fb2text.Block {
+	if n := len(c.stack); n > 0 {
+		return c.stack[n-1].block
+	}
+	return fb2text.PlainBlock
 }
 
 // endEmphasis ends the emphasised part of the line at the text there is.
@@ -626,13 +787,29 @@ func (c *converter) flush() {
 		if c.emOpen {
 			c.endEmphasis()
 		}
-		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis})
+		// a mark that goes on past the line goes on in the next one
+		for i := range c.openMarks {
+			if at := c.openMarks[i].at; at >= 0 {
+				c.marks[at].End = c.cur.Len()
+				c.openMarks[i].at = -1
+			}
+		}
+		for i := range c.openLinks {
+			if at := c.openLinks[i].at; at >= 0 {
+				c.links[at].End = c.cur.Len()
+				c.openLinks[i].at = -1
+			}
+		}
+		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links,
+			Block: c.block, Break: c.endBreak})
 	case c.blank:
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
 
 	c.cur.Reset()
-	c.emphasis = nil
+	c.counted, c.runes = 0, 0
+	c.emphasis, c.marks, c.links = nil, nil, nil
+	c.block, c.endBreak = fb2text.PlainBlock, false
 	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
 	c.spaces, c.nbsp = 0, 0
 }
@@ -640,6 +817,7 @@ func (c *converter) flush() {
 // lineBreak ends the line; without a line to end it is an empty line.
 func (c *converter) lineBreak() {
 	if c.hasText {
+		c.endBreak = true
 		c.flush()
 		return
 	}
@@ -681,11 +859,14 @@ func (c *converter) emit(line fb2text.Line) {
 			c.ids = map[string]textPlace{}
 		}
 		for _, p := range c.pending {
-			c.ids[p.id] = textPlace{line: len(c.lines), offset: p.offset}
+			if _, found := c.ids[p.id]; !found {
+				c.ids[p.id] = textPlace{line: len(c.lines), offset: p.offset}
+			}
 		}
 		c.pending = c.pending[:0]
 	}
 	line.Box = c.boxOf(line.Kind)
+	line.Note = c.note
 	c.lines = append(c.lines, line)
 }
 
@@ -696,22 +877,24 @@ func (c *converter) findID(name string, attrs map[string]string) {
 	if id == "" && name == "a" {
 		id = attrs["name"]
 	}
-	if id == "" || !c.wanted[id] {
+	if id == "" {
 		return
 	}
+	// An id twice among the pending ones is placed once, the first, by
+	// emit: a search of them here would cost the square of the ids that
+	// wait for one line.
 	if _, found := c.ids[id]; found {
 		return
-	}
-	for _, p := range c.pending {
-		if p.id == id {
-			return
-		}
 	}
 
 	// at the character put writes next, after what waits for it
 	offset := 0
 	if c.hasText {
-		offset = utf8.RuneCountInString(c.cur.String())
+		// counted on from where the last id counted to, as counting the
+		// whole line for each of its ids costs their square (#195)
+		c.runes += utf8.RuneCountInString(c.cur.String()[c.counted:])
+		c.counted = c.cur.Len()
+		offset = c.runes
 		switch {
 		case c.cellSep:
 			offset += len(" | ")

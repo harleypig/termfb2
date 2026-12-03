@@ -96,7 +96,7 @@ func TestBoxStylesheetBlockMemory(t *testing.T) {
 	f := &boxFinder{styles: func(string) *styleSheet { return sheet }, work: &w}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	text := convertDocument(doc, nil, f)
+	text := convertDocument(doc, false, f)
 	runtime.ReadMemStats(&after)
 
 	if len(text.lines) != 1 || text.lines[0].Box == 0 {
@@ -131,7 +131,7 @@ func TestBoxStylesheetHonestBook(t *testing.T) {
 
 	w := 0
 	f := &boxFinder{styles: func(string) *styleSheet { return sheet }, work: &w}
-	text := convertDocument([]byte(body.String()), nil, f)
+	text := convertDocument([]byte(body.String()), false, f)
 
 	boxes := 0
 	for _, l := range text.lines {

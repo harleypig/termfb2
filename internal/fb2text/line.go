@@ -105,6 +105,178 @@ type Line struct {
 	// Box says whether the line lies in a box, and whether it begins or
 	// ends one. It never changes Text.
 	Box Box
+	// Marks holds every mark the book puts on a part of Text, each with
+	// its kind, in the order the marks begin. Unlike Emphasis, which merges
+	// four of these kinds, marks may overlap and nest, and a mark inside a
+	// mark of the same kind is a mark of its own. A part does not begin or
+	// end with a space and does not split a character. FormatBook does not
+	// show marks.
+	Marks []Mark
+	// Links holds the links of the line, in the order they begin: every
+	// link the book has, to a place outside the book or inside it, a note
+	// or a chapter. FormatBook does not show links.
+	Links []Link
+	// Block says what kind of block of the book the line came from, where
+	// the book says more than Kind does: a Paragraph may be a verse, a
+	// subtitle, a list item. FormatBook does not read it.
+	Block Block
+	// Break tells that the line ended at a line break inside its block (an
+	// EPUB <br>, or a line of a <pre>), not at the end of the block: the
+	// next line is the same block going on. FormatBook does not read it.
+	Break bool
+	// Note is the id a link reaches a note by, on every line of the note
+	// that has text and its empty lines; empty for a line that is no note.
+	// What makes a note is in the documentation of each parser. A note
+	// without an id cannot be reached and is not marked.
+	Note string
+}
+
+// Block is the kind of block of the book a line came from (Line.Block).
+type Block uint8
+
+// The kinds of block. Which tags make each is in the documentation of each
+// parser.
+const (
+	// PlainBlock is a block the book says nothing more about: a paragraph,
+	// a title, a block of no kind below.
+	PlainBlock Block = iota
+	// VerseBlock is a verse of a poem: FB2 <v>.
+	VerseBlock
+	// SubtitleBlock is FB2 <subtitle>.
+	SubtitleBlock
+	// CiteBlock is a paragraph of a quotation set apart: FB2 <cite>.
+	CiteBlock
+	// AuthorBlock is the author of a poem or a quotation: FB2
+	// <text-author> outside an epigraph.
+	AuthorBlock
+	// TableBlock is a table cell, FB2 <td>, <th>, or an EPUB table row,
+	// whose cells are one line.
+	TableBlock
+	// QuoteBlock is EPUB <blockquote>.
+	QuoteBlock
+	// ListBlock is a list item: EPUB <li>.
+	ListBlock
+	// PreBlock is preformatted text: EPUB <pre>.
+	PreBlock
+	// CaptionBlock is a caption: EPUB <figcaption>, <caption>.
+	CaptionBlock
+)
+
+// Place is a place in the lines of a book: the line, as an index of the
+// lines a parser returns, and the character of its Text, counted in runes
+// from 0, as Row counts them.
+type Place struct {
+	Line, Offset int
+}
+
+// Link is a link of the book on a part of a line.
+type Link struct {
+	// Span is the text of the link, without the spaces at its ends. A link
+	// without text of its own (around a picture) has Start == End where it
+	// stands.
+	Span
+	// Href is the address as the book gives it, with nothing resolved:
+	// "https://example.org", "#n1", "notes.xhtml#n1".
+	Href string
+	// Note tells that the book calls this a link to a note: FB2
+	// type="note", EPUB epub:type="noteref" or role="doc-noteref".
+	Note bool
+	// Lands tells that the address is a place in this book that the parser
+	// found, which is Target. A link to a part of the book that is not read,
+	// or to an id that is in no element, does not land; one to a document
+	// of an EPUB without a fragment, or with one that is in no element of
+	// it, lands on the document's first line.
+	Lands bool
+	// Fallback tells that the link lands on the first line of an EPUB
+	// document because its fragment is in no element of it: a broken
+	// fragment, which a caller may follow or report.
+	Fallback bool
+	Target   Place
+}
+
+// MarkKind is what a mark on a part of a line says about it, as the book
+// names it. Nothing in it depends on the format of the book.
+type MarkKind uint8
+
+// The kinds of mark. Where a format has several tags that mean one thing
+// and look alike, they are one kind; which tags make each kind is in the
+// documentation of each parser.
+const (
+	// Emphasised is stressed text: FB2 <emphasis>, EPUB <em>.
+	Emphasised MarkKind = iota + 1
+	// Italic is text in another voice: EPUB <i>.
+	Italic
+	// Strong is important text: FB2 <strong>, EPUB <strong>.
+	Strong
+	// Bold is text set apart: EPUB <b>.
+	Bold
+	// Underlined is EPUB <u>.
+	Underlined
+	// Struck is text struck out: FB2 <strikethrough>, EPUB <s>, <strike>.
+	Struck
+	// Deleted is text marked as removed: EPUB <del>.
+	Deleted
+	// Inserted is text marked as added: EPUB <ins>.
+	Inserted
+	// Code is computer text: FB2 <code>, EPUB <code>, <tt>, <kbd>, <samp>.
+	Code
+	// Subscript is FB2 <sub>, EPUB <sub>.
+	Subscript
+	// Superscript is FB2 <sup>, EPUB <sup>.
+	Superscript
+	// Cited is the title of a work: EPUB <cite>.
+	Cited
+	// Small is a side comment or small print: EPUB <small>.
+	Small
+	// Highlighted is EPUB <mark>.
+	Highlighted
+	// Styled is an FB2 <style>, whose name is the Mark's Name.
+	Styled
+)
+
+// String returns the name of the kind.
+func (k MarkKind) String() string {
+	switch k {
+	case Emphasised:
+		return "emphasised"
+	case Italic:
+		return "italic"
+	case Strong:
+		return "strong"
+	case Bold:
+		return "bold"
+	case Underlined:
+		return "underlined"
+	case Struck:
+		return "struck"
+	case Deleted:
+		return "deleted"
+	case Inserted:
+		return "inserted"
+	case Code:
+		return "code"
+	case Subscript:
+		return "subscript"
+	case Superscript:
+		return "superscript"
+	case Cited:
+		return "cited"
+	case Small:
+		return "small"
+	case Highlighted:
+		return "highlighted"
+	case Styled:
+		return "styled"
+	}
+	return fmt.Sprintf("mark %d", uint8(k))
+}
+
+// Mark is a mark on a part of a line: Text[Start:End] is marked as Kind.
+type Mark struct {
+	Span
+	Kind MarkKind
+	// Name is the name the book gives a Styled mark; empty for the others.
+	Name string
 }
 
 // WithoutBoxes returns lines with every line taken out of its box, as a
