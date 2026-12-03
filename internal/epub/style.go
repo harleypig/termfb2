@@ -67,15 +67,25 @@ type styleRule struct {
 // styleSheet is what is read of a stylesheet.
 type styleSheet struct {
 	rules []styleRule
+	// byClass finds the rules an element can match from its classes: each
+	// rule requires at least one class, and is found under its first, in
+	// the order written
+	byClass map[string][]int
 }
 
 // maxStyleWork bounds the work of matching the rules of the stylesheets to
-// the blocks of one book, counted in comparisons (*work). A stylesheet is
-// content from anywhere: one of as many rules as fit in maxStyleSize, each
-// matching every paragraph, costs about 1.5 ms a paragraph, minutes for a
-// large document. An ordinary stylesheet costs a few hundred a block, so a
-// book of a few hundred thousand blocks stays well inside it. Past it the
-// stylesheets are not read any more and only noteClasses make a box.
+// the blocks of one book. One unit is one look-up: of one of a block's
+// classes among the rules of a stylesheet, or of the element name or one
+// class a rule requires among the block's. A block is matched only to the
+// rules found under its classes, so an honest book costs a few units a
+// block: with 300 rules giving borders, 5,000 blocks of two classes that
+// each have a rule are 30,000 units, about a hundredth of a percent of the
+// bound, and with 2,000 rules, 60,000 such blocks are 360,000, about a
+// tenth of a percent. A stylesheet is content from anywhere, though, and
+// 50,000 rules that all name a class every paragraph has still cost the
+// rules for each paragraph; the bound stops that after a few seconds. A
+// step that would take the work past it is not taken: from that block on,
+// the stylesheets are not read and only noteClasses make a box.
 const maxStyleWork = 1 << 28
 
 // classSet is the classes of an element, each once, in the order they are
@@ -94,7 +104,8 @@ const shortClassList = 8
 // newClassSet returns the classes of a class attribute.
 func newClassSet(attr string) classSet {
 	fields := strings.Fields(attr)
-	var cs classSet
+	// the list is written over the fields it is read from, never ahead
+	cs := classSet{list: fields[:0]}
 	if len(fields) <= shortClassList {
 		for _, c := range fields {
 			if !cs.has(c) {
@@ -147,12 +158,45 @@ func (r *styleRule) matches(name string, classes *classSet, work *int) bool {
 	return true
 }
 
+// match returns what the rules of the stylesheet that apply to an element
+// of this name with these classes say about its four sides, and the
+// specificity of the rule each side's value comes from (-1 for none). The
+// rules are found by the element's classes, so not in the order written;
+// of two at one specificity the one written later wins all the same. It
+// adds the work to *work, and returns ok false, having done no more, when
+// the next step would take that past maxStyleWork.
+func (sheet *styleSheet) match(name string, classes *classSet, work *int) (sides [4]side, spec [4]int, ok bool) {
+	spec = [4]int{-1, -1, -1, -1}
+	var at [4]int
+	for _, c := range classes.list {
+		if *work+1 > maxStyleWork {
+			return sides, spec, false
+		}
+		*work++
+		for _, i := range sheet.byClass[c] {
+			r := &sheet.rules[i]
+			if *work+r.cost() > maxStyleWork {
+				return sides, spec, false
+			}
+			if !r.matches(name, classes, work) {
+				continue
+			}
+			for k, s := range r.sides {
+				if s != sideUnset && (r.specificity > spec[k] || r.specificity == spec[k] && i > at[k]) {
+					sides[k], spec[k], at[k] = s, r.specificity, i
+				}
+			}
+		}
+	}
+	return sides, spec, true
+}
+
 // parseStyleSheet reads the rules of a stylesheet that the boxes need. It
 // reads whatever it is given to its end: what it cannot make sense of is
 // passed over.
 func parseStyleSheet(text string) *styleSheet {
 	text = stripComments(text)
-	sheet := &styleSheet{}
+	sheet := &styleSheet{byClass: map[string][]int{}}
 	for len(text) > 0 {
 		open := strings.IndexAny(text, "{;")
 		if open < 0 {
@@ -183,6 +227,7 @@ func parseStyleSheet(text string) *styleSheet {
 			if element != "" {
 				spec++
 			}
+			sheet.byClass[classes[0]] = append(sheet.byClass[classes[0]], len(sheet.rules))
 			sheet.rules = append(sheet.rules, styleRule{element: element, classes: classes, specificity: spec, sides: sides})
 		}
 	}
@@ -372,30 +417,24 @@ func (f *boxFinder) isBox(name string, attrs map[string]string, sheets []*styleS
 		sheets = nil
 	}
 
-	// The rules are taken in the order written, so of two at the
+	// The stylesheets are taken in the order linked, so of two at the
 	// specificity of a side's value so far the later one wins, and a less
 	// specific one never does.
 	var sides [4]side
 	best := [4]int{-1, -1, -1, -1}
-rules:
 	for _, sheet := range sheets {
-		for i := range sheet.rules {
-			r := &sheet.rules[i]
-			if *work+r.cost() > maxStyleWork {
-				// spent: this block, and every one after it, is matched
-				// to no stylesheet
-				*work = maxStyleWork + 1
-				sides = [4]side{}
-				break rules
-			}
-			if !r.matches(name, &classes, work) {
-				continue
-			}
-			for k, s := range r.sides {
-				if s != sideUnset && r.specificity >= best[k] {
-					sides[k] = s
-					best[k] = r.specificity
-				}
+		from, spec, ok := sheet.match(name, &classes, work)
+		if !ok {
+			// spent: this block, and every one after it, is matched to no
+			// stylesheet
+			*work = maxStyleWork + 1
+			sides = [4]side{}
+			break
+		}
+		for k, s := range from {
+			if s != sideUnset && spec[k] >= best[k] {
+				sides[k] = s
+				best[k] = spec[k]
 			}
 		}
 	}
