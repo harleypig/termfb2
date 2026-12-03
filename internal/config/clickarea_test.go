@@ -23,6 +23,10 @@ func TestClickAreaOption(t *testing.T) {
 		{"readerClickArea = ten\n", 10, `readerClickArea = "ten" is not a number from 0 to 50. It stays 10`},
 		{"readerClickArea = 12.5\n", 10, `readerClickArea = "12.5" is not a number from 0 to 50. It stays 10`},
 		{"readerClickArea =\n", 10, `readerClickArea = "" is not a number from 0 to 50. It stays 10`},
+		{"readerClickArea = 10%\n", 10, `readerClickArea = "10%" is not a number from 0 to 50. It stays 10`},
+		// past what an int holds: refused, not wrapped round into the range
+		{"readerClickArea = 18446744073709551626\n", 10,
+			`readerClickArea = "18446744073709551626" is not a number from 0 to 50. It stays 10`},
 	} {
 		dir := t.TempDir()
 		writeConfig(t, dir, tt.content)
@@ -43,7 +47,7 @@ func TestClickAreaOption(t *testing.T) {
 	if err := conf.SetOption("readerClickArea=0"); err != nil || conf.ClickArea != 0 {
 		t.Errorf("-o readerClickArea=0: %v, %d", err, conf.ClickArea)
 	}
-	for _, value := range []string{"51", "-1", "ten", ""} {
+	for _, value := range []string{"51", "-1", "ten", "", "10%", "5.5", "18446744073709551626"} {
 		err := conf.SetOption("readerClickArea=" + value)
 		want := `readerClickArea = "` + value + `" is not a number from 0 to 50`
 		if err == nil || err.Error() != want || conf.ClickArea != 0 {

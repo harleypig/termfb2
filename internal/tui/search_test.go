@@ -490,7 +490,10 @@ func TestSearchBackwardEntryNamesTheHelp(t *testing.T) {
 
 // While the entry line is open a click on the text and the wheel do not
 // move the book, and the line stays open with what is typed; once it is
-// closed they move it again (#160).
+// closed they move it again (#160). The clicks are in the rows where a
+// click turns the page in the reader, the top and the bottom band at the
+// default readerClickArea (#225); a click between the bands would turn none
+// whether the line took it or not.
 //
 // Goes red if the reader takes a click or the wheel while the line is open:
 // the page turns, or the text moves by app.WheelLines.
@@ -498,7 +501,8 @@ func TestSearchEntryLineKeepsTheMouse(t *testing.T) {
 	s := readerAt(t)
 	s.press("/")
 	s.typeText("Para")
-	s.click(0, 40, 20)
+	s.click(0, 40, 1)
+	s.click(0, 40, 23)
 	s.click(65, 40, 20)
 	s.click(64, 40, 20)
 	s.click(65, 40, 20)
@@ -510,6 +514,8 @@ func TestSearchEntryLineKeepsTheMouse(t *testing.T) {
 	s.press("Escape")
 	s.click(65, 40, 20)
 	s.wantAt(50 + app.WheelLines)
+	s.click(0, 40, 23)
+	s.wantAt(50 + app.WheelLines + s.display.page())
 }
 
 // What is typed into a long entry line shows its end, and the line keeps

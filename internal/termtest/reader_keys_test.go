@@ -558,33 +558,50 @@ func TestReaderMouseOtherButtonsDoNothing(t *testing.T) {
 // running behind an empty screen, where no key but Ctrl+Q Ctrl+Q did
 // anything. The reader has no such button, and the keys do nothing; the
 // program ends with Ctrl+Q Ctrl+Q only.
+//
+// The close button was on the title row, which is in the top click band at
+// the default readerClickArea (issue #225): there the click is a page up
+// from line 2, which goes to the first line, and nothing else - the window
+// stays, with its frame and the text of line 0. With readerClickArea = 0 the
+// same click does nothing at all. Both are run, so the guard holds at the
+// default as well as with the bands off.
+//
+// Goes red if a click on the title row or the keys close, empty or end the
+// reader, if the click at the default does not page (the band lost the
+// title row), or if it pages with the bands off.
 func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
-	closeIt := map[string]func(r *readerView){
-		"click where the close button was": func(r *readerView) { readerMouse(r.Session, 0, 79, 1) },
-		"Ctrl+W Ctrl+C":                    func(r *readerView) { r.Press("C-w", "C-c") },
-		"Ctrl+W Ctrl+C twice":              func(r *readerView) { r.Press("C-w", "C-c", "C-w", "C-c") },
+	closeIt := map[string]struct {
+		conf string
+		do   func(r *readerView)
+		// the line at the top afterwards, from line 2
+		at int
+	}{
+		"click where the close button was": {"", func(r *readerView) { readerMouse(r.Session, 0, 79, 1) }, 0},
+		"click where the close button was, no click bands": {"readerClickArea = 0\n",
+			func(r *readerView) { readerMouse(r.Session, 0, 79, 1) }, 2},
+		"Ctrl+W Ctrl+C":       {"", func(r *readerView) { r.Press("C-w", "C-c") }, 2},
+		"Ctrl+W Ctrl+C twice": {"", func(r *readerView) { r.Press("C-w", "C-c", "C-w", "C-c") }, 2},
 		// Enter closes the library, and after Ctrl+Q the library gets it
 		// twice (see TestReaderKeyAfterAPrefixKeyActsOnce; the library is
 		// not protected from that). The second time there is no library
 		// to close any more, and the reader is asked to close.
-		"the library closed twice": func(r *readerView) {
+		"the library closed twice": {"", func(r *readerView) {
 			r.Press("F2")
 			r.WaitTitle("Book list [")
 			r.Press("C-q", "Enter")
 			r.WaitTitle(r.TitleAt(2))
-		},
+		}, 2},
 	}
-	for name, closeWindow := range closeIt {
+	for name, tt := range closeIt {
 		t.Run(name, func(t *testing.T) {
-			// no click bands: the title row would page up (issue #225),
-			// which is not what this test is about
-			r := openReader(t, "reader-long.fb2", readerOptions{Conf: "readerClickArea = 0\n"})
+			r := openReader(t, "reader-long.fb2", readerOptions{Conf: tt.conf})
 			r.Press("Down", "Down")
 			r.WaitAt(2)
 
-			closeWindow(r)
+			tt.do(r)
 			r.Press("Down")
-			r.WaitAt(3)
+			r.WaitAt(tt.at + 1)
+			checkFrame(t, r.Screen(), 80, 24)
 			if !r.Running() {
 				t.Fatal("the program ended")
 			}
@@ -592,15 +609,58 @@ func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 			r.Press("F2")
 			r.WaitTitle("Book list [")
 			r.Press("Escape")
-			r.WaitAt(3)
+			r.WaitAt(tt.at + 1)
 
 			if code := r.Quit(); code != 0 {
 				t.Errorf("exit code = %d, want 0", code)
 			}
-			if _, saved, total := r.LastFile(); saved != 3 || total != len(r.Lines) {
-				t.Errorf("saved position = %d/%d, want 3/%d", saved, total, len(r.Lines))
+			if _, saved, total := r.LastFile(); saved != tt.at+1 || total != len(r.Lines) {
+				t.Errorf("saved position = %d/%d, want %d/%d", saved, total, tt.at+1, len(r.Lines))
 			}
 		})
+	}
+}
+
+// A click on the frame in a click band, at the default readerClickArea,
+// where a page has nowhere to go (issue #225): on the title row (where the
+// close button was) and in the top left corner at the first line, and on
+// the bottom border and in the bottom right corner at the last line. The
+// text stays where it is, the frame stays whole, and the reader still takes
+// keys. On the way, a click on the bottom border at the last page goes as
+// far as the page key does from there.
+//
+// Goes red if a click in a band at either end of the book moves the text
+// past it, breaks the frame, or leaves the reader not answering; or if a
+// page down by click and by key end in different places.
+func TestReaderFrameClickAtTheEndsOfTheBook(t *testing.T) {
+	r := openReader(t, "reader-long.fb2", readerOptions{})
+
+	// The keys are handled in order: once the reader shows line 1, the
+	// clicks before Down were handled, and moved nothing.
+	readerMouse(r.Session, 0, 79, 1)
+	readerMouse(r.Session, 0, 1, 1)
+	readerMouse(r.Session, 0, 40, 2)
+	r.Press("Down")
+	r.WaitAt(1)
+	checkFrame(t, r.Screen(), 80, 24)
+
+	r.Press("End")
+	r.WaitAt(r.LastPage())
+	readerMouse(r.Session, 0, 40, 24)
+	byClick := min(r.LastPage()+r.Page(), r.Last())
+	r.WaitAt(byClick)
+	r.Press("End", "PageDown")
+	r.WaitAt(byClick)
+
+	// at the last line a page on has nowhere to go
+	readerMouse(r.Session, 0, 80, 24)
+	readerMouse(r.Session, 0, 40, 23)
+	r.Press("Up")
+	r.WaitAt(byClick - 1)
+	checkFrame(t, r.Screen(), 80, 24)
+
+	if code := r.Quit(); code != 0 {
+		t.Errorf("exit code = %d, want 0", code)
 	}
 }
 
@@ -624,60 +684,80 @@ func TestReaderTitleBarHasNoButtons(t *testing.T) {
 // followed by arrow keys, and for dragging its border or its title with the
 // mouse. None of that does anything to the reader. An arrow key after Ctrl+S
 // or Ctrl+P is the arrow key it always is.
+//
+// Run twice: with readerClickArea = 0, where no click pages, and at the
+// default, where a click or a drag that starts on the title row or the
+// bottom border is in a click band (issue #225) and turns one page, back or
+// on, and nothing more. turn says which way, at the default.
+//
+// Goes red if a click or a drag on the frame shrinks, resizes or moves the
+// window or breaks its frame, at either setting; or if a press in a band
+// does anything but turn one page, or one outside the bands turns one.
 func TestReaderWindowCannotBeShrunkResizedOrMoved(t *testing.T) {
 	drag := func(r *readerView, col, row, toCol, toRow int) {
 		readerMouseDrag(r.Session, [][2]int{{col, row}, {(col + toCol) / 2, (row + toRow) / 2}, {toCol, toRow}})
 	}
 
-	// What is tried, and how many lines down the text is afterwards: the
-	// arrow keys of a resize or move command still scroll.
+	// What is tried, how many lines down the text is afterwards (the arrow
+	// keys of a resize or move command still scroll), and which way the
+	// page turns at the default bands: -1 back, 1 on.
 	commands := []struct {
 		name  string
 		do    func(r *readerView)
 		moved int
+		turn  int
 	}{
-		{"click where the maximize button was", func(r *readerView) { readerMouse(r.Session, 0, 4, 1) }, 0},
-		{"click where the bottom button was", func(r *readerView) { readerMouse(r.Session, 0, 3, 1) }, 0},
-		{"Ctrl+W Ctrl+M", func(r *readerView) { r.Press("C-w", "C-m") }, 0},
-		{"Ctrl+W Ctrl+H", func(r *readerView) { r.Press("C-w", "C-h") }, 0},
-		{"Ctrl+S Down Down", func(r *readerView) { r.Press("C-s", "Down", "Down") }, 2},
-		{"Ctrl+S Up", func(r *readerView) { r.Press("C-s", "Up") }, -1},
-		{"Ctrl+S Left Left Right", func(r *readerView) { r.Press("C-s", "Left", "Left", "Right") }, 0},
-		{"Ctrl+P Down", func(r *readerView) { r.Press("C-p", "Down") }, 1},
-		{"Ctrl+P Right Right Left", func(r *readerView) { r.Press("C-p", "Right", "Right", "Left") }, 0},
-		{"drag the title", func(r *readerView) { drag(r, 40, 1, 45, 4) }, 0},
-		{"drag the left border", func(r *readerView) { drag(r, 1, 10, 6, 10) }, 0},
-		{"drag the right border", func(r *readerView) { drag(r, 80, 10, 70, 10) }, 0},
-		{"drag the bottom border", func(r *readerView) { drag(r, 40, 24, 40, 18) }, 0},
-		{"drag the top left corner", func(r *readerView) { drag(r, 1, 1, 5, 4) }, 0},
-		{"drag the bottom right corner", func(r *readerView) { drag(r, 80, 24, 70, 18) }, 0},
+		{"click where the maximize button was", func(r *readerView) { readerMouse(r.Session, 0, 4, 1) }, 0, -1},
+		{"click where the bottom button was", func(r *readerView) { readerMouse(r.Session, 0, 3, 1) }, 0, -1},
+		{"Ctrl+W Ctrl+M", func(r *readerView) { r.Press("C-w", "C-m") }, 0, 0},
+		{"Ctrl+W Ctrl+H", func(r *readerView) { r.Press("C-w", "C-h") }, 0, 0},
+		{"Ctrl+S Down Down", func(r *readerView) { r.Press("C-s", "Down", "Down") }, 2, 0},
+		{"Ctrl+S Up", func(r *readerView) { r.Press("C-s", "Up") }, -1, 0},
+		{"Ctrl+S Left Left Right", func(r *readerView) { r.Press("C-s", "Left", "Left", "Right") }, 0, 0},
+		{"Ctrl+P Down", func(r *readerView) { r.Press("C-p", "Down") }, 1, 0},
+		{"Ctrl+P Right Right Left", func(r *readerView) { r.Press("C-p", "Right", "Right", "Left") }, 0, 0},
+		{"drag the title", func(r *readerView) { drag(r, 40, 1, 45, 4) }, 0, -1},
+		{"drag the left border", func(r *readerView) { drag(r, 1, 10, 6, 10) }, 0, 0},
+		{"drag the right border", func(r *readerView) { drag(r, 80, 10, 70, 10) }, 0, 0},
+		{"drag the bottom border", func(r *readerView) { drag(r, 40, 24, 40, 18) }, 0, 1},
+		{"drag the top left corner", func(r *readerView) { drag(r, 1, 1, 5, 4) }, 0, -1},
+		{"drag the bottom right corner", func(r *readerView) { drag(r, 80, 24, 70, 18) }, 0, 1},
 	}
 
-	// no click bands: a click or drag on the title row or the bottom
-	// border would page (issue #225), which is not what this test is about
-	r := openReader(t, "reader-long.fb2", readerOptions{Conf: "readerClickArea = 0\n"})
-	line := 5
-	for i := 0; i < line; i++ {
-		r.Press("Down")
-	}
-	r.WaitAt(line)
+	for _, bands := range []bool{false, true} {
+		t.Run(map[bool]string{false: "no click bands", true: "default click bands"}[bands], func(t *testing.T) {
+			conf := "readerClickArea = 0\n"
+			if bands {
+				conf = ""
+			}
+			r := openReader(t, "reader-long.fb2", readerOptions{Conf: conf})
+			line := 5
+			for i := 0; i < line; i++ {
+				r.Press("Down")
+			}
+			r.WaitAt(line)
 
-	for _, command := range commands {
-		t.Logf("%s", command.name)
-		command.do(r)
-		// The keys are handled in order: when the reader shows the next
-		// line, the command has been handled. WaitAt checks every row of
-		// the text; the frame is checked here.
-		r.Press("Down")
-		line += command.moved + 1
-		r.WaitAt(line)
-		checkFrame(t, r.Screen(), 80, 24)
-	}
+			for _, command := range commands {
+				t.Logf("%s", command.name)
+				command.do(r)
+				if bands && command.turn != 0 {
+					line = min(max(line+command.turn*r.Page(), 0), r.Last())
+				}
+				// The keys are handled in order: when the reader shows the
+				// next line, the command has been handled. WaitAt checks
+				// every row of the text; the frame is checked here.
+				r.Press("Down")
+				line += command.moved + 1
+				r.WaitAt(line)
+				checkFrame(t, r.Screen(), 80, 24)
+			}
 
-	if code := r.Quit(); code != 0 {
-		t.Errorf("exit code = %d, want 0", code)
-	}
-	if _, saved, total := r.LastFile(); saved != line || total != len(r.Lines) {
-		t.Errorf("saved position = %d/%d, want %d/%d", saved, total, line, len(r.Lines))
+			if code := r.Quit(); code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+			if _, saved, total := r.LastFile(); saved != line || total != len(r.Lines) {
+				t.Errorf("saved position = %d/%d, want %d/%d", saved, total, line, len(r.Lines))
+			}
+		})
 	}
 }

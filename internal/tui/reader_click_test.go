@@ -67,6 +67,66 @@ func TestClickBands(t *testing.T) {
 	}
 }
 
+// Every height from 3 to 30 rows, at 1, 10, 49 and 50 percent, every row
+// clicked: which way the text moves, back, on or not at all. The band of
+// each height is worked out by hand below, the percent of the height
+// rounded to the nearest row with halves up, never under one row - not by
+// the formula under test. Under the smallest terminal the reader draws in
+// (app.MinTerminalHeight) the screen says it is too small, and no click
+// moves the text.
+//
+// The tables show the edges the formula has to get right: 10 percent of
+// 24 rows is 2.4 rows and of 25 is 2.5, so the band grows from 2 to 3
+// between them; at 49 an odd height leaves its middle row between the
+// bands (17 rows: 8 and 8, row 8 dead) and an even one can leave none (18
+// rows: 9 and 9); at 50 the bands meet, and with an odd height the middle
+// row is in both and turns back.
+//
+// Goes red if a band is a row off at any height (rounding down or up
+// instead of to the nearest, or no one-row floor), if the middle row at 50
+// turns on, or if a click in a terminal that is too small moves the text.
+func TestClickBandsEveryHeight(t *testing.T) {
+	// band heights from MinTerminalHeight (17) to 30 rows
+	bands := map[int][]int{
+		1:  {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+		10: {2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3},
+		49: {8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15},
+		50: {9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15},
+	}
+	if app.MinTerminalHeight != 17 {
+		t.Fatalf("the smallest terminal has %d rows; the tables start at 17", app.MinTerminalHeight)
+	}
+	sign := func(n int) int { return min(max(n, -1), 1) }
+
+	for percent, heights := range bands {
+		s := openBook(t, bookOptions{conf: fmt.Sprintf("readerClickArea = %d\n", percent),
+			paragraphs: boxParagraphs("Paragraph", 400)})
+		s.press("PageDown", "PageDown", "PageDown")
+		for rows := 3; rows <= 30; rows++ {
+			s.resize(80, rows)
+			start := s.display
+			band := 0
+			if rows >= app.MinTerminalHeight {
+				band = heights[rows-app.MinTerminalHeight]
+			}
+			for y := range rows {
+				want := 0
+				switch {
+				case y < band:
+					want = -1
+				case y >= rows-band && band > 0:
+					want = 1
+				}
+				s.click(0, 40, y+1) // the mouse counts rows from 1
+				if got := sign(s.display.book.top - start.book.top); got != want {
+					t.Errorf("%d rows at %d percent, row %d: the click turns %d, want %d", rows, percent, y, got, want)
+				}
+				s.display = start
+			}
+		}
+	}
+}
+
 // Two pages side by side use the same bands, at every value: a click in the
 // middle row of the left page and of the right page does nothing at 10 (the
 // left-page/right-page click of 0.10.0 is gone), turns the page in the
@@ -135,6 +195,19 @@ func TestClickBetweenTheBandsKeepsTheScreen(t *testing.T) {
 			s.enter("no such words")
 			return s
 		}},
+		// a match found by going round the end of the book: the notice
+		// says so and the match is marked on the screen, which the
+		// comparison of the whole screen below covers
+		{"search wrapped, match marked", func(t *testing.T) *shown {
+			s := openBook(t, bookOptions{})
+			s.press("PageDown", "PageDown", "/")
+			s.enter("Paragraph 005")
+			if !s.display.search.marked || s.display.search.notice != noticeWrappedForward {
+				t.Fatalf("the search marked %v, notice %q; want a match marked and %q",
+					s.display.search.marked, s.display.search.notice, noticeWrappedForward)
+			}
+			return s
+		}},
 		{"no table", func(t *testing.T) *shown {
 			s := openBook(t, bookOptions{})
 			s.press("PageDown", "t")
@@ -194,5 +267,71 @@ func TestClickBandsFollowTheSettingsScreen(t *testing.T) {
 		if moved := s.display.book.top != top; moved != tt.moves {
 			t.Errorf("readerClickArea %s: a click in row %d moves the text %v, want %v", tt.typed, tt.row, moved, tt.moves)
 		}
+	}
+}
+
+// The bands are the reader's only (issue #225): with the help, the library,
+// the settings screen or the table of contents over the reader, a click in
+// the rows of either band - the top row and the bottom row, at a corner and
+// in the middle - turns no page of the book under it, and the view over it
+// stays open. Once it is closed, the same click in the bottom band turns
+// the page, which shows the book had a page to turn.
+//
+// The entry line of a search and a terminal too small are the other states
+// in which the reader does not take a click: TestSearchEntryLineKeepsTheMouse
+// and TestClickBandsEveryHeight.
+//
+// Goes red if a click in a band reaches the reader through a view over it.
+func TestClickBandsOnlyInTheReader(t *testing.T) {
+	views := []struct {
+		name   string
+		open   func(t *testing.T) *shown
+		isOpen func(d display) bool
+	}{
+		{"help", func(t *testing.T) *shown {
+			s := openBook(t, bookOptions{})
+			s.press("PageDown", "F1")
+			return s
+		}, func(d display) bool { return d.helpOpen }},
+		{"library", func(t *testing.T) *shown {
+			s := openBook(t, bookOptions{})
+			s.press("PageDown", "F2")
+			return s
+		}, func(d display) bool { return d.libraryOpen }},
+		{"settings", func(t *testing.T) *shown {
+			s := openBook(t, bookOptions{})
+			s.press("PageDown", "s")
+			return s
+		}, func(d display) bool { return d.settingsOpen }},
+		{"table of contents", func(t *testing.T) *shown {
+			s := nestedBook(t, bookOptions{})
+			s.press("PageDown", "t")
+			return s
+		}, func(d display) bool { return d.contentsOpen }},
+	}
+	for _, v := range views {
+		t.Run(v.name, func(t *testing.T) {
+			s := v.open(t)
+			if !v.isOpen(s.display) {
+				t.Fatalf("the %s did not open", v.name)
+			}
+			top := s.display.book.top
+			for _, at := range [][2]int{{1, 1}, {40, 1}, {80, 1}, {1, 24}, {40, 24}, {80, 24}} {
+				s.click(0, at[0], at[1])
+				if s.display.book.top != top || !v.isOpen(s.display) {
+					t.Errorf("a click at %d,%d: the book moved from line %d to %d, the %s open %v",
+						at[0], at[1], top, s.display.book.top, v.name, v.isOpen(s.display))
+				}
+			}
+
+			s.press("Escape")
+			if v.isOpen(s.display) || s.display.book.top != top {
+				t.Fatalf("Escape: the %s open %v, the book at line %d, want %d", v.name, v.isOpen(s.display), s.display.book.top, top)
+			}
+			s.click(0, 40, 24)
+			if s.display.book.top <= top {
+				t.Errorf("in the reader a click in the bottom band leaves the book at line %d, from %d", s.display.book.top, top)
+			}
+		})
 	}
 }

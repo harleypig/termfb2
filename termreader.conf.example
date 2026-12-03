@@ -66,11 +66,13 @@
 ## Where a click turns the page in the reader: the height of a band at the
 ## top and of one at the bottom of the window, in percent of its height,
 ## 0 to 50, 10 by default. A click in the top band is a page up, one in the
-## bottom band a page down, and a click between them does nothing, so that
-## a click that only brings the window forward keeps your place. Above 0
-## each band is one row at least; 0 - a click never turns the page; 50 -
-## every row does, the upper half up and the lower half down. The wheel
-## scrolls anywhere. It has no effect with readerMouse = select.
+## bottom band a page down, and one between them does nothing; 0 - a click
+## never turns the page. It has no effect with readerMouse = select.
+##
+## A click between the bands keeps your place, so a click that only brings
+## the window forward does not move the text. Above 0 each band is one row
+## at least; 50 - every row turns the page, the upper half up and the lower
+## half down. The wheel scrolls anywhere.
 #readerClickArea = 20
 
 ## How many pages the reader shows side by side: auto (the default) - two
