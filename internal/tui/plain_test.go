@@ -1,0 +1,39 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+)
+
+// shy is a soft hyphen, built from its number.
+var shy = string(rune(0xad))
+
+// A soft hyphen typed or pasted into a line the program draws is drawn as
+// nothing (#160): the program counts it as no cell, and a terminal that
+// gives it a column would push the rest of the row into the frame. The
+// search keeps it in what was typed, and decides about it itself.
+//
+// Goes red if plain lets a soft hyphen through to the screen, if the entry
+// line or the filter of the library shows one, or if the entry line drops
+// it from what the search is given.
+func TestSoftHyphenIsDrawnAsNothing(t *testing.T) {
+	if got := plain("soft" + shy + "hyphen" + string(rune(27))); got != "softhyphen " {
+		t.Errorf("plain gives %q", got)
+	}
+
+	s := readerAt(t)
+	s.press("/")
+	s.typeText("so" + shy + "ft")
+	if got := s.bottomText(); got != "/soft" {
+		t.Errorf("the entry line is %q, want /soft", got)
+	}
+	if s.display.search.typed != "so"+shy+"ft" {
+		t.Errorf("the search is given %q, want the soft hyphen kept", s.display.search.typed)
+	}
+
+	l := openLibrary(t, standardLibrary())
+	l.typeText("a" + shy + "b")
+	if strings.Contains(strings.Join(l.screen(), "\n"), shy) {
+		t.Errorf("the library shows a soft hyphen:\n%s", strings.Join(l.screen(), "\n"))
+	}
+}

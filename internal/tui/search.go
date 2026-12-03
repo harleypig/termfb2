@@ -88,10 +88,11 @@ func (d display) entryPressed(key tea.Key) display {
 }
 
 // entryTyped returns the display with text added to the entry line. What a
-// terminal takes for a command is a space there (plain), as text that is
-// pasted can have such characters.
+// terminal takes for a command is a space there (blanked), as text that is
+// pasted can have such characters; a soft hyphen is kept for the search,
+// and the line shows it as plain does, as nothing.
 func (d display) entryTyped(text string) display {
-	d.search.typed += plain(text)
+	d.search.typed += blanked(text)
 	return d
 }
 
