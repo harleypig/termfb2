@@ -19,6 +19,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Reader: the empty line that `?` opens for a backward search says that the help is F1, for whoever presses `?` for the help as in earlier versions
 - [*] Reader: a search finds an accented letter however it is written, as one character or as a letter and a combining mark, whichever way it is typed; before, each form found only itself. With `readerSearch = regexp` the pattern is still used as written
 - [*] Library: Remove removes the book the question named, also when the rows of a list sorted by Done move while the question is open (a save of the open book that falls due then); before, it removed the book that was in that row by then, which could be the open book or another. A book that is no longer in the list is not removed, and the line under the table says so
+- [*] Settings screen: the help of `textColor` names only the colours the screen offers; that the settings file also takes bold, bright, underline and reverse is said in a paragraph of its own there
 
 ## 0.9.0 (2026-12-02)
 
