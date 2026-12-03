@@ -17,7 +17,8 @@ import (
 //     (app.KeyHint);
 //   - the help, which F1 opens in every view, and h in the reader: a
 //     window that fills the terminal over the view, with the keys of that
-//     view in two columns. What does not fit scrolls.
+//     view in two columns and the version of the program last. What does
+//     not fit scrolls.
 //
 //	╔[1-15/20] Keys: Reader═╗
 //	║Down, j    one line down║
@@ -124,7 +125,16 @@ func (d display) helpLastTop() int {
 
 // helpRows returns the rows of the help as it is shown inside the frame.
 func (d display) helpRows() []string {
-	return keyRows(d.keysOf(d.help.view), d.width-2)
+	return helpText(d.keysOf(d.help.view), d.width-2)
+}
+
+// helpText returns the rows of a help of width characters: the keys
+// (keyRows), an empty row, and last the version (app.VersionLine, issue
+// #188), which `-version` prints too. The version is added here and not to
+// the list of the keys, which the README shows and which has no version.
+func helpText(lines []app.KeyHelp, width int) []string {
+	rows := append(keyRows(lines, width), "")
+	return append(rows, wrapUnits(strings.Fields(app.VersionLine()), width)...)
 }
 
 // keysOf returns the lines of the help of a view (app.KeysOf). The reader

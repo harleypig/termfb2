@@ -5,6 +5,7 @@ The newest version first; the lines of a version in the order the changes were m
 ## Unreleased
 
 - [*] The project is no longer a fork of termfb2 on GitHub but a repository of its own, still based on termfb2 and crediting its author, Vladimir Markelov, in the README and the licence; nothing in the program changes
+- [+] `-version` (or `--version`) prints which version of termreader this is and ends, without a terminal and without reading the settings file; the help (F1) shows the same line last. A build from a clone adds its commit and date, and `modified` for a changed tree
 
 ## 0.9.0 (2026-12-02)
 

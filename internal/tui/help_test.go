@@ -472,11 +472,12 @@ func TestEveryKeyOfTheHelp(t *testing.T) {
 // the whole screen.
 //
 // The first case is a terminal where all of it fits: 80x30, 28 rows of
-// text. The reader's help has 23 rows today, so five more keys still fit
-// before this case has to grow; it is not 80x24, because the help is not
-// held to 24 rows (issue #160): what does not fit scrolls, which the second
-// case checks at 80 columns in a terminal exactly one row too short for
-// the help - 80x24 today, 80x25 once the help has one row more.
+// text. The reader's help has 25 rows today, 23 of keys, an empty one and
+// the version, so three more keys still fit before this case has to grow;
+// it is not 80x24, because the help is not held to 24 rows (issue #160):
+// what does not fit scrolls, which the second case checks at 80 columns in
+// a terminal exactly one row too short for the help - 80x26 today, 80x27
+// once the help has one row more.
 //
 // Goes red if the help of the reader does not open with h, leaves out a
 // line of the keys, selects a colour, has another bottom line, or does not
@@ -513,7 +514,7 @@ func TestHelpScreen(t *testing.T) {
 	s.wantAt(1)
 
 	t.Run("one row too long", func(t *testing.T) {
-		all := keyRows(app.KeysOf(app.ViewReader), cols-2)
+		all := helpText(app.KeysOf(app.ViewReader), cols-2)
 		// the frame takes two rows: one row of the help has no room
 		short := len(all) + 1
 		s := openBook(t, bookOptions{cols: cols, rows: short})
@@ -566,7 +567,7 @@ func TestHelpInTheSmallestTerminal(t *testing.T) {
 			}
 			s.press("F1")
 
-			all := keyRows(app.KeysOf(view), cols-2)
+			all := helpText(app.KeysOf(view), cols-2)
 			var seen []string
 			for {
 				s.checkFrame(cols, rows)
@@ -766,5 +767,35 @@ func TestKeyRows(t *testing.T) {
 		if len([]rune(row)) > 5 {
 			t.Errorf("at 5 columns the row %q is wider", row)
 		}
+	}
+}
+
+// The last line of the help, in every view, is the version (issue #188):
+// the line `termreader -version` prints, after an empty row below the keys.
+// What the version says depends on how the test was built, so the test
+// compares the screen with app.VersionLine, which -version prints.
+//
+// Goes red if the version is left out, is not the last row, has no empty
+// row before it, or is another text than app.VersionLine.
+func TestHelpEndsWithTheVersion(t *testing.T) {
+	for _, view := range []app.KeyView{app.ViewReader, app.ViewLibrary} {
+		t.Run(app.KeyViewName(view), func(t *testing.T) {
+			var s *shown
+			if view == app.ViewReader {
+				s = openBook(t, bookOptions{cols: 80, rows: 24})
+			} else {
+				s = openLibrary(t, standardLibrary())
+			}
+			s.press("F1", "End")
+
+			text := s.text()
+			last := len(text) - 1
+			for last > 0 && text[last] == "" {
+				last--
+			}
+			if text[last] != app.VersionLine() || text[last-1] != "" {
+				t.Errorf("the help ends with %q, %q; want \"\", %q", text[last-1], text[last], app.VersionLine())
+			}
+		})
 	}
 }
