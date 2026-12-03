@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -56,8 +55,8 @@ func (e *SettingsWriteError) Unwrap() error {
 //
 // A change the list cannot make (see WithChanges), or of a setting whose
 // line in the file is in an expressive form, is an error before anything
-// is written. So is a file whose lines the reader cannot all read. Any
-// error from the file is a *SettingsWriteError, and the file is then as it
+// is written. A line too long for the reader (maxSettingsLine) is kept as
+// it is and never changed. Any error from the file is a *SettingsWriteError, and the file is then as it
 // was; only a file made by created is left, which changes nothing.
 func (conf *Config) SaveSettings(changes []Change) (path string, created bool, err error) {
 	type planned struct {
@@ -87,7 +86,7 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 		return fail(fmt.Errorf("the directory %s is not there any more: %w", conf.settingsPath, fs.ErrNotExist))
 	}
 
-	data, err := os.ReadFile(path)
+	data, err := readWhenFree(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		var made string
 		made, err = conf.WriteSettingsFile()
@@ -95,23 +94,22 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 		switch {
 		case err == nil:
 			created = true
+		case errors.As(err, &there) && there.Target != "":
+			// a link that leads nowhere, which -write-config refuses too
+			return fail(errors.New("it is " + LinkNowhereText(there.Target)))
 		case errors.As(err, &there):
 			// made by somebody else meanwhile: it is changed as it is
 		default:
 			return fail(errors.Unwrap(err))
 		}
 		path = made
-		data, err = os.ReadFile(path)
+		data, err = readWhenFree(path)
 	}
 	if err != nil {
 		return fail(err)
 	}
 
-	text, err := parseSettingsText(data)
-	if err != nil {
-		return fail(err)
-	}
-
+	text := parseSettingsText(data)
 	for _, p := range plan {
 		if i := text.obeyed(p.row); i >= 0 && p.row.expressive(text.value(i)) {
 			return path, created, &ExpressiveError{Name: p.row.name}
@@ -138,14 +136,34 @@ var renameFile = os.Rename
 // may not replace, which Windows refuses with the same error.
 var renameRetryFor = 2 * time.Second
 
-// renameWhenFree is renameFile, tried again for renameRetryFor, at growing
-// intervals, while it is refused with one of renameInUse; the last error
-// is returned.
+// renameWhenFree is renameFile, tried again while it is refused (whenFree).
 func renameWhenFree(from, to string) error {
+	return whenFree(func() error { return renameFile(from, to) })
+}
+
+// readFile is os.ReadFile, a variable so that a test can make it fail.
+var readFile = os.ReadFile
+
+// readWhenFree is readFile, tried again while it is refused (whenFree):
+// Windows can refuse to open the file while another process replaces it,
+// as the go command found (cmd/internal/robustio, ReadFile). A file that
+// is not there is not waited for: it is made (SaveSettings).
+func readWhenFree(path string) ([]byte, error) {
+	var data []byte
+	err := whenFree(func() (err error) {
+		data, err = readFile(path)
+		return err
+	})
+	return data, err
+}
+
+// whenFree calls op, and again for renameRetryFor, at growing intervals,
+// while it fails with one of renameInUse; the last error is returned.
+func whenFree(op func() error) error {
 	deadline := time.Now().Add(renameRetryFor)
 	wait := time.Millisecond
 	for {
-		err := renameFile(from, to)
+		err := op()
 		inUse := slices.ContainsFunc(renameInUse, func(e error) bool { return errors.Is(err, e) })
 		if err == nil || !inUse || time.Now().Add(wait).After(deadline) {
 			return err
@@ -172,6 +190,8 @@ func replaceFile(path string, data []byte) error {
 		return fmt.Errorf("the file is read-only: %w", fs.ErrPermission)
 	}
 
+	removeStaleTemps(filepath.Dir(path), filepath.Base(path), time.Now())
+
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
@@ -197,6 +217,41 @@ func replaceFile(path string, data []byte) error {
 	return err
 }
 
+// staleTempAge is how old a file a save writes before its move must be for
+// a later save to remove it: a save that was killed left it. A save in
+// another running reader holds its own for the milliseconds of a write and
+// at most renameRetryFor more, so one this old is no live save's.
+var staleTempAge = 10 * time.Minute
+
+// removeStaleTemps removes from dir what replaceFile left there for the file
+// base when a save was killed between its write and its move: a regular
+// file "."+base+".NUMBER.tmp", as os.CreateTemp names it, last modified
+// more than staleTempAge before now. What cannot be removed is left; it
+// does not stop the save.
+func removeStaleTemps(dir, base string, now time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+
+	prefix := "." + base + "."
+	for _, e := range entries {
+		number, found := strings.CutPrefix(e.Name(), prefix)
+		number, isTemp := strings.CutSuffix(number, ".tmp")
+		if !found || !isTemp || number == "" || strings.Trim(number, "0123456789") != "" {
+			continue
+		}
+
+		// Lstat, not e.Info(): a link is not followed, and on Windows the
+		// listing's time can lag behind the file's.
+		path := filepath.Join(dir, e.Name())
+		info, err := os.Lstat(path)
+		if err == nil && info.Mode().IsRegular() && now.Sub(info.ModTime()) > staleTempAge {
+			os.Remove(path)
+		}
+	}
+}
+
 // settingsText is the settings file as lines, to change some of them and
 // give back every other byte as it was.
 type settingsText struct {
@@ -205,32 +260,24 @@ type settingsText struct {
 
 // settingsLine is a line of the file: its text, the first with the byte
 // order mark if the file has one, and its line end: "\n", "\r\n", or for
-// the last line "\r" or nothing. The text is what the reader reads.
+// the last line "\r" or nothing. The text is what the reader reads, unless
+// long: a line the reader reads past (eachSettingsLine).
 type settingsLine struct {
 	text, end string
+	long      bool
 }
 
 // byteOrderMark is what some editors on Windows start a file with.
 const byteOrderMark = "\xef\xbb\xbf"
 
-// parseSettingsText splits data into lines as the reader does (readOptions,
-// with bufio.ScanLines). Data the reader cannot read to the end, as a line
-// longer than its buffer, is an error that names the line.
-func parseSettingsText(data []byte) (*settingsText, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	n := 0
-	for scanner.Scan() {
-		n++
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("line %d: %w", n+1, err)
-	}
-
+// parseSettingsText splits data into lines as the reader does
+// (eachSettingsLine), and marks those it reads past as long.
+func parseSettingsText(data []byte) *settingsText {
 	text := &settingsText{}
 	rest := string(data)
 	for rest != "" {
 		line, after, found := strings.Cut(rest, "\n")
-		l := settingsLine{text: line}
+		l := settingsLine{text: line, long: len(line) > maxSettingsLine}
 		switch {
 		case strings.HasSuffix(line, "\r") && found:
 			l.text, l.end = line[:len(line)-1], "\r\n"
@@ -242,7 +289,7 @@ func parseSettingsText(data []byte) (*settingsText, error) {
 		text.lines = append(text.lines, l)
 		rest = after
 	}
-	return text, nil
+	return text
 }
 
 // bytes returns the file.
@@ -300,11 +347,12 @@ func (t *settingsText) value(i int) string {
 }
 
 // find returns the last line that sets row's option and, with valid, has a
-// value the reader takes; -1 if there is none.
+// value the reader takes; -1 if there is none. A long line sets nothing, as
+// the reader reads past it.
 func (t *settingsText) find(row settingRow, valid bool) int {
 	for i := len(t.lines) - 1; i >= 0; i-- {
 		body, _ := t.body(i)
-		if name, ok := optionName(body); ok && strings.EqualFold(name, row.name) &&
+		if name, ok := optionName(body); ok && !t.lines[i].long && strings.EqualFold(name, row.name) &&
 			(!valid || row.readerTakes(t.value(i))) {
 			return i
 		}
@@ -329,7 +377,7 @@ func (t *settingsText) set(row settingRow, value string) {
 
 	for i := len(t.lines) - 1; i >= 0; i-- {
 		body, mark := t.body(i)
-		if lead, option, ok := commented(body); ok {
+		if lead, option, ok := commented(body); ok && !t.lines[i].long {
 			if name, _ := optionName(option); strings.EqualFold(name, row.name) {
 				t.lines[i].text = mark + lead + withValue(row, option, value)
 				return
