@@ -653,6 +653,82 @@ func TestSessionRemoveBook(t *testing.T) {
 	}
 }
 
+// The rows of a list sorted by Done can move while the question is open:
+// the save while reading, whose time was set before the library was shown,
+// falls due then, and a resize since has brought the last line of the open
+// book onto the screen, which takes it to 100%. Remove removes the book the
+// question named, wherever its row is now (#160 - remove by book).
+func TestRemoveAskedBookAfterTheRowsMoved(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+
+	// the second book was read half way
+	s, view := startSession(t, confDir, second, true)
+	s.ReaderMoved(view.Lines/2, view.Lines)
+	if err := s.Finish(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, view = startSession(t, confDir, first, true)
+	c := &clock{at: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
+	s.now = c.now
+	s.ReaderMoved(view.Lines/4, view.Lines)
+	s.ReaderKey(KeyF2)
+	s.SortLibrary(2, SortDesc)
+	if rowOf(t, s, second) != 0 || rowOf(t, s, first) != 1 {
+		t.Fatalf("sorted by Done the half read book is not first: %+v", s.library.FilteredBooks())
+	}
+
+	if title, ask, err := s.AskRemoveBook(0); !ask || err != nil {
+		t.Fatalf("AskRemoveBook(0) = %q, %v, %v; want the question", title, ask, err)
+	}
+	s.ReaderResized(60, view.Lines)
+	c.at = c.at.Add(saveInterval)
+	s.SaveIfDue()
+	if rowOf(t, s, first) != 0 {
+		t.Fatalf("the save did not move the open book to the top: %+v", s.library.FilteredBooks())
+	}
+
+	list, err := s.RemoveAskedBook()
+	if err != nil || list.Books != 1 {
+		t.Fatalf("RemoveAskedBook = %+v, %v; want one book left", list, err)
+	}
+	if _, found := s.library.BookByFilePath(second); found {
+		t.Errorf("the book the question named, %s, is still in the library", second)
+	}
+	if _, found := s.library.BookByFilePath(first); !found {
+		t.Errorf("the open book, %s, was removed in place of the one asked about", first)
+	}
+}
+
+// A book that is no longer in the list when the question is answered is
+// not removed, and no other book is removed in its place; the error says so.
+func TestRemoveAskedBookThatIsGone(t *testing.T) {
+	dir := t.TempDir()
+	fake := &fakeDb{books: []common.BookRecord{
+		{Id: "1", FilePath: filepath.Join(dir, "a.fb2"), Title: "Villette"},
+		{Id: "2", FilePath: filepath.Join(dir, "b.fb2"), Title: "Shirley"},
+	}}
+	s := &Session{library: fake, file: filepath.Join(dir, "open.fb2")}
+
+	if _, ask, err := s.AskRemoveBook(0); !ask || err != nil {
+		t.Fatalf("AskRemoveBook(0) = %v, %v; want the question", ask, err)
+	}
+	fake.books = fake.books[1:]
+
+	list, err := s.RemoveAskedBook()
+	if len(fake.deleted) != 0 {
+		t.Errorf("rows %v were removed; want none", fake.deleted)
+	}
+	want := "'Villette' is not in the list any more, and nothing was removed"
+	if err == nil || err.Error() != want {
+		t.Errorf("RemoveAskedBook error = %v, want %q", err, want)
+	}
+	if list.Books != 1 {
+		t.Errorf("the list has %d books, want the 1 the library has", list.Books)
+	}
+}
+
 func TestSessionLibraryList(t *testing.T) {
 	fake := &fakeDb{
 		books: []common.BookRecord{

@@ -353,6 +353,46 @@ func TestLibraryDeleteThatFails(t *testing.T) {
 	s.WaitTitle("[100%] [63/63] C.Bronte - Villette")
 }
 
+// Remove removes the book the question named, also when the rows of a list
+// sorted by Done have moved while the question was open (#160 - remove by
+// book). Here the save while reading, whose timer runs from the last move in
+// the reader, falls due while the question is open, and the terminal was
+// made tall enough since to show the last line of the open book: it is saved
+// at its end, and moves above the book that was asked about. The test waits
+// for the real timer of the program.
+func TestLibraryDeleteAfterTheRowsMoved(t *testing.T) {
+	lib := newLibrary(t, libraryStandardBooks()...)
+	s := lib.Start("found.fb2", Options{})
+	s.WaitTitle(libraryFoundationTitle)
+	for range 21 {
+		s.Press("Up")
+	}
+	s.WaitTitle("[11/63] I.Asimov - Foundation")
+	moved := time.Now()
+
+	s.OpenLibrary()
+	s.Press("Right", "Right", "F4", "F4")
+	s.WaitLibraryTitles("Villette, Anna Karenina, Foundation, War and Peace, Bleak House")
+	libraryAskRemove(s, 2, "Anna Karenina")
+
+	s.Resize(80, 70)
+	// the save is due 30 seconds after the move; a few more for a slow
+	// machine
+	for deadline := moved.Add(45 * time.Second); lib.Records()["found.fb2"].Completed == ""; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("45s after the move the record of Foundation is %+v, want it completed", lib.Records()["found.fb2"])
+		}
+	}
+
+	s.Press("Tab", "Space")
+	s.WaitGone("Remove book")
+	s.WaitLibraryTitles("Villette, Foundation, War and Peace, Bleak House")
+	if got := lib.RecordFiles(); got != "bleak.fb2 found.fb2 peace.fb2 zzz.fb2" {
+		t.Errorf("records = %q, want all but anna.fb2", got)
+	}
+	libraryBooksExist(t, lib)
+}
+
 // Enter presses the button that has the focus: Cancel, the default, removes
 // nothing; after Tab it is Remove.
 //
