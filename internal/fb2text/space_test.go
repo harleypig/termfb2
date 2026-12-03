@@ -85,8 +85,10 @@ func TestSpaceBetweenParagraphs(t *testing.T) {
 
 // No space between a poem's verses, next to a subtitle, or between the
 // parts of a paragraph a line break split; space again between the
-// paragraphs around them that are none of these. Two stanzas run on into
-// each other, since nothing marks where the second begins.
+// paragraphs around them that are none of these. No space before the author
+// of a poem or a quotation, nor after a poem's author. Two stanzas run on
+// into each other, since the parsers hand on nothing about where the second
+// begins.
 //
 // Each case goes red if its part of the rule in joined is taken out.
 func TestNoSpaceInsideABlock(t *testing.T) {
@@ -105,8 +107,28 @@ func TestNoSpaceInsideABlock(t *testing.T) {
 			{Text: "After."},
 		}, want: []string{
 			"Before.", "The poem", "Verse one,", "verse two.", "Verse three,",
-			"A poet", "space", "After.",
+			"A poet", "After.",
 		}},
+		// A poem without an author runs on into the paragraph after it; the
+		// case above holds a poem with one to the same, and goes red if the
+		// author ending a poem is taken out of joined.
+		{name: "a poem without an author", lines: []Line{
+			{Text: "Before."},
+			{Text: "Verse one,", Block: VerseBlock},
+			{Text: "verse two.", Block: VerseBlock},
+			{Text: "After."},
+			{Text: "Last."},
+		}, want: []string{"Before.", "Verse one,", "verse two.", "After.", "space", "Last."}},
+		// No space between a quotation and its author, as between an
+		// epigraph and its author; after a quotation's author, which ends no
+		// poem, the space is there again.
+		{name: "a quotation's author", lines: []Line{
+			{Text: "Before."},
+			{Text: "Cited one.", Block: CiteBlock},
+			{Text: "Cited two.", Block: CiteBlock},
+			{Text: "Its author", Block: AuthorBlock},
+			{Text: "After."},
+		}, want: []string{"Before.", "space", "Cited one.", "space", "Cited two.", "Its author", "space", "After."}},
 		{name: "a subtitle", lines: []Line{
 			{Text: "Before."},
 			{Text: "A subtitle", Block: SubtitleBlock},

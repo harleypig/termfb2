@@ -68,12 +68,13 @@ func brokenEPUB(t *testing.T, dir string) string {
 
 // The poem and the subtitle at 40x24 with no settings file: no row between
 // the verses, through the stanzas too, none before or after the subtitle,
-// and a row of space between the other paragraphs. A search for the third
+// none before the poem's author or after it, and a row of space between the
+// other paragraphs. A search for the third
 // verse puts it at the top, the top line counts the rows as the formatter
 // makes them, and the place saved is the verse's whatever the space.
 //
 // Goes red if a row of space falls between two verses, next to the
-// subtitle, or is missing between two plain paragraphs; if a search lands
+// subtitle, on either side of the poem's author, or is missing between two plain paragraphs; if a search lands
 // on another row; if the count of rows on the top line is not the
 // formatter's; or if the place saved with the space differs from that
 // without.
@@ -89,7 +90,6 @@ func TestReaderSpacingPoem(t *testing.T) {
 		"   Verse three,",
 		"   verse four.",
 		"   A poet",
-		"",
 		"   After the poem.",
 		"",
 		"   Line 01.",
