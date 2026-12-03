@@ -48,8 +48,19 @@ func TestKeyHintInTheBottomLine(t *testing.T) {
 
 // F1 and h open the help of the reader; Escape, F1 and q close it, and
 // the reader is where it was.
+//
+// The terminal is 80x30, 28 rows of text, as in the unit test of the help
+// screen (TestHelpScreen): the reader's help has 23 rows at 80 columns
+// today, so five more keys still fit before this terminal has to grow. It
+// is not 80x24, because the help is not held to 24 rows (issue #160): what
+// does not fit scrolls, which the second case checks at 80x24.
+//
+// Goes red if a key does not open the help or close it, if the reader is
+// not where it was after it, if q in the help ends the program, or if a
+// line of the reader's keys is not on the screen.
 func TestReaderHelp(t *testing.T) {
-	r := openReader(t, "reader-long.fb2", readerOptions{})
+	const cols, rows = 80, 30
+	r := openReader(t, "reader-long.fb2", readerOptions{Cols: cols, Rows: rows})
 	r.Press("Down", "Down")
 	r.WaitAt(2)
 
@@ -57,7 +68,7 @@ func TestReaderHelp(t *testing.T) {
 		t.Logf("%s opens, %s closes", keys[0], keys[1])
 		r.Press(keys[0])
 		screen := r.WaitTitle("Keys: Reader")
-		checkFrame(t, screen, 80, 24)
+		checkFrame(t, screen, cols, rows)
 		text := strings.Join(screen, "\n")
 		for _, line := range app.KeysOf(app.ViewReader) {
 			if !strings.Contains(text, line.What) {
@@ -72,6 +83,30 @@ func TestReaderHelp(t *testing.T) {
 	if !r.Running() {
 		t.Fatal("the program ended")
 	}
+
+	// At 80x24 the help does not fit: its title counts the 22 rows shown,
+	// and End scrolls to the last ones. The first screen and the last one
+	// together say every line of the reader's keys. Goes red if a line of
+	// the keys cannot be reached by scrolling, or is left out.
+	t.Run("80x24 scrolls", func(t *testing.T) {
+		r := openReader(t, "reader-long.fb2", readerOptions{})
+		r.Press("h")
+		first := r.WaitTitle("[1-22/")
+		checkFrame(t, first, 80, 24)
+		r.Press("End")
+		last := r.waitFor("the help scrolled to its end", func(screen []string) bool {
+			return strings.Contains(screen[0], "Keys: Reader") && !strings.Contains(screen[0], "[1-22/")
+		})
+		checkFrame(t, last, 80, 24)
+		text := strings.Join(append(first, last...), "\n")
+		for _, line := range app.KeysOf(app.ViewReader) {
+			if !strings.Contains(text, line.What) {
+				t.Errorf("scrolling the help does not show %q:\n%s", line.What, text)
+			}
+		}
+		r.Press("Escape")
+		r.WaitAt(0)
+	})
 }
 
 // The help of the library, over the library: typed letters close nothing

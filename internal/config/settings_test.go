@@ -1,0 +1,278 @@
+package config
+
+import (
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/harleypig/termreader/internal/common"
+)
+
+// settingsNotListed are the options the reader knows that the list leaves
+// out on purpose, each with why.
+var settingsNotListed = map[string]string{}
+
+// readerOptionNames returns the names setOption knows, read from its source:
+// every strings.EqualFold(name, "...") in it. Read from the code, so that
+// an option added to the reader is seen here without a list kept by hand.
+func readerOptionNames(t *testing.T) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "config.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "setOption" {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 2 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			lit, isLit := call.Args[1].(*ast.BasicLit)
+			if ok && sel.Sel.Name == "EqualFold" && isLit && lit.Kind == token.STRING {
+				name, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				names = append(names, name)
+			}
+			return true
+		})
+	}
+	return names
+}
+
+// Goes red when an option the reader knows has neither a row in the list
+// nor a reason in settingsNotListed, or a row names no option.
+func TestSettingsListEveryOption(t *testing.T) {
+	known := readerOptionNames(t)
+	if len(known) < 9 {
+		t.Fatalf("read %d option names from setOption (%v); the reading of the source is broken", len(known), known)
+	}
+
+	for _, name := range known {
+		_, listed := findRow(name)
+		if _, why := settingsNotListed[name]; !listed && !why {
+			t.Errorf("the reader knows %s, but the list has no row for it and settingsNotListed no reason", name)
+		}
+	}
+
+	for _, row := range settingRows {
+		found := false
+		for _, name := range known {
+			found = found || name == row.name
+		}
+		if !found {
+			t.Errorf("the list has %s, which the reader does not know", row.name)
+		}
+	}
+}
+
+// Every setting of the list says what it does, in the example's words.
+func TestSettingsHelpFromExample(t *testing.T) {
+	conf := &Config{settingsPath: t.TempDir(), UseDb: true}
+	for _, s := range conf.Settings() {
+		if s.Help == "" {
+			t.Errorf("%s has no explanation; the example file needs ## lines above #%s = ...", s.Name, s.Name)
+		}
+		if strings.Contains(s.Help, "##") {
+			t.Errorf("%s: the explanation keeps the ##: %q", s.Name, s.Help)
+		}
+	}
+
+	help := exampleHelp()
+	if want := "save information about all books to the library\nThe default is on;"; !strings.HasPrefix(help["useDb"], want) {
+		t.Errorf("useDb help = %q, want it to start %q", help["useDb"], want)
+	}
+	// the first paragraph only: the pattern form is for the file
+	if h := help["readerTopLine"]; strings.Contains(h, "For more") || !strings.HasSuffix(h, "empty for a\nbook without one") {
+		t.Errorf("readerTopLine help = %q, want the first paragraph only", h)
+	}
+}
+
+// The defaults of the list are the reader's.
+func TestSettingsDefaultsAreTheReaders(t *testing.T) {
+	read := &Config{settingsPath: t.TempDir()}
+	read.readOptions()
+	defaults := defaultConfig()
+	for _, row := range settingRows {
+		if got, want := row.value(defaults), row.value(read); got != want {
+			t.Errorf("%s: the list's default is %q, the reader's %q", row.name, got, want)
+		}
+	}
+}
+
+func TestSettingsValuesAndSources(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, "justify = 1\nreaderPages = One\nreaderMaxWidth = 5\ntextColor = Red\n")
+	conf, err := InitConfigIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conf.SetOption("READERMOUSE=select"); err != nil {
+		t.Fatal(err)
+	}
+
+	type want struct {
+		value, def string
+		source     Source
+		expressive bool
+	}
+	wants := map[string]want{
+		"useDb":          {"on", "on", SourceDefault, false},
+		"textColor":      {"red", "default", SourceFile, false},
+		"backColor":      {"default", "default", SourceDefault, false},
+		"justify":        {"on", "off", SourceFile, false},
+		"readerMouse":    {"select", "page", SourceCommandLine, false},
+		"readerPages":    {"one", "auto", SourceFile, false},
+		"readerMaxWidth": {"0", "0", SourceDefault, false}, // 5 is not taken
+		"readerTopLine":  {DefaultTopLine, DefaultTopLine, SourceDefault, false},
+		"readerSearch":   {"text", "text", SourceDefault, false},
+	}
+
+	settings := conf.Settings()
+	if len(settings) != len(wants) {
+		t.Fatalf("%d settings, want %d", len(settings), len(wants))
+	}
+	for _, s := range settings {
+		got := want{s.Value, s.Default, s.Source, s.Expressive}
+		if got != wants[s.Name] {
+			t.Errorf("%s: got %+v, want %+v", s.Name, got, wants[s.Name])
+		}
+		if s.NextStart != (s.Name == "useDb") {
+			t.Errorf("%s: NextStart = %v", s.Name, s.NextStart)
+		}
+	}
+}
+
+// A value in a form the list cannot show is listed as set in the file, and
+// neither the writer nor WithChanges changes it.
+func TestSettingsExpressiveIsSetInTheFile(t *testing.T) {
+	for _, tt := range []struct{ line, name, value string }{
+		{"readerTopLine = %{title} [%{percent}%%]", "readerTopLine", "title"},
+		{"textColor = bold white", "textColor", "red"},
+		{"backColor = white red", "backColor", "red"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			content := "# mine\n" + tt.line + "\n"
+			writeConfig(t, dir, content)
+			conf, err := InitConfigIn(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for _, s := range conf.Settings() {
+				if s.Name == tt.name && (!s.Expressive || s.Source != SourceFile) {
+					t.Errorf("listed as %+v, want expressive and from the file", s)
+				}
+			}
+
+			var expressive *ExpressiveError
+			if _, _, err := conf.SaveSettings([]Change{{tt.name, tt.value}}); !errors.As(err, &expressive) {
+				t.Errorf("SaveSettings: %v, want an *ExpressiveError", err)
+			}
+			if data, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(data) != content {
+				t.Errorf("the file was changed: %q", data)
+			}
+			if _, err := conf.WithChanges([]Change{{tt.name, tt.value}}, false); !errors.As(err, &expressive) {
+				t.Errorf("WithChanges: %v, want an *ExpressiveError", err)
+			}
+		})
+	}
+
+	// a plain value given with -o over a pattern in the file: the list
+	// shows it as plain, but the writer leaves the pattern's line alone
+	dir := t.TempDir()
+	content := "readerTopLine = %{title}\n"
+	writeConfig(t, dir, content)
+	overFile := mustInitConfigIn(t, dir)
+	if err := overFile.SetOption("readerTopLine=title"); err != nil {
+		t.Fatal(err)
+	}
+	var expressive *ExpressiveError
+	if _, _, err := overFile.SaveSettings([]Change{{"readerTopLine", "pages"}}); !errors.As(err, &expressive) {
+		t.Errorf("over a pattern in the file: %v, want an *ExpressiveError", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE)); string(data) != content {
+		t.Errorf("the pattern's line was changed: %q", data)
+	}
+
+	// the writer refuses an expressive value it is given, too
+	conf := &Config{settingsPath: t.TempDir(), UseDb: true}
+	for _, c := range []Change{
+		{"readerTopLine", "%{title}"}, {"textColor", "bold red"}, {"readerMaxWidth", "5"},
+		{"readerPages", "three"}, {"unknown", "1"},
+	} {
+		if _, _, err := conf.SaveSettings([]Change{c}); err == nil {
+			t.Errorf("SaveSettings(%v) = nil, want an error", c)
+		}
+	}
+	if entries, _ := os.ReadDir(conf.settingsPath); len(entries) != 0 {
+		t.Errorf("a refused change left %d files", len(entries))
+	}
+}
+
+func TestSettingsPlainTopLine(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, "readerTopLine = Pages, title\n")
+	conf, err := InitConfigIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range conf.Settings() {
+		if s.Name == "readerTopLine" && (s.Value != "pages title" || s.Expressive || s.Kind != KindNames) {
+			t.Errorf("got %+v, want the plain value pages title", s)
+		}
+	}
+}
+
+func TestWithChanges(t *testing.T) {
+	dir := t.TempDir()
+	conf, err := InitConfigIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	changed, err := conf.WithChanges([]Change{{"readerPages", "TWO"}, {"justify", "on"}, {"textColor", "blue"}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed.Pages != PagesTwo || !changed.Justify || changed.TextColor != (Colour{Name: ColourBlue}) {
+		t.Errorf("changed = %+v", changed)
+	}
+	if conf.Pages != PagesAuto || conf.Justify || conf.overrides["readerpages"] != SourceDefault {
+		t.Errorf("the original was changed: %+v", conf)
+	}
+	for _, s := range changed.Settings() {
+		if (s.Name == "readerPages" || s.Name == "justify" || s.Name == "textColor") != (s.Source == SourceThisRun) {
+			t.Errorf("%s: source %v", s.Name, s.Source)
+		}
+	}
+
+	saved, err := changed.WithChanges([]Change{{"readerPages", "two"}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range saved.Settings() {
+		if s.Name == "readerPages" && s.Source != SourceDefault {
+			t.Errorf("saved, but the file was not written: source %v, want default", s.Source)
+		}
+	}
+
+	if _, err := conf.WithChanges([]Change{{"readerPages", "three"}}, false); err == nil {
+		t.Error("a value the reader does not take: no error")
+	}
+}

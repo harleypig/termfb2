@@ -48,6 +48,10 @@ func (d display) keyView() app.KeyView {
 		return app.ViewLibrary
 	case d.contentsOpen:
 		return app.ViewContents
+	case d.settingsOpen && d.settings.leaving:
+		return app.ViewLeaveSettings
+	case d.settingsOpen:
+		return app.ViewSettings
 	}
 	return app.ViewReader
 }
@@ -248,13 +252,15 @@ func (d display) drawHelp(screen *canvas) {
 // After the copy key it says instead that the text was sent: whether the
 // terminal took it, the program cannot know. While the entry line of the
 // search is open the line is that, and after a search it says where the
-// search went round, or that it found nothing (issue #175). After the key
-// of the table of contents in a book that has none it says that (issue
-// #166). Before any key, it says that the place the book opened at is a
-// guess (issue #173). The order is that: the entry line, then what answers
-// the last key, then the guessed place, which the first key clears in any
-// case (update). The notices that answer a key go with the next key, so
-// only one of them is ever due.
+// search went round, or that it found nothing (issue #175). After a save
+// from the settings screen it says where the settings were saved, or that
+// the settings file was made (issue #168). After the key of the table of
+// contents in a book that has none it says that (issue #166). Before any
+// key, it says that the place the book opened at is a guess (issue #173).
+// The order is that: the entry line, then what answers the last key, then
+// the guessed place, which the first key clears in any case (update). The
+// notices that answer a key go with the next key, so only one of them is
+// ever due.
 func (d display) drawKeyHint(screen *canvas) {
 	room := d.width - 2
 	hint := app.KeyHint(d.keyView())
@@ -265,6 +271,9 @@ func (d display) drawKeyHint(screen *canvas) {
 			return
 		case d.search.notice != "":
 			hint = d.search.notice
+		case d.settingsNotice != pathNotice{}:
+			screen.text(1, d.height-1, room, d.settingsNotice.line(room, screen.count), lookTerminal)
+			return
 		case d.copied:
 			hint = copiedNotice
 		case d.noContents:

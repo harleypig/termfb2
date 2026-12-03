@@ -269,6 +269,13 @@ func isReaderCopy(key tea.Key) bool {
 	return letter == 'c'
 }
 
+// isSettingsKey tells whether a key is s, which opens the settings screen
+// from the reader (issue #168). In the library s is typed into the filter.
+func isSettingsKey(key tea.Key) bool {
+	letter, _ := letterOf(key)
+	return letter == 's'
+}
+
 // isHelpKey tells whether a key opens the help in a view: F1 in every view,
 // and in the reader h as well. In the library h is typed into the filter. ?
 // searches backward in the reader, as in less and vi (issue #175).

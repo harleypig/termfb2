@@ -166,9 +166,11 @@ func rawOf(t *testing.T, cmd tea.Cmd) string {
 }
 
 // The help of the reader that leaves the mouse to the terminal tells of a
-// plain drag, and of no click and no Shift.
+// plain drag, and of no click and no Shift. The terminal is taller than 24
+// rows: with the keys of the table of contents and of the settings the
+// reader's help is longer than 24 rows holds, and scrolls there.
 func TestReaderMouseSelectsHelp(t *testing.T) {
-	s := openBook(t, bookOptions{conf: selectConf})
+	s := openBook(t, bookOptions{conf: selectConf, cols: 80, rows: 30})
 	s.press("F1")
 	// what does not fit goes on in the row below
 	text := strings.Join(strings.Fields(strings.Join(s.text(), " ")), " ")

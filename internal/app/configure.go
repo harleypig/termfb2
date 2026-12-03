@@ -1,0 +1,93 @@
+package app
+
+import (
+	cf "github.com/harleypig/termreader/internal/config"
+	fbutils "github.com/harleypig/termreader/internal/fb2text"
+)
+
+// A configuration changed while the program runs (issue #168): the settings
+// screen tries a setting by giving the running program the configuration
+// with the change in it, and gives it back the one it had when a change is
+// dropped. Configure is the one place where that happens; everything that
+// depends on a setting is told there, or reads the setting from the session
+// whenever it is used.
+
+// Configured is what changes in the display when the configuration does:
+// the reader, and what the display keeps of the settings itself.
+type Configured struct {
+	// Book is what the reader shows with the new configuration.
+	Book BookView
+	// TextColor and BackColor are the colours of the text of a book.
+	TextColor, BackColor cf.Colour
+	// MouseSelects tells that the reader leaves the mouse to the terminal
+	// (readerMouse = select).
+	MouseSelects bool
+	// SearchDropped tells that the last search is no valid search with the
+	// new readerSearch (text that is no regular expression), and was
+	// dropped: n and N have nothing to repeat until the next search.
+	SearchDropped bool
+}
+
+// Config returns a copy of the configuration the session runs with.
+func (s *Session) Config() *cf.Config {
+	conf := s.conf
+	return &conf
+}
+
+// Configure makes conf the configuration of the running program, in a
+// reader whose text is width characters wide in all, and returns what
+// changes in the display. Per setting:
+//
+//   - justify, readerPages and readerMaxWidth: the book is formatted again
+//     for the new page width and justification, and the line at the top is
+//     the one that holds the place the book is read at, as after a resize:
+//     the same text stays at the top. The place does not change, so
+//     nothing is saved.
+//   - readerTopLine: the title is made from the session's configuration
+//     whenever it is asked for, so the new one is in Book at once.
+//   - readerSearch: the last search is made again for the new kind, or
+//     dropped where its text is no valid pattern of that kind
+//     (SearchDropped), so that n and N never repeat a search of the old
+//     kind.
+//   - textColor, backColor and readerMouse: the display keeps them, and
+//     takes them from the result.
+//   - useDb: the library is opened once, at the start; the new value is
+//     kept for the next start (the settings file) and changes nothing now.
+func (s *Session) Configure(conf *cf.Config, width int) Configured {
+	old := s.conf
+	s.conf = *conf
+	result := Configured{TextColor: conf.TextColor, BackColor: conf.BackColor, MouseSelects: conf.MouseSelects}
+
+	if s.search.set && conf.SearchRegexp != old.SearchRegexp {
+		result.SearchDropped = !s.remakeSearch()
+	}
+
+	pageWidth := s.layout(width)
+	if s.length > 0 && (pageWidth != s.width || conf.Justify != old.Justify) {
+		if lines, err := fbutils.FormatRows(s.book.parsed, pageWidth, conf.Justify); err == nil && len(lines) > 0 {
+			s.lines, s.width = lines, pageWidth
+			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
+			s.length = len(lines)
+		}
+	}
+
+	result.Book = s.view()
+	return result
+}
+
+// remakeSearch makes the matcher of the last search again with the
+// configuration as it is now, and tells whether it could: where the text is
+// no valid pattern now, the search is dropped.
+func (s *Session) remakeSearch() bool {
+	match, err := s.newMatcher(s.search.text)
+	if err != nil {
+		s.search = lastSearch{}
+		return false
+	}
+
+	s.search.match, s.search.of = match, nil
+	if len(s.book.parsed) > 0 {
+		s.search.of = &s.book.parsed[0]
+	}
+	return true
+}

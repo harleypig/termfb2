@@ -4,6 +4,9 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+- [+] Settings screen: s in the reader lists the plain settings with their values and where each comes from, shows a change at once in the reader behind it, and on leaving asks whether to save the changes to the settings file, keep them for this run only, or drop them
+- [*] Saving from the settings screen changes only the lines of the options you changed; everything else in the file is kept byte for byte, and a file that cannot be written is said with its path, the changes kept for the run
+
 ## 0.8.1 (2026-12-02)
 
 - [*] The program is called termreader, not termfb2: the command, the Go module `github.com/harleypig/termreader`, the settings file termreader.conf, the directories `termreader` in the system's directories for settings and for data, and the environment variable `TERMREADER_CONFIG_DIR`. The files of termfb2 are still found where there is nothing under the new name, and nothing is moved, copied or deleted: `TERMFB2_CONFIG_DIR` when `TERMREADER_CONFIG_DIR` is not set, a termfb2.conf beside the executable for portable mode, termfb2.conf in the directory of the settings, and the directories `termfb2` in the system's directories; `.rionnag/termfb2` in the home directory is used as before
