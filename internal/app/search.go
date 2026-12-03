@@ -135,7 +135,7 @@ func (s *Session) runSearch(backward bool, top int) SearchResult {
 	var line, start int
 	var outcome SearchOutcome
 	if backward {
-		line, start, outcome = s.findBackward(s.lastMatch(),s.rowPlace(top).Paragraph, s.lines[min(max(top, 0), len(s.lines)-1)].Offset)
+		line, start, outcome = s.findBackward(s.lastMatch(), s.rowPlace(top).Paragraph, s.lines[min(max(top, 0), len(s.lines)-1)].Offset)
 	} else {
 		from, offset := len(s.book.parsed), 0
 		if next := top + 1; next >= 0 && next < len(s.lines) {
