@@ -120,8 +120,9 @@
 //     epub:type="noteref" or role="doc-noteref" as Note. An address with a
 //     scheme leads out of the book; any other that names a document of the
 //     reading order lands on the element with the id of its fragment, or
-//     on the document's first line. Every id of every document is found
-//     for this while the book is read; no line holds ids.
+//     on the document's first line; with a fragment that is in no element
+//     of it, the link says so (Fallback). Every id of every document is
+//     found for this while the book is read; no line holds ids.
 //   - Block: blockquote, li, pre, a table row, figcaption and caption.
 //     Break: a line ended by br, or by a line break in pre.
 //   - Note: a line inside an element with an id whose epub:type has the
@@ -153,6 +154,15 @@
 //     no line has text yet: it has no place in a line. A link around a
 //     picture is carried by the picture, and a link without text inside a
 //     line is handed on.
+//   - A mark inside 16 open marks of which one is of its own kind, and a
+//     link inside 16 open links: its text stays, the mark or link is not
+//     handed on. A mark of a kind not open yet is handed on at any depth,
+//     so every kind on a part of the text reaches the caller; what is lost
+//     is only a mark nested in one of its kind, whose text that one marks
+//     already. A mark open over a line break is noted again in every line,
+//     so nesting without bound costs its depth times the lines: a book of
+//     40 KB nesting 4,000 marks over 4,000 line breaks took a gigabyte. No
+//     book meant to be read nests so deep.
 //   - What a stylesheet and the classes of an element say beyond a box's
 //     border: #190's.
 //   - var, dfn, abbr and its title, big, bdi, bdo, font, ruby as such, lang

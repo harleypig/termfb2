@@ -362,6 +362,10 @@ type lineBuilder struct {
 	links     []Link
 	openLinks []int
 
+	// runes is the number of characters in the first counted bytes of
+	// text (textOffset).
+	counted, runes int
+
 	// pictures are the pictures after text of the line, InLine; pending
 	// those that wait for the next line added, BeforeLine, which a new
 	// line keeps (reset).
@@ -578,8 +582,13 @@ func (b *lineBuilder) line() Line {
 
 // textOffset returns the character of the line's text the next text will
 // begin at, counted in runes.
+// It counts on from where it counted to last, as the text only grows until
+// the next line: counting it all for each element of a long paragraph cost
+// the square of its elements (#195).
 func (b *lineBuilder) textOffset() int {
-	return utf8.RuneCount(b.text)
+	b.runes += utf8.RuneCount(b.text[b.counted:])
+	b.counted = len(b.text)
+	return b.runes
 }
 
 // idPlaces finds where in the lines the elements with an id are, for the
@@ -603,13 +612,11 @@ func (p *idPlaces) note(id string, offset int) {
 	if id == "" {
 		return
 	}
+	// An id twice among the pending ones is placed once, the first, by
+	// lineAdded: a search of them here would cost the square of the ids
+	// that wait for one line.
 	if _, found := p.places[id]; found {
 		return
-	}
-	for _, q := range p.pending {
-		if q.id == id {
-			return
-		}
 	}
 	p.pending = append(p.pending, pendingID{id: id, offset: offset})
 }
@@ -623,7 +630,9 @@ func (p *idPlaces) lineAdded(line int) {
 		p.places = map[string]Place{}
 	}
 	for _, q := range p.pending {
-		p.places[q.id] = Place{Line: line, Offset: q.offset}
+		if _, found := p.places[q.id]; !found {
+			p.places[q.id] = Place{Line: line, Offset: q.offset}
+		}
 	}
 	p.pending = p.pending[:0]
 }

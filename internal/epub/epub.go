@@ -197,12 +197,14 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 	for _, l := range inside {
 		if at, ok := toc.find(l.file, l.fragment); ok {
 			target := fb2text.Place{Line: at.line, Offset: at.offset}
+			_, found := toc.ids[l.file][l.fragment]
+			fallback := l.fragment != "" && !found
 			if l.picture {
 				p := &lines[l.line].Pictures[l.link]
 				p.Lands, p.Target = true, target
 			} else {
 				link := &lines[l.line].Links[l.link]
-				link.Lands, link.Target = true, target
+				link.Lands, link.Fallback, link.Target = true, fallback, target
 			}
 		}
 	}

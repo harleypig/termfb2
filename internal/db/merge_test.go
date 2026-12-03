@@ -153,6 +153,57 @@ func TestMergeBooks(t *testing.T) {
 			func() common.BookRecord { r := a; r.FilePath = canonical; return r }(),
 		},
 		{
+			// two records under the one path, as a reader running beside
+			// -add can leave: the records are loaded in the order of their
+			// IDs, and the path's index has the last, c2
+			"two records under one path", []common.BookRecord{c, func() common.BookRecord { r := b; r.Id, r.FilePath = "c2", canonical; return r }(), o},
+			[]string{canonical, canonical}, canonical,
+			common.BookRecord{
+				Id: "c2", FilePath: canonical, Title: "B", LineLast: 20, LineTotal: 50,
+				Added: b.Added, Completed: c.Completed, Sequence: "Saga",
+			},
+		},
+		{
+			// three records under the one path: every one of them is
+			// merged, not only the two the index and the first lookup
+			// give. Further is c2 (b's 20 of 50); the earliest Added that
+			// can be read is c3's (a's); the number is c3's, the first of
+			// c, c2, c3 with one; the ID is c3's, the last loaded. Goes red
+			// as a third record left beside the merged one if MergeBooks
+			// takes a path's records from the index again.
+			"three records under one path", []common.BookRecord{
+				c,
+				func() common.BookRecord { r := b; r.Id, r.FilePath = "c2", canonical; return r }(),
+				func() common.BookRecord { r := a; r.Id, r.FilePath = "c3", canonical; return r }(),
+				o,
+			},
+			[]string{canonical, canonical, canonical}, canonical,
+			common.BookRecord{
+				Id: "c3", FilePath: canonical, Title: "B", LineLast: 20, LineTotal: 50,
+				Added: a.Added, Completed: c.Completed, Sequence: "Saga", SequenceNumber: "3",
+			},
+		},
+		{
+			// two records under the one path and a third under another
+			// spelling of it, the group tidyLibrary hands on in the order
+			// of the IDs (b, c, c2). Further is b; the ID is c2's, the
+			// record the index has under the new path; the number is c2's,
+			// the first with one. Goes red if a path's records are taken
+			// from the index (one per path) again. Taking them twice is
+			// not seen here, nor anywhere: the merge of a record with
+			// itself changes nothing, and its second removal finds no file.
+			"two records under one path and one under another spelling", []common.BookRecord{
+				b, c,
+				func() common.BookRecord { r := a; r.Id, r.FilePath = "c2", canonical; return r }(),
+				o,
+			},
+			[]string{oldB, canonical, canonical}, canonical,
+			common.BookRecord{
+				Id: "c2", FilePath: canonical, Title: "B", LineLast: 20, LineTotal: 50,
+				Added: a.Added, Completed: c.Completed, Sequence: "Saga", SequenceNumber: "3",
+			},
+		},
+		{
 			"an Added that cannot be read loses", []common.BookRecord{b, c, o}, []string{oldB, canonical}, canonical,
 			common.BookRecord{
 				Id: "c", FilePath: canonical, Title: "B", LineLast: 20, LineTotal: 50,
@@ -175,10 +226,10 @@ func TestMergeBooks(t *testing.T) {
 				if len(books) != 2 {
 					t.Errorf("%s: %d records, want the merged one and the other book: %+v", lib.name, len(books), books)
 				}
-				if got, _ := lib.d.BookByFilePath(tt.newPath); got != tt.want {
+				if got, _ := lib.d.BookByFilePath(tt.newPath); !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("%s: merged record\n got  %+v\n want %+v", lib.name, got, tt.want)
 				}
-				if got, _ := lib.d.BookByFilePath(other); got != o {
+				if got, _ := lib.d.BookByFilePath(other); !reflect.DeepEqual(got, o) {
 					t.Errorf("%s: the other book changed: %+v", lib.name, got)
 				}
 			}
@@ -255,7 +306,7 @@ func TestMergeBooksRemoveFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "cannot remove a second library record") {
 		t.Errorf("error = %v, want one that says the second record was not removed", err)
 	}
-	if got, found := d.BookByFilePath(a.FilePath); !found || got != a {
+	if got, found := d.BookByFilePath(a.FilePath); !found || !reflect.DeepEqual(got, a) {
 		t.Errorf("record that could not be removed = %+v (found %v), want %+v", got, found, a)
 	}
 	if got, found := d.BookByFilePath("/bin/books/a.fb2"); !found || got.Id != "b" || got.LineLast != 5 {

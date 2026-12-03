@@ -60,6 +60,23 @@ var markTags = map[string]fb2text.MarkKind{
 	"cite": fb2text.Cited, "small": fb2text.Small, "mark": fb2text.Highlighted,
 }
 
+// maxOpen is how many marks, and how many links, may be open at once and
+// handed on; a link nested deeper, or a mark nested deeper inside a mark of
+// its own kind, keeps its text and is not handed on. No book meant to be
+// read nests so deep; a hostile one nesting thousands deep over thousands
+// of line breaks took a gigabyte without the bound (#195).
+const maxOpen = 16
+
+// markOpen tells whether a mark of the kind is open.
+func (c *converter) markOpen(kind fb2text.MarkKind) bool {
+	for _, m := range c.openMarks {
+		if m.kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
 // openMark is a mark whose element is open: its kind, and its index in the
 // marks of the line, -1 until the line has a character of it.
 type openMark struct {
@@ -101,6 +118,9 @@ var voidTags = map[string]bool{
 type element struct {
 	name  string
 	flags uint16
+	// block is the kind of block its text is in: its own, or that of the
+	// element around it (blockOf).
+	block fb2text.Block
 }
 
 type list struct {
@@ -167,6 +187,9 @@ type converter struct {
 	findIDs bool
 	ids     map[string]textPlace
 	pending []pendingID
+	// runes is the number of characters in the first counted bytes of the
+	// line (findID).
+	counted, runes int
 	// headings are the headings of the document, and level is that of the
 	// heading being read, 1 to 6.
 	headings []heading
@@ -343,7 +366,11 @@ func isHidden(name string, attrs map[string]string) bool {
 }
 
 func (c *converter) push(name string, flags uint16) {
-	c.stack = append(c.stack, element{name, flags})
+	block, ok := blockKinds[name]
+	if n := len(c.stack); !ok && n > 0 {
+		block = c.stack[n-1].block
+	}
+	c.stack = append(c.stack, element{name, flags, block})
 	c.open[name]++
 }
 
@@ -509,8 +536,16 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		c.push(name, flags)
 		return
 	case markTags[name] != 0:
-		flags |= fMark
-		c.openMarks = append(c.openMarks, openMark{kind: markTags[name], at: -1})
+		// A mark open over a line break is noted again in every line, so
+		// marks nested without bound would cost depth times lines. Past
+		// maxOpen a mark is handed on only if no mark of its kind is open,
+		// so every kind on the text reaches the caller and no more than
+		// maxOpen plus the kinds are ever open (see the package
+		// documentation).
+		if len(c.openMarks) < maxOpen || !c.markOpen(markTags[name]) {
+			flags |= fMark
+			c.openMarks = append(c.openMarks, openMark{kind: markTags[name], at: -1})
+		}
 		if name == "em" || name == "i" || name == "strong" || name == "b" {
 			flags |= fEm
 			c.em++
@@ -547,7 +582,8 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 		flags |= fNote
 		c.note = attrs["id"]
 	}
-	if href, ok := attrs["href"]; ok && name == "a" {
+	// the same bound as for marks, for the same reason
+	if href, ok := attrs["href"]; ok && name == "a" && len(c.openLinks) < maxOpen {
 		flags |= fLink
 		note := hasWord(attrs["epub:type"], "noteref") || hasWord(attrs["role"], "doc-noteref")
 		c.openLinks = append(c.openLinks, openLink{href: href, note: note, at: -1})
@@ -772,12 +808,12 @@ var blockKinds = map[string]fb2text.Block{
 }
 
 // blockOf returns the kind of block the text is in now: that of the
-// innermost open element that makes one.
+// innermost open element that makes one. Each element knows it from the
+// moment it opens (push): searching the open elements for each line cost
+// their depth times the lines (#195).
 func (c *converter) blockOf() fb2text.Block {
-	for i := len(c.stack) - 1; i >= 0; i-- {
-		if b, ok := blockKinds[c.stack[i].name]; ok {
-			return b
-		}
+	if n := len(c.stack); n > 0 {
+		return c.stack[n-1].block
 	}
 	return fb2text.PlainBlock
 }
@@ -823,6 +859,7 @@ func (c *converter) flush() {
 	}
 
 	c.cur.Reset()
+	c.counted, c.runes = 0, 0
 	c.emphasis, c.marks, c.links, c.pictures = nil, nil, nil, nil
 	c.block, c.endBreak = fb2text.PlainBlock, false
 	c.hasText, c.emOpen, c.blank, c.cellSep = false, false, false, false
@@ -875,7 +912,9 @@ func (c *converter) emit(line fb2text.Line) {
 			c.ids = map[string]textPlace{}
 		}
 		for _, p := range c.pending {
-			c.ids[p.id] = textPlace{line: len(c.lines), offset: p.offset}
+			if _, found := c.ids[p.id]; !found {
+				c.ids[p.id] = textPlace{line: len(c.lines), offset: p.offset}
+			}
 		}
 		c.pending = c.pending[:0]
 	}
@@ -906,25 +945,27 @@ func (c *converter) findID(name string, attrs map[string]string) {
 	if id == "" {
 		return
 	}
+	// An id twice among the pending ones is placed once, the first, by
+	// emit: a search of them here would cost the square of the ids that
+	// wait for one line.
 	if _, found := c.ids[id]; found {
 		return
-	}
-	for _, p := range c.pending {
-		if p.id == id {
-			return
-		}
 	}
 
 	c.pending = append(c.pending, pendingID{id: id, offset: c.nextOffset()})
 }
 
 // nextOffset returns the character of the line put writes next, after what
-// waits for it, counted in runes.
+// waits for it, counted in runes. It counts on from where it counted to
+// last, as the line only grows until flush: counting it all for each id or
+// picture of a long paragraph cost their square (#195).
 func (c *converter) nextOffset() int {
 	if !c.hasText {
 		return 0
 	}
-	offset := utf8.RuneCountInString(c.cur.String())
+	c.runes += utf8.RuneCountInString(c.cur.String()[c.counted:])
+	c.counted = c.cur.Len()
+	offset := c.runes
 	switch {
 	case c.cellSep:
 		offset += len(" | ")
