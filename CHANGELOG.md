@@ -24,6 +24,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A save from the settings screen removes the `.termreader.conf.NUMBER.tmp` that an earlier save left beside the file when it was killed before it finished, once that file is more than 10 minutes old; a younger one may be another running reader's in the middle of its save, and is left
 - [*] Windows: a save from the settings screen tries the read of the settings file again for up to two seconds when Windows refuses it while another process replaces the file, as it already did for the move of the new file into place
 - [*] Library: when a save of the open book moves the rows while the library is shown, the selection stays on the book that was selected and the line under the table shows that book; before, the selection stayed on the row, which then held another book, and Delete asked about that one
+- [*] Library: opening it with F2 saves the place in the open book for the next start as well, and that save counts as the save while reading; before, only the library's row was saved then, and the save while reading wrote the same place again 30 seconds after the last move, with the library open. A save at F2 that fails is still tried again then
 
 ## 0.9.0 (2026-12-02)
 

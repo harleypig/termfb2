@@ -355,11 +355,11 @@ func TestLibraryDeleteThatFails(t *testing.T) {
 
 // Remove removes the book the question named, also when the rows of a list
 // sorted by Done have moved while the question was open (#160 - remove by
-// book). Here the save while reading, whose timer runs from the last move in
-// the reader, falls due while the question is open, and the terminal was
-// made tall enough since to show the last line of the open book: it is saved
-// at its end, and moves above the book that was asked about. The test waits
-// for the real timer of the program.
+// book). Here the save at F2 fails, as a directory is in the place of the
+// record of the open book, so the save while reading, whose timer runs from
+// the last move in the reader, is still due and falls due while the
+// question is open: the open book moves below the book that was asked
+// about. The test waits for the real timer of the program.
 func TestLibraryDeleteAfterTheRowsMoved(t *testing.T) {
 	lib := newLibrary(t, libraryStandardBooks()...)
 	s := lib.Start("found.fb2", Options{})
@@ -370,17 +370,26 @@ func TestLibraryDeleteAfterTheRowsMoved(t *testing.T) {
 	s.WaitTitle("[11/63] I.Asimov - Foundation")
 	moved := time.Now()
 
+	record := filepath.Join(lib.recordsDir(), lib.Records()["found.fb2"].fileName)
+	if err := os.Remove(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(record, "in the way"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	s.OpenLibrary()
+	if err := os.RemoveAll(record); err != nil {
+		t.Fatal(err)
+	}
 	s.Press("Right", "Right", "F4", "F4")
-	s.WaitLibraryTitles("Villette, Anna Karenina, Foundation, War and Peace, Bleak House")
-	libraryAskRemove(s, 2, "Anna Karenina")
+	s.WaitLibraryTitles("Villette, Foundation, Anna Karenina, War and Peace, Bleak House")
+	libraryAskRemove(s, 3, "Anna Karenina")
 
-	s.Resize(80, 70)
 	// the save is due 30 seconds after the move; a few more for a slow
 	// machine
-	for deadline := moved.Add(45 * time.Second); lib.Records()["found.fb2"].Completed == ""; time.Sleep(200 * time.Millisecond) {
+	for deadline := moved.Add(45 * time.Second); lib.Records()["found.fb2"].LineLast != 10; time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("45s after the move the record of Foundation is %+v, want it completed", lib.Records()["found.fb2"])
+			t.Fatalf("45s after the move the record of Foundation is %+v, want it at line 11", lib.Records()["found.fb2"])
 		}
 	}
 

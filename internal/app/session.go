@@ -311,16 +311,23 @@ const (
 // ReaderKey decides what a key does in the reader, apart from the keys that
 // move the text. F2 shows the library, unless the library is off.
 //
-// Before the library is shown the place of the open book is saved to it, so
-// that its row shows where the reader is now and not where the book was
-// opened: "Done", "Completed" if the reader is at the end, and the place of
-// the row in a list sorted by them. The list does not change while it is
-// shown, as the reader does not move then. If the save fails the row shows
-// the place that was saved last. That is not told now: the place is saved
-// again when the book is closed, and Finish tells if that fails too.
+// Before the library is shown the place of the open book is saved, to the
+// library and to the last file, so that its row shows where the reader is
+// now and not where the book was opened: "Done", "Completed" if the reader
+// is at the end, and the place of the row in a list sorted by them. That is
+// the save while reading too: none falls due while the library is shown,
+// where the reader does not move.
+//
+// If the save fails the row shows the place that was saved last. That is
+// not told now: the save while reading is still due, and its timer can
+// end while the library is shown, and move the row then; the place is
+// saved again when the book is closed as well, and Finish tells if that
+// fails too.
 func (s *Session) ReaderKey(key Key) ReaderKeyAction {
 	if key == KeyF2 && s.library != nil {
-		_ = s.recordBook()
+		if s.savePlace() == nil {
+			s.moved = false
+		}
 		return ReaderKeyLibrary
 	}
 

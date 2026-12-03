@@ -655,10 +655,11 @@ func TestSessionRemoveBook(t *testing.T) {
 }
 
 // The rows of a list sorted by Done can move while the question is open:
-// the save while reading, whose time was set before the library was shown,
-// falls due then, and a resize since has brought the last line of the open
-// book onto the screen, which takes it to 100%. Remove removes the book the
-// question named, wherever its row is now (#160 - remove by book).
+// the save at F2 failed (here the last file), so the save while reading,
+// whose time was set before the library was shown, falls due then, and a
+// resize since has brought the last line of the open book onto the screen,
+// which takes it to 100%. Remove removes the book the question named,
+// wherever its row is now (#160 - remove by book).
 func TestRemoveAskedBookAfterTheRowsMoved(t *testing.T) {
 	confDir := t.TempDir()
 	first, second := twoBooks(t)
@@ -674,7 +675,9 @@ func TestRemoveAskedBookAfterTheRowsMoved(t *testing.T) {
 	c := &clock{at: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
 	s.now = c.now
 	s.ReaderMoved(view.Lines/4, view.Lines)
+	restore := failLastFile(t, confDir)
 	s.ReaderKey(KeyF2)
+	restore()
 	s.SortLibrary(2, SortDesc)
 	if rowOf(t, s, second) != 0 || rowOf(t, s, first) != 1 {
 		t.Fatalf("sorted by Done the half read book is not first: %+v", s.library.FilteredBooks())
@@ -760,7 +763,10 @@ func TestRemoveAskedBookNextToTheOpenBook(t *testing.T) {
 			c := &clock{at: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
 			s.now = c.now
 			s.ReaderMoved(view.Lines/4, view.Lines)
+			// the save at F2 fails, so the save while reading stays due
+			restore := failLastFile(t, confDir)
 			s.ReaderKey(KeyF2)
+			restore()
 			s.SortLibrary(2, tt.order)
 			if rowOf(t, s, second) != tt.asked || rowOf(t, s, first) != tt.open {
 				t.Fatalf("before the save: %+v", s.library.FilteredBooks())

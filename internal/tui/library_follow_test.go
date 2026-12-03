@@ -69,6 +69,27 @@ func TestLibrarySaveKeepsTheSelectedBook(t *testing.T) {
 	}
 }
 
+// After a save at F2 that failed the place is still to be saved: a timer
+// that ends while the library is shown saves nothing when the save is not
+// due yet, and one is started again when the library closes.
+func TestLibraryAfterAFailedSaveStartsTheTimer(t *testing.T) {
+	s := openBook(t, standardLibrary())
+
+	s.press("Down")
+	restoreRecord := failRecordWrites(t, s)
+	s.press("F2")
+	restoreRecord()
+	s.send(saveDue{})
+	if len(s.waits) != 1 {
+		t.Errorf("timers in the library: %v, want only the one of the move before it", s.waits)
+	}
+
+	s.press("Escape")
+	if len(s.waits) != 2 {
+		t.Errorf("after the library closed the timers are %v, want another one", s.waits)
+	}
+}
+
 // A message in the line under the table stays when a save moves the rows;
 // the selection follows its book all the same.
 func TestLibrarySaveKeepsTheMessage(t *testing.T) {

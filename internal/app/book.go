@@ -50,9 +50,17 @@ func (s *Session) completed() bool {
 // The place counts as saved then either way: it is not saved again until
 // the reader moves.
 func (s *Session) closeBook() error {
+	err := s.savePlace()
+	s.moved = false
+
+	return err
+}
+
+// savePlace saves the current reading progress to the last file and to the
+// library, as closeBook does, and leaves the mark of a move as it is.
+func (s *Session) savePlace() error {
 	fileErr := s.conf.SaveLastFileInfo(s.LastFileInfo())
 	dbErr := s.recordBook()
-	s.moved = false
 
 	return JoinErrors(fileErr, dbErr)
 }

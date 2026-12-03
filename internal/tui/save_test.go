@@ -45,8 +45,10 @@ func TestReaderStartsTheSaveTimer(t *testing.T) {
 	}
 }
 
-// No timer is started while the library is shown. One that ends there is
-// not started again until the library is closed.
+// No timer is started while the library is shown. The save at F2 saved the
+// place, so none is started when the library closes either: nothing is left
+// to save (#160 - F2 clears the mark). After a save at F2 that failed one
+// is: TestLibraryAfterAFailedSaveStartsTheTimer.
 func TestLibraryStartsNoSaveTimer(t *testing.T) {
 	s := openBook(t, bookOptions{conf: "useDb=1\n"})
 
@@ -65,7 +67,7 @@ func TestLibraryStartsNoSaveTimer(t *testing.T) {
 	if s.display.libraryOpen {
 		t.Fatal("Escape did not close the library")
 	}
-	if len(s.waits) != 2 {
-		t.Errorf("after the library closed the timers are %v, want another one", s.waits)
+	if len(s.waits) != 1 {
+		t.Errorf("after the library closed the timers are %v, want no other one", s.waits)
 	}
 }
