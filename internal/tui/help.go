@@ -126,16 +126,16 @@ func (d display) helpLastTop() int {
 
 // helpRows returns the rows of the help as it is shown inside the frame.
 func (d display) helpRows() []string {
-	return helpText(d.keysOf(d.help.view), d.width-2, d.cells)
+	return helpText(d.keysOf(d.help.view), app.VersionLine(), d.width-2, d.cells)
 }
 
 // helpText returns the rows of a help of width cells: the keys (keyRows),
-// an empty row, and last the version (app.VersionLine, issue #188), which
-// `-version` prints too. The version is added here and not to the list of
-// the keys, which the README shows and which has no version.
-func helpText(lines []app.KeyHelp, width int, cells ansi.Method) []string {
+// an empty row, and last the version, the line `-version` prints
+// (app.VersionLine, issue #188). The version is added here and not to the
+// list of the keys, which the README shows and which has no version.
+func helpText(lines []app.KeyHelp, version string, width int, cells ansi.Method) []string {
 	rows := append(keyRows(lines, width, cells), "")
-	return append(rows, wrapUnits(strings.Fields(app.VersionLine()), width, cells)...)
+	return append(rows, wrapUnits(strings.Fields(version), width, cells)...)
 }
 
 // keysOf returns the lines of the help of a view (app.KeysOf). The reader
@@ -196,7 +196,8 @@ func keyRows(lines []app.KeyHelp, width int, cells ansi.Method) []string {
 // wrapUnits joins units with a space into lines of at most width cells of
 // the terminal, breaking between two units. A unit that is longer than a
 // line is broken at its own spaces, and a word of it that is still too long
-// is cut into pieces, never inside a character. cells is how the terminal
+// is cut into pieces, never inside a character, and after a hyphen where
+// the piece has one, as in a long version. cells is how the terminal
 // counts.
 func wrapUnits(units []string, width int, cells ansi.Method) []string {
 	var lines []string
@@ -221,6 +222,10 @@ func wrapUnits(units []string, width int, cells ansi.Method) []string {
 		for _, word := range strings.Fields(unit) {
 			for w := cellsOf(word, cells); w > width; w = cellsOf(word, cells) {
 				head, hw := cut(word, width, cells)
+				if at := strings.LastIndex(head, "-"); at > 0 {
+					head = head[:at+1]
+					hw = cellsOf(head, cells)
+				}
 				if head == "" {
 					// a character wider than the line goes on a line of its
 					// own

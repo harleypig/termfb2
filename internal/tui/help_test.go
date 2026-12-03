@@ -515,7 +515,7 @@ func TestHelpScreen(t *testing.T) {
 	s.wantAt(1)
 
 	t.Run("one row too long", func(t *testing.T) {
-		all := helpText(app.KeysOf(app.ViewReader), cols-2, ansi.GraphemeWidth)
+		all := helpText(app.KeysOf(app.ViewReader), app.VersionLine(), cols-2, ansi.GraphemeWidth)
 		// the frame takes two rows: one row of the help has no room
 		short := len(all) + 1
 		s := openBook(t, bookOptions{cols: cols, rows: short})
@@ -568,7 +568,7 @@ func TestHelpInTheSmallestTerminal(t *testing.T) {
 			}
 			s.press("F1")
 
-			all := helpText(app.KeysOf(view), cols-2, ansi.GraphemeWidth)
+			all := helpText(app.KeysOf(view), app.VersionLine(), cols-2, ansi.GraphemeWidth)
 			var seen []string
 			for {
 				s.checkFrame(cols, rows)

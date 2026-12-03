@@ -29,6 +29,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Settings screen: a path too long for a row of the screen's notice is cut to the room after the words before it, so the notice of a file that cannot be saved takes a row less; the help, the settings screen and its question wrap text by the cells of the terminal, so a row of two-cell characters is no longer wider than the screen
 - [*] Reader: the empty line of `?` reads "the help is F1 - search backward", and only "the help is F1" where the whole does not fit, so that the narrowest terminal still names F1
 - [*] A soft hyphen typed or pasted into the line of a search or the filter of the library, or in any other text the program draws, is drawn as nothing; before, a terminal that gives it a column (tmux does) showed the frame one cell off. The search still gets it as typed, and the filter leaves it out, as the text of a book does
+- [*] Help: a version too long for a row, as a build from a clone has, is broken after a hyphen in it, not in the middle of a number
 
 ## 0.9.0 (2026-12-02)
 
