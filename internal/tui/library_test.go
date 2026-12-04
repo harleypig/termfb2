@@ -482,9 +482,10 @@ func TestLibraryEnterOpensTheBook(t *testing.T) {
 	if got := s.text()[0]; got != "  Bleak House, paragraph 01." {
 		t.Errorf("the reader shows %q, want the first paragraph of Bleak House", got)
 	}
-	// where the first book was left is saved
-	if saved := s.conf.ReadLastFileInfo(); saved.File != s.path || saved.Position != 33 {
-		t.Errorf("the last file is %+v, want %s at line 33", saved, s.path)
+	// the last file names the new book at once (#160); where the first book
+	// was left is in the library, which the Done column below shows
+	if saved := s.conf.ReadLastFileInfo(); saved.File != s.file("bleak.fb2") || saved.Position != 0 {
+		t.Errorf("the last file is %+v, want %s at line 0", saved, s.file("bleak.fb2"))
 	}
 
 	// the reader reads the new book, and the library lists both where they are

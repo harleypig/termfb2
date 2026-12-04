@@ -57,8 +57,8 @@ func TestSaveWhileReading(t *testing.T) {
 			// not yet due
 			c.at = c.at.Add(saveInterval - 10*time.Second - time.Millisecond)
 			s.SaveIfDue()
-			if _, err := os.Stat(lastFile); !os.IsNotExist(err) {
-				t.Errorf("the last file was written before the save was due (stat error: %v)", err)
+			if got := s.conf.ReadLastFileInfo(); got.Position != 0 {
+				t.Errorf("the last file holds %+v before the save was due, want line 0 of the start", got)
 			}
 
 			c.at = c.at.Add(time.Millisecond)

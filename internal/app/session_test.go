@@ -125,14 +125,14 @@ func TestSessionStartAndFinish(t *testing.T) {
 			if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: bookPath, Position: 0, Length: view.Lines, Place: placeOf(s, 0)}); !reflect.DeepEqual(got, want) {
 				t.Errorf("the session would save %+v, want %+v", got, want)
 			}
-			// in the library before anything is read, and nowhere else yet
+			// in the library and the last file before anything is read
 			if useDb {
 				if b, found := s.library.BookByFilePath(bookPath); !found || b.LineLast != 0 || b.LineTotal != view.Lines {
 					t.Errorf("library record after the start = %+v (found %v), want the book at 0/%d", b, found, view.Lines)
 				}
 			}
-			if _, err := os.Stat(filepath.Join(confDir, common.LASTFILE)); !os.IsNotExist(err) {
-				t.Errorf("the last file was written at the start (stat error: %v)", err)
+			if got := s.conf.ReadLastFileInfo(); got.File != bookPath || got.Position != 0 {
+				t.Errorf("the last file holds %+v after the start, want the book at line 0", got)
 			}
 
 			// the reader moves: the title follows, nothing is saved
@@ -312,6 +312,48 @@ func TestReaderKeyLibrarySortedByProgress(t *testing.T) {
 	}
 }
 
+// A book opened from the library is the one the last file names from then
+// on, before any move: a run that ends without one opens it again (#160).
+func TestLibraryOpenWritesTheLastFile(t *testing.T) {
+	confDir := t.TempDir()
+	first, second := twoBooks(t)
+
+	s, _ := startSession(t, confDir, second, true)
+	if err := s.Finish(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, _ = startSession(t, confDir, first, true)
+	s.ReaderKey(KeyF2)
+	if got := s.LibraryKey(KeyEnter, 0, rowOf(t, s, second), 60); got.Book == nil {
+		t.Fatalf("Enter on the other book: %+v", got)
+	}
+	if got := s.conf.ReadLastFileInfo().File; got != second {
+		t.Errorf("the last file names %q, want %q", got, second)
+	}
+}
+
+// A book named on the command line is the one the last file names from the
+// start, with the library on or off, before any move (#160).
+func TestStartWritesTheLastFile(t *testing.T) {
+	for _, useDb := range []bool{true, false} {
+		t.Run(fmt.Sprintf("library %v", useDb), func(t *testing.T) {
+			confDir := t.TempDir()
+			first, second := twoBooks(t)
+
+			s, _ := startSession(t, confDir, first, useDb)
+			if err := s.Finish(); err != nil {
+				t.Fatal(err)
+			}
+
+			s, _ = startSession(t, confDir, second, useDb)
+			if got := s.conf.ReadLastFileInfo().File; got != second {
+				t.Errorf("the last file names %q, want %q", got, second)
+			}
+		})
+	}
+}
+
 // A save at F2 that fails does not keep the library from opening, and is not
 // told at the end when the save at the end works.
 func TestReaderKeyLibrarySaveFails(t *testing.T) {
@@ -399,7 +441,7 @@ func TestSessionLibraryKeyOpensBook(t *testing.T) {
 	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 4, Length: lines, Place: placeOf(s, 4)}); !reflect.DeepEqual(got, want) {
 		t.Errorf("the session would save %+v, want %+v", got, want)
 	}
-	// the book that was open is saved where it was left, in both places
+	// the book that was open is saved where it was left, in the library
 	if b, _ := s.library.BookByFilePath(first); b.LineLast != 2 || b.LineTotal != lines {
 		t.Errorf("library record of the book that was open = %d/%d, want 2/%d", b.LineLast, b.LineTotal, lines)
 	}
@@ -407,7 +449,11 @@ func TestSessionLibraryKeyOpensBook(t *testing.T) {
 	// open book, with the size and the time of the file of the first
 	firstPlace := placeOf(s, 2)
 	firstPlace.FileSize, firstPlace.FileTime = stampOf(t, first)
-	if got, want := s.conf.ReadLastFileInfo(), (cf.LastFileInfo{File: first, Position: 2, Length: lines, Place: firstPlace}); !reflect.DeepEqual(got, want) {
+	if b, _ := s.library.BookByFilePath(first); !reflect.DeepEqual(b.Place, firstPlace) {
+		t.Errorf("library place of the book that was open = %+v, want %+v", b.Place, firstPlace)
+	}
+	// and the last file names the new book from now on (#160)
+	if got, want := s.conf.ReadLastFileInfo(), s.LastFileInfo(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the last file holds %+v, want %+v", got, want)
 	}
 	if err := s.Finish(); err != nil {
