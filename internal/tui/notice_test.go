@@ -2,11 +2,17 @@ package tui
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A book that was read in part says so where its text ends (issue #117): one
@@ -110,4 +116,101 @@ func TestReaderWholeBookHasNoNotice(t *testing.T) {
 	}
 	// the book fits: Page Down leaves it at its first line (issue #227)
 	s.wantAt(0)
+}
+
+// The terminal's answer at the start (Mode 2027) changes how the notice is
+// counted, and with its rows the last position, while the reader is held
+// there with its place further on (#160): saved at readerEndSpace = 50 and
+// opened at 0. The book is an EPUB whose second document is missing, and
+// its notice names that document: a name of family emoji is fewer cells
+// counted as one character each, so the notice gets shorter; a name of
+// hearts with their emoji sign more, so it gets longer. Either way the
+// reader goes to the new last position, and the place it was opened at is
+// what is saved, not the line it was held at.
+//
+// Goes red if the answer only holds the reader again (heldAgain) without a
+// new view from the session: with the longer notice the reader stays at the
+// old held line, and the save writes that line instead of the place.
+func TestReaderStartAnswerKeepsTheHeldPlace(t *testing.T) {
+	family := string([]rune{0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467})
+	heart := string([]rune{0x2764, 0xFE0F})
+	for _, tt := range []struct{ name, unit string }{{"shorter", family}, {"longer", heart}} {
+		t.Run(tt.name, func(t *testing.T) {
+			paragraphs := make([]string, longBookParagraphs)
+			for i := range paragraphs {
+				paragraphs[i] = fmt.Sprintf("<p>Paragraph %03d of the long book.</p>", i+1)
+			}
+			missing := strings.Repeat(tt.unit, 60) + ".xhtml"
+			epub := testsupport.ZipFiles(t, []testsupport.File{
+				{Name: "mimetype", Content: []byte("application/epub+zip"), Stored: true},
+				{Name: "META-INF/container.xml", Content: []byte(testsupport.Container("OEBPS/content.opf"))},
+				{Name: "OEBPS/doc1.xhtml", Content: []byte(testsupport.XHTML("Doc", strings.Join(paragraphs, "\n")))},
+				{Name: "OEBPS/content.opf", Content: []byte(testsupport.PackageFile(
+					testsupport.OPFMetadata(testsupport.Book{Title: "Damaged", Authors: []testsupport.Author{{First: "Jane", Last: "Doe"}}}),
+					`<item id="d1" href="doc1.xhtml" media-type="application/xhtml+xml"/>`+"\n"+
+						`<item id="d2" href="`+missing+`" media-type="application/xhtml+xml"/>`,
+					"", `<itemref idref="d1"/><itemref idref="d2"/>`))},
+			})
+			dir := t.TempDir()
+			path := filepath.Join(dir, "book.epub")
+			if err := os.WriteFile(path, epub, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// start runs the program on the book as Run does, with the
+			// settings file conf; openBook reads only FB2. The timer of the
+			// save while reading ends at once, as openBook has it.
+			timer := saveTimer
+			t.Cleanup(func() { saveTimer = timer })
+			saveTimer = func(time.Duration) tea.Cmd { return func() tea.Msg { return saveDue{} } }
+			start := func(conf string) *shown {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(dir, "termreader.conf"), []byte(conf), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				c, err := cf.InitConfigIn(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				unspaced(c)
+				session := app.NewSession(c)
+				book, err := app.ReadBook(session.ChooseBook(path))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := session.OpenLibrary(); err != nil {
+					t.Fatal(err)
+				}
+				d, err := startDisplay(c, session, book, 80, 24)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return &shown{t: t, display: d, session: session, conf: c, path: path}
+			}
+
+			s := start("useDb = 1\nreaderEndSpace = 50\n")
+			if !strings.Contains(s.display.book.notice, tt.unit) {
+				t.Fatalf("the notice does not name the missing document: %q", s.display.book.notice)
+			}
+			s.press("End")
+			// Finish tells that the book is damaged; the place is saved
+			_ = s.session.Finish()
+			again := start("useDb = 1\nreaderEndSpace = 0\n")
+			placed := again.session.LastFileInfo().Place.Paragraph
+			if again.display.book.top >= again.display.book.lines-1 || again.display.book.top != again.display.lastPageTop() {
+				t.Fatalf("the reader is at line %d, not held at the last position %d", again.display.book.top, again.display.lastPageTop())
+			}
+			rows := len(again.display.noticeRows())
+
+			again.send(tea.ModeReportMsg{Mode: ansi.ModeUnicodeCore, Value: ansi.ModeSet})
+			if len(again.display.noticeRows()) == rows {
+				t.Fatalf("the notice has %d rows both ways; the test needs another count", rows)
+			}
+			if top, last := again.display.book.top, again.display.lastPageTop(); top != last {
+				t.Errorf("after the answer the reader is at line %d, want the new last position %d", top, last)
+			}
+			if got := again.session.LastFileInfo().Place.Paragraph; got != placed {
+				t.Errorf("after the answer the place saved is paragraph %d, want %d where the book was opened", got, placed)
+			}
+		})
+	}
 }

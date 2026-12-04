@@ -235,9 +235,11 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Mode == ansi.ModeUnicodeCore &&
 			(msg.Value == ansi.ModeSet || msg.Value == ansi.ModeReset || msg.Value == ansi.ModePermanentlySet) {
 			d.cells = ansi.GraphemeWidth
-			// the notice of a damaged book is wrapped by cells, and its
-			// rows count for the last position
-			d = d.heldAgain()
+			// The notice of a damaged book is wrapped by cells, and its
+			// rows count for the last position. A new view, as at a resize:
+			// a last position further on shows more of the place a held
+			// reader stands before (#160).
+			d = d.resized(d.width, d.height)
 		}
 
 		// The answer to Init: a terminal that has alternate scroll and has

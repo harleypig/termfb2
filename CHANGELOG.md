@@ -16,6 +16,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A book opened from the library, or named on the command line, is the one the next start opens from the moment it is shown; before, until the reader moved, a run that ended without saving (a crash, a power cut) opened the book that was open before
 - [*] Help: in a terminal too narrow for `Ctrl+Q Ctrl+Q` on one row, its second stroke goes on in the row below indented; before, the two rows began with `Ctrl+Q` alike and read as the same key listed twice
 - [*] Reader: at the end of a damaged book whose notice and `readerEndSpace` together take more rows than the screen has, the space is cut so that the book's last line stays in the top row; before, in the smallest terminal at 50%, End showed the notice and the marker with no line of the book
+- [*] Reader: a damaged book held at its end with its place further on, whose notice gets longer once the terminal says how it counts emoji, keeps that place; before, the reader stayed a line short of the end and the next save wrote that line instead
 
 ## 0.12.0 (2026-12-04)
 
