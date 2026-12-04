@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/db"
 )
@@ -105,5 +106,39 @@ func TestTooSmallFromTheStartIsNotRead(t *testing.T) {
 			}
 			s.wantNotAtEnd(s.savedRecord(), tt.line)
 		})
+	}
+}
+
+// The save while reading that falls due while the terminal is too small,
+// at line 96 in 200x16, where two pages would reach the end: the place is
+// saved, and not at the end, as the save at the end does there (#160, the
+// session's half is app.TestSaveWhileReadingShowingNothing).
+//
+// Goes red if the display tells the session the rows of a terminal that is
+// too small (drawnRowsOf), or if the timer's end saves nothing while the
+// notice is shown.
+func TestTooSmallSaveWhileReading(t *testing.T) {
+	t.Cleanup(app.SaveAtOnce())
+	s := openBook(t, bookOptions{conf: "useDb=1\n"})
+	for s.display.book.top < 96 {
+		s.press("Down")
+	}
+	s.resize(wideCols, 16)
+	if !s.display.tooSmall() || s.display.book.pages != 2 {
+		t.Fatalf("at %dx16 too small %v, %d pages; want too small, 2 pages", wideCols, s.display.tooSmall(), s.display.book.pages)
+	}
+
+	s.send(saveDue{})
+	library, err := db.InitDb(s.conf.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, found := library.BookByFilePath(s.path)
+	if !found {
+		t.Fatalf("the book %s is not in the library", s.path)
+	}
+	s.wantNotAtEnd(b, 96)
+	if _, due := s.session.SaveWait(); due {
+		t.Error("after the timer ended a save is still due")
 	}
 }
