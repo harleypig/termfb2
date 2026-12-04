@@ -13,6 +13,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Settings screen: the `...` that ends a cut explanation stands after a whole word, and in place of a full stop that ends the row; before, it could fall inside a word, or follow a full stop as four dots
 - [*] `termreader -h` lists the reader's mouse with `readerMouse=select` as well, after the reader's keys; before, only the reader's help showed it
 - [*] A book that reads but has nothing to show, such as a cut FB2 book with a section begun and no text, is refused before the terminal is set up, as a file that is no book is; before, it was refused only after the terminal was set up
+- [*] Settings screen: the explanations of `useDb`, `readerBoxes`, `readerStyles` and `readerEndMark` no longer speak to someone editing the file; how to write the values in the file is in the settings file's own text, after the first paragraph
 
 ## 0.12.0 (2026-12-04)
 
