@@ -9,14 +9,17 @@ import (
 	"github.com/harleypig/termreader/internal/testsupport"
 )
 
+// cutSectionBook is an FB2 book cut off inside its first paragraph: the
+// parser reads it as the start of a section and nothing more.
+const cutSectionBook = `<?xml version="1.0" encoding="utf-8"?><FictionBook><description><title-info>` +
+	`<book-title>Cut</book-title></title-info></description><body><section><p>`
+
 // A cut FB2 book with a section begun and no text in it is one thing: a
 // book with no text, both when it is opened by name and when -add is given
 // it, by name or below a directory (#160 - a cut book with an empty
 // section). Its file is told in both cases, never passed over.
 func TestCutBookWithAnEmptySection(t *testing.T) {
-	const cut = `<?xml version="1.0" encoding="utf-8"?><FictionBook><description><title-info>` +
-		`<book-title>Cut</book-title></title-info></description><body><section><p>`
-	path := testsupport.TempFile(t, "cut.fb2", []byte(cut))
+	path := testsupport.TempFile(t, "cut.fb2", []byte(cutSectionBook))
 	const want = "no FB2 text found"
 
 	s := sessionIn(t, t.TempDir(), true)

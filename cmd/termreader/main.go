@@ -203,7 +203,7 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	fileName := session.ChooseBook(app.ResolveBookPath(flags.Arg(0)))
 
 	// read the book before the terminal UI starts: a file that is missing,
-	// is not a book, or is one with nothing to show with these settings is
+	// is not a book, or is one of nothing but the start of a section is
 	// reported without touching the terminal
 	book, err := app.ReadBook(fileName)
 	if err == nil {
