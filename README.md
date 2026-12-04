@@ -166,6 +166,10 @@ Reader:
   Click                   top/bottom rows: a page up/down
   Shift+drag              select text in the terminal
 
+Reader with readerMouse=select, instead of Wheel, Click, Shift+drag:
+  Wheel                   up or down, where the terminal sends it as arrow keys
+  Drag                    select text in the terminal
+
 Contents:
   Up, Down                the entry above, below
   Page Up, Page Down      a page of entries up, down
@@ -254,7 +258,7 @@ A few things the list does not say:
 * The table of contents covers the reader. Its title line says which entry is selected of how many, as `[5/12] Contents`. An entry nested five levels deep or deeper is indented as far as one five levels deep (ten columns), and a title too long for the row ends in `…`. Enter on the entry you are in already puts its first line at the top, and moves the text if you had read on. The other keys of the reader (`q`, `c`, F2, the letters that move the text) do nothing while the table is shown. It takes the mouse also with `readerMouse=select`, as the library does. With two pages, the entry you are in is the one at the top of the left page
 * In the library and in the table of contents a click on a scroll bar moves the selection. A scroll bar is shown only while there is something to scroll: the one at the right while some books have no row on the screen, the one at the bottom while some columns are not on the screen in full
 
-With `readerMouse=select` the reader's help lists the mouse as `Wheel - up or down, where the terminal sends it as arrow keys` and `Drag - select text in the terminal` instead of the last three lines of the reader above.
+With `readerMouse=select` the reader's help (F1) lists the two lines of the mouse under *Reader with readerMouse=select* above instead of the last three lines of the reader; `termreader -h` lists both.
 
 # Copying text
 `c` in the reader copies the lines of the book that are on the screen: without the frame, and with the rows of a paragraph joined into one line. The reader sends the text to the terminal with the clipboard escape sequence (OSC 52) and says in the bottom line that it was sent. Whether it arrived, the reader cannot know: not every terminal lets a program write the clipboard, and some ask first or need it switched on in their settings. In tmux, `set -g set-clipboard on` passes the text on to the terminal tmux runs in, and the text is in tmux's paste buffer as well.
