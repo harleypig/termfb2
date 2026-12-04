@@ -297,6 +297,36 @@ func TestEndSpaceKeepsTheLastLineOnTheScreen(t *testing.T) {
 	if b, _ := library.BookByFilePath(s.path); b.Percent() != 100 || b.Completed == "" {
 		t.Errorf("saved at the last position the record is at %d%%, completed %q; want 100%% and completed", b.Percent(), b.Completed)
 	}
+
+	// Opened again, the book is where it was left: its last line in the
+	// top row. The program is started as reopen does, but without its
+	// Finish, which reports the damaged book a second time.
+	//
+	// Goes red if the place saved at the book's last line is no place in
+	// the book (seen red with the session's place of a line taking the last
+	// line for one outside the book): the book opens at its first line. That
+	// is what a place saved past the last line did by hand before this cut
+	// (#160): Completed, and opened again at 0%.
+	c, err := cf.InitConfigIn(s.conf.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unspaced(c)
+	session := app.NewSession(c)
+	book, err := app.ReadBook(session.ChooseBook(s.path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.OpenLibrary(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := startDisplay(c, session, book, cols, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := again.book.top, again.book.lines-1; got != want {
+		t.Errorf("opened again the book is at line %d, want where it was left, its last line %d", got, want)
+	}
 }
 
 // The page counter reaches its total exactly at the last position, and not
