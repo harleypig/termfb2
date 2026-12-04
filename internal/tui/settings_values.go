@@ -28,7 +28,8 @@ import (
 // does not offer (a colour with bold, a text of readerEndMark of its own)
 // is a row of its own above the others, marked with where it was set, and
 // selected; the screen cannot change such a setting, so taking another
-// value refuses as Left and Right do, with the same notice.
+// value refuses as Left and Right do, with the same notice, and the list
+// stays open.
 //
 //	║ ╔textColor═══════════════════════════════════╗ ║
 //	║ ║ default  black   red    [green]  yellow    ║ ║
@@ -195,21 +196,23 @@ func (d display) valueMoved(rows, cols int) display {
 
 // valueTaken returns the display after entry e of the open list was taken:
 // the list closed, and the setting given the value as Left and Right give
-// it one - refused the same way where the screen cannot change it. The
-// written value, or the value the row has, changes nothing.
+// it one. Where the screen cannot change the setting it is refused the same
+// way, and the list stays open at its place (#160). The written value, or
+// the value the row has, changes nothing.
 func (d display) valueTaken(e int) display {
 	s, item := d.settings.selected()
 	l := d.settings.values
+	i, ok := l.entryOf(e)
+	if ok && !settingEditable(s) {
+		return d.settingStepped(1)
+	}
 	d.settings.values = valueList{}
 
-	i, ok := l.entryOf(e)
 	if !ok {
 		return d
 	}
 	value := l.values[i]
 	switch {
-	case !settingEditable(s):
-		return d.settingStepped(1)
 	case value == rowValue(s, item):
 		return d
 	case item.name != "":
@@ -423,4 +426,39 @@ func (d display) drawValues(screen *canvas) {
 			screen.text(x, y, b.cell, text, look)
 		}
 	}
+
+	// a list with more rows than it shows has a scroll bar, in the empty
+	// column inside its right frame
+	if b.rows < len(b.lines) {
+		at, _ := b.place(l.at)
+		screen.scrollBar(b.x+b.width-2, b.y+1, b.rows, true, at, len(b.lines))
+	}
+
+	// a refusal the list covers in the explanation is said in the list's
+	// bottom frame instead
+	if d.settings.notice.text() != "" && !d.noticeClear(b) {
+		screen.text(b.x+1, b.y+b.height-1, inner, d.settings.notice.line(inner, screen.count), lookTerminal)
+	}
+}
+
+// noticeClear tells whether the notice is shown whole in the explanation
+// and the open list b covers none of its rows: the rows and the columns
+// drawSettings gives the explanation, under the list or beside it, and the
+// first rows of them, which are the notice's (settingsHelp).
+func (d display) noticeClear(b valuesBox) bool {
+	x, inner := d.buffered()
+	top, rows := d.settingsListArea()
+	width, y, room := inner, top+rows, d.height-2-rows
+	if d.settingsBeside() {
+		gap := len([]rune(settingsSeparator))
+		x, width = x+d.settingsListWidth()+gap, inner-d.settingsListWidth()-gap
+		y, room = top, rows
+	}
+
+	// the last row shown is cut and marked where the explanation goes on
+	n := len(d.settings.notice.rows(width, d.cells))
+	if n > room || n == room && len(d.settingsHelp(width)) > room {
+		return false
+	}
+	return y+n <= b.y || y >= b.y+b.height || x+width <= b.x || x >= b.x+b.width
 }

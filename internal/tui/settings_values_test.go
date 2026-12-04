@@ -529,6 +529,127 @@ func TestValuesLongListScrolls(t *testing.T) {
 	}
 }
 
+// An open list that has more rows than the screen shows has a scroll bar
+// inside its right frame, as the table of contents has (#160): with a
+// written value of readerEndMark long enough to fill the list at 27x17,
+// its arrow down marks the values hidden below it, and Down reaches them.
+// A list that fits has no bar.
+//
+// Goes red if the list scrolls with nothing to say so - seen at 27x17 with
+// a written readerEndMark of 216 characters, where off was hidden below it
+// - or if a list that fits draws a bar.
+func TestValuesScrollBar(t *testing.T) {
+	bar := func(s *shown) string {
+		t.Helper()
+		box := s.display.valuesLayout()
+		screen := drawnScreenNow(s.display)
+		column := ""
+		for y := box.y + 1; y < box.y+box.height-1; y++ {
+			column += screen.at(box.x+box.width-2, y).text
+		}
+		return column
+	}
+
+	long := strings.TrimSpace(strings.Repeat("abcdefghijk ", 18))
+	s := openValues(t, "readerEndMark = "+long+"\n", app.MinTerminalWidth, app.MinTerminalHeight, "readerEndMark", "")
+	box := s.display.valuesLayout()
+	if box.rows >= len(box.lines) {
+		t.Fatalf("the list shows %d rows of %d: it does not scroll, and the check reads nothing", box.rows, len(box.lines))
+	}
+	if got := []rune(bar(s)); len(got) != box.rows || string(got[0]) != scrollUp || string(got[len(got)-1]) != scrollDown {
+		t.Errorf("the right column of the list is %q, want a scroll bar of %d cells", string(got), box.rows)
+	}
+	for range len(box.lines) {
+		s.press("Down")
+	}
+	if l := s.display.settings.values; l.values[l.at-1] != "off" {
+		t.Errorf("Down does not reach off: entry %d", l.at)
+	}
+
+	s = openValues(t, settingsConf, 80, 24, "textColor", "")
+	if got := bar(s); strings.ContainsAny(got, scrollUp+scrollDown+scrollTrack) {
+		t.Errorf("a list that fits has %q in its right column", got)
+	}
+}
+
+// Taking a value from the open list of a setting written in a form the
+// screen cannot change is refused with its notice, and the list stays open
+// at the entry taken, by Enter and by a click, so that the place in it is
+// kept (#160). A click on the selected row of readerTopLine in its pattern
+// form, which has no list, gives that notice too, as Enter does.
+//
+// The refusal is on the screen once: in the explanation where the list
+// leaves it clear, and in the list's bottom frame where the list covers it.
+//
+// Goes red if the refusal closes the list, as it did, if the list hides
+// the refusal at the smallest terminal, where it covers the explanation, if
+// the refusal is said twice where the explanation shows it (under the list
+// at 80x24, beside it at 120x40), or if the click on the pattern's row says
+// nothing, as it did since #231.
+func TestValuesRefusalKeepsTheListOpen(t *testing.T) {
+	const notice = "textColor is set in the file in a form this screen cannot change"
+	for _, how := range []string{"Enter", "a click"} {
+		s := openValues(t, "textColor = bold yellow\n", 80, 24, "textColor", "")
+		s.press("Down")
+		at := s.display.settings.values.at
+		if how == "Enter" {
+			s.press("Enter")
+		} else {
+			s.takeByClick(s.display.settings.values.values[at-1])
+		}
+		l := s.display.settings.values
+		if !l.open || l.at != at {
+			t.Errorf("by %s: list open %v at entry %d, want it open at %d", how, l.open, l.at, at)
+		}
+		if got := s.display.settings.notice.text(); got != notice || !strings.Contains(strings.Join(s.screen(), " "), notice) {
+			t.Errorf("by %s: the notice is %q, want %q on the screen:\n%s", how, got, notice, s.screenText())
+		}
+		if s.setting("textColor").Value != "bold yellow" || len(s.display.settings.changes) > 0 {
+			t.Errorf("by %s: the value is %q, changes %v", how, s.setting("textColor").Value, s.display.settings.changes)
+		}
+		s.press("Escape")
+		if s.display.settings.values.open {
+			t.Errorf("by %s: Escape after the refusal does not close the list", how)
+		}
+	}
+
+	once := func(t *testing.T, s *shown, where string) {
+		t.Helper()
+		if n := strings.Count(s.screenText(), "textColor is set"); n != 1 {
+			t.Errorf("%s: the refusal is on the screen %d times:\n%s", where, n, s.screenText())
+		}
+	}
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		s := openValues(t, "textColor = bold yellow\n", size[0], size[1], "textColor", "")
+		s.press("Down", "Enter")
+		once(t, s, fmt.Sprintf("at %dx%d", size[0], size[1]))
+	}
+
+	// at the smallest terminal the list covers the explanation: the list's
+	// bottom frame says the refusal until the next key
+	s := openValues(t, "textColor = bold yellow\n", app.MinTerminalWidth, app.MinTerminalHeight, "textColor", "")
+	s.press("Down", "Enter")
+	box := s.display.valuesLayout()
+	frame := s.screen()[box.y+box.height-1]
+	if !s.display.settings.values.open || !strings.Contains(frame, "textColor is set") {
+		t.Errorf("at the smallest terminal the list's bottom frame after the refusal is %q", frame)
+	}
+	once(t, s, "at the smallest terminal")
+	s.press("Down")
+	if frame := s.screen()[box.y+box.height-1]; strings.Contains(frame, "textColor is set") {
+		t.Errorf("after the next key the list's bottom frame is %q, still with the refusal", frame)
+	}
+
+	s = openBook(t, bookOptions{conf: "readerTopLine = %{title} %{percent}\n", cols: 80, rows: 24})
+	s.press("s")
+	s.selectSetting("readerTopLine", "")
+	s.clickItem(s.display.settings.item)
+	want := "readerTopLine is set in the file in a form this screen cannot change"
+	if got := s.display.settings.notice.text(); got != want || len(s.display.settings.changes) > 0 {
+		t.Errorf("a click on the pattern's selected row: notice %q, changes %v; want %q", got, s.display.settings.changes, want)
+	}
+}
+
 // While the list is open every key that is not its own does nothing: p
 // shows no preview, the page keys, Home and End, a letter and a digit move
 // nothing; F1 shows its keys over it; Ctrl+L draws the screen again with

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
@@ -19,7 +20,7 @@ import (
 // — agent-authored
 func oldReaderPageTitle(topLine, totalLines, rows int, info fbutils.BookInfo) string {
 	if totalLines <= 0 {
-		return fmt.Sprintf("[0%%] [0/0] %s", TitleForBook(info))
+		return fmt.Sprintf("[0%%] [0/0] %s", oldTitleForBook(info))
 	}
 
 	percent := common.PercentRead(topLine, totalLines)
@@ -27,7 +28,42 @@ func oldReaderPageTitle(topLine, totalLines, rows int, info fbutils.BookInfo) st
 		percent = 100
 	}
 
-	return fmt.Sprintf("[%v%%] [%v/%v] %s", percent, topLine+1, totalLines, TitleForBook(info))
+	return fmt.Sprintf("[%v%%] [%v/%v] %s", percent, topLine+1, totalLines, oldTitleForBook(info))
+}
+
+// oldTitleForBook is the book's part of oldReaderPageTitle, as the program
+// wrote it before the setting: the initial and the last name, a dash and
+// the title, the dash also where the author or the title is missing. The
+// program no longer has it (#160); it is the old line's reference only.
+//
+// — agent-authored
+func oldTitleForBook(info fbutils.BookInfo) string {
+	author := info.LastName
+	if info.FirstName != "" {
+		r, _ := utf8.DecodeRuneInString(info.FirstName)
+		author = string(r) + "." + info.LastName
+	}
+	return author + " - " + info.Title
+}
+
+func TestOldTitleForBook(t *testing.T) {
+	tests := []struct {
+		name string
+		info fbutils.BookInfo
+		want string
+	}{
+		{"full name", fbutils.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample"}, "J.Doe - Sample"},
+		{"no first name", fbutils.BookInfo{LastName: "Doe", Title: "Sample"}, "Doe - Sample"},
+		{"non-ASCII initial", fbutils.BookInfo{FirstName: "Лев", LastName: "Толстой", Title: "Война и мир"}, "Л.Толстой - Война и мир"},
+		{"no author", fbutils.BookInfo{Title: "Sample"}, " - Sample"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := oldTitleForBook(tt.info); got != tt.want {
+				t.Errorf("oldTitleForBook() = %q, want %q", got, tt.want)
+			}
+		})
+	}
 }
 
 // defaultLine is oldReaderPageTitle without the dash where the book lacks
@@ -38,8 +74,8 @@ func oldReaderPageTitle(topLine, totalLines, rows int, info fbutils.BookInfo) st
 // — agent-authored
 func defaultLine(topLine, totalLines, rows int, info fbutils.BookInfo) string {
 	old := oldReaderPageTitle(topLine, totalLines, rows, info)
-	position := strings.TrimSuffix(old, " "+TitleForBook(info))
-	author, _ := strings.CutSuffix(TitleForBook(info), " - "+info.Title)
+	position := strings.TrimSuffix(old, " "+oldTitleForBook(info))
+	author, _ := strings.CutSuffix(oldTitleForBook(info), " - "+info.Title)
 
 	var shown []string
 	for _, part := range []string{author, info.Title} {

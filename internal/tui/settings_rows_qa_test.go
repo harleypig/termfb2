@@ -2,9 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -274,6 +276,69 @@ func TestHelpInGroupsIsTheMeasuredRows(t *testing.T) {
 				t.Errorf("the help of %s at %d columns lays out its keys as\n%s\nwant, as measured,\n%s",
 					app.KeyViewName(view), width, strings.Join(keys, "\n"), strings.Join(want, "\n"))
 			}
+		}
+	}
+}
+
+// A control character in a setting's value never reaches the terminal from
+// the settings screen (#160): an escape character in readerEndMark and in
+// the text of a pattern of readerTopLine, set in the file at the start or
+// written there since by another reader, is drawn as a space in the row,
+// in its note of what the file says, in the explanation and in the open
+// list. TestSettingsControlCharacterInAValue checks the row of a pattern
+// set at the start; this checks every place the screen shows a value.
+//
+// Goes red if a cell of the screen holds a control character - seen red
+// with plain taken out of what settingRow returns for the value, and red
+// before the note of what the file says was cleaned: an escape character
+// written into the file since reached the terminal through it.
+func TestSettingsControlCharacterEverywhere(t *testing.T) {
+	const esc = "\x1b"
+	values := map[string]string{
+		"readerEndMark": "end" + esc + "[31m mark",
+		"readerTopLine": "%{title}" + esc + "[31m %{percent}",
+	}
+	controls := func(t *testing.T, d display, what string) {
+		t.Helper()
+		screen := drawnScreenNow(d)
+		for y := range screen.height {
+			for x := range screen.width {
+				if text := screen.at(x, y).text; strings.ContainsFunc(text, unicode.IsControl) {
+					t.Errorf("%s: cell %d,%d holds %q", what, x, y, text)
+				}
+			}
+		}
+	}
+
+	for name, value := range values {
+		for _, since := range []bool{false, true} {
+			what := fmt.Sprintf("%s in the file, written since %v", name, since)
+			conf := name + " = " + value + "\n"
+			if since {
+				conf = ""
+			}
+			s := openBook(t, bookOptions{conf: conf, cols: 100, rows: 40})
+			if since {
+				if err := os.WriteFile(s.conf.SettingsFile(), []byte(name+" = "+value+"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.press("s")
+			row := ""
+			if since && name == "readerTopLine" {
+				// this reader runs with the default line, a row for each value
+				row = "percent"
+			}
+			s.selectSetting(name, row)
+			if got := s.setting(name).Value; !since && !strings.Contains(got, esc) {
+				t.Fatalf("%s: the setting is %q, without the escape character; the check reads nothing", what, got)
+			}
+			if says := s.display.settings.fileSays[name]; since && !strings.Contains(says, esc) {
+				t.Fatalf("%s: the file says %q, without the escape character; the check reads nothing", what, says)
+			}
+			controls(t, s.display, what)
+			s.press("Enter")
+			controls(t, s.display, what+", Enter")
 		}
 	}
 }

@@ -28,7 +28,9 @@ func (s *shown) shownRows() string {
 //
 // Goes red if the click range is one cell longer or shorter at either end
 // than the label as drawn (an off-by-one in settingsClicked, or the mouse's
-// columns counted from 1 there), or the label touches the frame's corner.
+// columns counted from 1 there), or the label touches the frame's corner:
+// a cell of the frame stays between them (#160), where at 32 and 45
+// columns the label's last space stood next to the corner.
 func TestSettingsPreviewLabelClickRange(t *testing.T) {
 	for cols := app.MinTerminalWidth; cols <= 60; cols++ {
 		s := openBook(t, bookOptions{conf: settingsConf, cols: cols, rows: app.MinTerminalHeight})
@@ -44,8 +46,8 @@ func TestSettingsPreviewLabelClickRange(t *testing.T) {
 				last = x
 			}
 		}
-		if first < 1 || last > cols-2 {
-			t.Fatalf("at %d columns the label is drawn on cells %d to %d, want it inside the frame", cols, first, last)
+		if first < 1 || last > cols-3 {
+			t.Fatalf("at %d columns the label is drawn on cells %d to %d, want it inside the frame, a cell from its corner", cols, first, last)
 		}
 
 		// the mouse counts columns from 1, the screen from 0
@@ -204,6 +206,49 @@ func TestSettingsPreviewIsWhatLeavingShows(t *testing.T) {
 		}
 		if c.name != "readerMouse" && preview == before {
 			t.Errorf("%s: the change shows nothing in the reader; the check compares two unchanged screens", c.name)
+		}
+	}
+}
+
+// While a number is typed the bottom line has no label (P)review (#160):
+// p types nothing and shows no preview there, and a click on the bottom
+// line does nothing, so a label would offer what the screen does not do.
+// The keys stay, uncut. Once the number is taken, or typing stops with
+// Escape, the label is back.
+//
+// Goes red if the label is drawn while a number is typed, as it was.
+func TestSettingsNoPreviewLabelWhileTyping(t *testing.T) {
+	for _, cols := range []int{app.MinTerminalWidth, 80} {
+		s := openBook(t, bookOptions{conf: settingsConf, cols: cols, rows: app.MinTerminalHeight})
+		s.press("s")
+		s.selectSetting("readerMaxWidth", "")
+		bottom := func() (string, bool) {
+			screen := drawnScreenNow(s.display)
+			text, selected := "", false
+			for x := range screen.width {
+				cell := screen.at(x, s.display.height-1)
+				text += cell.text
+				selected = selected || cell.look == lookSelected
+			}
+			return text, selected
+		}
+		keys, _, _ := s.display.settingsHint()
+
+		s.press("7")
+		if !s.display.settings.typing {
+			t.Fatalf("at %d columns a digit on readerMaxWidth does not type", cols)
+		}
+		text, selected := bottom()
+		if strings.Contains(text, "(P)review") || selected {
+			t.Errorf("at %d columns while typing the bottom line is %q, with the label", cols, text)
+		}
+		if !strings.Contains(text, keys) {
+			t.Errorf("at %d columns while typing the bottom line is %q, without the keys %q", cols, text, keys)
+		}
+
+		s.press("Escape")
+		if text, selected := bottom(); !strings.Contains(text, "(P)review") || !selected {
+			t.Errorf("at %d columns after typing the bottom line is %q, without the label", cols, text)
 		}
 	}
 }
