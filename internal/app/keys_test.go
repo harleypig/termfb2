@@ -129,6 +129,24 @@ func TestKeysText(t *testing.T) {
 		}
 	}
 
+	// the mouse of the reader with readerMouse = select (#160), under a
+	// heading of its own right after the reader's, which names the lines
+	// it stands for
+	selecting := "\nReader with readerMouse=select, instead of Wheel, Click, Shift+drag:\n"
+	reader := strings.Index(text, "\n"+KeyViewName(ViewReader)+":\n")
+	at := strings.Index(text, selecting)
+	// the empty line that ends the reader's section begins the next heading
+	if at < 0 || reader < 0 || at != reader+1+strings.Index(text[reader+1:], "\n\n")+1 {
+		t.Errorf("no section %q right after the reader's in\n%s", strings.TrimSpace(selecting), text)
+	} else {
+		section, _, _ := strings.Cut(text[at+len(selecting):], "\n\n")
+		for _, line := range selectingMouse {
+			if !strings.Contains(section, strings.Join(line.Keys, ", ")) || !strings.Contains(section, line.What) {
+				t.Errorf("the section of readerMouse = select does not list %v: %s", line.Keys, line.What)
+			}
+		}
+	}
+
 	// a long list of keys gets a line of its own, and what they do the next
 	if want := "  Tab, Shift+Tab, Up, Down, Left, Right\n" + strings.Repeat(" ", 26) + "choose the other answer\n"; !strings.Contains(text, want) {
 		t.Errorf("a long list of keys is not on its own line:\n%s", text)
