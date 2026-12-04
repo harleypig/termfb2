@@ -20,10 +20,14 @@ import (
 // and p, or a click on the label (P)review in the bottom line, shows the
 // reader with it: the screen is also the way to try a setting.
 //
-// Up and Down select a setting; Right and Enter give it the next value, Left
-// the one before: on and off flip, a choice and a colour step through their
-// names and go round, and a number steps by ten, down to 0 where 0 means
-// something. Digits on a number type it; Enter takes it. readerTopLine is a
+// The settings are in groups, each under a heading row (settingGroups). Up
+// and Down select a setting, Page Up and Page Down one a page away, Home
+// and End the first and the last; a heading is never selected, and the
+// keys and the mouse pass over it. Right and Enter give the selected
+// setting the next value, Left the one before: on and off flip, a choice
+// and a colour step through their names and go round, and a number steps
+// by ten, down to 0 where 0 means something. Digits on a number type it;
+// Enter takes it. readerTopLine is a
 // row for each value the line can show, each on or off, in one fixed order
 // (topLineOrder), so that the screen never has to edit an order.
 //
@@ -123,9 +127,9 @@ func settingEditable(s cf.Setting) bool {
 // with -o for this start, or in the file.
 func notChangeableWhere(s cf.Setting) string {
 	if s.Source == cf.SourceCommandLine {
-		return "set with -o"
+		return noteSetWithO
 	}
-	return "set in the file"
+	return noteSetInFile
 }
 
 // topLineEditable tells whether the screen can turn the values of
@@ -146,19 +150,84 @@ func topLineEditable(s cf.Setting) bool {
 	return true
 }
 
-// items returns the rows of the screen.
-func (v settingsView) items() []settingItem {
-	var items []settingItem
-	for i, s := range v.list {
-		if topLineEditable(s) {
-			for _, name := range topLineOrder {
+// settingGroup is a group of the settings screen (#231): a heading row, and
+// below it the rows of the settings it names, in the order of the list.
+type settingGroup struct {
+	name     string
+	settings []string
+}
+
+// settingGroups are the groups of the settings screen, in their order: the
+// areas of the settings screen in docs/GOAL.md. They are the screen's
+// alone; the settings file and its example keep one order of their own.
+// TestSettingsGroupsHoldEverySettingOnce fails while a setting of the list
+// is in no group or in two.
+var settingGroups = []settingGroup{
+	{"Library", []string{"useDb"}},
+	{"Colours and styles", []string{"textColor", "backColor", "readerStyles", "readerBoxes", "readerEndMark"}},
+	{"Page", []string{
+		"justify", "readerPages", "readerMaxWidth", "readerParagraphSpace", "readerMargin",
+		"readerTopLine", "readerEndSpace",
+	}},
+	{"Mouse", []string{"readerMouse", "readerClickArea"}},
+	{"Search", []string{"readerSearch"}},
+}
+
+// settingsLine is a row of the list as the screen shows it: the heading of
+// a group, or the row item of items.
+type settingsLine struct {
+	heading string
+	item    int
+}
+
+// layout returns the rows that can be selected, group by group, and the
+// rows of the list on the screen: those with the heading of each group
+// above its own.
+func (v settingsView) layout() (items []settingItem, lines []settingsLine) {
+	for _, group := range settingGroups {
+		lines = append(lines, settingsLine{heading: group.name, item: -1})
+		for i, s := range v.list {
+			if !slices.Contains(group.settings, s.Name) {
+				continue
+			}
+			names := []string{""}
+			if topLineEditable(s) {
+				names = topLineOrder
+			}
+			for _, name := range names {
+				lines = append(lines, settingsLine{item: len(items)})
 				items = append(items, settingItem{setting: i, name: name})
 			}
-			continue
 		}
-		items = append(items, settingItem{setting: i})
 	}
+	return items, lines
+}
+
+// items returns the rows that can be selected: the settings, and the
+// values of readerTopLine, group by group. A heading is none of them.
+func (v settingsView) items() []settingItem {
+	items, _ := v.layout()
 	return items
+}
+
+// lines returns the rows of the list on the screen (layout).
+func (v settingsView) lines() []settingsLine {
+	_, lines := v.layout()
+	return lines
+}
+
+// lineOf returns the row of the list on the screen that shows item, and the
+// row of the heading of its group.
+func (v settingsView) lineOf(item int) (line, heading int) {
+	for i, l := range v.lines() {
+		switch {
+		case l.heading != "":
+			heading = i
+		case l.item == item:
+			return i, heading
+		}
+	}
+	return 0, 0
 }
 
 // selected returns the setting of the selected row, and the row.
@@ -242,6 +311,14 @@ func (d display) settingsPressed(key tea.Key) display {
 		return d.settingSelected(d.settings.item - 1)
 	case moveLineDown:
 		return d.settingSelected(d.settings.item + 1)
+	case movePageUp:
+		return d.settingSelected(d.settings.paged(-d.settingsPage()))
+	case movePageDown:
+		return d.settingSelected(d.settings.paged(d.settingsPage()))
+	case moveHome:
+		return d.settingSelected(0)
+	case moveEnd:
+		return d.settingSelected(len(d.settings.items()) - 1)
 	case moveRight:
 		return d.settingStepped(1)
 	case moveLeft:
@@ -321,12 +398,48 @@ func (d display) settingSelected(item int) display {
 }
 
 // shown returns the screen scrolled so that the selected row is among the
-// rows rows of the list on the screen.
+// rows rows of the list on the screen, and the heading of its group with it
+// where both fit: going up to the first setting of a group shows its
+// heading. top counts the rows of the list on the screen, headings and all.
 func (v settingsView) shown(rows int) settingsView {
 	rows = max(rows, 1)
-	v.top = min(max(v.top, v.item-rows+1), v.item)
-	v.top = max(min(v.top, len(v.items())-rows), 0)
+	at, heading := v.lineOf(v.item)
+	v.top = min(max(v.top, at-rows+1), at)
+	if at-heading < rows {
+		v.top = min(v.top, heading)
+	}
+	v.top = max(min(v.top, len(v.lines())-rows), 0)
 	return v
+}
+
+// settingsPage is how many rows of the list a page key moves by: one less
+// than the screen shows, as in the reader.
+func (d display) settingsPage() int {
+	return max(d.settingsListRows()-1, 1)
+}
+
+// paged returns the row that is by rows of the list on the screen below the
+// selected one (above it for rows below 0), headings counted: the first
+// setting at or after that row going down, the last at or before it going
+// up, and the last or the first setting where there is none.
+func (v settingsView) paged(rows int) int {
+	at, _ := v.lineOf(v.item)
+	lines := v.lines()
+	if rows > 0 {
+		for _, l := range lines[min(at+rows, len(lines)):] {
+			if l.heading == "" {
+				return l.item
+			}
+		}
+		return len(v.items()) - 1
+	}
+
+	for i := min(at+rows, len(lines)-1); i >= 0; i-- {
+		if lines[i].heading == "" {
+			return lines[i].item
+		}
+	}
+	return 0
 }
 
 // settingStepped returns the display after the selected setting was given
@@ -606,8 +719,9 @@ func (d display) settingsWheeled(button tea.MouseButton) display {
 // pressed on the settings screen, in column x of row y of the terminal: a
 // click on a row selects it, a click on the selected row changes it as
 // Enter does, and a click on the label (P)review shows the preview as p
-// does; the frame and the empty column inside it at each side take no
-// clicks. With the question open a click on a button answers it.
+// does; the frame and the empty column inside it at each side, the heading
+// of a group and the explanation take no clicks. With the question open a
+// click on a button answers it.
 func (d display) settingsClicked(x, y int) display {
 	d.settings.notice = pathNotice{}
 	if d.settings.leaving {
@@ -625,16 +739,17 @@ func (d display) settingsClicked(x, y int) display {
 	}
 
 	top, rows := d.settingsListArea()
-	left, width := d.buffered()
-	if x < left || x >= left+width || y < top || y >= top+rows {
+	left, _ := d.buffered()
+	if x < left || x >= left+d.settingsListWidth() || y < top || y >= top+rows {
 		return d
 	}
-	item := d.settings.top + y - top
-	switch {
-	case item >= len(d.settings.items()):
+	lines := d.settings.lines()
+	line := d.settings.top + y - top
+	if line >= len(lines) || lines[line].heading != "" {
 		return d
-	case item == d.settings.item:
-		return d.settingStepped(1)
 	}
-	return d.settingSelected(item)
+	if item := lines[line].item; item != d.settings.item {
+		return d.settingSelected(item)
+	}
+	return d.settingStepped(1)
 }

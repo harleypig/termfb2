@@ -208,8 +208,7 @@ func TestSettingsPreviewReturnDoesNothingElse(t *testing.T) {
 		{"the label", 0, func(d display) int { _, l, at := d.settingsHint(); return at + len(l)/2 + 1 }, func(d display) int { return d.height }},
 		{"the first row", 0, func(display) int { return 5 }, func(display) int { return 2 }},
 		{"the selected row", 0, func(display) int { return 5 }, func(d display) int {
-			top, _ := d.settingsListArea()
-			return top + d.settings.item - d.settings.top + 1
+			return itemRowOf(d, d.settings.item) + 1
 		}},
 		{"the bottom row", 0, func(display) int { return 10 }, func(d display) int { return d.height - 1 }},
 		{"with the right button", 2, func(display) int { return 10 }, func(display) int { return 10 }},

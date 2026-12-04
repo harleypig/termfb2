@@ -67,6 +67,17 @@ type KeyHelp struct {
 	Hint string
 }
 
+// EverywhereName is the heading of the keys that work in every view, in
+// the help and on the command line.
+const EverywhereName = "Everywhere"
+
+// EverywhereCount returns how many lines at the end of KeysOf and of
+// KeysOfSelectingReader are the keys that work everywhere: a help that
+// shows them under a heading of their own splits the lines there.
+func EverywhereCount() int {
+	return len(everywhereKeys)
+}
+
 // The help of every view ends with the keys that work everywhere.
 var everywhereKeys = []KeyHelp{
 	{Keys: []string{"Ctrl+Q Ctrl+Q"}, What: "quit, from any view"},
@@ -137,6 +148,8 @@ var viewKeys = map[KeyView][]KeyHelp{
 	},
 	ViewSettings: {
 		{Keys: []string{"Up", "Down"}, What: "the setting above, below"},
+		{Keys: []string{"Page Up", "Page Down"}, What: "a page of settings up, down"},
+		{Keys: []string{"Home", "End"}, What: "the first, the last setting"},
 		{Keys: []string{"Right", "Enter"}, What: "the next value; on and off flip"},
 		{Keys: []string{"Left"}, What: "the value before"},
 		{Keys: []string{"Digits"}, What: "type a number, then Enter"},
@@ -249,7 +262,7 @@ func KeysText() string {
 	for _, view := range KeyViews {
 		write(KeyViewName(view), viewKeys[view])
 	}
-	write("Everywhere", everywhereKeys)
+	write(EverywhereName, everywhereKeys)
 
 	return out.String()
 }
