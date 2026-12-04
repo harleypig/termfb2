@@ -161,8 +161,8 @@
 ## The line the reader shows below the last line of a book: on (the
 ## default) shows --- END OF FILE ---, off shows nothing, and any other
 ## value is the text to show, as it is written: readerEndMark = * * *
-## shows * * *. The settings screen switches between on and off; a text of
-## your own is written in the file.
+## shows * * *. A text of your own is set in the file or with -o, not on
+## the settings screen.
 ##
 ## On and off take the same values as every on/off option. To show one of
 ## those words, or a text with spaces at its ends, put the text in double
@@ -178,6 +178,8 @@
 ##
 ## No key, page key, turn of the wheel or click scrolls the book further,
 ## and End goes exactly there. Above 0 one row at least stays empty: in a
-## terminal of 24 rows 10 leaves 2. A book that fits the window does not
+## terminal of 24 rows 10 leaves 2. Where a damaged book's notice leaves
+## too few rows for the space, the space is cut, and the book's last line
+## always stays on the screen. A book that fits the window does not
 ## scroll, and the place is the same with readerEndMark = off.
 #readerEndSpace = 0
