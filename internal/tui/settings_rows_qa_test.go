@@ -146,6 +146,22 @@ func TestSettingsClickOnEveryRow(t *testing.T) {
 				case lines[line].item != before.item && after.item != lines[line].item:
 					t.Errorf("%s selected row %d, want row %d, the one it shows", what, after.item, lines[line].item)
 				}
+				// a click selects and changes nothing (#231); on the
+				// selected row it opens the list of a setting that has one
+				if len(after.changes) > 0 {
+					t.Errorf("%s changed %v", what, after.changes)
+				}
+				if line < len(lines) && lines[line].heading == "" && lines[line].item == before.item {
+					_, _, has := settingValues(s.display.settings.selected())
+					if after.values.open != has {
+						t.Errorf("%s, the selected row, opened its list %v, want %v", what, after.values.open, has)
+					}
+				} else if after.values.open {
+					t.Errorf("%s opened a list", what)
+				}
+				if after.values.open {
+					s.press("Escape")
+				}
 				checkSettingsScrolled(t, s.display, what)
 			}
 		}

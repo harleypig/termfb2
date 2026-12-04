@@ -268,13 +268,14 @@ func TestEndMarkOnTheSettingsScreen(t *testing.T) {
 	if got := s.setting("readerEndMark").Value; got != "on" {
 		t.Errorf("readerEndMark is listed as %q, want on", got)
 	}
-	s.press("Enter")
+	// Enter opens the list of on and off (#231), on selected
+	s.press("Enter", "Down", "Enter")
 	if got := s.setting("readerEndMark").Value; got != "off" || s.display.book.endMark != "" {
-		t.Errorf("after Enter readerEndMark is %q and the reader shows %q; want off and nothing", got, s.display.book.endMark)
+		t.Errorf("after off from the list readerEndMark is %q and the reader shows %q; want off and nothing", got, s.display.book.endMark)
 	}
-	s.press("Enter")
+	s.press("Enter", "Up", "Enter")
 	if s.display.book.endMark != endMarker {
-		t.Errorf("after Enter again the reader shows %q, want %q", s.display.book.endMark, endMarker)
+		t.Errorf("after on from the list the reader shows %q, want %q", s.display.book.endMark, endMarker)
 	}
 
 	s = openBook(t, bookOptions{conf: "readerEndMark = * * *\n"})
@@ -283,11 +284,17 @@ func TestEndMarkOnTheSettingsScreen(t *testing.T) {
 	if !strings.Contains(strings.Join(s.screen(), "\n"), "* * *") {
 		t.Errorf("the text is not on the screen:\n%s", strings.Join(s.screen(), "\n"))
 	}
+	// the open list shows the text as a row of its own, selected; taking
+	// on is refused as Left and Right are (#231)
 	s.press("Enter")
+	if !strings.Contains(strings.Join(s.screen(), "\n"), "* * * (set in the file)") {
+		t.Errorf("the open list does not show the text:\n%s", strings.Join(s.screen(), "\n"))
+	}
+	s.press("Down", "Enter")
 	if got := s.setting("readerEndMark").Value; got != "* * *" || s.display.book.endMark != "* * *" {
-		t.Errorf("Enter on a text: listed %q, shown %q; want the text left as it is", got, s.display.book.endMark)
+		t.Errorf("on taken for a text: listed %q, shown %q; want the text left as it is", got, s.display.book.endMark)
 	}
 	if !strings.Contains(strings.Join(s.screen(), "\n"), "cannot change") {
-		t.Errorf("Enter on a text says nothing:\n%s", strings.Join(s.screen(), "\n"))
+		t.Errorf("on taken for a text says nothing:\n%s", strings.Join(s.screen(), "\n"))
 	}
 }

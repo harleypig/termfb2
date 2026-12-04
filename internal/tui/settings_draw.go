@@ -196,6 +196,11 @@ func (d display) drawSettingsHint(screen *canvas) {
 		screen.text(1, d.height-1, room, shownTitle(line, room, screen.count), lookSelected)
 		return
 	}
+	// the open list has keys of its own, and p shows no preview there
+	if d.settings.values.open {
+		screen.text(1, d.height-1, room, app.KeyHint(app.ViewSettingValues), lookTerminal)
+		return
+	}
 
 	// the keys and the label are one line: spaces between them, not the
 	// frame
@@ -404,7 +409,7 @@ func (d display) drawSettings(screen *canvas) {
 	y, height := d.settingsWindow()
 	x, inner := d.buffered()
 	frameLines := frameOnTop
-	if d.settings.leaving {
+	if d.settings.leaving || d.settings.values.open {
 		frameLines = frameBehind
 	}
 	screen.fill(0, y, d.width, height, lookTerminal)
@@ -454,8 +459,11 @@ func (d display) drawSettings(screen *canvas) {
 		}
 	}
 
-	if d.settings.leaving {
+	switch {
+	case d.settings.leaving:
 		d.drawLeave(screen)
+	case d.settings.values.open:
+		d.drawValues(screen)
 	}
 }
 

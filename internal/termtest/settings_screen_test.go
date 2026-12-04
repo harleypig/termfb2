@@ -281,7 +281,9 @@ func TestSettingsScreenSaves(t *testing.T) {
 	openSettingsScreen(s)
 	waitSettingsRow(s, "justify", "off", "from the file")
 	settingsSelect(s, settingsRowJustify)
-	s.Press("Enter")
+	// Enter opens the list of on and off, off selected (#231); on is
+	// taken from it
+	s.Press("Enter", "Up", "Enter")
 	waitSettingsRow(s, "justify", "on", "changed here")
 	waitPreviewRows(s, "the justified text in the preview", justified, 0)
 
@@ -383,7 +385,7 @@ func TestSettingsScreenDrops(t *testing.T) {
 
 	openSettingsScreen(s)
 	settingsSelect(s, settingsRowJustify)
-	s.Press("Enter")
+	s.Press("Right")
 	waitPreviewRows(s, "the justified text in the preview", justified, 0)
 
 	settingsScreenAnswer(s, 2)
@@ -408,7 +410,7 @@ func TestSettingsScreenCannotSave(t *testing.T) {
 
 	openSettingsScreen(s)
 	settingsSelect(s, settingsRowJustify)
-	s.Press("Enter")
+	s.Press("Right")
 	waitPreviewRows(s, "the justified text in the preview", justified, 0)
 	settingsScreenAnswer(s, 0)
 
@@ -511,7 +513,7 @@ func TestSettingsScreenSearchKept(t *testing.T) {
 
 			openSettingsScreen(s)
 			settingsSelect(s, settingsRowSearch)
-			s.Press("Enter")
+			s.Press("Right")
 			waitSettingsRow(s, "readerSearch", "regexp", "changed here")
 			settingsScreenAnswer(s, test.answer)
 			s.WaitGone(settingsScreenTitle)

@@ -412,6 +412,7 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 		}),
 
 		app.ViewSettings:      with(everywhere(settingsAt), settingsKeyChecks()),
+		app.ViewSettingValues: with(everywhere(valuesAt), valuesKeyChecks()),
 		app.ViewLeaveSettings: with(everywhere(leavingAt), leaveKeyChecks()),
 
 		app.ViewHelp: with(everywhere(helpOpen), map[string]keyCheck{

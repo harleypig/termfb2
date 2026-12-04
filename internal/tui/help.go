@@ -55,6 +55,8 @@ func (d display) keyView() app.KeyView {
 		return app.ViewContents
 	case d.settingsOpen && d.settings.leaving:
 		return app.ViewLeaveSettings
+	case d.settingsOpen && d.settings.values.open:
+		return app.ViewSettingValues
 	case d.settingsOpen:
 		return app.ViewSettings
 	}

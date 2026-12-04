@@ -176,7 +176,7 @@ func TestSettingsPreviewIsWhatLeavingShows(t *testing.T) {
 		// less space: the held end comes down a row (more is not seen at
 		// the end, where the text at the top stays, as on leaving)
 		{"readerEndSpace", "", []string{"Left", "Left", "Left", "Left", "Left", "Left"}, true},
-		{"readerTopLine", "title", []string{"Enter"}, false},
+		{"readerTopLine", "title", []string{"Right"}, false},
 		{"readerMouse", "", []string{"Left"}, false},
 	}
 	for _, c := range changes {
