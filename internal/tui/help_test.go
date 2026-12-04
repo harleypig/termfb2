@@ -503,8 +503,12 @@ func TestHelpScreen(t *testing.T) {
 			t.Errorf("the help does not show %v: %s:\n%s", line.Keys, line.What, text)
 		}
 	}
-	if !strings.Contains(s.inner()[0], "Down, j") || !strings.HasSuffix(s.inner()[0], "one line down") {
-		t.Errorf("the first row is %q, want the keys and what they do", s.inner()[0])
+	// the first row is the heading of the reader's keys (#231)
+	if want := headingRow("Reader", cols-4); s.inner()[0] != want {
+		t.Errorf("the first row is %q, want the heading %q", s.inner()[0], want)
+	}
+	if !strings.Contains(s.inner()[1], "Down, j") || !strings.HasSuffix(s.inner()[1], "one line down") {
+		t.Errorf("the row after the heading is %q, want the keys and what they do", s.inner()[1])
 	}
 	if content := s.display.View().Content; strings.Contains(content, "\x1b") {
 		t.Errorf("the help selects a colour or a look: %q", content)
@@ -519,7 +523,7 @@ func TestHelpScreen(t *testing.T) {
 
 	t.Run("one row too long", func(t *testing.T) {
 		// the frame and the empty columns inside it take four columns
-		all := helpText(app.KeysOf(app.ViewReader), app.VersionLine(), cols-4, ansi.GraphemeWidth)
+		all := helpText("Reader", app.KeysOf(app.ViewReader), app.VersionLine(), cols-4, ansi.GraphemeWidth)
 		// the frame takes two rows: one row of the help has no room
 		short := len(all) + 1
 		s := openBook(t, bookOptions{cols: cols, rows: short})
@@ -573,7 +577,7 @@ func TestHelpInTheSmallestTerminal(t *testing.T) {
 			s.press("F1")
 
 			// the frame and the empty columns inside it take four columns
-			all := helpText(app.KeysOf(view), app.VersionLine(), cols-4, ansi.GraphemeWidth)
+			all := helpText(app.KeyViewName(view), app.KeysOf(view), app.VersionLine(), cols-4, ansi.GraphemeWidth)
 			var seen []string
 			for {
 				s.checkFrame(cols, rows)

@@ -51,7 +51,7 @@ func TestHelpWithALongVersion(t *testing.T) {
 	const version = "termreader v0.9.1-0.20261203155633-9a9256455481 (9a92564, 2026-12-03, modified)"
 	// the frame and the empty columns inside it take four columns
 	width := app.MinTerminalWidth - 4
-	rows := helpText(app.KeysOf(app.ViewReader), version, width, ansi.GraphemeWidth)
+	rows := helpText("Reader", app.KeysOf(app.ViewReader), version, width, ansi.GraphemeWidth)
 	at := slices.IndexFunc(rows, func(row string) bool { return strings.HasPrefix(row, "termreader") })
 	if at < 0 {
 		t.Fatalf("no row of the version:\n%s", strings.Join(rows, "\n"))

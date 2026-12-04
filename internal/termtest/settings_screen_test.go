@@ -218,19 +218,20 @@ func readSettingsScreenConf(t *testing.T, path string) string {
 	return string(data)
 }
 
-// The rows of the list before the values of readerTopLine; justify is the
-// fourth, readerClickArea (#225) follows readerMouse, and
-// readerParagraphSpace and readerMargin (#187) follow readerMaxWidth.
+// The settings Down reaches from the first, in the order of the groups of
+// the screen (#231), which Down passes over: Library, useDb; Colours and
+// styles, five settings; Page, justify the seventh, then readerPages,
+// readerMaxWidth, readerParagraphSpace and readerMargin.
 const (
-	settingsRowJustify   = 3
-	settingsRowClickArea = 5
-	settingsRowMaxWidth  = 7
-	settingsRowMargin    = settingsRowMaxWidth + 2
+	settingsRowJustify  = 6
+	settingsRowMaxWidth = settingsRowJustify + 2
+	settingsRowMargin   = settingsRowMaxWidth + 2
 )
 
-// settingsRowSearch is the row of readerSearch: after the rows of the
-// values of the line at the top, one for each name it can show.
-var settingsRowSearch = settingsRowMargin + 1 + len(cf.TopLineNames())
+// settingsRowSearch is the row of readerSearch, the last: after the rows
+// of the values of the line at the top, one for each name it can show,
+// readerEndSpace, and in Mouse readerMouse and readerClickArea.
+var settingsRowSearch = settingsRowMargin + 1 + len(cf.TopLineNames()) + 3
 
 // settingsSelect moves the selection from the first row down to a row.
 func settingsSelect(s *Session, row int) {

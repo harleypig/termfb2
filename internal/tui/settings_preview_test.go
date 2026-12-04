@@ -21,6 +21,12 @@ func (s *shown) clickPreviewLabel() {
 	s.click(0, at+len(label)/2+1, s.display.height)
 }
 
+// selectedValue returns the value of the selected setting of a display.
+func selectedValue(d display) string {
+	s, _ := d.settings.selected()
+	return s.Value
+}
+
 // readerRows returns the rows of the screen above its bottom line: the
 // reader's top line and its text, when the reader is shown.
 func (s *shown) readerRows() []string {
@@ -208,8 +214,7 @@ func TestSettingsPreviewReturnDoesNothingElse(t *testing.T) {
 		{"the label", 0, func(d display) int { _, l, at := d.settingsHint(); return at + len(l)/2 + 1 }, func(d display) int { return d.height }},
 		{"the first row", 0, func(display) int { return 5 }, func(display) int { return 2 }},
 		{"the selected row", 0, func(display) int { return 5 }, func(d display) int {
-			top, _ := d.settingsListArea()
-			return top + d.settings.item - d.settings.top + 1
+			return itemRowOf(d, d.settings.item) + 1
 		}},
 		{"the bottom row", 0, func(display) int { return 10 }, func(d display) int { return d.height - 1 }},
 		{"with the right button", 2, func(display) int { return 10 }, func(display) int { return 10 }},
@@ -248,8 +253,13 @@ func TestSettingsPreviewReturnDoesNothingElse(t *testing.T) {
 		case d.settings.item != before.settings.item || d.settings.top != before.settings.top:
 			t.Errorf("%s moved the selection from row %d (top %d) to %d (top %d)",
 				what, before.settings.item, before.settings.top, d.settings.item, d.settings.top)
+		// textColor is the selected setting. Its value before is the
+		// selected setting's, not settings.list[settings.item]: the
+		// selection counts rows, the list counts settings, and since the
+		// groups (#231) the two orders differ - they meet at textColor by
+		// chance alone
 		case len(d.settings.changes) != len(before.settings.changes) || s.setting("justify").Value != "on" ||
-			s.setting("textColor").Value != before.settings.list[before.settings.item].Value:
+			s.setting("textColor").Value != selectedValue(before):
 			t.Errorf("%s changed a setting: %v", what, d.settings.changes)
 		case d.book.top != before.book.top:
 			t.Errorf("%s moved the reader from line %d to %d", what, before.book.top, d.book.top)

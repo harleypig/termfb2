@@ -190,14 +190,17 @@ func TestSettingsKeepsAnEmptyColumnAtEachSide(t *testing.T) {
 		for _, name := range []string{"useDb", "textColor", "readerSearch"} {
 			s.selectSetting(name, "")
 			y, height := s.display.settingsWindow()
-			checkGap(t, drawnScreen(s.display), y+1, y+height-2, true)
+			// Beside the list the explanation is wrapped text, which need
+			// not end in the column beside the right gap, and the list ends
+			// at its own width (#231); TestSettingsExplanationBeside checks
+			// that form's columns.
+			checkGap(t, drawnScreen(s.display), y+1, y+height-2, !s.display.settingsBeside())
 			for i, line := range s.screen()[y : y+height] {
 				if w := s.display.cells.StringWidth(line); w != cols || !strings.HasSuffix(line, frameVertical) && i > 0 && i < height-1 {
 					t.Errorf("at %dx%d row %d of the settings screen is %d cells wide or has no right frame: %q", cols, rows, y+i, w, line)
 				}
 			}
-			top, _ := s.display.settingsListArea()
-			row := s.screen()[top+s.display.settings.item-s.display.settings.top]
+			row := s.screen()[s.itemRow(s.display.settings.item)]
 			if want := frameVertical + " " + name[:min(len(name), 10)]; !strings.HasPrefix(row, want) {
 				t.Errorf("at %dx%d the selected row is %q, want it to begin %q", cols, rows, row, want)
 			}
@@ -212,19 +215,19 @@ func TestSettingsKeepsAnEmptyColumnAtEachSide(t *testing.T) {
 // first or the last column of a row does not.
 func TestSettingsClicksAfterTheGap(t *testing.T) {
 	s := settingsAt(t)
-	top, _ := s.display.settingsListArea()
 	// The mouse counts from 1: the frame is in columns 1 and 80, the
-	// empty columns are 2 and 79.
-	s.click(0, 2, top+3)
-	s.click(0, 79, top+3)
+	// empty columns are 2 and 79. The rows of the list are counted
+	// without the headings of the groups (itemRow).
+	s.click(0, 2, s.itemRow(2)+1)
+	s.click(0, 79, s.itemRow(2)+1)
 	if s.display.settings.item != 0 {
 		t.Errorf("a click on an empty column selected row %d", s.display.settings.item)
 	}
-	s.click(0, 3, top+3)
+	s.click(0, 3, s.itemRow(2)+1)
 	if s.display.settings.item != 2 {
 		t.Errorf("a click on the first column of row 2 selected row %d", s.display.settings.item)
 	}
-	s.click(0, 78, top+2)
+	s.click(0, 78, s.itemRow(1)+1)
 	if s.display.settings.item != 1 {
 		t.Errorf("a click on the last column of row 1 selected row %d", s.display.settings.item)
 	}
@@ -345,21 +348,33 @@ func TestSettingsClicksAtEverySize(t *testing.T) {
 			t.Fatalf("at %dx%d the list shows %d rows from %d, row %d selected; want 3 at least from the first",
 				cols, rows, shown, s.display.settings.top, s.display.settings.item)
 		}
-		// The mouse counts from 1, and row top+1 of the terminal is the
-		// first row of the list (top counts from 0).
+		if top != 1 {
+			t.Fatalf("at %dx%d the list begins in row %d, want 1", cols, rows, top)
+		}
+		// The mouse counts from 1. The rows of the list are counted
+		// without the headings of the groups (itemRow), and the last drawn
+		// column is the last of the list's own width, which is short of
+		// the right gap where the explanation stands beside it (#231).
+		last := 2 + s.display.settingsListWidth()
 		for _, x := range []int{2, cols - 1} {
-			s.click(0, x, top+2)
+			s.click(0, x, s.itemRow(1)+1)
 			if s.display.settings.item != 0 {
 				t.Errorf("at %dx%d a click in empty column %d selected row %d", cols, rows, x, s.display.settings.item)
 			}
 		}
-		s.click(0, 3, top+2)
+		if s.display.settingsBeside() {
+			s.click(0, last+1, s.itemRow(1)+1)
+			if s.display.settings.item != 0 {
+				t.Errorf("at %dx%d a click on the separator, column %d, selected row %d", cols, rows, last+1, s.display.settings.item)
+			}
+		}
+		s.click(0, 3, s.itemRow(1)+1)
 		if s.display.settings.item != 1 {
 			t.Errorf("at %dx%d a click on the first drawn column of row 1 selected row %d", cols, rows, s.display.settings.item)
 		}
-		s.click(0, cols-2, top+3)
+		s.click(0, last, s.itemRow(2)+1)
 		if s.display.settings.item != 2 {
-			t.Errorf("at %dx%d a click on the last drawn column of row 2 selected row %d", cols, rows, s.display.settings.item)
+			t.Errorf("at %dx%d a click on the last drawn column %d of row 2 selected row %d", cols, rows, last, s.display.settings.item)
 		}
 	}
 }
@@ -428,8 +443,11 @@ func TestFrameGapAfterAResize(t *testing.T) {
 				top, bottom = y+1, y+height-2
 			}
 			// the help is not checked for reaching its right side: at most
-			// sizes no row of it comes near (TestHelpKeepsAnEmptyColumnAtEachSide)
-			checkGap(t, drawnScreen(d), top, bottom, screen != "help")
+			// sizes no row of it comes near (TestHelpKeepsAnEmptyColumnAtEachSide);
+			// nor the settings where the explanation, wrapped text, stands
+			// beside the list (#231): TestSettingsExplanationBeside
+			// checks that form after a resize
+			checkGap(t, drawnScreen(d), top, bottom, screen != "help" && !(screen == "settings" && d.settingsBeside()))
 			if t.Failed() {
 				t.Fatalf("the %s after a resize to %dx%d", screen, cols, rows)
 			}

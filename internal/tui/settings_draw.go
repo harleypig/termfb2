@@ -15,15 +15,29 @@ import (
 // screen (#231); in a terminal of 80x24:
 //
 //	╔Settings══════════════════════════════════════════════════════════════╗
+//	║ Library ──────────────────────────────────────────────────────────── ║
 //	║ useDb                on            from the file                     ║
+//	║ Colours and styles ───────────────────────────────────────────────── ║
 //	║ textColor            yellow        changed here                      ║
 //	║  ...                                                                 ║
 //	║ the colour of the text of a book: default, black, red, ...           ║
 //	╚F1 help  Esc back   (P)review your changes ═════════════════════════════╝
 //
-// The rows of the list, the help of the selected setting below them, and
-// what went wrong, if anything, before the help. The label in the bottom
-// line is drawn as a chosen button is, in reverse video.
+// The rows of the list in groups, each under a heading (headingRow), the
+// explanation of the selected setting below them, and what went wrong, if
+// anything, before the explanation. The label in the bottom line is drawn
+// as a chosen button is, in reverse video.
+//
+// Where the terminal is wide enough for the list and settingsExplainMin
+// columns beside it (settingsBeside), the explanation stands to the right
+// of the list instead, after a line, and has every row of the window. It is
+// the same text in both places, settingsHelp, only wrapped to another
+// width; the rest of a setting's entry is written for the settings file and
+// stays there. Where the text does not fit its rows, the last row shown
+// ends in three dots.
+//
+//	║ useDb                on            from the file    │ Save information ║
+//	║ Colours and styles ──────────────────────────────── │ about all books  ║
 //
 // The preview shows the reader instead, as it is with the changes, and in
 // its bottom line, in the same look, how to come back:
@@ -52,6 +66,12 @@ const (
 	// settingsListMin is the fewest rows the list keeps when the help is
 	// long.
 	settingsListMin = 3
+	// settingsExplainMin is the fewest columns of explanation that are worth
+	// putting beside the list rather than under it (#231).
+	settingsExplainMin = 30
+	// settingsSeparator is what stands between the list and the explanation
+	// beside it: a line, with an empty column at each side.
+	settingsSeparator = " │ "
 	// leaveWidth is the width of the window of the question on leaving.
 	leaveWidth = 48
 )
@@ -218,14 +238,81 @@ func (d display) settingsHelp(width int) []string {
 	return rows
 }
 
+// settingsHelpShown returns the rows of settingsHelp in width cells that
+// room rows show: all of them where they fit, and otherwise the first room
+// rows with the last ending in the three dots, so that a cut never looks
+// like the end of the explanation. Under the list and beside it alike.
+func (d display) settingsHelpShown(width, room int) []string {
+	rows := d.settingsHelp(width)
+	if len(rows) <= room {
+		return rows
+	}
+	if room <= 0 {
+		return nil
+	}
+	rows = rows[:room]
+	if width < len(titleEllipsis) {
+		return rows
+	}
+	last := rows[room-1]
+	if cellsOf(last, d.cells)+len(titleEllipsis) > width {
+		last, _ = cut(last, max(width-len(titleEllipsis), 0), d.cells)
+	}
+	rows[room-1] = strings.TrimRight(last, " ") + titleEllipsis
+	return rows
+}
+
+// settingsWidest is the widest row of the list: the names, the values, and
+// the longest of the notes of where a value comes from (settingNotes).
+// Where the file says another value, that note names it, and is cut where
+// it is longer; the explanation says it whole.
+var settingsWidest = func() int {
+	widest := 0
+	for _, note := range settingNotes {
+		widest = max(widest, len(note))
+	}
+	return settingsLabelWidth + settingsValueWidth + widest
+}()
+
+// settingsBeside tells whether the explanation stands beside the list: the
+// room inside the empty columns holds the widest row of the list, the
+// separator and settingsExplainMin columns. In a terminal narrower than
+// that it stands under the list.
+func (d display) settingsBeside() bool {
+	_, width := d.buffered()
+	return width >= settingsWidest+len([]rune(settingsSeparator))+settingsExplainMin
+}
+
+// settingsListWidth returns the width of the rows of the list: its widest
+// row where the explanation stands beside it, and all the room inside the
+// empty columns where it does not.
+func (d display) settingsListWidth() int {
+	_, width := d.buffered()
+	if d.settingsBeside() {
+		return settingsWidest
+	}
+	return width
+}
+
 // settingsListArea returns the first row of the list on the screen and the
-// number of its rows.
+// number of its rows: every row inside the frame where the explanation
+// stands beside the list, and those the explanation under it leaves.
 func (d display) settingsListArea() (top, rows int) {
 	y, height := d.settingsWindow()
 	inner := height - 2
+	if d.settingsBeside() {
+		return y + 1, inner
+	}
 	_, width := d.buffered()
-	help := min(len(d.settingsHelp(width)), max(inner-min(len(d.settings.items()), settingsListMin), 0))
+	help := min(len(d.settingsHelp(width)), max(inner-min(len(d.settings.lines()), settingsListMin), 0))
 	return y + 1, inner - help
+}
+
+// headingRow returns the heading of a group in a row of width cells: its
+// name, and a line after it to the end of the row. Nothing in it depends
+// on colour or a look of the terminal.
+func headingRow(name string, width int) string {
+	return name + " " + strings.Repeat("─", max(width-len(name)-1, 0))
 }
 
 // settingsListRows returns the number of rows of the list on the screen.
@@ -244,22 +331,40 @@ func settingSource(s cf.Setting, changed bool, fileValue string) string {
 	case !settingEditable(s):
 		return notChangeableWhere(s)
 	case changed && s.NextStart:
-		return "changed here, for the next start"
+		return noteChangedNextStart
 	case changed:
-		return "changed here"
+		return noteChanged
 	case fileValue != "":
-		return "the file now says " + fileValue
+		return noteFileSays + fileValue
 	}
 
 	switch s.Source {
 	case cf.SourceFile:
-		return "from the file"
+		return noteFromFile
 	case cf.SourceCommandLine:
-		return "-o for this start"
+		return noteCommandLine
 	case cf.SourceThisRun:
-		return "for this run"
+		return noteThisRun
 	}
 	return ""
+}
+
+// The notes of where a value comes from (settingSource).
+const (
+	noteSetWithO         = "set with -o"
+	noteSetInFile        = "set in the file"
+	noteChangedNextStart = "changed here, for the next start"
+	noteChanged          = "changed here"
+	noteFileSays         = "the file now says "
+	noteFromFile         = "from the file"
+	noteCommandLine      = "-o for this start"
+	noteThisRun          = "for this run"
+)
+
+// settingNotes are the notes of settingSource whole: all but the one that
+// names what the file says.
+var settingNotes = []string{
+	noteSetWithO, noteSetInFile, noteChangedNextStart, noteChanged, noteFromFile, noteCommandLine, noteThisRun,
 }
 
 // settingRow returns what a row of the settings screen shows: the name of
@@ -305,30 +410,47 @@ func (d display) drawSettings(screen *canvas) {
 	screen.fill(0, y, d.width, height, lookTerminal)
 	screen.window(0, y, d.width, height, settingsTitle, frameLines, false)
 
-	labelWidth := min(settingsLabelWidth, inner/2)
-	valueWidth := min(settingsValueWidth, max(inner-labelWidth, 0))
+	list := d.settingsListWidth()
+	labelWidth := min(settingsLabelWidth, list/2)
+	valueWidth := min(settingsValueWidth, max(list-labelWidth, 0))
 	top, rows := d.settingsListArea()
-	items := d.settings.items()
+	items, lines := d.settings.layout()
 	for row := range rows {
-		i := d.settings.top + row
-		if i >= len(items) {
+		at := d.settings.top + row
+		if at >= len(lines) {
 			break
 		}
+		if name := lines[at].heading; name != "" {
+			screen.text(x, top+row, list, headingRow(name, list), lookTerminal)
+			continue
+		}
+
+		i := lines[at].item
 		look := lookTerminal
 		if i == d.settings.item {
 			look = lookSelected
-			screen.fill(x, top+row, inner, 1, look)
+			screen.fill(x, top+row, list, 1, look)
 		}
 		label, value, note := d.settingRow(i, items[i])
 		screen.text(x, top+row, labelWidth-1, label, look)
 		screen.text(x+labelWidth, top+row, valueWidth-1, value, look)
-		screen.text(x+labelWidth+valueWidth, top+row, inner-labelWidth-valueWidth, note, look)
+		screen.text(x+labelWidth+valueWidth, top+row, list-labelWidth-valueWidth, note, look)
 	}
 
-	help := d.settingsHelp(inner)
-	for row := range height - 2 - rows {
-		if row < len(help) {
-			screen.text(x, top+rows+row, inner, help[row], lookTerminal)
+	if d.settingsBeside() {
+		// the explanation first, the line after it: nothing of the
+		// explanation can stand where the line is
+		gap := len([]rune(settingsSeparator))
+		width := inner - list - gap
+		for row, line := range d.settingsHelpShown(width, rows) {
+			screen.text(x+list+gap, top+row, width, line, lookTerminal)
+		}
+		for row := range rows {
+			screen.text(x+list, top+row, gap, settingsSeparator, lookTerminal)
+		}
+	} else {
+		for row, line := range d.settingsHelpShown(inner, height-2-rows) {
+			screen.text(x, top+rows+row, inner, line, lookTerminal)
 		}
 	}
 

@@ -102,11 +102,58 @@ func (s *shown) settingsFile() (string, bool) {
 	return string(data), err == nil
 }
 
+// itemRow returns the row of the terminal, from 0, that shows item i of the
+// list: the headings of the groups are rows of the list too (#231).
+func (s *shown) itemRow(i int) int {
+	s.t.Helper()
+	return itemRowOf(s.display, i)
+}
+
+// itemRowOf is itemRow for a display.
+func itemRowOf(d display, i int) int {
+	top, _ := d.settingsListArea()
+	line, _ := d.settings.lineOf(i)
+	return top + line - d.settings.top
+}
+
 // clickItem clicks the row of the list that shows item i.
 func (s *shown) clickItem(i int) {
 	s.t.Helper()
-	top, _ := s.display.settingsListArea()
-	s.click(0, 5, top+i-s.display.settings.top+1)
+	s.click(0, 5, s.itemRow(i)+1)
+}
+
+// explanationRows returns the rows of the explanation as the screen shows
+// them, without the spaces at their ends: beside the list, the columns
+// right of the separator; under it, the rows below the list.
+func (s *shown) explanationRows() []string {
+	s.t.Helper()
+	top, rows := s.display.settingsListArea()
+	var shown []string
+	if s.display.settingsBeside() {
+		from := 2 + s.display.settingsListWidth() + len([]rune(settingsSeparator))
+		for _, line := range s.screen()[top : top+rows] {
+			cells := []rune(line)
+			shown = append(shown, strings.TrimSpace(string(cells[from:len(cells)-1])))
+		}
+		return shown
+	}
+	for _, line := range s.screen()[top+rows : s.display.height-1] {
+		shown = append(shown, strings.TrimSpace(strings.Trim(line, frameVertical)))
+	}
+	return shown
+}
+
+// itemOf returns the item of the list that is the row of a setting, or of
+// a value of readerTopLine.
+func (s *shown) itemOf(name, value string) int {
+	s.t.Helper()
+	for i, item := range s.display.settings.items() {
+		if s.display.settings.list[item.setting].Name == name && item.name == value {
+			return i
+		}
+	}
+	s.t.Fatalf("no row of %s %s", name, value)
+	return 0
 }
 
 // settingsKeyChecks are the checks of the keys of the settings screen
@@ -119,6 +166,29 @@ func settingsKeyChecks() map[string]keyCheck {
 			s.pressShown(key)
 			if want := map[string]int{"Up": 0, "Down": 2}[key]; s.display.settings.item != want {
 				t.Errorf("%s from row 1 goes to row %d, want %d", key, s.display.settings.item, want)
+			}
+		},
+		"a page of settings up, down": func(t *testing.T, key string) {
+			s := settingsAt(t)
+			if key == "Page Up" {
+				s.press("End")
+			}
+			before := s.display.settings.item
+			s.pressShown(key)
+			moved := s.display.settings.item - before
+			if key == "Page Up" {
+				moved = -moved
+			}
+			if moved < 2 {
+				t.Errorf("%s moved the selection from row %d to %d, want a page", key, before, s.display.settings.item)
+			}
+		},
+		"the first, the last setting": func(t *testing.T, key string) {
+			s := settingsAt(t)
+			s.press("Down", "Down")
+			s.pressShown(key)
+			if want := map[string]int{"Home": 0, "End": len(s.display.settings.items()) - 1}[key]; s.display.settings.item != want {
+				t.Errorf("%s: row %d, want %d", key, s.display.settings.item, want)
 			}
 		},
 		"the next value; on and off flip": func(t *testing.T, key string) {
@@ -196,11 +266,12 @@ func settingsKeyChecks() map[string]keyCheck {
 		},
 		"select a setting; on the selected one: change it": func(t *testing.T, _ string) {
 			s := settingsAt(t)
-			s.clickItem(3)
-			if s.display.settings.item != 3 || s.setting("justify").Value != "off" {
+			justify := s.itemOf("justify", "")
+			s.clickItem(justify)
+			if s.display.settings.item != justify || s.setting("justify").Value != "off" {
 				t.Fatalf("a click on justify: row %d, justify %s", s.display.settings.item, s.setting("justify").Value)
 			}
-			s.clickItem(3)
+			s.clickItem(justify)
 			if s.setting("justify").Value != "on" {
 				t.Error("a click on the selected row did not change it")
 			}
@@ -603,7 +674,9 @@ func TestSettingsSaveRefusedSaysTheChangesAreKept(t *testing.T) {
 	s.resize(200, 30)
 	s.press("Enter")
 
-	screen := strings.Join(s.screen(), " ")
+	// at 200 columns the explanation, the notice first, stands beside the
+	// list (#231), in rows of its own width
+	screen := strings.Join(s.explanationRows(), " ")
 	for _, want := range []string{"readerTopLine is set in a form", "the file is not changed", "the changes are kept for this run"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("the notice does not say %q:\n%s", want, strings.Join(s.screen(), "\n"))
@@ -664,9 +737,12 @@ func TestSettingsResizeAndTooSmall(t *testing.T) {
 	}
 	s.press("Up")
 	s.resize(app.MinTerminalWidth, app.MinTerminalHeight)
+	// top counts the rows of the list on the screen, the headings of the
+	// groups among them (#231)
 	_, rows := s.display.settingsListArea()
-	if s.display.settings.item != item || item < s.display.settings.top || item >= s.display.settings.top+rows {
-		t.Errorf("row %d, top %d of %d rows, want row %d in sight", s.display.settings.item, s.display.settings.top, rows, item)
+	line, _ := s.display.settings.lineOf(item)
+	if s.display.settings.item != item || line < s.display.settings.top || line >= s.display.settings.top+rows {
+		t.Errorf("row %d (line %d), top %d of %d rows, want row %d in sight", s.display.settings.item, line, s.display.settings.top, rows, item)
 	}
 	// the column of the names is cut to half the width inside the empty
 	// columns there: 11 cells, a name in 10 of them

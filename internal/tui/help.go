@@ -18,10 +18,13 @@ import (
 //     (app.KeyHint);
 //   - the help, which F1 opens in every view, and h in the reader: a
 //     window that fills the terminal over the view, with the keys of that
-//     view in two columns and the version of the program last. What does
-//     not fit scrolls.
+//     view in two columns under a heading, the keys that work everywhere
+//     under one of their own, and the version of the program last. What
+//     does not fit scrolls. It shows the keys of one view, the one it was
+//     opened in.
 //
-//	╔[1-15/20] Keys: Reader═══╗
+//	╔[1-15/27] Keys: Reader═══╗
+//	║ Reader ──────────────── ║
 //	║ Down, j    one line     ║
 //	║            down         ║
 //	║ Page Down, one page     ║
@@ -128,15 +131,24 @@ func (d display) helpLastTop() int {
 // its empty columns (buffered).
 func (d display) helpRows() []string {
 	_, width := d.buffered()
-	return helpText(d.keysOf(d.help.view), app.VersionLine(), width, d.cells)
+	return helpText(app.KeyViewName(d.help.view), d.keysOf(d.help.view), app.VersionLine(), width, d.cells)
 }
 
-// helpText returns the rows of a help of width cells: the keys (keyRows),
-// an empty row, and last the version, the line `-version` prints
-// (app.VersionLine, issue #188). The version is added here and not to the
-// list of the keys, which the README shows and which has no version.
-func helpText(lines []app.KeyHelp, version string, width int, cells ansi.Method) []string {
-	rows := append(keyRows(lines, width, cells), "")
+// helpText returns the rows of a help of width cells, in two groups (#231),
+// each under a heading in the look of the groups of the settings screen
+// (headingRow): the keys of the view named name, then the keys that work
+// everywhere, the last app.EverywhereCount lines; both in the same two
+// columns (keyRows). Then an empty row, and last the version, the line
+// `-version` prints (app.VersionLine, issue #188). The version is added
+// here and not to the list of the keys, which the README shows and which
+// has no version.
+func helpText(name string, lines []app.KeyHelp, version string, width int, cells ansi.Method) []string {
+	keysWidth, gap := keyColumns(lines, width, cells)
+	own := lines[:len(lines)-app.EverywhereCount()]
+	rows := append([]string{headingRow(name, width)}, keyRowsIn(own, keysWidth, gap, width, cells)...)
+	rows = append(rows, headingRow(app.EverywhereName, width))
+	rows = append(rows, keyRowsIn(lines[len(own):], keysWidth, gap, width, cells)...)
+	rows = append(rows, "")
 	return append(rows, wrapUnits(strings.Fields(version), width, cells)...)
 }
 
@@ -155,6 +167,13 @@ func (d display) keysOf(view app.KeyView) []app.KeyHelp {
 // not fit into its column goes on in the rows below; the keys are broken
 // between two keys where they can.
 func keyRows(lines []app.KeyHelp, width int, cells ansi.Method) []string {
+	keysWidth, gap := keyColumns(lines, width, cells)
+	return keyRowsIn(lines, keysWidth, gap, width, cells)
+}
+
+// keyColumns returns the width of the column of the keys of a help of
+// width cells, and the gap after it.
+func keyColumns(lines []app.KeyHelp, width int, cells ansi.Method) (keysWidth, gap int) {
 	longest, longestWord := 0, 0
 	for _, line := range lines {
 		joined := strings.Join(line.Keys, ", ")
@@ -168,11 +187,17 @@ func keyRows(lines []app.KeyHelp, width int, cells ansi.Method) []string {
 	// Shift+drag in the smallest terminal, they get as much as the word
 	// needs, up to half the width, so that no key is cut in two. A wider
 	// window gets a wider gap between the columns.
-	keysWidth := max(min(longest, width*2/5), min(longestWord, width/2), 1)
-	gap := 1
+	keysWidth = max(min(longest, width*2/5), min(longestWord, width/2), 1)
+	gap = 1
 	if width >= 40 {
 		gap = 2
 	}
+	return keysWidth, gap
+}
+
+// keyRowsIn lays out the lines of a help as keyRows does, in a column of
+// the keys keysWidth cells wide and gap cells before what they do.
+func keyRowsIn(lines []app.KeyHelp, keysWidth, gap, width int, cells ansi.Method) []string {
 	whatWidth := max(width-keysWidth-gap, 1)
 
 	var rows []string

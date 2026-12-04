@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	"github.com/harleypig/termreader/internal/app"
 	cf "github.com/harleypig/termreader/internal/config"
 )
 
@@ -33,5 +36,129 @@ func TestSettingsColourHelpNamesOnlyItsChoices(t *testing.T) {
 	}
 	if colours == 0 {
 		t.Fatal("the screen lists no colour")
+	}
+}
+
+// The explanation beside the list is the text under it (#231): for every
+// row of the list, the words the screen shows beside the list at
+// besideFrom and at 200 columns are the words it shows under the list one
+// column narrower, in a window tall enough to show them all. Only the
+// wrapping differs. So what keeps the file's own wording out of the form
+// under the list (TestSettingsColourHelpNamesOnlyItsChoices) keeps it out
+// of the form beside it.
+//
+// Goes red if the form beside the list shows anything the form under it
+// does not - the rest of the setting's entry, say - or leaves something
+// out.
+func TestSettingsBesideIsTheTextUnderTheList(t *testing.T) {
+	s := openBook(t, bookOptions{conf: settingsConf, cols: besideFrom() - 1, rows: 50})
+	s.press("s")
+	s.press("Home")
+	items := s.display.settings.items()
+	for i, item := range items {
+		if i > 0 {
+			s.press("Down")
+		}
+		if s.display.settings.item != i {
+			t.Fatalf("Down did not reach row %d of the list", i)
+		}
+		name := strings.TrimSpace(s.display.settings.list[item.setting].Name + " " + item.name)
+
+		s.resize(besideFrom()-1, 50)
+		if s.display.settingsBeside() {
+			t.Fatalf("at %d columns the explanation is beside the list", besideFrom()-1)
+		}
+		under := strings.Join(strings.Fields(strings.Join(s.explanationRows(), " ")), " ")
+		if under == "" || strings.HasSuffix(under, titleEllipsis) {
+			t.Fatalf("%s: the explanation under the list is empty or cut: %q", name, under)
+		}
+
+		for _, size := range [][2]int{{besideFrom(), 24}, {200, 50}} {
+			s.resize(size[0], size[1])
+			if !s.display.settingsBeside() {
+				t.Fatalf("at %dx%d the explanation is not beside the list", size[0], size[1])
+			}
+			beside := strings.Join(strings.Fields(strings.Join(s.explanationRows(), " ")), " ")
+			if beside != under {
+				t.Errorf("%s at %dx%d: beside the list the explanation is\n%q\nunder it\n%q", name, size[0], size[1], beside, under)
+			}
+		}
+	}
+}
+
+// Where the explanation does not fit its rows, the last row shown ends in
+// three dots, under the list and beside it; what comes before the dots is
+// the beginning of the explanation; and the marked row is never wider than
+// the column, nor cut through a character two cells wide.
+//
+// Goes red if a cut is left unmarked (the explanation then ends in the
+// middle of a sentence as though that were its end), if the dots push the
+// row past its column, or if they are put where nothing was cut.
+func TestSettingsCutIsMarked(t *testing.T) {
+	// under the list: readerMouse under a list of 3 rows in the smallest
+	// terminal
+	s := openBook(t, bookOptions{conf: settingsConf, cols: app.MinTerminalWidth, rows: app.MinTerminalHeight})
+	s.press("s")
+	s.selectSetting("readerMouse", "")
+	_, inner := s.display.buffered()
+	checkMarked(t, "readerMouse at the smallest terminal", s.explanationRows(), s.display.settingsHelp(inner))
+
+	// beside the list: every setting at besideFrom in the lowest terminal;
+	// at least one of them is cut, and only those end in the dots
+	s.resize(besideFrom(), app.MinTerminalHeight)
+	_, inner = s.display.buffered()
+	width := inner - s.display.settingsListWidth() - len([]rune(settingsSeparator))
+	_, rows := s.display.settingsListArea()
+	s.press("Home")
+	cutOnes := 0
+	for i := range s.display.settings.items() {
+		if i > 0 {
+			s.press("Down")
+		}
+		shown, whole := s.explanationRows(), s.display.settingsHelp(width)
+		if len(whole) > rows {
+			cutOnes++
+			checkMarked(t, fmt.Sprintf("row %d beside the list", i), shown, whole)
+		} else if strings.HasSuffix(strings.Join(strings.Fields(strings.Join(shown, " ")), " "), titleEllipsis) {
+			t.Errorf("row %d beside the list ends in the dots and is not cut: %q", i, shown)
+		}
+	}
+	if cutOnes == 0 {
+		t.Fatalf("no explanation is cut at %dx%d; the check beside the list read nothing", besideFrom(), app.MinTerminalHeight)
+	}
+
+	// characters two cells wide at an odd and an even width: the row with
+	// the dots fits its column and holds only whole characters
+	d := s.display
+	d.settings.notice = pathNotice{before: strings.Repeat(strings.Repeat("拒否", 7)+" ", 20)}
+	for _, width := range []int{29, 30} {
+		rows := d.settingsHelpShown(width, 2)
+		last := rows[len(rows)-1]
+		if !strings.HasSuffix(last, titleEllipsis) {
+			t.Errorf("at width %d the cut row does not end in the dots: %q", width, last)
+		}
+		if w := cellsOf(last, d.cells); w > width {
+			t.Errorf("at width %d the cut row is %d cells: %q", width, w, last)
+		}
+		if !utf8.ValidString(last) || strings.ContainsRune(last, utf8.RuneError) {
+			t.Errorf("at width %d the cut row splits a character: %q", width, last)
+		}
+	}
+}
+
+// checkMarked checks that the rows the screen shows of a cut explanation
+// end in the three dots, and that what is before them is the beginning of
+// the whole explanation.
+func checkMarked(t *testing.T, what string, shown, whole []string) {
+	t.Helper()
+	text := strings.Join(strings.Fields(strings.Join(shown, " ")), " ")
+	all := strings.Join(strings.Fields(strings.Join(whole, " ")), " ")
+	before, marked := strings.CutSuffix(text, titleEllipsis)
+	if !marked {
+		t.Errorf("%s: the explanation is cut and does not end in the dots: %q", what, text)
+		return
+	}
+	if !strings.HasPrefix(all, before) || before == all {
+		t.Errorf("%s: before the dots is %q, want the beginning of %q", what, before, all)
 	}
 }
