@@ -14,15 +14,15 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] `termreader -h` lists the reader's mouse with `readerMouse=select` as well, after the reader's keys; before, only the reader's help showed it
 - [*] A book that reads but has nothing to show, such as a cut FB2 book with a section begun and no text, is refused before the terminal is set up, as a file that is no book is; before, it was refused only after the terminal was set up
 - [*] Settings screen: the explanations of `useDb`, `readerBoxes`, `readerStyles` and `readerEndMark` no longer speak to someone editing the file; how to write the values in the file is in the settings file's own text, after the first paragraph
-- [*] Help: in a terminal too narrow for `Ctrl+Q Ctrl+Q` on one row, its second stroke goes on in the row below indented; before, the two rows began with `Ctrl+Q` alike and read as the same key listed twice
-- [*] Reader: at the end of a damaged book whose notice and `readerEndSpace` together take more rows than the screen has, the space is cut so that the book's last line stays in the top row; before, in the smallest terminal at 50%, End showed the notice and the marker with no line of the book
-- [*] Reader: a damaged book held at its end with its place further on, whose notice gets longer once the terminal says how it counts emoji, keeps that place; before, the reader stayed a line short of the end and the next save wrote that line instead
 - [*] Of the lines of the settings file that are not used as written, the first 50 are listed after the reader closes, and one more line counts the rest; a line that is no option is quoted to its first 60 characters. Before, every one was listed, and a line was quoted whole
 - [*] A save from the settings screen refuses a settings file larger than 16 MiB and says so, leaving the file as it is; before, it read the whole file into memory twice over. The settings screen reads a file of any size line by line, as the start does
 - [*] On Windows, the read of the settings file at start and the settings screen's are tried again for up to 2 seconds while another program holds the file, as a save's read is; before, the start reported that it could not read the settings
 - [*] `-paths` says of a termreader.conf that is a directory, or a link to one, that it cannot be read as the settings; before, it said "exists". A termreader.conf that is a loop of links is called "a loop of links, which leads to no file" by `-paths` and `-write-config`; before, `-write-config` said it was there already
 - [*] Settings screen: a value this reader took from the settings file still says it comes from the file when the file cannot be read any more; before, it showed as the default
 - [*] In `readerStyles`, a kind with no look before the next one, as in `italic: bold:yellow`, is reported as "the look of italic is missing"; before, the message called `bold:yellow` a look it did not know
+- [*] Help: in a terminal too narrow for `Ctrl+Q Ctrl+Q` on one row, its second stroke goes on in the row below indented; before, the two rows began with `Ctrl+Q` alike and read as the same key listed twice
+- [*] Reader: at the end of a damaged book whose notice and `readerEndSpace` together take more rows than the screen has, the space is cut so that the book's last line stays in the top row; before, in the smallest terminal at 50%, End showed the notice and the marker with no line of the book
+- [*] Reader: a damaged book held at its end with its place further on, whose notice gets longer once the terminal says how it counts emoji, keeps that place; before, the reader stayed a line short of the end and the next save wrote that line instead
 
 ## 0.12.0 (2026-12-04)
 
