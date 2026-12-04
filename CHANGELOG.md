@@ -4,6 +4,9 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+- [*] `termreader -h` lists the reader's mouse with `readerMouse=select` as well, after the reader's keys; before, only the reader's help showed it
+- [*] A book that reads but has nothing to show, such as a cut FB2 book with a section begun and no text, is refused before the terminal is set up, as a file that is no book is; before, it was refused only after the terminal was set up
+
 ## 0.12.0 (2026-12-04)
 
 - [*] The table of contents, the settings screen and the help keep one empty column inside their frame at each side, as the text of the reader does by default; theirs stays one whatever `readerMargin` says. The settings screen's title line is `Settings` alone, without the count of its rows
