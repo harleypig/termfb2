@@ -263,15 +263,16 @@ func (d display) openSettings() display {
 // value is the file's own: the file read at the start, or the default. That
 // happens when another running reader saved since, or a line was changed or
 // taken out by hand (#160); the screen shows what this reader runs with,
-// and says what the file says - for a line taken out, the default. A value
-// given with -o or kept for this run is meant to differ from the file, and
-// is left out.
+// and says what the file says - for a line taken out, or the file removed,
+// the default. A file that is there and cannot be read says nothing here:
+// its lines may still be what they were. A value given with -o or kept for
+// this run is meant to differ from the file, and is left out.
 func fileSays(base *cf.Config, list []cf.Setting) map[string]string {
 	if base.SettingsDir() == "" {
 		return nil
 	}
 	file, err := cf.InitConfigIn(base.SettingsDir())
-	if err != nil {
+	if err != nil || file.SettingsUnread() {
 		return nil
 	}
 

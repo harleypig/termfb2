@@ -3,6 +3,7 @@ package tui
 import (
 	"io/fs"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -162,6 +163,51 @@ func TestSettingsLineRemovedEveryWay(t *testing.T) {
 		if row != "textColor white the file now says default" {
 			t.Errorf("%s: row %q, want it to say the file now says default", how, row)
 		}
+	}
+}
+
+// A settings file that is there and cannot be read tells nothing about its
+// lines on a second visit (#160): it still says what it said, so no row
+// says "the file now says default". Two ways it cannot be read: a
+// directory in its place, which no user can read as a file, and a file
+// with no permissions, which the administrator and Windows can still read,
+// so that case is skipped there.
+//
+// Goes red if an unreadable file is taken for an empty one - seen red with
+// fileSays not asking whether the read failed: every row said "the file
+// now says default".
+func TestSettingsUnreadableFileTellsNothing(t *testing.T) {
+	for _, how := range []string{"a directory", "no permissions"} {
+		t.Run(how, func(t *testing.T) {
+			s := openBook(t, bookOptions{conf: "textColor = white\nbackColor = black\n", cols: 80, rows: 24})
+			path := s.conf.SettingsFile()
+			if how == "a directory" {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("file permissions do not stop this user reading")
+				}
+				if err := os.Chmod(path, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { os.Chmod(path, 0o644) })
+			}
+
+			s.press("s")
+			for _, name := range []string{"textColor", "backColor"} {
+				if row := s.settingLine(name); strings.Contains(row, "now says") || strings.Contains(row, "file:") {
+					t.Errorf("row %q tells what the file says, which could not be read", row)
+				}
+			}
+			if len(s.display.settings.fileSays) > 0 {
+				t.Errorf("the screen takes the file to say %v", s.display.settings.fileSays)
+			}
+		})
 	}
 }
 
