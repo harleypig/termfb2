@@ -239,8 +239,10 @@ func TestSettingsPreviewReturnDoesNothingElse(t *testing.T) {
 			t.Errorf("%s ended the program", what)
 		case d.settings.previewing:
 			t.Errorf("%s did not come back from the preview", what)
+		// Ctrl+Q alone counts as the first of the two that quit, as from
+		// every view (TestSettingsPreviewCtrlQTwiceQuits)
 		case !d.settingsOpen || d.settings.leaving || d.helpOpen || d.libraryOpen || d.contentsOpen ||
-			d.search.entering || d.settings.typing || d.quitting:
+			d.search.entering || d.settings.typing || d.quitting != (what == "the key C-q"):
 			t.Errorf("%s did something besides coming back: open %v, leaving %v, help %v, library %v, contents %v, search %v, typing %v, quitting %v",
 				what, d.settingsOpen, d.settings.leaving, d.helpOpen, d.libraryOpen, d.contentsOpen, d.search.entering, d.settings.typing, d.quitting)
 		case d.settings.item != before.settings.item || d.settings.top != before.settings.top:
@@ -457,5 +459,33 @@ func TestSettingsHelpAndQuestionOverTheWholeScreen(t *testing.T) {
 	s.press("p")
 	if s.display.settings.previewing || !s.display.settings.leaving {
 		t.Error("p in the question showed the preview")
+	}
+}
+
+// Ctrl+Q twice quits from any view (the help and the README say so), the
+// preview included: the first Ctrl+Q there comes back to the settings
+// screen, and counts as the first of the two; the second quits. Any other
+// key after it takes it back as everywhere, Escape doing nothing else.
+//
+// Goes red if Ctrl+Q in the preview only comes back (quitting then takes
+// three), or comes back without counting, or quits at once.
+func TestSettingsPreviewCtrlQTwiceQuits(t *testing.T) {
+	s := settingsAt(t)
+	s.press("p")
+	if cmd := s.send(typed(t, terminalKey(t, "C-q"))...); quits(cmd) {
+		t.Fatal("one Ctrl+Q in the preview ended the program")
+	}
+	if s.display.settings.previewing || !s.display.settingsOpen {
+		t.Fatal("Ctrl+Q did not come back from the preview")
+	}
+	if !quits(s.send(typed(t, terminalKey(t, "C-q"))...)) {
+		t.Error("Ctrl+Q twice from the preview did not quit")
+	}
+
+	s = settingsAt(t)
+	s.press("p", "C-q", "Escape")
+	if s.display.quitting || s.display.settings.leaving || !s.display.settingsOpen {
+		t.Errorf("Ctrl+Q in the preview, then Escape: quitting %v, leaving %v, open %v; want only the Ctrl+Q taken back",
+			s.display.quitting, s.display.settings.leaving, s.display.settingsOpen)
 	}
 }
