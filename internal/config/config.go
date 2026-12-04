@@ -419,12 +419,17 @@ type SettingsFileExistsError struct {
 	// Target is what Path leads to when it is a symbolic link that leads
 	// nowhere (see LinkNowhere); empty otherwise.
 	Target string
+	// Loop tells that Path is a loop of symbolic links (see LinkLoop).
+	Loop bool
 }
 
 // Error names the file and says that it is not changed.
 func (e *SettingsFileExistsError) Error() string {
-	if e.Target != "" {
+	switch {
+	case e.Target != "":
 		return "the settings file " + e.Path + " is " + LinkNowhereText(e.Target) + "; it is left as it is"
+	case e.Loop:
+		return "the settings file " + e.Path + " is " + LinkLoopText + "; it is left as it is"
 	}
 	return "the settings file " + e.Path + " is there already; it is left as it is"
 }
@@ -439,13 +444,47 @@ func LinkNowhere(path string) (target string, ok bool) {
 		return "", false
 	}
 
-	// 40 links is where Linux stops following; Stat above already ended a
-	// loop with an error that is not ErrNotExist.
+	target, end := followLinks(path)
+	return target, end == linkNowhere
+}
+
+// LinkLoop reports whether path is a symbolic link that leads round to a
+// link it passed, itself or through other links, and so to no file.
+func LinkLoop(path string) bool {
+	if _, err := os.Stat(path); err == nil || errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+
+	_, end := followLinks(path)
+	return end == linkLoop
+}
+
+// LinkLoopText says of a loop of links what it is, in the words both -paths
+// and -write-config use.
+const LinkLoopText = "a loop of links, which leads to no file"
+
+// linkEnd is where followLinks ends.
+type linkEnd int
+
+const (
+	// linkElsewhere - at something that is there, or that cannot be read.
+	linkElsewhere linkEnd = iota
+	// linkNowhere - at a name that is not there.
+	linkNowhere
+	// linkLoop - past as many links as Linux follows before it stops.
+	linkLoop
+)
+
+// followLinks follows the symbolic links from path and tells where they
+// end; at linkNowhere it returns the name that is not there, as LinkNowhere
+// describes it.
+func followLinks(path string) (target string, end linkEnd) {
+	// 40 links is where Linux stops following; a loop is never left.
 	link := path
 	for range 40 {
 		next, err := os.Readlink(link)
 		if err != nil {
-			return "", false
+			return "", linkElsewhere
 		}
 
 		// The directory is resolved first: Join cleans ".." by the name, and
@@ -466,14 +505,14 @@ func LinkNowhere(path string) (target string, ok bool) {
 
 		info, err := os.Lstat(resolved)
 		if errors.Is(err, fs.ErrNotExist) {
-			return target, true
+			return target, linkNowhere
 		}
 		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
-			return "", false
+			return "", linkElsewhere
 		}
 		link = resolved
 	}
-	return "", false
+	return "", linkLoop
 }
 
 // LinkNowhereText says of a link that leads nowhere what it is, in the
@@ -511,7 +550,7 @@ func (conf *Config) WriteSettingsFile() (string, error) {
 		// A link that leads nowhere is refused too, as O_EXCL refuses it:
 		// writing through it would make a file wherever it points.
 		target, _ := LinkNowhere(path)
-		return path, &SettingsFileExistsError{Path: path, Target: target}
+		return path, &SettingsFileExistsError{Path: path, Target: target, Loop: LinkLoop(path)}
 	}
 
 	if err != nil {

@@ -161,6 +161,55 @@ func TestRunPathsAndWriteConfigLinkNowhere(t *testing.T) {
 	}
 }
 
+// Goes red if -paths says "exists" for a termreader.conf that is a
+// directory or a link to one, which a start cannot read as the settings
+// (#160), or if -paths and -write-config do not both call a loop of links
+// one, where -write-config said "is there already".
+func TestRunPathsDirectoryAndLoop(t *testing.T) {
+	paths := func(t *testing.T, confDir, want string) {
+		t.Helper()
+		code, stdout, stderr, _ := runToBuffers(t, "-config-dir", confDir, "-paths")
+		want = "settings file:    " + filepath.Join(confDir, "termreader.conf") + " (" + want + ")\n"
+		if code != 0 || !strings.HasPrefix(stdout, want) || stderr != "" {
+			t.Errorf("-paths: exit code %d, standard output %q, standard error %q; want 0, %q first, nothing",
+				code, stdout, stderr, want)
+		}
+	}
+	directory := "a directory, which cannot be read as the settings"
+
+	t.Run("a directory", func(t *testing.T) {
+		confDir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(confDir, "termreader.conf"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		paths(t, confDir, directory)
+	})
+
+	t.Run("a link to a directory", func(t *testing.T) {
+		confDir := t.TempDir()
+		if err := os.Symlink(t.TempDir(), filepath.Join(confDir, "termreader.conf")); err != nil {
+			t.Skipf("no symbolic link here: %v", err)
+		}
+		paths(t, confDir, directory)
+	})
+
+	t.Run("a loop of links", func(t *testing.T) {
+		confDir := t.TempDir()
+		path := filepath.Join(confDir, "termreader.conf")
+		if err := os.Symlink("termreader.conf", path); err != nil {
+			t.Skipf("no symbolic link here: %v", err)
+		}
+		paths(t, confDir, cf.LinkLoopText)
+
+		code, stdout, stderr, _ := runToBuffers(t, "-config-dir", confDir, "-write-config")
+		want := "termreader: the settings file " + path + " is " + cf.LinkLoopText + "; it is left as it is\n"
+		if code != exitError || stdout != "" || stderr != want {
+			t.Errorf("-write-config: exit code %d, standard output %q, standard error %q; want %d, nothing, %q",
+				code, stdout, stderr, exitError, want)
+		}
+	})
+}
+
 // pathsText is what -paths prints for a run whose settings are in settings
 // and whose other files are in data; each state is "exists" or "does not
 // exist".
