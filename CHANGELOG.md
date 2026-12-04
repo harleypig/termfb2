@@ -4,6 +4,14 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+- [*] Settings screen: where the settings file now says another value, the explanation says so before the setting's help, so that a narrow terminal shows it too, and a row too narrow for `the file now says red` says `file: red`
+- [*] Settings screen: a line taken out of the settings file since the reader started is told as a changed line is (`the file now says default`); before, the row showed the value this reader runs with and no note, as though it were the default
+- [*] Settings screen: a control character in a value the settings file now says is shown as a space in the row's note; before, it reached the terminal
+- [*] Settings screen: while a number is typed the bottom line has no `(P)review` label, since `p` and a click on it do nothing then; before, the label was drawn and did nothing
+- [+] Settings screen: an open list with more rows than the screen shows has a scroll bar inside its right frame; before, nothing marked the values hidden below a long written value
+- [*] Settings screen: taking another value from the open list of a setting written in a form the screen cannot change says so and leaves the list open where it was; before, it closed the list. A click on the selected `readerTopLine` row in its pattern form says why nothing changes, as Enter does; before, it did nothing
+- [*] Settings screen: the `...` that ends a cut explanation stands after a whole word; before, it could fall inside one
+
 ## 0.12.0 (2026-12-04)
 
 - [*] The table of contents, the settings screen and the help keep one empty column inside their frame at each side, as the text of the reader does by default; theirs stays one whatever `readerMargin` says. The settings screen's title line is `Settings` alone, without the count of its rows
@@ -14,13 +22,6 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Settings screen: in a terminal of 104 columns or more the explanation of the selected setting stands beside the list, the same text as under it; narrower, it stays under the list. In both places an explanation that does not fit its rows ends in `...`; before, the explanation under the list was cut without a mark
 - [+] Settings screen: Enter on a setting with a fixed list of values (on and off, a choice, a colour, a value of `readerTopLine`, a number with ten values or fewer such as `readerMargin`) opens the list over the screen, the current value selected; Up and Down move, Enter or a click takes a value, Escape or a click outside closes it unchanged. The colours open as a grid of their names, each on its own colour, where all four arrows move. A value written in the file in another form is shown as its first row and changed only in the file. With the list closed, Left and Right still step the value and digits still type a number. Before, Enter gave every setting its next value, as Right does; it still does so on a number with more than ten values
 - [*] Settings screen: a click on a setting selects it and changes nothing; before, a click on the setting already selected stepped its value. A click on the selected setting now opens its list, and the second click of a double click takes nothing from it; on a number with more than ten values it does nothing, and the keyboard changes that number
-- [*] Settings screen: where the settings file now says another value, the explanation says so before the setting's help, so that a narrow terminal shows it too, and a row too narrow for `the file now says red` says `file: red`
-- [*] Settings screen: a line taken out of the settings file since the reader started is told as a changed line is (`the file now says default`); before, the row showed the value this reader runs with and no note, as though it were the default
-- [*] Settings screen: a control character in a value the settings file now says is shown as a space in the row's note; before, it reached the terminal
-- [*] Settings screen: while a number is typed the bottom line has no `(P)review` label, since `p` and a click on it do nothing then; before, the label was drawn and did nothing
-- [+] Settings screen: an open list with more rows than the screen shows has a scroll bar inside its right frame; before, nothing marked the values hidden below a long written value
-- [*] Settings screen: taking another value from the open list of a setting written in a form the screen cannot change says so and leaves the list open where it was; before, it closed the list. A click on the selected `readerTopLine` row in its pattern form says why nothing changes, as Enter does; before, it did nothing
-- [*] Settings screen: the `...` that ends a cut explanation stands after a whole word; before, it could fall inside one
 
 ## 0.11.0 (2026-12-03)
 
