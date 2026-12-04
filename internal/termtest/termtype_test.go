@@ -56,11 +56,13 @@ func TestTermTypesThatWork(t *testing.T) {
 				t.Errorf("first line of text = %q, want %q", got, "Jane Doe")
 			}
 
+			// a page down stops at the end of the book (#227), with the
+			// line that was last higher up on the screen
 			last := text[len(text)-1]
 			s.Press("PageDown")
-			screen = s.waitFrame(goldenPlace(21), 80, 24)
-			if got := textOf(screen)[0]; got != last {
-				t.Errorf("after a page down the first line is %q, want the line that was last: %q", got, last)
+			screen = s.waitFrame(goldenPlace(goldenLastPosition), 80, 24)
+			if row := len(text) - 1 - goldenLastPosition; textOf(screen)[row] != last {
+				t.Errorf("after a page down row %d is %q, want the line that was last: %q", row+1, textOf(screen)[row], last)
 			}
 
 			if code := s.Quit(); code != 0 {
@@ -71,8 +73,8 @@ func TestTermTypesThatWork(t *testing.T) {
 			}
 			// The terminal is given back.
 			s.checkNoUI()
-			if gotBook, line, total := s.LastFile(); gotBook != book || line != 21 || total != goldenLines {
-				t.Errorf("last file = %q %d/%d, want %q 21/%d", gotBook, line, total, book, goldenLines)
+			if gotBook, line, total := s.LastFile(); gotBook != book || line != goldenLastPosition || total != goldenLines {
+				t.Errorf("last file = %q %d/%d, want %q %d/%d", gotBook, line, total, book, goldenLastPosition, goldenLines)
 			}
 		})
 	}

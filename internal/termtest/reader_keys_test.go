@@ -108,19 +108,29 @@ func TestReaderHalfPageKeys(t *testing.T) {
 }
 
 // Home and g go to the first line; End and G show the last page: the last
-// line, the empty rows after it and the end marker in the last row (#112).
+// line, the empty rows after it and the end marker, readerEndSpace above the
+// bottom (#112, #227): at 24 rows two empty rows below the marker.
 func TestReaderHomeAndEnd(t *testing.T) {
 	for _, keys := range [][2]string{{"Home", "End"}, {"g", "G"}} {
 		t.Run(keys[0]+" and "+keys[1], func(t *testing.T) {
 			r := openReader(t, "reader-long.fb2", readerOptions{})
+			end := r.EndRow()
+			if end != r.Height-3 {
+				t.Fatalf("the end marker is on row %d of %d at the last position, want two empty rows below it", end+1, r.Height)
+			}
 
 			r.Press(keys[1])
 			rows := r.WaitAt(r.LastPage())
-			if want := "  Paragraph 120 of the long book."; rows[len(rows)-1-endMarkerGap-1] != want {
-				t.Errorf("after %s the line above the empty rows is %q, want the last line of the book %q", keys[1], rows[len(rows)-1-endMarkerGap-1], want)
+			if want := "  Paragraph 120 of the long book."; rows[end-endMarkerGap-1] != want {
+				t.Errorf("after %s the line above the empty rows is %q, want the last line of the book %q", keys[1], rows[end-endMarkerGap-1], want)
 			}
-			if got := strings.TrimSpace(rows[len(rows)-1]); got != endMarker {
-				t.Errorf("after %s the last row is %q, want the end marker", keys[1], got)
+			if got := strings.TrimSpace(rows[end]); got != endMarker {
+				t.Errorf("after %s row %d is %q, want the end marker", keys[1], end+1, got)
+			}
+			for i := end + 1; i < len(rows); i++ {
+				if rows[i] != "" {
+					t.Errorf("after %s row %d below the end marker is %q, want it empty", keys[1], i+1, rows[i])
+				}
 			}
 
 			r.Press(keys[0])
@@ -156,32 +166,41 @@ func TestReaderStopsAtTheFirstLine(t *testing.T) {
 	r.WaitAt(0)
 }
 
-func TestReaderStopsAtTheLastLine(t *testing.T) {
+// The end of the book is one place for every key (#227): End goes to the
+// last position, and no key moves the text further from there.
+func TestReaderStopsAtTheLastPosition(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{})
-	last := r.Last()
-	// End shows the last page; Page Down goes on to the last line, and End
-	// does not move the text back from there (#112).
+	last := r.LastPage()
 	r.Press("End")
-	r.WaitAt(r.LastPage())
-	r.Press("PageDown")
 	r.WaitAt(last)
+	r.Press("PageDown", "Up")
+	r.WaitAt(last - 1)
 
 	keys := append(append([]string{}, readerLineDownKeys...), readerPageDownKeys...)
 	keys = append(append(keys, readerHalfDownKeys...), "End", "G")
 	for _, key := range keys {
-		t.Logf("%s at the last line", key)
-		r.Press(key, "Up")
-		r.WaitAt(last - 1)
+		t.Logf("%s at the last position", key)
 		r.Press("Down")
 		r.WaitAt(last)
+		r.Press(key, "Up")
+		r.WaitAt(last - 1)
 	}
 
 	// A page down that does not have a whole page below it stops at the last
-	// line.
-	r.Press("Up", "Up", "Up")
+	// position.
+	r.Press("Up", "Up")
 	r.WaitAt(last - 3)
 	r.Press("PageDown")
 	r.WaitAt(last)
+
+	// So does Page Down from the top: the last press stops there rather than
+	// scrolling on by a whole page.
+	r.Press("Home")
+	r.WaitAt(0)
+	for line := 0; line < last; line += r.Page() {
+		r.Press("PageDown")
+		r.WaitAt(min(line+r.Page(), last))
+	}
 }
 
 func TestReaderEndMarker(t *testing.T) {
@@ -192,17 +211,18 @@ func TestReaderEndMarker(t *testing.T) {
 		t.Errorf("the end marker is on the first page of a long book:\n%s", screen)
 	}
 
-	// With the last line at the top: five empty rows, then the marker in
-	// the middle of the row, and nothing else.
-	r.Press("End", "PageDown")
-	rows := r.WaitAt(r.Last())
+	// At the end of the book: the last line, five empty rows, then the
+	// marker in the middle of the row, and nothing else below it.
+	r.Press("End")
+	rows := r.WaitAt(r.LastPage())
+	end := r.EndRow()
 	for i, row := range rows {
 		switch {
-		case i == 0:
+		case i < end-endMarkerGap:
 			if row == "" {
-				t.Errorf("the last line of the book is not on the first row")
+				t.Errorf("row %d of the book is empty", i+1)
 			}
-		case i == 1+endMarkerGap:
+		case i == end:
 			if strings.TrimSpace(row) != endMarker {
 				t.Errorf("row %d = %q, want the end marker", i+1, row)
 			}
@@ -221,7 +241,9 @@ func TestReaderEndMarker(t *testing.T) {
 	// It comes into view from below as the end gets near: one page before
 	// the end the last line is on the last row and the marker is not shown
 	// yet, a few lines later it is.
-	r.Press("PageUp")
+	for top := r.LastPage(); top > r.Last()-r.Page(); top-- {
+		r.Press("Up")
+	}
 	rows = r.WaitAt(r.Last() - r.Page())
 	if screen := strings.Join(rows, "\n"); strings.Contains(screen, endMarker) {
 		t.Errorf("the end marker is shown although the last line is on the last row:\n%s", screen)
@@ -490,24 +512,26 @@ func TestReaderMouseWheelScrolls(t *testing.T) {
 	r.Press("Down")
 	r.WaitAt(1)
 
-	// ... and not past the last one.
-	r.Press("End", "PageDown", "Up", "Up")
-	r.WaitAt(r.Last() - 2)
+	// ... and not past the last position, where End goes (#227): a turn
+	// that would go further stops there.
+	last := r.LastPage()
+	r.Press("End", "Up", "Up")
+	r.WaitAt(last - 2)
 	readerMouse(r.Session, wheelDown, 40, 20)
-	r.WaitAt(r.Last())
+	r.WaitAt(last)
 	readerMouse(r.Session, wheelDown, 40, 20)
 	r.Press("Up")
-	r.WaitAt(r.Last() - 1)
+	r.WaitAt(last - 1)
 
 	// Keys go on from where the wheel left the text, and that is the place
 	// that is saved.
 	readerMouse(r.Session, wheelUp, 40, 20)
-	r.WaitAt(r.Last() - 1 - step)
+	r.WaitAt(last - 1 - step)
 	if code := r.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	if _, saved, total := r.LastFile(); saved != r.Last()-1-step || total != len(r.Lines) {
-		t.Errorf("saved position = %d/%d, want %d/%d", saved, total, r.Last()-1-step, len(r.Lines))
+	if _, saved, total := r.LastFile(); saved != last-1-step || total != len(r.Lines) {
+		t.Errorf("saved position = %d/%d, want %d/%d", saved, total, last-1-step, len(r.Lines))
 	}
 }
 
@@ -624,10 +648,11 @@ func TestReaderCloseButtonDoesNotLeaveAnEmptyScreen(t *testing.T) {
 // A click on the frame in a click band, at the default readerClickArea,
 // where a page has nowhere to go (issue #225): on the title row (where the
 // close button was) and in the top left corner at the first line, and on
-// the bottom border and in the bottom right corner at the last line. The
-// text stays where it is, the frame stays whole, and the reader still takes
-// keys. On the way, a click on the bottom border at the last page goes as
-// far as the page key does from there.
+// the bottom border and in the bottom right corner at the last position
+// (#227). The text stays where it is, the frame stays whole, and the reader
+// still takes keys. On the way, a click on the bottom border a few lines
+// before the end goes as far as the page key does from there: to the last
+// position, not a page on.
 //
 // Goes red if a click in a band at either end of the book moves the text
 // past it, breaks the frame, or leaves the reader not answering; or if a
@@ -644,19 +669,19 @@ func TestReaderFrameClickAtTheEndsOfTheBook(t *testing.T) {
 	r.WaitAt(1)
 	checkFrame(t, r.Screen(), 80, 24)
 
-	r.Press("End")
-	r.WaitAt(r.LastPage())
+	last := r.LastPage()
+	r.Press("End", "Up", "Up", "Up")
+	r.WaitAt(last - 3)
 	readerMouse(r.Session, 0, 40, 24)
-	byClick := min(r.LastPage()+r.Page(), r.Last())
-	r.WaitAt(byClick)
-	r.Press("End", "PageDown")
-	r.WaitAt(byClick)
+	r.WaitAt(last)
+	r.Press("Up", "Up", "Up", "PageDown")
+	r.WaitAt(last)
 
-	// at the last line a page on has nowhere to go
+	// at the last position a page on has nowhere to go
 	readerMouse(r.Session, 0, 80, 24)
 	readerMouse(r.Session, 0, 40, 23)
 	r.Press("Up")
-	r.WaitAt(byClick - 1)
+	r.WaitAt(last - 1)
 	checkFrame(t, r.Screen(), 80, 24)
 
 	if code := r.Quit(); code != 0 {

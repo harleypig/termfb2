@@ -28,12 +28,14 @@ func TestOpenBookPageAndQuit(t *testing.T) {
 		t.Errorf("the beginning of the book is not on the screen:\n%s", joined)
 	}
 
-	// One page down: the last visible line becomes the first.
+	// One page down: the book is shorter than two screens, so the page key
+	// stops at the end of the book (#227), and the line that was last on the
+	// screen is still on it, higher up.
 	lastVisible := text[len(text)-1]
 	s.Press("PageDown")
-	s.WaitTitle(goldenPlace(21))
-	if got := s.Text()[0]; got != lastVisible {
-		t.Errorf("after a page down the first line is %q, want the line that was last: %q", got, lastVisible)
+	s.WaitTitle(goldenPlace(goldenLastPosition))
+	if row := len(text) - 1 - goldenLastPosition; s.Text()[row] != lastVisible {
+		t.Errorf("after a page down row %d is %q, want the line that was last: %q", row+1, s.Text()[row], lastVisible)
 	}
 
 	if code := s.Quit(); code != 0 {
@@ -50,8 +52,8 @@ func TestOpenBookPageAndQuit(t *testing.T) {
 
 	// What was read is saved.
 	gotBook, line, total := s.LastFile()
-	if gotBook != book || line != 21 || total != goldenLines {
-		t.Errorf("last file = %q %d/%d, want %q 21/%d", gotBook, line, total, book, goldenLines)
+	if gotBook != book || line != goldenLastPosition || total != goldenLines {
+		t.Errorf("last file = %q %d/%d, want %q %d/%d", gotBook, line, total, book, goldenLastPosition, goldenLines)
 	}
 	if records := s.LibraryRecords(); len(records) != 1 {
 		t.Errorf("library records = %v, want one", records)

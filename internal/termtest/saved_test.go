@@ -184,9 +184,9 @@ func TestSavedCompletedIsSetAtTheLastLine(t *testing.T) {
 		t.Errorf("Completed = %q at line %d of %d, want it empty", record.Completed, before+1, goldenLines)
 	}
 
-	// End shows the last page (#112): the last line is on the screen, the
-	// book is completed, and the line saved is the one at the top.
-	lastPage := goldenLines + endMarkerGap + 1 - goldenRows
+	// End shows the last page (#112, #227): the last line is on the screen,
+	// the book is completed, and the line saved is the one at the top.
+	lastPage := goldenLastPosition
 	second := Start(t, Options{Dir: dir, ConfDir: first.ConfDir})
 	second.WaitTitle(goldenTitle(before))
 	second.Press("End")
@@ -222,15 +222,15 @@ func TestSavedCompletedIsSetOnTheFirstRun(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
 	s.WaitTitle(sampleTitle)
-	s.Press("End", "PageDown")
-	s.WaitTitle(goldenTitle(goldenLines - 1))
+	s.Press("End")
+	s.WaitTitle(goldenTitle(goldenLastPosition))
 	if code := s.Quit(); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 
 	record := OnlySavedRecord(t, s.ConfDir)
-	if record.LineLast != goldenLines-1 || record.LineTotal != goldenLines {
-		t.Errorf("library record is at %d/%d, want %d/%d", record.LineLast, record.LineTotal, goldenLines-1, goldenLines)
+	if record.LineLast != goldenLastPosition || record.LineTotal != goldenLines {
+		t.Errorf("library record is at %d/%d, want %d/%d", record.LineLast, record.LineTotal, goldenLastPosition, goldenLines)
 	}
 	expectRecentTime(t, "Completed", record.Completed, started)
 }
@@ -384,14 +384,20 @@ func TestSavedPositionAtAnotherWidth(t *testing.T) {
 
 		wide := Start(t, Options{Dir: dir}, book)
 		wide.WaitTitle(sampleTitle)
-		wide.Press("End", "PageDown")
-		wide.WaitTitle(goldenPosition(goldenLines - 1))
+		wide.Press("End")
+		wide.WaitTitle(goldenPosition(goldenLastPosition))
 		if code := wide.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}
 
+		// At 40 columns the book has 44 lines: it opens with its last line
+		// on the screen (100%), and not past its last position there (#227).
 		narrow := Start(t, Options{Dir: dir, ConfDir: wide.ConfDir, Cols: 40, Rows: 24})
-		narrow.WaitTitle("[100%] [44/44]")
+		narrow.WaitTitle("[100%] [")
+		line, total := TitlePosition(t, narrow.Title())
+		if last := lastPosition(44, goldenRows, 1, defaultEndSpace); total != 44 || line-1 > last {
+			t.Errorf("at 40 columns the book opens at line %d of %d, want 44 lines and no line past %d", line, total, last+1)
+		}
 		if code := narrow.Quit(); code != 0 {
 			t.Fatalf("exit code = %d, want 0", code)
 		}

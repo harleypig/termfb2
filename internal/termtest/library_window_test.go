@@ -3,6 +3,7 @@
 package termtest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -225,25 +226,28 @@ func TestLibraryReaderIsBackAfterResizeAndConfirmation(t *testing.T) {
 	}
 
 	// Enter opens the selected book: the reader shows it where it was left,
-	// at its last line
+	// at its last line, which is past the last position of the book, so it
+	// shows the last position (#227)
 	s.Press("Enter")
-	screen := s.waitFrame("[100%] [63/63] C.Bronte - Villette", 80, 24)
-	if got := strings.TrimSpace(textOf(screen)[0]); got != "Villette, part 60." {
-		t.Errorf("the first line of the reader is %q, want the last paragraph of Villette", got)
+	last := lastPosition(libBookLines, goldenRows, 1, defaultEndSpace)
+	screen := s.waitFrame(libraryVilletteTitle, 80, 24)
+	if row := libBookLines - 1 - last; strings.TrimSpace(textOf(screen)[row]) != "Villette, part 60." {
+		t.Errorf("row %d of the reader is %q, want the last paragraph of Villette", row+1, textOf(screen)[row])
 	}
 	s.Press("Up")
-	s.waitFrame("[62/63] C.Bronte - Villette", 80, 24)
+	at := func(line int) string { return fmt.Sprintf("[%d/%d] C.Bronte - Villette", line+1, libBookLines) }
+	s.waitFrame(at(last-1), 80, 24)
 
 	// too small and back with the reader alone, and the dialog once more
 	s.Resize(26, 16)
 	s.waitTooSmall(26, 16)
 	s.Resize(80, 24)
-	reader := s.waitFrame("[62/63] C.Bronte - Villette", 80, 24)
+	reader := s.waitFrame(at(last-1), 80, 24)
 	s.OpenLibrary()
 	s.Press("Escape")
 	s.WaitLibraryScreen(reader)
 	s.Press("Up")
-	s.WaitTitle("[61/63] C.Bronte - Villette")
+	s.WaitTitle(at(last - 2))
 
 	s.LibraryQuit()
 }

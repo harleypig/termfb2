@@ -14,7 +14,7 @@ import (
 
 // Every move changes the title line, and the title line always names the
 // line that is at the top of the reader. The book is walked from its first
-// line to its last and back, one line at a time.
+// line to its last position (#227) and back, one line at a time.
 func TestReaderTitleFollowsEveryLine(t *testing.T) {
 	// 82 columns: english.fb2 has 32 lines at this width.
 	r := openReader(t, "english.fb2", readerOptions{Cols: 82, Rows: 24})
@@ -40,11 +40,15 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 	}
 
 	check(0)
-	for line := 1; line < total; line++ {
+	last := r.LastPage()
+	for line := 1; line <= last; line++ {
 		r.Press("Down")
 		check(line)
 	}
-	for line := total - 2; line >= 0; line-- {
+	// no further: a Down there moves nothing, so the Up after it is one
+	// line up from the last position
+	r.Press("Down")
+	for line := last - 1; line >= 0; line-- {
 		r.Press("Up")
 		check(line)
 	}
@@ -80,18 +84,20 @@ func TestReaderTitleAtTheFirstAndTheLastLine(t *testing.T) {
 	}
 	r.WaitTitle(first + book)
 
-	r.Press("End", "PageDown")
-	end := position(last, longSampleLines)
+	// End goes to the last position (#227), with the last line on the
+	// screen
+	r.Press("End")
+	end := positionIn(r.LastPage(), longSampleLines, r.Height)
 	if !strings.HasPrefix(end, "[100%] ") {
-		t.Fatalf("the last line is %q, want it at 100%%", end)
+		t.Fatalf("the last position is %q, want it at 100%%", end)
 	}
 	r.WaitTitle(end + book)
-	r.WaitAt(r.Last())
+	r.WaitAt(r.LastPage())
 
 	// The last line one row below the screen is not the end; one line down
 	// it is.
 	above := last - r.Height
-	ups := make([]string, last-above)
+	ups := make([]string, r.LastPage()-above)
 	for i := range ups {
 		ups[i] = "Up"
 	}

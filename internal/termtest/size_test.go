@@ -61,15 +61,19 @@ func TestReaderAtUsableSizes(t *testing.T) {
 			// The book is longer than the window at all these sizes. A page
 			// down moves by one line less than the window shows: the last
 			// line becomes the first, so nothing is skipped, and the text
-			// fills the window down to its last line.
+			// fills the window down to its last line. Where the book ends
+			// within the next screen the page stops at its last position
+			// (#227), and the line that was last is higher up on it.
 			last := text[len(text)-1]
 			if strings.TrimSpace(last) == "" {
 				t.Errorf("the last line of the window is empty:\n%s", strings.Join(screen, "\n"))
 			}
+			_, lines := readerFormat(t, book, size.cols-2, false)
+			top := min(len(text)-1, lastPosition(len(lines), len(text), 1, defaultEndSpace))
 			s.Press("PageDown")
-			screen = s.waitFrame(fmt.Sprintf("[%d/", len(text)), size.cols, size.rows)
-			if got := textOf(screen)[0]; got != last {
-				t.Errorf("after a page down the first line is %q, want the line that was last: %q", got, last)
+			screen = s.waitFrame(fmt.Sprintf("[%d/", top+1), size.cols, size.rows)
+			if got := textOf(screen)[len(text)-1-top]; got != last {
+				t.Errorf("after a page down row %d is %q, want the line that was last: %q", len(text)-top, got, last)
 			}
 
 			if code := s.Quit(); code != 0 {
@@ -282,22 +286,20 @@ func TestVeryLargeTerminal(t *testing.T) {
 		t.Errorf("line 8 = %q, want the whole first paragraph", text[8])
 	}
 
-	// The whole book is on the screen; a page down goes to its last line.
-	s.Press("PageDown")
-	s.waitFrame("[100%] [26/26]", cols, rows)
-
-	s.Press("F2")
+	// The whole book is on the screen, so a page down does not scroll it
+	// (#227): once the library is open, the page key was handled.
+	s.Press("PageDown", "F2")
 	screen = s.waitFrame("Book list []", cols, rows)
 	if !strings.Contains(screen[1], "│FilePath") {
 		t.Errorf("the last column of the library is not on the screen: %q", strings.TrimRight(screen[1], " ║▲"))
 	}
 	s.Press("Escape")
-	s.waitFrame("[26/26]", cols, rows)
+	s.waitFrame("[100%] [1/26]", cols, rows)
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	if _, line, total := s.LastFile(); line != 25 || total != 26 {
-		t.Errorf("saved position = %d/%d, want 25/26", line, total)
+	if _, line, total := s.LastFile(); line != 0 || total != 26 {
+		t.Errorf("saved position = %d/%d, want 0/26", line, total)
 	}
 }

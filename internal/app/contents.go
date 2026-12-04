@@ -66,10 +66,17 @@ func (s *Session) Contents() []ContentsEntry {
 // table. The empty row that sets a section apart, which is the row before
 // the title of a section, counts as the start of that section. -1 before
 // the first entry, and for a book without a table.
+//
+// The one exception is an entry gone to (GoToEntry) whose line the display
+// held below the top at the last position of the book (ReaderHeld, issue
+// #227): that entry, until the text moves.
 func (s *Session) CurrentEntry() int {
 	toc := s.book.toc
 	if len(toc.entries) == 0 || len(s.lines) == 0 {
 		return -1
+	}
+	if s.entryHeld {
+		return s.goneTo
 	}
 
 	place := s.currentPlace()
@@ -109,6 +116,7 @@ func (s *Session) GoToEntry(index int) BookView {
 
 	place := toc[index].place
 	position := fbutils.RowOf(s.lines, place.Paragraph, place.Offset)
+	s.goneTo, s.goneToPending, s.entryHeld = index, true, false
 	s.tried = true
 	if position != s.position || place != s.place {
 		s.position, s.place = position, place

@@ -71,6 +71,14 @@ type Session struct {
 	// below it the display draws there (readerEndSpace, issue #227). -1
 	// until it has said, for a book just shown or formatted again.
 	lastTop int
+	// goneTo is the entry of the table of contents the reader went to last
+	// (GoToEntry); goneToPending is set until the display has said where
+	// it shows it (ReaderHeld). entryHeld is set while the reader shows that
+	// entry below the top, at the last position (issue #227): it is the
+	// entry the reader is in (CurrentEntry) until the text moves.
+	goneTo        int
+	goneToPending bool
+	entryHeld     bool
 	// tried is set when a key has moved or tried to move the reader in the
 	// book that is shown (ReaderMoved); see completed.
 	tried bool
@@ -213,6 +221,7 @@ func (s *Session) showAt(position int, place common.Place) BookView {
 	s.length = len(s.lines)
 	s.tried = false
 	s.lastTop = -1
+	s.goneToPending, s.entryHeld = false, false
 
 	return s.view()
 }
@@ -276,6 +285,7 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 		s.position = topLine
 		s.length = totalLines
 		s.place = s.rowPlace(topLine)
+		s.entryHeld = false
 		if !s.moved {
 			s.moved, s.movedAt = true, s.now()
 		}
@@ -295,9 +305,14 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 // Holding the line back is no move: nothing falls due to be saved, and a
 // book that was only opened does not count as tried (see completed). The
 // place becomes the one the new line at the top holds, so that the same
-// text stays at the top at another width.
+// text stays at the top at another width. An entry of the table of contents
+// gone to that is held back stays the entry the reader is in until the text
+// moves, though its line is not at the top (CurrentEntry).
 func (s *Session) ReaderHeld(topLine, lastTop int) string {
 	s.lastTop = lastTop
+	if s.goneToPending {
+		s.goneToPending, s.entryHeld = false, topLine != s.position
+	}
 	if topLine != s.position {
 		s.position = topLine
 		s.place = s.rowPlace(topLine)

@@ -4,6 +4,7 @@ package termtest
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -138,11 +139,45 @@ func (r *readerView) Last() int {
 	return len(r.Lines) - 1
 }
 
-// LastPage is the line at the top of the last page, which End shows (#112):
-// the last line, the empty rows after it and the end marker fill the rows
-// of the text.
+// LastPage is the last position of the book, the line at its top that End
+// shows (#112) and that no key scrolls past (#227): the end marker stands
+// the default readerEndSpace above the bottom of the text.
 func (r *readerView) LastPage() int {
-	return max(len(r.Lines)+endMarkerGap+1-r.Height, 0)
+	return lastPosition(len(r.Lines), r.Height, 1, defaultEndSpace)
+}
+
+// EndRow is the row of the text (from 0) the end marker is on at the last
+// position of a book that scrolls: the default readerEndSpace above the
+// bottom.
+func (r *readerView) EndRow() int {
+	return r.Height - 1 - endSpaceRows(r.Height, defaultEndSpace)
+}
+
+// defaultEndSpace is readerEndSpace when the settings do not give it.
+const defaultEndSpace = 10
+
+// endSpaceRows is how many rows readerEndSpace leaves empty below the end
+// marker at the last position, as issue #227 counts them: percent of the
+// rows of one page of text, rounded to the nearest row as readerClickArea
+// rounds its bands (halves up), and one row at least above 0%.
+func endSpaceRows(pageRows, percent int) int {
+	if percent == 0 {
+		return 0
+	}
+	return max(int(math.Round(float64(pageRows*percent)/100)), 1)
+}
+
+// lastPosition is the line at the top of the reader at the last position
+// of a book of lines lines shown on pages pages of pageRows rows each: the
+// end marker, endMarkerGap empty rows below the last line, stands
+// endSpaceRows above the bottom of the last page. A book whose marker fits
+// the screen does not scroll at all: its last position is its first line.
+func lastPosition(lines, pageRows, pages, percent int) int {
+	markerAtBottom := lines + endMarkerGap + 1 - pages*pageRows
+	if markerAtBottom <= 0 {
+		return 0
+	}
+	return markerAtBottom + endSpaceRows(pageRows, percent)
 }
 
 // HalfPage is how many lines d and u move: half of what the reader shows.

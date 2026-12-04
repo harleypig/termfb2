@@ -194,8 +194,12 @@ func TestEndSpaceDamagedBook(t *testing.T) {
 			if want := s.display.book.lines + notice + endMarkerGap + 1 - size.pages*rows + spaceRows(rows, percent); last != want {
 				t.Errorf("%s %d%%: End puts line %d at the top, want %d", size.name, percent, last, want)
 			}
-			if page, row := s.endLineRow(); page < 0 || page == size.pages-1 && rows-1-row != spaceRows(rows, percent) {
-				t.Errorf("%s %d%%: the end line is in row %d of page %d", size.name, percent, row, page)
+			// on the last page, the share of the rows above its bottom: in
+			// the lowest terminal with two pages and 50% too, where the last
+			// row of the notice is still on the right page (row 1 of 15)
+			if page, row := s.endLineRow(); page != size.pages-1 || rows-1-row != spaceRows(rows, percent) {
+				t.Errorf("%s %d%%: the end line is in row %d of page %d, want %d rows above the bottom of page %d",
+					size.name, percent, row, page, spaceRows(rows, percent), size.pages-1)
 			}
 			s.press("Home")
 			if got := s.untilStill("Page Down", last, func() { s.press("PageDown") }); got != last {
@@ -309,6 +313,41 @@ func TestEndSpaceContents(t *testing.T) {
 		}
 		if !strings.Contains(strings.Join(s.text(), "\n"), "Chapter 40") {
 			t.Errorf("%d%%: the last entry is not on the screen", percent)
+		}
+	}
+}
+
+// An entry gone to in the last screen is the entry the reader is in, though
+// its line is not at the top: the title names it, and the table opens with
+// it selected, until the text moves. Then the entry is the one of the line
+// at the top again, as everywhere else.
+//
+// Goes red if the reader names the chapter of the line at the top (the one
+// before) right after going to the last entry, or if it keeps naming the
+// entry gone to after the text has moved.
+func TestEndSpaceContentsNamesTheEntryGoneTo(t *testing.T) {
+	for _, percent := range endSpaces {
+		s := manyChapters(t, 40, bookOptions{conf: endConf("readerTopLine = chapter\n", percent)})
+		s.press("t", "End", "Enter")
+		if got := s.session.CurrentEntry(); got != 39 {
+			t.Errorf("%d%%: after the last entry the reader is in entry %d, want 39", percent, got)
+		}
+		if got := s.title(); got != "Chapter 40" {
+			t.Errorf("%d%%: after the last entry the title is %q, want %q", percent, got, "Chapter 40")
+		}
+		s.press("t")
+		s.selectedEntry(39)
+		s.press("Escape")
+
+		// a key that cannot move the text keeps it
+		s.press("End")
+		if got := s.session.CurrentEntry(); got != 39 {
+			t.Errorf("%d%%: after End at the last position the reader is in entry %d, want 39", percent, got)
+		}
+
+		s.press("Up", "Down")
+		if got := s.session.CurrentEntry(); got == 39 {
+			t.Errorf("%d%%: after the text moved the reader is still in the entry gone to", percent)
 		}
 	}
 }
