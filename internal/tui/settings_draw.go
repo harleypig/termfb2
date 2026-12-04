@@ -398,7 +398,7 @@ func (d display) settingRow(i int, item settingItem) (label, value, note string)
 	default:
 		value = s.Value
 	}
-	return label, plain(value), note
+	return label, plain(value), plain(note)
 }
 
 // settingsTitle is the title of the window: the name of the screen and
