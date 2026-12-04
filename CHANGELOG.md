@@ -4,6 +4,8 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+## 0.12.0 (2026-12-04)
+
 - [*] The table of contents, the settings screen and the help keep one empty column inside their frame at each side, as the text of the reader does by default; theirs stays one whatever `readerMargin` says. The settings screen's title line is `Settings` alone, without the count of its rows
 - [*] The settings screen takes the whole screen; before, it covered the lower half and the reader showed above it
 - [+] Settings screen: `p`, or a click on `(P)review your changes` in its bottom line (`(P)review` in a narrow terminal), shows the reader with the changes so far; any key or click comes back to the setting you were on and does nothing else, but for Ctrl+Q, which also counts as the first of the two that quit from any view. The preview only shows: nothing is saved, kept or dropped by it
