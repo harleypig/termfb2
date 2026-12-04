@@ -1,6 +1,8 @@
 package epub
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/harleypig/termreader/internal/fb2text"
@@ -67,5 +69,109 @@ func TestFormFaceAsWritten(t *testing.T) {
 	}
 	if looks["A."] != looks["B."] || looks["A."] != looks["C."] || looks["A."] != looks["D."] {
 		t.Errorf("the spellings give different looks: %v", looks)
+	}
+}
+
+// The rows of the tester's table of CSS cases that the form read wrong.
+// Each is a case of its own and was seen red before its fix.
+func TestFormCSSCases(t *testing.T) {
+	cases := []struct {
+		name, css, body string
+		line            string
+		check           func(fb2text.Style) bool
+	}{
+		// Falsifier: "!important" matched only without a space after "!"
+		// (the style attribute's red wins).
+		{"important with a space", `.c { color: blue ! important }`, `<p class="c" style="color: red">X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#0000ff" }},
+		{"important in capitals", `.c { color: blue !IMPORTANT }`, `<p class="c" style="color: red">X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#0000ff" }},
+		// Falsifier: hsl() and hsla() not read (no colour, or the earlier
+		// one stands).
+		{"hsl", `p { color: hsl(120, 100%, 50%) }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#00ff00" }},
+		{"hsla drops its alpha", `p { color: hsla(240deg, 100%, 50%, 0.5) }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#0000ff" }},
+		{"hsl with spaces and a slash", `p { color: hsl(0 100% 25% / 50%) }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#800000" }},
+		{"hsl in turns", `p { color: hsl(0.5turn, 100%, 50%) }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#00ffff" }},
+		// Falsifier: any word taken as a colour (notacolour replaces red).
+		{"invalid colour word", `p { color: red } p { color: notacolour }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#ff0000" }},
+		{"invalid colour in the attribute", `p { color: red }`, `<p style="color: notacolour">X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "#ff0000" }},
+		{"a named colour is kept", `p { color: RebeccaPurple }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "rebeccapurple" }},
+		{"transparent and currentColor are colours", `p { color: red; background-color: transparent; color: currentColor }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "currentcolor" && s.Background == "transparent" }},
+		// Falsifier: the shorthand's line height dropped, or kept other
+		// than line-height on its own is.
+		{"font line height", `p { font: italic bold 12px/30px Georgia, serif }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Other == "line-height: 30px" && s.Face == "Georgia, serif" }},
+		{"font line height spaced", `p { font: 12px / 1.5 serif }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Other == "line-height: 1.5" && s.Size.String() == "12px" }},
+		{"line height on its own", `p { line-height: 30px }`, `<p>X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Other == "line-height: 30px" }},
+		{"upper-case class", `.Foo { color: red }`, `<p class="foo">X.</p>`,
+			"X.", func(s fb2text.Style) bool { return s.Color == "" }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			looks := blockLooks(t, c.css, c.body)
+			if s := lookOf(t, looks, c.line); !c.check(s) {
+				t.Errorf("%q", s.Describe())
+			}
+		})
+	}
+}
+
+// A stylesheet in UTF-16 with a byte order mark is read, in either byte
+// order; one in UTF-16 without one is passed over as not UTF-8 and never
+// read as garbage. Falsifier: the byte order mark of UTF-16 not looked for
+// (the rule is lost, and with UTF-16 bytes read as UTF-8 the NUL bytes
+// make the selectors unreadable).
+func TestFormUTF16Sheet(t *testing.T) {
+	const css = `.a { color: red }`
+	utf16 := func(bigEndian, bom bool) string {
+		var b []byte
+		if bom {
+			if bigEndian {
+				b = append(b, 0xfe, 0xff)
+			} else {
+				b = append(b, 0xff, 0xfe)
+			}
+		}
+		for _, r := range css {
+			if bigEndian {
+				b = append(b, 0, byte(r))
+			} else {
+				b = append(b, byte(r), 0)
+			}
+		}
+		return string(b)
+	}
+	for _, c := range []struct {
+		name          string
+		sheet         string
+		red           bool
+		passedContain string
+	}{
+		{"little-endian", utf16(false, true), true, ""},
+		{"big-endian", utf16(true, true), true, ""},
+		{"no byte order mark", utf16(false, false), false, "style.css not UTF-8"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lines, table := styledForm(t, styledBook(t, c.sheet, `<p class="a">X.</p>`))
+			got := describeForm(lines, table)
+			red := len(got) == 1 && strings.Contains(got[0], "colour #ff0000")
+			if red != c.red {
+				t.Errorf("form %q, want red %v", got, c.red)
+			}
+			passed := fmt.Sprint(table.PassedOver)
+			if c.passedContain == "" && len(table.PassedOver) > 0 || !strings.Contains(passed, c.passedContain) {
+				t.Errorf("passed over %s, want %q", passed, c.passedContain)
+			}
+		})
 	}
 }

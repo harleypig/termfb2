@@ -39,7 +39,9 @@ import (
 // maxStyleWork, and past it no rule and no style attribute gives a look;
 // an element nested deeper than maxStyleDepth takes the look of the one
 // around it; past fb2text.MaxStyles looks the table takes no new one. What
-// is passed over is noted in the table (fb2text.Styles.PassedOver). Font
+// is passed over is noted in the table (fb2text.Styles.PassedOver). A
+// stylesheet in UTF-16 is read where it begins with a byte order mark; one
+// that holds a NUL byte otherwise is passed over as not UTF-8. Font
 // files (@font-face) and pictures a stylesheet draws (url()) are not
 // carried; a property outside the form is carried as name and value
 // (fb2text.Style.Other).

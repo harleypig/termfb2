@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -265,11 +266,12 @@ func parseDecls(body string) []decl {
 		name = strings.ToLower(strings.TrimSpace(name))
 		value = strings.TrimSpace(value)
 		// matched on the value itself: a lower-case copy can differ in
-		// length, as some letters change their number of bytes
+		// length, as some letters change their number of bytes. CSS allows
+		// space between the "!" and the word.
 		important := false
-		if n := len(value) - len("!important"); n >= 0 && strings.EqualFold(value[n:], "!important") {
+		if bang := strings.LastIndexByte(value, '!'); bang >= 0 && strings.EqualFold(strings.TrimSpace(value[bang+1:]), "important") {
 			important = true
-			value = strings.TrimSpace(value[:n])
+			value = strings.TrimSpace(value[:bang])
 		}
 		if name == "" || value == "" {
 			continue
@@ -578,9 +580,36 @@ var basicColours = map[string]string{
 	"aqua": "#00ffff", "orange": "#ffa500",
 }
 
+// colourNames are the other colours CSS names, with transparent and
+// currentcolor; a word not among them is not a colour.
+var colourNames = func() map[string]bool {
+	m := map[string]bool{}
+	for _, name := range strings.Fields(`aliceblue antiquewhite aquamarine azure beige bisque
+		blanchedalmond blueviolet brown burlywood cadetblue chartreuse chocolate coral
+		cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen
+		darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon
+		darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink
+		deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen gainsboro
+		ghostwhite gold goldenrod greenyellow honeydew hotpink indianred indigo ivory khaki
+		lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+		lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen
+		lightskyblue lightslategray lightslategrey lightsteelblue lightyellow limegreen linen
+		magenta mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen
+		mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream
+		mistyrose moccasin navajowhite oldlace olivedrab orangered orchid palegoldenrod
+		palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue
+		rebeccapurple rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna
+		skyblue slateblue slategray slategrey snow springgreen steelblue tan thistle tomato
+		turquoise violet wheat whitesmoke yellowgreen transparent currentcolor`) {
+		m[name] = true
+	}
+	return m
+}()
+
 // readColour reads a colour in lower case: #rgb, #rrggbb (with or without
-// a fourth part, the opacity, which is not kept), rgb() and rgba() as
-// "#rrggbb"; a name as itself.
+// a fourth part, the opacity, which is not kept), rgb(), rgba(), hsl() and
+// hsla() as "#rrggbb", their opacity not kept; a name CSS has as itself.
+// Anything else is not a colour.
 func readColour(s string) (string, bool) {
 	if c, ok := basicColours[s]; ok {
 		return c, true
@@ -600,41 +629,90 @@ func readColour(s string) (string, bool) {
 		}
 		return "", false
 	}
-	if strings.HasPrefix(s, "rgb(") || strings.HasPrefix(s, "rgba(") {
-		inside := s[strings.IndexByte(s, '(')+1:]
-		end := strings.IndexByte(inside, ')')
-		if end < 0 {
+	fn, inside, ok := strings.Cut(s, "(")
+	if !ok {
+		if colourNames[s] {
+			return s, true
+		}
+		return "", false
+	}
+	end := strings.IndexByte(inside, ')')
+	if end < 0 || fn != "rgb" && fn != "rgba" && fn != "hsl" && fn != "hsla" {
+		return "", false
+	}
+	parts := strings.FieldsFunc(inside[:end], func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
+	if len(parts) < 3 {
+		return "", false
+	}
+	var rgb [3]float64
+	if fn == "hsl" || fn == "hsla" {
+		var good bool
+		if rgb, good = readHSL(parts[0], parts[1], parts[2]); !good {
 			return "", false
 		}
-		parts := strings.FieldsFunc(inside[:end], func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
-		if len(parts) < 3 {
-			return "", false
-		}
-		out := "#"
-		for _, p := range parts[:3] {
-			var v float64
-			var err error
-			if strings.HasSuffix(p, "%") {
-				v, err = strconv.ParseFloat(p[:len(p)-1], 64)
-				v = v * 255 / 100
-			} else {
-				v, err = strconv.ParseFloat(p, 64)
-			}
+	} else {
+		for i, p := range parts[:3] {
+			v, err := strconv.ParseFloat(strings.TrimSuffix(p, "%"), 64)
 			if err != nil {
 				return "", false
 			}
-			h := strconv.FormatInt(int64(min(max(v+0.5, 0), 255)), 16)
-			if len(h) == 1 {
-				h = "0" + h
+			if strings.HasSuffix(p, "%") {
+				v = v * 255 / 100
 			}
-			out += h
+			rgb[i] = v
 		}
-		return out, true
 	}
-	if isWord(s) && s != "none" {
-		return s, true
+	out := "#"
+	for _, v := range rgb {
+		// ParseFloat reads "nan" and "inf", which are no colour
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return "", false
+		}
+		h := strconv.FormatInt(int64(min(max(v+0.5, 0), 255)), 16)
+		if len(h) == 1 {
+			h = "0" + h
+		}
+		out += h
 	}
-	return "", false
+	return out, true
+}
+
+// readHSL returns the red, green and blue, 0 to 255, of a hue (a number
+// of degrees, or with the unit deg, rad, grad or turn), a saturation and
+// a lightness (percentages, or bare numbers as the newer syntax has them).
+func readHSL(hue, sat, light string) ([3]float64, bool) {
+	scale := 1.0
+	// grad before rad, which it ends with
+	for _, u := range []struct {
+		unit string
+		per  float64
+	}{{"deg", 1}, {"grad", 0.9}, {"rad", 180 / math.Pi}, {"turn", 360}} {
+		if strings.HasSuffix(hue, u.unit) {
+			hue, scale = strings.TrimSuffix(hue, u.unit), u.per
+			break
+		}
+	}
+	h, err1 := strconv.ParseFloat(hue, 64)
+	sv, err2 := strconv.ParseFloat(strings.TrimSuffix(sat, "%"), 64)
+	lv, err3 := strconv.ParseFloat(strings.TrimSuffix(light, "%"), 64)
+	if err1 != nil || err2 != nil || err3 != nil || math.IsInf(h, 0) {
+		return [3]float64{}, false
+	}
+	h = math.Mod(h*scale, 360)
+	if h < 0 {
+		h += 360
+	}
+	sv, lv = min(max(sv/100, 0), 1), min(max(lv/100, 0), 1)
+
+	// the conversion of CSS Color: each of red, green and blue from the
+	// hue turned by 0, 8 and 4 twelfths
+	a := sv * min(lv, 1-lv)
+	var out [3]float64
+	for i, n := range []float64{0, 8, 4} {
+		k := math.Mod(n+h/30, 12)
+		out[i] = 255 * (lv - a*max(-1, min(k-3, 9-k, 1)))
+	}
+	return out, true
 }
 
 // readLines reads text-decoration: the lines it names in a fixed order, or
@@ -740,8 +818,8 @@ func readBorder(name, s string) []decl {
 }
 
 // readFont reads the font shorthand: a style, small capitals and a weight
-// in any order, then a size (with a line height after a slash, not kept)
-// and the faces. What is not given is set to normal, as the shorthand
+// in any order, then a size (with a line height after a slash, carried as
+// line-height on its own is) and the faces. What is not given is set to normal, as the shorthand
 // does; one without a size or faces is not read.
 func readFont(value string) []decl {
 	words := fieldsOutside(value)
@@ -759,17 +837,31 @@ func readFont(value string) []decl {
 				weight = wt
 				continue
 			}
-			size, _, _ := strings.Cut(lw, "/")
-			l, ok := readLength(size, sizeWords)
-			if !ok || i == len(words)-1 {
+			// the size, and a line height after a slash: "12px/30px",
+			// "12px / 30px", "12px /30px"
+			size, height, slash := strings.Cut(words[i], "/")
+			rest := words[i+1:]
+			if !slash && len(rest) > 0 && strings.HasPrefix(rest[0], "/") {
+				height, rest, slash = rest[0][1:], rest[1:], true
+			}
+			if slash && height == "" && len(rest) > 0 {
+				height, rest = rest[0], rest[1:]
+			}
+			l, ok := readLength(strings.ToLower(size), sizeWords)
+			if !ok || slash && height == "" {
 				return nil
 			}
-			faces := readFaces(strings.Join(words[i+1:], " "))
+			faces := readFaces(strings.Join(rest, " "))
 			if faces == "" {
 				return nil
 			}
-			return []decl{{key: "slant", val: slant}, {key: "caps", val: caps}, {key: "weight", val: weight},
+			out := []decl{{key: "slant", val: slant}, {key: "caps", val: caps}, {key: "weight", val: weight},
 				{key: "size", val: l}, {key: "face", val: faces}}
+			if slash {
+				// carried where line-height on its own is, outside the form
+				out = append(out, decl{key: "other:line-height", val: height})
+			}
+			return out
 		}
 	}
 	return nil

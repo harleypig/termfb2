@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"golang.org/x/net/html/charset"
@@ -345,6 +346,30 @@ func (a *archive) pictureRefs(dir string, pictures []fb2text.Picture) {
 	}
 }
 
+// sheetText returns the text of a stylesheet for the form: UTF-16 with a
+// byte order mark decoded, UTF-8 with its bytes that are not UTF-8
+// dropped. ok is false for one that holds a NUL byte otherwise, which is
+// UTF-16 or UTF-32 without a mark and would read as garbage.
+func sheetText(data []byte) (string, bool) {
+	if len(data) >= 2 && (data[0] == 0xff && data[1] == 0xfe || data[0] == 0xfe && data[1] == 0xff) {
+		big := data[0] == 0xfe
+		units := make([]uint16, 0, len(data)/2-1)
+		for i := 2; i+1 < len(data); i += 2 {
+			if big {
+				units = append(units, uint16(data[i])<<8|uint16(data[i+1]))
+			} else {
+				units = append(units, uint16(data[i+1])<<8|uint16(data[i]))
+			}
+		}
+		text := string(utf16.Decode(units))
+		return text, !strings.ContainsRune(text, 0)
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		return "", false
+	}
+	return string(bytes.ToValidUTF8(bytes.TrimPrefix(data, utf8BOM), nil)), true
+}
+
 // formSheets returns what reads the stylesheets a link names for the form
 // (formBook.sheets), each once, adding what they unpack to form.size and
 // noting in the table each that is passed over: one not in the book, larger
@@ -384,7 +409,12 @@ func (a *archive) formSheets(form *formBook) func(dir, href string) []*cssSheet 
 				form.table.PassOver(f.Name, "cannot be read: "+err.Error())
 				break
 			}
-			sheet := parseFormSheet(string(bytes.ToValidUTF8(bytes.TrimPrefix(data, utf8BOM), nil)), f.Name)
+			text, ok := sheetText(data)
+			if !ok {
+				form.table.PassOver(f.Name, "not UTF-8")
+				break
+			}
+			sheet := parseFormSheet(text, f.Name)
 			if sheet.passed > 0 {
 				form.table.PassOver(f.Name, passedSelectors(sheet.passed))
 			}
