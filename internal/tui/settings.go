@@ -258,13 +258,14 @@ func (d display) openSettings() display {
 	return d
 }
 
-// fileSays returns, by name, the value the settings file sets now for each
+// fileSays returns, by name, the value the settings file gives now for each
 // setting of list that the program runs with another value of, where that
 // value is the file's own: the file read at the start, or the default. That
-// happens when another running reader saved since (#160); the screen shows
-// what this reader runs with, and says what the file says. A value given
-// with -o or kept for this run is meant to differ from the file, and is
-// left out.
+// happens when another running reader saved since, or a line was changed or
+// taken out by hand (#160); the screen shows what this reader runs with,
+// and says what the file says - for a line taken out, the default. A value
+// given with -o or kept for this run is meant to differ from the file, and
+// is left out.
 func fileSays(base *cf.Config, list []cf.Setting) map[string]string {
 	if base.SettingsDir() == "" {
 		return nil
@@ -277,7 +278,7 @@ func fileSays(base *cf.Config, list []cf.Setting) map[string]string {
 	says := map[string]string{}
 	for _, inFile := range file.Settings() {
 		for _, running := range list {
-			if running.Name == inFile.Name && inFile.Source == cf.SourceFile && inFile.Value != running.Value &&
+			if running.Name == inFile.Name && inFile.Value != running.Value &&
 				(running.Source == cf.SourceFile || running.Source == cf.SourceDefault) {
 				says[inFile.Name] = inFile.Value
 			}

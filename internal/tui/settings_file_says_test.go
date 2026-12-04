@@ -110,6 +110,33 @@ func TestSettingsFailedSaveAfterAnotherSave(t *testing.T) {
 	}
 }
 
+// A line taken out of the settings file by hand since the start is told on
+// a second visit as a line changed is (#160): the setting now has its
+// default in the file, and the row and the explanation say that value.
+//
+// Goes red if fileSays compares only the settings the file still sets, as
+// it did: the row of textColor then shows white with no note, as though
+// white were the default.
+func TestSettingsLineRemovedFromTheFile(t *testing.T) {
+	s := openBook(t, bookOptions{conf: settingsConf, cols: 100, rows: 40})
+	if err := os.WriteFile(s.conf.SettingsFile(), []byte("## my notes\njustify = 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.press("s")
+	row := strings.Join(strings.Fields(strings.Trim(s.settingLine("textColor"), frameVertical)), " ")
+	if row != "textColor white the file now says default" {
+		t.Errorf("row %q, want it to say the file now says default", row)
+	}
+	s.selectSetting("textColor", "")
+	help := strings.Join(s.display.settingsHelp(98), " ")
+	if !strings.Contains(help, "The settings file now says default; this reader keeps white until its next start.") {
+		t.Errorf("help of textColor:\n%s", help)
+	}
+	if row := strings.Join(strings.Fields(strings.Trim(s.settingLine("justify"), frameVertical)), " "); row != "justify off from the file" {
+		t.Errorf("a line the file still has: %q", row)
+	}
+}
+
 // What the file says now is seen in a narrow terminal too (#160): the
 // explanation says it before the setting's own help, so that it is among
 // the rows shown when the help is cut, and the row says it in the short
