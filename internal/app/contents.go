@@ -118,12 +118,13 @@ func (s *Session) GoToEntry(index int) BookView {
 	position := fbutils.RowOf(s.lines, place.Paragraph, place.Offset)
 	s.goneTo, s.goneToPending, s.entryHeld = index, true, false
 	s.tried = true
-	if position != s.position || place != s.place {
-		s.position, s.place = position, place
-		if !s.moved {
-			s.moved, s.movedAt = true, s.now()
-		}
+	// Only a new place is a move. The line alone can differ at the same
+	// place: the display holds the last entry back to the last position
+	// (ReaderHeld), and going there again saves nothing new.
+	if place != s.place && !s.moved {
+		s.moved, s.movedAt = true, s.now()
 	}
+	s.position, s.place = position, place
 	return s.view()
 }
 

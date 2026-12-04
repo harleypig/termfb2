@@ -59,6 +59,14 @@ const (
 var KeyViews = []KeyView{ViewReader, ViewContents, ViewLibrary, ViewQuestion, ViewSettings, ViewSettingValues, ViewLeaveSettings, ViewHelp}
 
 // KeyHelp is a line of the help: the keys that do one thing.
+//
+// How long What may be is held by two tests, and the smaller limit decides.
+// In `termreader -h` a row is at most 79 columns and What starts at column
+// 27 (TestKeysText). In the reader's help at 80 columns What is on one row
+// beside the widest keys of the reader: 76 columns inside the frame, less
+// those keys and a gap of two (TestHelpScreen, in internal/tui). The second
+// is the smaller while the reader has keys as long as "Page Down, Space, f,
+// Ctrl+F".
 type KeyHelp struct {
 	// Keys are the names of the keys as the help shows them, or of what is
 	// done with the mouse.
@@ -256,8 +264,10 @@ func KeyHints(view KeyView) []string {
 
 // KeysText returns the keys of every view as the help on the command line
 // lists them: a heading for each view, and a line for each line of its help,
-// the keys in a column of their own. The keys that work everywhere are
-// listed once, at the end.
+// the keys in a column of their own. The mouse of the reader with
+// readerMouse = select follows the reader's keys, under a heading that
+// names the lines it stands for. The keys that work everywhere are listed
+// once, at the end.
 func KeysText() string {
 	var out strings.Builder
 	write := func(heading string, lines []KeyHelp) {
@@ -275,6 +285,15 @@ func KeysText() string {
 	out.WriteString("\nKeys. A letter works in either case, but g and G, n and N.\n")
 	for _, view := range KeyViews {
 		write(KeyViewName(view), viewKeys[view])
+		if view != ViewReader {
+			continue
+		}
+
+		var paging []string
+		for _, line := range viewKeys[view][len(viewKeys[view])-pagingMouse:] {
+			paging = append(paging, line.Keys[0])
+		}
+		write(KeyViewName(view)+" with readerMouse=select, instead of "+strings.Join(paging, ", "), selectingMouse)
 	}
 	write(EverywhereName, everywhereKeys)
 
