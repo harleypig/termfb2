@@ -137,6 +137,34 @@ func TestSettingsLineRemovedFromTheFile(t *testing.T) {
 	}
 }
 
+// The line is taken out in the other two ways a person does it by hand,
+// and both are told as the line taken out is (#160): commented out, and
+// the whole file removed - with no file the next start runs every setting
+// at its default, so that is what the file says now.
+//
+// Goes red if fileSays compares only the settings the file still sets (as
+// TestSettingsLineRemovedFromTheFile above), or if a missing file is read
+// as a file that cannot be compared and so says nothing.
+func TestSettingsLineRemovedEveryWay(t *testing.T) {
+	for _, how := range []string{"commented out", "file removed"} {
+		s := openBook(t, bookOptions{conf: settingsConf, cols: 100, rows: 40})
+		var err error
+		if how == "commented out" {
+			err = os.WriteFile(s.conf.SettingsFile(), []byte("## my notes\n#textColor = white\njustify = 0\n"), 0o644)
+		} else {
+			err = os.Remove(s.conf.SettingsFile())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.press("s")
+		row := strings.Join(strings.Fields(strings.Trim(s.settingLine("textColor"), frameVertical)), " ")
+		if row != "textColor white the file now says default" {
+			t.Errorf("%s: row %q, want it to say the file now says default", how, row)
+		}
+	}
+}
+
 // What the file says now is seen in a narrow terminal too (#160): the
 // explanation says it before the setting's own help, so that it is among
 // the rows shown when the help is cut, and the row says it in the short

@@ -103,6 +103,17 @@ func TestSettingsCutAtAWord(t *testing.T) {
 	if got := d.settingsHelpShown(14, 1); len(got) != 1 || got[0] != strings.Repeat("a", 11)+"..." {
 		t.Errorf("the cut row of one word is %q, want %q", got, strings.Repeat("a", 11)+"...")
 	}
+
+	// The cut lands exactly at the end of a word: that word is whole, so
+	// it stays. The row "aaaa bbbbbb cc" is 14 cells, too full for the
+	// dots, and its first 11 cells end where bbbbbb ends. Goes red if the
+	// row goes back to a space even where the cut is already at one (the
+	// test of what follows the cut taken out): "aaaa..." in place of
+	// "aaaa bbbbbb...".
+	d.settings.notice = pathNotice{before: "aaaa bbbbbb cc dddd"}
+	if got := d.settingsHelpShown(14, 1); len(got) != 1 || got[0] != "aaaa bbbbbb..." {
+		t.Errorf("the row cut at the end of a word is %q, want %q", got, "aaaa bbbbbb...")
+	}
 }
 
 // Where the explanation does not fit its rows, the last row shown ends in
