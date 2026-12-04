@@ -170,7 +170,8 @@ var Kinds = []Kind{
 var NotRead = map[string]string{
 	"fb2-too-large": "reading it costs 3.4 s and 513 MB allocated, 41 s under -race, " +
 		"as the FB2 parser goes through 256 MiB of XML; building it takes 0.1 s, unpacking it 1.5 s under -race (TestTooLargeFB2). " +
-		"The limit itself is tested in internal/fb2text with a smaller one",
+		"The limit itself is tested in internal/fb2text with a smaller one, " +
+		"and at its size by TestBookAtTheSizeLimit, which the weekly cross-platform run runs",
 }
 
 // Built is a book of a kind, and what the program is to give of it.
@@ -738,24 +739,39 @@ func zipCutEntry(tb testing.TB, files []File, cut int) []byte {
 	return buf.Bytes()
 }
 
-// tooLargeFB2 builds a gzipped FB2 book of more than 256 MiB unpacked: a
-// book of one section, then, after its body, empty elements with 64 KiB of
-// spaces between them until the limit is passed. The parser keeps nothing
-// of them and gets through them in a few tokens each.
+// tooLargeFB2 builds a gzipped FB2 book of more than 256 MiB unpacked.
+func tooLargeFB2(tb testing.TB) Built {
+	tb.Helper()
+	k := FB2OfSize(tb, 257<<20)
+	k.Err = "too large"
+	return k
+}
+
+// FB2OfSize builds a gzipped FB2 book of exactly size bytes unpacked, for
+// a test of the limit on the size of a book that is read: a book of one
+// section, then, after its body, empty elements with 64 KiB of spaces
+// between them and spaces until the size. The parser keeps nothing of them
+// and gets through them in a few tokens each. Info and Lines are those of
+// the section.
 //
 // The filler is compressed once and its deflate blocks repeated: a block
 // that a fresh compressor writes and flushes refers to nothing before it
 // and ends on a byte, so copies of it in a row are a valid stream of
 // their own (RFC 1951), and compressing 257 MiB, 4 s under -race, is not
 // needed. The gzip frame around them is written here (RFC 1952).
-func tooLargeFB2(tb testing.TB) Built {
+func FB2OfSize(tb testing.TB, size int) Built {
 	tb.Helper()
 	b := SampleBook(tb, Latin)
 	b.Sections = b.Sections[:1]
 	text := FB2Text(b, "UTF-8")
-	head, tail := []byte(text[:strings.LastIndex(text, "</FictionBook>")]), []byte("</FictionBook>\n")
+	head, end := []byte(text[:strings.LastIndex(text, "</FictionBook>")]), "</FictionBook>\n"
 	filler := []byte("<filler/>" + strings.Repeat(" ", 64<<10))
-	copies := (257<<20-len(head))/len(filler) + 1
+	fill := size - len(head) - len(end)
+	if fill < 0 {
+		tb.Fatalf("FB2OfSize: %d bytes is smaller than the book", size)
+	}
+	copies := fill / len(filler)
+	tail := []byte(strings.Repeat(" ", fill%len(filler)) + end)
 
 	// deflated returns data as deflate blocks, the last one final or not.
 	deflated := func(data []byte, final bool) []byte {
@@ -789,11 +805,10 @@ func tooLargeFB2(tb testing.TB) Built {
 		crc = crc32.Update(crc, crc32.IEEETable, filler)
 	}
 	crc = crc32.Update(crc, crc32.IEEETable, tail)
-	size := uint32(len(head) + copies*len(filler) + len(tail))
 	out = binary.LittleEndian.AppendUint32(out, crc)
-	out = binary.LittleEndian.AppendUint32(out, size)
+	out = binary.LittleEndian.AppendUint32(out, uint32(size))
 
-	return Built{Data: out, Name: "book.fb2.gz", Info: b.Info(), Lines: b.Lines(FB2Format), Err: "too large"}
+	return Built{Data: out, Name: "book.fb2.gz", Info: b.Info(), Lines: b.Lines(FB2Format)}
 }
 
 // String returns the kind as a line of the list.
