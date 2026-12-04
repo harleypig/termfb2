@@ -41,14 +41,14 @@ func TestFormBaseOfEachTag(t *testing.T) {
 		want := fb2text.BaseMarkLook(markTags[tag])
 
 		var found bool
-		for _, l := range lines {
+		for i, l := range lines {
 			at := strings.Index(l.Text, "MARKED")
 			if at < 0 {
 				continue
 			}
 			found = true
 			var got []fb2text.Style
-			for _, s := range l.Styles {
+			for _, s := range table.Lines[i].Styles {
 				if s.Start < at+len("MARKED") && at < s.End {
 					got = append(got, table.Table[s.Style])
 				}
@@ -85,8 +85,7 @@ func TestFormNoSheetIsFormOfMarks(t *testing.T) {
 			continue
 		}
 		got := describeForm(lines, table)
-		marks := withoutForm(lines)
-		want := describeForm(marks, fb2text.FormOfMarks(marks))
+		want := describeForm(lines, fb2text.FormOfMarks(lines))
 		if !slices.Equal(got, want) {
 			t.Errorf("%s:\nform:\n%s\nform of marks:\n%s", k.Name, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
@@ -143,18 +142,10 @@ li span, td { text-decoration: underline } pre { margin: 1em }
 		table := fb2text.NewStyles()
 		form := &formBook{table: table, sheets: func(string, string) []*cssSheet { return nil }}
 		styled := convertDocumentForm(doc, true, &boxFinder{}, form)
-		if !reflect.DeepEqual(withoutForm(styled.lines), plain.lines) {
+		if !reflect.DeepEqual(styled.lines, plain.lines) {
 			t.Fatalf("the lines differ with the form")
 		}
-		for _, l := range styled.lines {
-			if l.Style < 0 || l.Style >= len(table.Table) {
-				t.Fatalf("look %d of %q, past the table", l.Style, l.Text)
-			}
-			for _, s := range l.Styles {
-				if s.Start < 0 || s.End > len(l.Text) || s.Start >= s.End || s.Style <= 0 || s.Style >= len(table.Table) {
-					t.Fatalf("stretch %v of %q", s, l.Text)
-				}
-			}
-		}
+		table.Lines = styled.forms
+		checkForm(t, "fuzz", styled.lines, table)
 	})
 }

@@ -222,17 +222,21 @@ type converter struct {
 	// What the normal form needs (form.go); form is nil where it is not
 	// read. formSheets are the stylesheets of the document in the order of
 	// the cascade, and styleText the text of the <style> element being
-	// read. lineForm is the look of each line so far, beside lines. curLine
-	// is the look of the line being collected, curRun what of it passes
-	// inward, and curLineOrigins where it came from; pendingTops are the
-	// blocks, as indexes of stack, that have no line yet. The stretches of
-	// the line so far are stretches, and the open one is curStretch (0 for
-	// none) from stretchStart to stretchEnd; lastForm and wantStretch are
-	// the look of the last character's element and its stretch.
+	// read. lineForm is the look of each line so far, beside lines, made
+	// the form of the lines (forms) when the document ends. curLine is the
+	// look of the line being collected, curRun what of it passes inward,
+	// and curLineOrigins where it came from; pendingTops are the blocks, as
+	// indexes of stack, that have no line yet. The stretches of the line so
+	// far are stretches, and the open one is curStretch (0 for none) from
+	// stretchStart to stretchEnd; lineStretches are those of the line being
+	// emitted. lastForm and wantStretch are the look of the last
+	// character's element and its stretch.
 	form                     *formBook
 	formSheets               []*cssSheet
 	styleText                *strings.Builder
 	lineForm                 []formLine
+	forms                    []fb2text.LineLook
+	lineStretches            []fb2text.StyleSpan
 	curLine, curRun          fb2text.Style
 	curLineOrigins           []string
 	pendingTops              []int
@@ -265,12 +269,14 @@ type heading struct {
 
 // document is what convertDocument finds in an HTML document. pictures are
 // those after its last line, or all of a document without lines, BeforeLine:
-// they stand before the next line of the book.
+// they stand before the next line of the book. forms is the form of each
+// line, beside lines, where the form was asked for.
 type document struct {
 	lines    []fb2text.Line
 	ids      map[string]textPlace
 	headings []heading
 	pictures []fb2text.Picture
+	forms    []fb2text.LineLook
 }
 
 // convertHTML returns the text of an HTML document as lines for
@@ -316,7 +322,7 @@ func convertDocumentForm(data []byte, findIDs bool, boxes *boxFinder, form *form
 			if c.form != nil {
 				c.formFinish()
 			}
-			return document{lines: c.lines, ids: c.ids, headings: c.headings, pictures: c.waiting}
+			return document{lines: c.lines, ids: c.ids, headings: c.headings, pictures: c.waiting, forms: c.forms}
 
 		case html.TextToken:
 			if c.skip == 0 {
@@ -326,11 +332,11 @@ func convertDocumentForm(data []byte, findIDs bool, boxes *boxFinder, form *form
 			}
 
 		case html.StartTagToken:
-			name, attrs := tagOf(z)
+			name, attrs := tagOf(z, c.form != nil)
 			c.start(name, attrs, false)
 
 		case html.SelfClosingTagToken:
-			name, attrs := tagOf(z)
+			name, attrs := tagOf(z, c.form != nil)
 			// <title/> and <script/> are complete in XHTML; the tokenizer
 			// would take all that follows for their content.
 			z.NextIsNotRawText()
@@ -356,8 +362,10 @@ func localName(raw []byte) string {
 // prefix, and the attributes that matter: the id, and the name of an old
 // <a name>; of a <link> its rel and href, of an <a> its href; of an <img>
 // its src, alt and title, and of an SVG <image> its href (or xlink:href) as
-// src.
-func tagOf(z *html.Tokenizer) (string, map[string]string) {
+// src. With asWritten, for the form, the class and the style attribute are kept
+// as written too, as "form-class" and "form-style": CSS reads a class in
+// its letter case, and a face named in a style attribute keeps its case.
+func tagOf(z *html.Tokenizer, asWritten bool) (string, map[string]string) {
 	raw, hasAttr := z.TagName()
 	name := localName(raw)
 
@@ -374,6 +382,9 @@ func tagOf(z *html.Tokenizer) (string, map[string]string) {
 		switch k := string(key); k {
 		case "class", "epub:type", "hidden", "style", "start", "role":
 			set(k, strings.ToLower(string(val)))
+			if asWritten && (k == "class" || k == "style") {
+				set("form-"+k, string(val))
+			}
 		case "id", "name":
 			// an id is matched as it is written
 			set(k, string(val))
@@ -953,8 +964,9 @@ func (c *converter) flush() {
 				c.pictures[i].At = min(c.pictures[i].At, n)
 			}
 		}
+		c.lineStretches = c.takeStretches()
 		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links,
-			Block: c.block, List: c.list, Item: c.item, Break: c.endBreak, Pictures: c.pictures, Styles: c.takeStretches()})
+			Block: c.block, List: c.list, Item: c.item, Break: c.endBreak, Pictures: c.pictures})
 	case c.blank:
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
@@ -1030,8 +1042,9 @@ func (c *converter) emit(line fb2text.Line) {
 	if c.form != nil {
 		l := formLine{}
 		if line.Text != "" {
-			l = formLine{style: c.curLine, origins: c.curLineOrigins, text: true}
+			l = formLine{style: c.curLine, origins: c.curLineOrigins, stretches: c.lineStretches, text: true}
 		}
+		c.lineStretches = nil
 		c.lineForm = append(c.lineForm, l)
 	}
 	c.lines = append(c.lines, line)

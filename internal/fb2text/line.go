@@ -143,13 +143,6 @@ type Line struct {
 	// one stands. A picture adds no line and no text. FormatBook does not
 	// show pictures.
 	Pictures []Picture
-	// Style is the number of the look of the line's block in the book's
-	// Styles, and Styles the stretches of Text whose look differs from it,
-	// in the order of the text; see the normal form in style.go. 0 and nil
-	// where the parser was not asked for the form or the book gives no
-	// look. They never change Text. FormatBook does not read them.
-	Style  int
-	Styles []StyleSpan
 }
 
 // PicturePlace is where a picture stands to the line that holds it.

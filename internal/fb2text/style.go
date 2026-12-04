@@ -10,12 +10,22 @@ import (
 // look like, handed on beside the text the way marks and boxes are, so that
 // a front end reads a few named properties and never sees CSS.
 //
-// It travels in two parts. Styles is the table of the distinct looks a book
-// uses, one number each: the same look asked for twice is the same number.
-// On a line, Line.Style is the look of the line's block and Line.Styles the
-// stretches of its text whose look differs from the block's. Nothing in it
-// changes the text: hidden text stays in the line, with a Style that says
-// so, and capitals are said, never written into the text.
+// It travels in two parts, both in Styles, handed back beside the lines and
+// never inside them, so that a parse without the form costs what it did.
+// Table holds the distinct looks a book uses, one number each: the same
+// look asked for twice is the same number. Lines holds, for each line by
+// its index, the look of its block and the stretches of its text whose
+// look differs from the block's. Nothing in it changes the text: hidden
+// text stays in the line, with a look that says so, and capitals are said,
+// never written into the text.
+//
+// The properties that pass from an element to those inside it are those
+// CSS inherits: slant, weight, small capitals, changed letters, colour,
+// face, size, alignment, first-line indent, white space, list numbering
+// and visibility; lines (underline and the like) add up from every element
+// around, and a hidden block hides what is in it. Space, borders, display,
+// background, raised, position and the properties outside the form do not
+// pass inward.
 //
 // A parser that knows no stylesheets gives the form of its tags alone
 // (FormOfMarks); the EPUB parser gives the form of the book's stylesheets
@@ -40,11 +50,6 @@ func (l Length) String() string {
 		return l.Unit
 	}
 	return strconv.FormatFloat(l.Num, 'f', -1, 64) + l.Unit
-}
-
-// isZero tells whether the length is said and is 0.
-func (l Length) isZero() bool {
-	return l.Said && l.Num == 0 && (l.Unit == "" || isUnit(l.Unit))
 }
 
 // isUnit tells whether u is a unit of a number rather than a keyword.
@@ -135,8 +140,8 @@ type Style struct {
 	Other string
 }
 
-// Run returns the properties of the style that pass from a block to what is
-// inside it: slant, weight, lines, small capitals, changed letters, colour,
+// Run returns the properties of the style that make the look of a stretch
+// of text: slant, weight, lines, small capitals, changed letters, colour,
 // face and size. The rest are left out.
 func (s Style) Run() Style {
 	return Style{Slant: s.Slant, Weight: s.Weight, Lines: s.Lines, SmallCaps: s.SmallCaps,
@@ -157,10 +162,18 @@ type PassedOver struct {
 	What, Why string
 }
 
-// MaxStyles is how many distinct looks a book may have. A look past it is
-// not added: where the text has one, the form says nothing (style 0), and
-// the table says it is full. An honest book has a few dozen. A variable for
-// the tests.
+// LineLook is the form of one line: the number of its block's look, and the
+// stretches of its text whose look differs, in the order of the text. 0 and
+// nil for a line the book gives no look.
+type LineLook struct {
+	Style  int
+	Styles []StyleSpan
+}
+
+// MaxStyles is how many distinct looks a book may have, the empty style
+// not counted. A look past it is not added: where the text has one, the
+// form says nothing (style 0), and the table says it is full. An honest
+// book has a few dozen. A variable for the tests.
 var MaxStyles = 4096
 
 // maxOrigins is how many places a look is noted to come from.
@@ -170,11 +183,13 @@ const maxOrigins = 8
 // says nothing: the style of a line or stretch the book gives no look. For
 // each look Origins holds where it came from (a selector and its
 // stylesheet, a style attribute, the base of a tag), at most a few places,
-// in the order first found. PassedOver is what was not read, in the order it
-// was met.
+// in the order first found. Lines is the form of each line of the book, by
+// the line's index. PassedOver is what was not read, in the order it was
+// met.
 type Styles struct {
 	Table      []Style
 	Origins    [][]string
+	Lines      []LineLook
 	PassedOver []PassedOver
 
 	index map[Style]int
@@ -192,7 +207,7 @@ func NewStyles() *Styles {
 func (t *Styles) Intern(s Style, origins ...string) int {
 	n, ok := t.index[s]
 	if !ok {
-		if len(t.Table) >= MaxStyles {
+		if len(t.Table)-1 >= MaxStyles {
 			if !t.full {
 				t.full = true
 				t.PassedOver = append(t.PassedOver, PassedOver{What: "looks", Why: "more than " +
@@ -288,7 +303,7 @@ func Overlay(s, over Style) Style {
 	if over.Weight != 0 {
 		s.Weight = over.Weight
 	}
-	setS(&s.Lines, over.Lines)
+	s.Lines = AddLines(s.Lines, over.Lines)
 	setS(&s.SmallCaps, over.SmallCaps)
 	setS(&s.Transform, over.Transform)
 	setS(&s.Color, over.Color)
@@ -315,6 +330,29 @@ func Overlay(s, over Style) Style {
 	setS(&s.ListStyle, over.ListStyle)
 	s.Other = MergeOther(s.Other, over.Other)
 	return s
+}
+
+// AddLines returns the lines drawn under text that has the lines outer from
+// the elements around it and says inner of its own: both, as CSS adds up
+// text decorations. "none" removes nothing that is drawn from outside; it
+// stands only where nothing is drawn.
+func AddLines(outer, inner string) string {
+	if outer == "" || outer == "none" {
+		if inner == "" {
+			return outer
+		}
+		return inner
+	}
+	if inner == "" || inner == "none" {
+		return outer
+	}
+	var out []string
+	for _, l := range []string{"underline", "line-through", "overline"} {
+		if strings.Contains(outer, l) || strings.Contains(inner, l) {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // MergeOther merges two Other values by name, the second's value winning.
@@ -353,14 +391,15 @@ func JoinOther(byName map[string]string) string {
 // parser's do.
 func FormOfMarks(lines []Line) *Styles {
 	t := NewStyles()
+	t.Lines = make([]LineLook, len(lines))
 	for i := range lines {
 		l := &lines[i]
 		if l.Kind == SectionStart || l.Kind == EmptyLine {
 			continue
 		}
 		look := BaseLineLook(l.Kind, l.Block)
-		l.Style = t.Intern(look, "base: "+l.Kind.String())
-		l.Styles = stretchesOfMarks(t, l.Text, l.Marks, look.Run())
+		t.Lines[i] = LineLook{Style: t.Intern(look, "base: "+l.Kind.String()),
+			Styles: stretchesOfMarks(t, l.Text, l.Marks, look.Run())}
 	}
 	return t
 }
@@ -440,8 +479,9 @@ func lastOne(s string) string {
 }
 
 // Describe returns the look in words, the properties in a fixed order,
-// separated by ", ": "italic, right, indent 1em, space below 1em". A space,
-// padding or indent of 0 is left out, as it draws nothing.
+// separated by ", ": "italic, right, indent 1em, space below 1em". Every
+// property said is written, a length of 0 too, so two looks that differ
+// never read alike.
 func (s Style) Describe() string {
 	return strings.Join(s.words(Style{}, false), ", ")
 }
@@ -525,7 +565,7 @@ func (s Style) words(run Style, against bool) []string {
 		add(s.Align)
 	}
 	length := func(name string, l Length) {
-		if l.Said && !l.isZero() {
+		if l.Said {
 			add(name + " " + l.String())
 		}
 	}
@@ -577,12 +617,12 @@ var sideNames = [4]string{"above", "right", "below", "left"}
 // sidesWords describes four lengths: "padding 0.5em" where all are the same,
 // else one word for each side said and not 0.
 func sidesWords(name string, sides [4]Length) []string {
-	if sides[0].Said && !sides[0].isZero() && sides[0] == sides[1] && sides[1] == sides[2] && sides[2] == sides[3] {
+	if sides[0].Said && sides[0] == sides[1] && sides[1] == sides[2] && sides[2] == sides[3] {
 		return []string{name + " " + sides[0].String()}
 	}
 	var out []string
 	for k, l := range sides {
-		if l.Said && !l.isZero() {
+		if l.Said {
 			out = append(out, name+" "+sideNames[k]+" "+l.String())
 		}
 	}

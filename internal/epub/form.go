@@ -108,9 +108,10 @@ type elemForm struct {
 // formLine is the look of a line of the document, kept until the document
 // ends because the space below it is known only when its blocks close.
 type formLine struct {
-	style   fb2text.Style
-	origins []string
-	text    bool
+	style     fb2text.Style
+	origins   []string
+	stretches []fb2text.StyleSpan
+	text      bool
 }
 
 // formLink takes the stylesheets of a <link> for the form.
@@ -234,7 +235,9 @@ func notPassing(s fb2text.Style) fb2text.Style {
 }
 
 // inheritStyle returns the look of an element whose own look is own, in
-// one whose look is parent (nil for none).
+// one whose look is parent (nil for none): the properties CSS inherits
+// pass inward where the element says nothing of them, lines add up, and a
+// hidden element hides what is in it (see fb2text's normal form).
 func inheritStyle(own fb2text.Style, parent *fb2text.Style) fb2text.Style {
 	if parent == nil {
 		return own
@@ -249,7 +252,7 @@ func inheritStyle(own fb2text.Style, parent *fb2text.Style) fb2text.Style {
 	if out.Weight == 0 {
 		out.Weight = parent.Weight
 	}
-	pick(&out.Lines, parent.Lines)
+	out.Lines = fb2text.AddLines(parent.Lines, out.Lines)
 	pick(&out.SmallCaps, parent.SmallCaps)
 	pick(&out.Transform, parent.Transform)
 	pick(&out.Color, parent.Color)
@@ -257,6 +260,12 @@ func inheritStyle(own fb2text.Style, parent *fb2text.Style) fb2text.Style {
 	if !out.Size.Said {
 		out.Size = parent.Size
 	}
+	pick(&out.Align, parent.Align)
+	if !out.Indent.Said {
+		out.Indent = parent.Indent
+	}
+	pick(&out.WhiteSpace, parent.WhiteSpace)
+	pick(&out.ListStyle, parent.ListStyle)
 	pick(&out.Visibility, parent.Visibility)
 	if parent.Display == "none" {
 		out.Display = "none"
@@ -574,13 +583,17 @@ func (c *converter) takeStretches() []fb2text.StyleSpan {
 	return out
 }
 
-// formFinish gives the lines of the document the numbers of their looks.
+// formFinish makes the form of the lines of the document, numbering their
+// looks, and forgets the looks.
 func (c *converter) formFinish() {
-	for i := range c.lines {
+	c.forms = make([]fb2text.LineLook, len(c.lines))
+	for i := range c.forms {
 		if i < len(c.lineForm) && c.lineForm[i].text {
-			c.lines[i].Style = c.form.table.Intern(c.lineForm[i].style, c.lineForm[i].origins...)
+			f := &c.lineForm[i]
+			c.forms[i] = fb2text.LineLook{Style: c.form.table.Intern(f.style, f.origins...), Styles: f.stretches}
 		}
 	}
+	c.lineForm = nil
 }
 
 // emLength returns a length in em, for adding two of different units: a

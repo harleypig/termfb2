@@ -95,10 +95,9 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 }
 
 // ParseBookStyles is ParseBook of the whole book with the normal form of
-// its styles (form.go): the lines carry the numbers of their looks
-// (fb2text.Line.Style and Styles), and the table holds the looks and what
-// was passed over. The lines are those ParseBook gives but for those two
-// fields.
+// its styles (form.go): the table holds the looks, the form of each line by
+// its index (fb2text.Styles.Lines) and what was passed over. The lines are
+// those ParseBook gives.
 func ParseBookStyles(fileName string) (fb2text.BookInfo, []fb2text.Line, *fb2text.Styles, error) {
 	file, err := os.Open(fileName)
 	if err != nil {
@@ -226,6 +225,10 @@ func readBookForm(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxe
 			toc.addDocument(doc, len(lines), text)
 			inside = a.insideLinks(inside, doc, dir, len(lines), text.lines)
 			lines = append(lines, text.lines...)
+			if table != nil {
+				table.Lines = append(table.Lines, fb2text.LineLook{})
+				table.Lines = append(table.Lines, text.forms...)
+			}
 		}
 		for _, p := range text.pictures {
 			c := carriedPicture{pic: p}

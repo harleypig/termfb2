@@ -27,30 +27,38 @@ func styledForm(t testing.TB, data []byte) ([]fb2text.Line, *fb2text.Styles) {
 // text and what differs.
 func describeForm(lines []fb2text.Line, table *fb2text.Styles) []string {
 	var out []string
-	for _, l := range lines {
-		if l.Style == 0 && len(l.Styles) == 0 {
+	for i, l := range lines {
+		f := table.Lines[i]
+		if f.Style == 0 && len(f.Styles) == 0 {
 			continue
 		}
-		s := fmt.Sprintf("%q block: %s", l.Text, table.Table[l.Style].Describe())
-		for _, st := range l.Styles {
-			s += fmt.Sprintf(" | %q: %s", l.Text[st.Start:st.End], table.Table[st.Style].DescribeAgainst(table.Table[l.Style]))
+		s := fmt.Sprintf("%q block: %s", l.Text, table.Table[f.Style].Describe())
+		for _, st := range f.Styles {
+			s += fmt.Sprintf(" | %q: %s", l.Text[st.Start:st.End], table.Table[st.Style].DescribeAgainst(table.Table[f.Style]))
 		}
 		out = append(out, s)
 	}
 	return out
 }
 
-// withoutForm returns the lines without their looks.
-func withoutForm(lines []fb2text.Line) []fb2text.Line {
-	if lines == nil {
-		return nil
+// checkForm fails t unless the table has the form of every line, each look
+// in the table and each stretch within its line's text.
+func checkForm(t testing.TB, name string, lines []fb2text.Line, table *fb2text.Styles) {
+	t.Helper()
+	if len(table.Lines) != len(lines) {
+		t.Fatalf("%s: the form of %d lines, for %d lines", name, len(table.Lines), len(lines))
 	}
-	out := make([]fb2text.Line, len(lines))
-	copy(out, lines)
-	for i := range out {
-		out[i].Style, out[i].Styles = 0, nil
+	for i, f := range table.Lines {
+		text := lines[i].Text
+		if f.Style < 0 || f.Style >= len(table.Table) {
+			t.Fatalf("%s: look %d of %q, past the table", name, f.Style, text)
+		}
+		for _, s := range f.Styles {
+			if s.Start < 0 || s.End > len(text) || s.Start >= s.End || s.Style <= 0 || s.Style >= len(table.Table) {
+				t.Fatalf("%s: stretch %v of %q", name, s, text)
+			}
+		}
 	}
-	return out
 }
 
 // The worked example of the proposal on #190 gives the form it shows, with
@@ -65,11 +73,12 @@ func TestFormWorkedExample(t *testing.T) {
 	lines, table := styledForm(t, testsupport.BuildKind(t, "epub-style-example").Data)
 	got := describeForm(lines, table)
 	want := []string{
-		`"Dear Mina, the Demeter came in last night." block: italic, indent 1em, space above 1em, left 2.5em, right 2.5em` +
+		`"Dear Mina, the Demeter came in last night." block: italic, indent 1em, space above 1em, space below 0, left 2.5em, right 2.5em` +
 			` | "Demeter": upright | "last night": small capitals, not bold`,
-		`"J. H." block: italic, right, indent 1em, space below 1em, left 2.5em, right 2.5em`,
-		`"Title, for screen readers only." block: indent 1em, left out`,
-		`"Thanks for reading! Ping." block: indent 1em, border all sides 1px solid, padding 0.5em | "Ping.": colour #33aa77, face monospace`,
+		`"J. H." block: italic, right, indent 1em, space above 0, space below 1em, left 2.5em, right 2.5em`,
+		`"Title, for screen readers only." block: indent 1em, space above 0, space below 0, left 0, right 0, left out`,
+		`"Thanks for reading! Ping." block: indent 1em, space above 0, space below 0, left 0, right 0, border all sides 1px solid, padding 0.5em` +
+			` | "Ping.": colour #33aa77, face monospace`,
 	}
 	// the chapter titles before them are centred by the base
 	if len(got) < len(want) || !reflect.DeepEqual(got[len(got)-len(want):], want) {
@@ -128,16 +137,17 @@ func TestFormSameScreen(t *testing.T) {
 	styled := 0
 	for name, data := range books {
 		_, plain, _, plainErr := ParseContents(bytes.NewReader(data), int64(len(data)))
-		_, lines, _, err := ParseStyles(bytes.NewReader(data), int64(len(data)))
+		_, lines, table, err := ParseStyles(bytes.NewReader(data), int64(len(data)))
 		if (err == nil) != (plainErr == nil) {
 			t.Errorf("%s: error %v with the form, %v without", name, err, plainErr)
 		}
-		if !reflect.DeepEqual(withoutForm(lines), plain) {
+		if !reflect.DeepEqual(lines, plain) {
 			t.Errorf("%s: the lines differ with the form and without", name)
 			continue
 		}
-		for _, l := range lines {
-			if l.Style != 0 || len(l.Styles) > 0 {
+		checkForm(t, name, lines, table)
+		for _, f := range table.Lines {
+			if f.Style != 0 || len(f.Styles) > 0 {
 				styled++
 				break
 			}
@@ -162,6 +172,14 @@ func TestFormSameScreen(t *testing.T) {
 // base for both. Falsifier: a mark kind whose base look differs between the
 // two parsers.
 func TestFormFB2LikeEPUB(t *testing.T) {
+	shared := 0
+	defer func() {
+		// emphasis, strong and code stand alone in both books (struck text
+		// in the EPUB book runs on into del, so it is not alone)
+		if shared < 3 {
+			t.Errorf("%d mark kinds compared, want the loop to read the shared ones", shared)
+		}
+	}()
 	for _, pair := range [][2]string{{"epub-plain", "fb2-plain"}, {"epub-styles", "fb2-styles"}} {
 		lines, table := styledForm(t, testsupport.BuildKind(t, pair[0]).Data)
 		got := describeForm(lines, table)
@@ -173,6 +191,17 @@ func TestFormFB2LikeEPUB(t *testing.T) {
 		}
 		fb2Table := fb2text.FormOfMarks(fb2Lines)
 		want := describeForm(fb2Lines, fb2Table)
+		// the look of each mark kind alone over a stretch, in both books,
+		// whose text differs
+		gotMarks, wantMarks := markLooks(lines, table), markLooks(fb2Lines, fb2Table)
+		for kind, look := range wantMarks {
+			if g, ok := gotMarks[kind]; ok {
+				shared++
+				if g != look {
+					t.Errorf("%s: %v is %q in the EPUB form, %q in FB2's", pair[0], kind, g, look)
+				}
+			}
+		}
 		if pair[0] == "epub-plain" && !reflect.DeepEqual(got, want) {
 			t.Errorf("%s:\n%s\n%s:\n%s", pair[0], strings.Join(got, "\n"), pair[1], strings.Join(want, "\n"))
 		}
@@ -180,6 +209,42 @@ func TestFormFB2LikeEPUB(t *testing.T) {
 			t.Errorf("%s, %s: no form", pair[0], pair[1])
 		}
 	}
+}
+
+// markLooks returns the look of each mark kind described, at a character
+// that mark alone covers, no other mark: that of the stretch over it, or
+// "" if there is none, so a mark the form gives no look reads as such.
+func markLooks(lines []fb2text.Line, table *fb2text.Styles) map[fb2text.MarkKind]string {
+	out := map[fb2text.MarkKind]string{}
+	for i, l := range lines {
+		for _, m := range l.Marks {
+			for at := m.Start; at < m.End; at++ {
+				alone := l.Text[at] != ' '
+				for _, o := range l.Marks {
+					if o != m && o.Start <= at && at < o.End {
+						alone = false
+					}
+				}
+				if !alone {
+					continue
+				}
+				look := ""
+				for _, s := range table.Lines[i].Styles {
+					if s.Start <= at && at < s.End {
+						look = table.Table[s.Style].Describe()
+					}
+				}
+				// two tags of one kind (code and tt) with different looks
+				// read as neither
+				if was, ok := out[m.Kind]; ok && was != look {
+					look = was + " and " + look
+				}
+				out[m.Kind] = look
+				break
+			}
+		}
+	}
+	return out
 }
 
 // What the form passes over, and that a crafted book stays bounded.
@@ -229,10 +294,12 @@ func TestFormBounds(t *testing.T) {
 		old := fb2text.MaxStyles
 		fb2text.MaxStyles = 3
 		defer func() { fb2text.MaxStyles = old }()
-		data := styledBook(t, "", `<p style="color: red">a</p><p style="color: blue">b</p><p style="color: green">c</p>`)
+		data := styledBook(t, "", `<p style="color: red">a</p><p style="color: blue">b</p><p style="color: green">c</p><p style="color: navy">d</p>`)
 		_, table := styledForm(t, data)
-		if len(table.Table) != 3 || !strings.Contains(fmt.Sprint(table.PassedOver), "distinct looks") {
-			t.Errorf("%d looks, passed over %v", len(table.Table), table.PassedOver)
+		// the empty look is not one of them, so the count printed and the
+		// bound agree
+		if len(table.Table)-1 != 3 || !strings.Contains(fmt.Sprint(table.PassedOver), "more than 3 distinct looks") {
+			t.Errorf("%d looks, passed over %v", len(table.Table)-1, table.PassedOver)
 		}
 	})
 	t.Run("large", func(t *testing.T) {
@@ -293,15 +360,10 @@ func FuzzFormSheet(f *testing.F) {
 		table := fb2text.NewStyles()
 		form := &formBook{table: table, sheets: func(string, string) []*cssSheet { return nil }}
 		styled := convertDocumentForm(doc, true, &boxFinder{}, form)
-		if !reflect.DeepEqual(withoutForm(styled.lines), plain.lines) {
+		if !reflect.DeepEqual(styled.lines, plain.lines) {
 			t.Fatalf("the lines differ with the form")
 		}
-		for _, l := range styled.lines {
-			for _, s := range l.Styles {
-				if s.Start < 0 || s.End > len(l.Text) || s.Start >= s.End || s.Style <= 0 || s.Style >= len(table.Table) {
-					t.Fatalf("stretch %v of %q", s, l.Text)
-				}
-			}
-		}
+		table.Lines = styled.forms
+		checkForm(t, "fuzz", styled.lines, table)
 	})
 }
