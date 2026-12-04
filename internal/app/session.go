@@ -304,8 +304,9 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 //
 // Holding the line back is no move: nothing falls due to be saved, and a
 // book that was only opened does not count as tried (see completed). The
-// place becomes the one the new line at the top holds, so that the same
-// text stays at the top at another width. An entry of the table of contents
+// place stays the one the reader was at: a terminal made taller for a
+// while, or a width at which the book fits, does not lose it, and the next
+// view at another size starts from it and is held again there. An entry of the table of contents
 // gone to that is held back stays the entry the reader is in until the text
 // moves, though its line is not at the top (CurrentEntry).
 func (s *Session) ReaderHeld(topLine, lastTop int) string {
@@ -313,10 +314,7 @@ func (s *Session) ReaderHeld(topLine, lastTop int) string {
 	if s.goneToPending {
 		s.goneToPending, s.entryHeld = false, topLine != s.position
 	}
-	if topLine != s.position {
-		s.position = topLine
-		s.place = s.rowPlace(topLine)
-	}
+	s.position = topLine
 
 	return s.topLine(s.position, s.length)
 }
@@ -341,6 +339,11 @@ func (s *Session) ReaderResized(width, rows int) BookView {
 			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
 			s.length = len(lines)
 		}
+
+	} else if s.lastTop >= 0 && s.position == s.lastTop && s.length > 0 {
+		// held at the last position with the place further on (ReaderHeld):
+		// a taller terminal held it back, and a lower one may show it again
+		s.position = max(s.position, fbutils.RowOf(s.lines, s.place.Paragraph, s.place.Offset))
 	}
 
 	return s.view()

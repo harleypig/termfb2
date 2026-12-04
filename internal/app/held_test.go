@@ -7,13 +7,14 @@ import (
 
 // ReaderHeld (issue #227): the display tells the session the last position
 // and the line at the top, held back to it. That is no move: nothing falls
-// due to be saved and the book does not count as tried. The place becomes
-// the one the new line at the top holds, and the page counter counts to the
-// last position from then on.
+// due to be saved and the book does not count as tried. The place stays the
+// one the reader was at, so that a size at which the book is held for a
+// while does not lose it, and the page counter counts to the last position
+// from then on.
 //
 // Goes red if holding back starts the save timer or counts as a key, if the
-// place is left where the line was, or if the counter keeps counting to the
-// last line.
+// place is moved to the line held at, or if the counter keeps counting to
+// the last line.
 func TestReaderHeld(t *testing.T) {
 	_, confDir := newTestSession(t)
 	writeSettings(t, confDir, "readerPages = one\nreaderTopLine = <%{pages}>\n")
@@ -25,12 +26,13 @@ func TestReaderHeld(t *testing.T) {
 	}
 
 	last := view.Lines - 10
+	place := s.rowPlace(far)
 	title := s.ReaderHeld(last, last)
 	if _, due := s.SaveWait(); due {
 		t.Error("holding the line back counts as a move: a save is due")
 	}
-	if s.position != last || s.place != s.rowPlace(last) || s.LastFileInfo().Position != last {
-		t.Errorf("held at %d, place %+v; want %d and the place of that line, %+v", s.position, s.place, last, s.rowPlace(last))
+	if s.position != last || s.place != place || s.LastFileInfo().Position != last {
+		t.Errorf("held at %d, place %+v; want %d and the place it was at, %+v", s.position, s.place, last, place)
 	}
 	pages := strings.Trim(title, "<>")
 	if total := pages[strings.Index(pages, "/")+1:]; pages != total+"/"+total {

@@ -36,7 +36,9 @@ func TestReaderEndSpaceOnTheScreen(t *testing.T) {
 	}
 	for _, size := range sizes {
 		for _, percent := range []int{0, defaultEndSpace, 50} {
-			t.Run(fmt.Sprintf("%s %d%%", size.name, percent), func(t *testing.T) {
+			// no % in the name: t.TempDir takes it into a directory name,
+			// which the Windows console tests cannot write a book into
+			t.Run(fmt.Sprintf("%s space %d", size.name, percent), func(t *testing.T) {
 				dir := t.TempDir()
 				readerConf(t, dir, fmt.Sprintf("readerTopLine = lines pages\nreaderEndSpace = %d\n", percent))
 				book := Book(t, dir, "reader-long.fb2")

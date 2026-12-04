@@ -352,6 +352,28 @@ func TestEndSpaceContentsNamesTheEntryGoneTo(t *testing.T) {
 	}
 }
 
+// A size at which the book fits the screen holds it at its first line, and
+// going back to the size before brings back the place it was at: holding
+// the text back does not move the place (the Windows console hands on
+// every size of a quick series of resizes, TestResizeManyTimesAtOnce).
+//
+// Goes red if the hold at the large size moves the place to the first line.
+func TestEndSpaceResizeKeepsThePlace(t *testing.T) {
+	s := manyChapters(t, 10, bookOptions{})
+	s.press("Down", "Down", "Down")
+	if s.display.book.top != 3 {
+		t.Fatalf("three lines down the line at the top is %d", s.display.book.top)
+	}
+	s.resize(80, 200)
+	if s.display.book.top != 0 {
+		t.Fatalf("at 200 rows the book does not fit: line %d at the top", s.display.book.top)
+	}
+	s.resize(80, 24)
+	if s.display.book.top != 3 {
+		t.Errorf("back at 80x24 the line at the top is %d, want 3", s.display.book.top)
+	}
+}
+
 // reopen starts the program again on the book of s, with its settings
 // directory and the settings file conf, as Run does.
 func reopen(t *testing.T, s *shown, cols, rows int, conf string) *shown {
@@ -414,9 +436,13 @@ func TestEndSpaceSavedPlacePastTheEnd(t *testing.T) {
 }
 
 // A terminal made taller pulls the line at the top back to the new last
-// position; one made lower leaves it where it is. Neither counts as a move.
+// position; made lower again it shows the place the reader was at, here
+// the end of the book as before: the hold does not move the place
+// (TestResizeManyTimesAtOnce, where the Windows console hands on every size
+// of a series). Neither counts as a move.
 //
-// Goes red if a resize leaves the line at the top past the last position.
+// Goes red if a resize leaves the line at the top past the last position,
+// or if the taller terminal loses the place.
 func TestEndSpaceResize(t *testing.T) {
 	for _, percent := range endSpaces {
 		s := openBook(t, bookOptions{conf: endConf("", percent)})
@@ -432,8 +458,8 @@ func TestEndSpaceResize(t *testing.T) {
 			t.Errorf("%d%%: at 80x40 the end line is in row %d", percent, row)
 		}
 		s.resize(80, 24)
-		if s.display.book.top != high {
-			t.Errorf("%d%%: back at 80x24 line %d is at the top, want %d where it was", percent, s.display.book.top, high)
+		if s.display.book.top != low {
+			t.Errorf("%d%%: back at 80x24 line %d is at the top, want %d where it was", percent, s.display.book.top, low)
 		}
 	}
 }
