@@ -14,6 +14,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] `termreader -h` lists the reader's mouse with `readerMouse=select` as well, after the reader's keys; before, only the reader's help showed it
 - [*] A book that reads but has nothing to show, such as a cut FB2 book with a section begun and no text, is refused before the terminal is set up, as a file that is no book is; before, it was refused only after the terminal was set up
 - [*] A book opened from the library, or named on the command line, is the one the next start opens from the moment it is shown; before, until the reader moved, a run that ended without saving (a crash, a power cut) opened the book that was open before
+- [*] Help: in a terminal too narrow for `Ctrl+Q Ctrl+Q` on one row, its second stroke goes on in the row below indented; before, the two rows began with `Ctrl+Q` alike and read as the same key listed twice
 
 ## 0.12.0 (2026-12-04)
 

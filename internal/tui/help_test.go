@@ -784,6 +784,22 @@ func TestKeyRows(t *testing.T) {
 	}
 }
 
+// A key of two strokes that does not fit the column of the keys, Ctrl+Q
+// Ctrl+Q in the smallest terminal, goes on in the row below indented, so
+// that it does not read as the same key listed twice (#160).
+//
+// Goes red if the second stroke starts its row as a key of its own does.
+func TestKeyRowsKeyOfTwoStrokes(t *testing.T) {
+	lines := []app.KeyHelp{
+		{Keys: []string{"Ctrl+Q Ctrl+Q"}, What: "quit, from any view"},
+		{Keys: []string{"Shift+drag"}, What: "select"},
+	}
+	want := []string{"Ctrl+Q     quit, from", "  Ctrl+Q   any view", "Shift+drag select"}
+	if got := keyRows(lines, 23, ansi.GraphemeWidth); !reflect.DeepEqual(got, want) {
+		t.Errorf("at 23 columns the rows are\n%q\nwant\n%q", got, want)
+	}
+}
+
 // The last line of the help, in every view, is the version (issue #188):
 // the line `termreader -version` prints, after an empty row below the keys.
 // What the version says depends on how the test was built, so the test

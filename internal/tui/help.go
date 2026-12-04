@@ -211,7 +211,7 @@ func keyRowsIn(lines []app.KeyHelp, keysWidth, gap, width int, cells ansi.Method
 			}
 			keys[i] = key
 		}
-		left := wrapUnits(keys, keysWidth, cells)
+		left := keyColumnRows(keys, keysWidth, cells)
 		right := wrapUnits(strings.Fields(line.What), whatWidth, cells)
 
 		for i := range max(len(left), len(right)) {
@@ -227,6 +227,41 @@ func keyRowsIn(lines []app.KeyHelp, keysWidth, gap, width int, cells ansi.Method
 		}
 	}
 	return rows
+}
+
+// keyIndent is how far a key broken at its own spaces goes on in the rows
+// below its first.
+const keyIndent = 2
+
+// keyColumnRows lays out keys in rows of at most width cells, as wrapUnits
+// does, but for a key of several strokes, such as Ctrl+Q Ctrl+Q, that does
+// not fit a row: it starts a row of its own, and its rows after the first
+// are indented by keyIndent where the strokes fit, so that the second
+// stroke does not read as another key.
+func keyColumnRows(keys []string, width int, cells ansi.Method) []string {
+	var rows, units []string
+	for _, key := range keys {
+		if cellsOf(key, cells) <= width || !strings.Contains(key, " ") {
+			units = append(units, key)
+			continue
+		}
+		rows = append(rows, wrapUnits(units, width, cells)...)
+		units = nil
+
+		pieces := wrapUnits(strings.Fields(key), width, cells)
+		rows = append(rows, pieces[0])
+		rest := strings.Fields(strings.Join(pieces[1:], " "))
+		indent := keyIndent
+		for _, stroke := range rest {
+			if cellsOf(stroke, cells) > width-keyIndent {
+				indent = 0
+			}
+		}
+		for _, row := range wrapUnits(rest, width-indent, cells) {
+			rows = append(rows, strings.Repeat(" ", indent)+row)
+		}
+	}
+	return append(rows, wrapUnits(units, width, cells)...)
 }
 
 // wrapUnits joins units with a space into lines of at most width cells of
