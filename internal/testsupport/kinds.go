@@ -1,11 +1,13 @@
 package testsupport
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/flate"
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -107,6 +109,7 @@ var Kinds = []Kind{
 	// FB2: books that are broken
 	{"fb2-cut", FB2Format, Broken, Partial, "Cut off after its first section", "#117"},
 	{"fb2-gzip-cut", FB2Format, Broken, Partial, "Gzipped and cut off half way, as a download that stopped", "#117"},
+	{"fb2-cut-mid-character", FB2Format, Broken, Partial, "Russian text cut off in the middle of a character, in the second section", "#160: no book was cut inside a character"},
 	{"fb2-wrong-nesting", FB2Format, Broken, Partial, "An <emphasis> closed by </p> in the second section", "#117: wrong structure"},
 	{"fb2-unknown-entity", FB2Format, Broken, Partial, "An entity neither XML nor HTML knows, in the second section", "#117"},
 	{"fb2-wrong-encoding", FB2Format, Broken, Partial, "Declares UTF-8, and its second section is in windows-1251", "#47: the declared encoding is honoured, and bytes that are not in it are damage"},
@@ -150,6 +153,7 @@ var Kinds = []Kind{
 
 	// EPUB: books that are broken
 	{"epub-cut", EPUBFormat, Broken, Refused, "Cut off at 60 per cent: the zip directory at its end is lost", "#117"},
+	{"epub-cut-document", EPUBFormat, Broken, Partial, "The zip directory is whole, and the compressed second document is cut off half way", "#160: no EPUB had one entry cut and the rest whole"},
 	{"epub-missing-document", EPUBFormat, Broken, Partial, "The first document of the spine is not in the archive", "#84, #117"},
 	{"epub-damaged-document", EPUBFormat, Broken, Partial, "The first document fails its checksum", "#84, #117"},
 	{"epub-document-too-large", EPUBFormat, Broken, Partial, "The second document is more than 32 MiB unpacked", "#117, #152"},
@@ -166,7 +170,8 @@ var Kinds = []Kind{
 var NotRead = map[string]string{
 	"fb2-too-large": "reading it costs 3.4 s and 513 MB allocated, 41 s under -race, " +
 		"as the FB2 parser goes through 256 MiB of XML; building it takes 0.1 s, unpacking it 1.5 s under -race (TestTooLargeFB2). " +
-		"The limit itself is tested in internal/fb2text with a smaller one",
+		"The limit itself is tested in internal/fb2text with a smaller one, " +
+		"and at its size by TestBookAtTheSizeLimit, which the weekly cross-platform run runs",
 }
 
 // Built is a book of a kind, and what the program is to give of it.
@@ -439,6 +444,15 @@ var builders = map[string]func(testing.TB) Built{
 		k.Prefix, k.Err = true, "unexpected EOF"
 		return k
 	},
+	"fb2-cut-mid-character": func(tb testing.TB) Built {
+		b := SampleBook(tb, Cyrillic)
+		k := asFB2(tb, b)
+		// "Ла" ends in the two bytes of "а": the first is kept
+		cut := CutAfter(tb, k.Data, "<p>3. Ла")
+		k.Data = cut[:len(cut)-1]
+		k.Lines, k.Err = brokenSecond(b, FB2Format), "invalid UTF-8"
+		return k
+	},
 	"fb2-wrong-nesting": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)
 		k := asFB2(tb, b)
@@ -586,6 +600,11 @@ var builders = map[string]func(testing.TB) Built{
 		data := EPUB(tb, SampleBook(tb, Latin))
 		return Built{Data: data[:len(data)*6/10], Name: "book.epub", Err: "not a valid zip file"}
 	},
+	"epub-cut-document": func(tb testing.TB) Built {
+		b := SampleBook(tb, Latin)
+		return Built{Data: zipCutEntry(tb, EPUBFiles(tb, b), 4), Name: "book.epub", Info: b.Info(),
+			Lines: b.Lines(EPUBFormat)[:1+1+len(b.Sections[0].Paragraphs)], Err: "ch2.xhtml: unexpected EOF"}
+	},
 	"epub-missing-document": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)
 		k := epubOfFiles(tb, b, slices.Delete(EPUBFiles(tb, b), 3, 4))
@@ -607,8 +626,18 @@ var builders = map[string]func(testing.TB) Built{
 		b := SampleBook(tb, Latin)
 		files := EPUBFiles(tb, b)
 		// 32 MiB and a little of one letter, which deflate packs into
-		// some 33 KB
-		files[4].Content = []byte(XHTML("Large", "<p>"+strings.Repeat("a", 32<<20)+"</p>\n"))
+		// some 33 KB. Written once, into a buffer of its size: a string
+		// of it is copied on every concatenation and conversion (#160).
+		head, tail, _ := strings.Cut(XHTML("Large", "<p>LARGE</p>\n"), "LARGE")
+		doc := make([]byte, len(head)+32<<20+len(tail))
+		copy(doc, head)
+		copy(doc[len(doc)-len(tail):], tail)
+		letters := doc[len(head) : len(doc)-len(tail)]
+		letters[0] = 'a'
+		for done := 1; done < len(letters); done *= 2 {
+			copy(letters[done:], letters[:done])
+		}
+		files[4].Content = doc
 		k := epubOfFiles(tb, b, files)
 		k.Lines, k.Err = k.Lines[:1+1+len(b.Sections[0].Paragraphs)], "too large"
 		return k
@@ -666,24 +695,83 @@ func utf16LE(text []byte) []byte {
 	return out
 }
 
-// tooLargeFB2 builds a gzipped FB2 book of more than 256 MiB unpacked: a
-// book of one section, then, after its body, empty elements with 64 KiB of
-// spaces between them until the limit is passed. The parser keeps nothing
-// of them and gets through them in a few tokens each.
+// zipCutEntry returns ZipFiles of files with the compressed bytes of the
+// file at cut, which is not stored, cut off half way: the zip directory,
+// the file's checksum and its unpacked size say it is whole, and its
+// stream ends early, as a file damaged inside an archive that is not.
+func zipCutEntry(tb testing.TB, files []File, cut int) []byte {
+	tb.Helper()
+	whole := ZipFiles(tb, files)
+	r, err := zip.NewReader(bytes.NewReader(whole), int64(len(whole)))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i, f := range r.File {
+		if i != cut {
+			if err := zw.Copy(f); err != nil {
+				tb.Fatal(err)
+			}
+			continue
+		}
+		raw, err := f.OpenRaw()
+		if err != nil {
+			tb.Fatal(err)
+		}
+		packed, err := io.ReadAll(raw)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		header := f.FileHeader
+		header.CompressedSize64 = uint64(len(packed) / 2)
+		w, err := zw.CreateRaw(&header)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		if _, err := w.Write(packed[:len(packed)/2]); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		tb.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// tooLargeFB2 builds a gzipped FB2 book of more than 256 MiB unpacked.
+func tooLargeFB2(tb testing.TB) Built {
+	tb.Helper()
+	k := FB2OfSize(tb, 257<<20)
+	k.Err = "too large"
+	return k
+}
+
+// FB2OfSize builds a gzipped FB2 book of exactly size bytes unpacked, for
+// a test of the limit on the size of a book that is read: a book of one
+// section, then, after its body, empty elements with 64 KiB of spaces
+// between them and spaces until the size. The parser keeps nothing of them
+// and gets through them in a few tokens each. Info and Lines are those of
+// the section.
 //
 // The filler is compressed once and its deflate blocks repeated: a block
 // that a fresh compressor writes and flushes refers to nothing before it
 // and ends on a byte, so copies of it in a row are a valid stream of
 // their own (RFC 1951), and compressing 257 MiB, 4 s under -race, is not
 // needed. The gzip frame around them is written here (RFC 1952).
-func tooLargeFB2(tb testing.TB) Built {
+func FB2OfSize(tb testing.TB, size int) Built {
 	tb.Helper()
 	b := SampleBook(tb, Latin)
 	b.Sections = b.Sections[:1]
 	text := FB2Text(b, "UTF-8")
-	head, tail := []byte(text[:strings.LastIndex(text, "</FictionBook>")]), []byte("</FictionBook>\n")
+	head, end := []byte(text[:strings.LastIndex(text, "</FictionBook>")]), "</FictionBook>\n"
 	filler := []byte("<filler/>" + strings.Repeat(" ", 64<<10))
-	copies := (257<<20-len(head))/len(filler) + 1
+	fill := size - len(head) - len(end)
+	if fill < 0 {
+		tb.Fatalf("FB2OfSize: %d bytes is smaller than the book", size)
+	}
+	copies := fill / len(filler)
+	tail := []byte(strings.Repeat(" ", fill%len(filler)) + end)
 
 	// deflated returns data as deflate blocks, the last one final or not.
 	deflated := func(data []byte, final bool) []byte {
@@ -717,11 +805,10 @@ func tooLargeFB2(tb testing.TB) Built {
 		crc = crc32.Update(crc, crc32.IEEETable, filler)
 	}
 	crc = crc32.Update(crc, crc32.IEEETable, tail)
-	size := uint32(len(head) + copies*len(filler) + len(tail))
 	out = binary.LittleEndian.AppendUint32(out, crc)
-	out = binary.LittleEndian.AppendUint32(out, size)
+	out = binary.LittleEndian.AppendUint32(out, uint32(size))
 
-	return Built{Data: out, Name: "book.fb2.gz", Info: b.Info(), Lines: b.Lines(FB2Format), Err: "too large"}
+	return Built{Data: out, Name: "book.fb2.gz", Info: b.Info(), Lines: b.Lines(FB2Format)}
 }
 
 // String returns the kind as a line of the list.
