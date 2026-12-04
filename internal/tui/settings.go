@@ -170,7 +170,7 @@ type settingGroup struct {
 // is in no group or in two.
 var settingGroups = []settingGroup{
 	{"Library", []string{"useDb"}},
-	{"Colours and styles", []string{"textColor", "backColor", "readerStyles", "readerBoxes", "readerEndMark"}},
+	{"Colours and styles", []string{"textColor", "backColor", "readerStyles", "readerBookStyles", "readerBoxes", "readerEndMark"}},
 	{"Page", []string{
 		"justify", "readerPages", "readerMaxWidth", "readerParagraphSpace", "readerMargin",
 		"readerTopLine", "readerEndSpace",

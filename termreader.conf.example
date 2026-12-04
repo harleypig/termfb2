@@ -130,10 +130,26 @@
 ## in time linear in the text (see the README).
 #readerSearch = regexp
 
+## Take from a book's own styles what the terminal can show: looks, the
+## look of stretches of text an EPUB book's stylesheet asks for (italic or
+## upright, bold or not, underline, small capitals and the like), and
+## boxes, an author's note in a frame. The default, on, takes both; off
+## takes neither, so text has the looks of its tags alone (readerStyles).
+##
+## In this file on and off take the same values as useDb. To take some of
+## it, list the parts, separated by spaces or commas: boxes, looks. Small
+## capitals and changed letters are drawn in capitals, letter for letter,
+## so the text itself, and a place in it, never change. Two more parts,
+## layout and hidden, are not built yet and are refused. readerBoxes is
+## another name for the boxes part; where the file sets both, the later
+## line counts, and a later line that disagrees is reported.
+#readerBookStyles = looks
+
 ## Show an author's note of an EPUB book in a box: a block the book's
 ## stylesheet gives a border on all four sides, or one marked as an
 ## author's note by the tool that made the book, is framed; off, the text
-## runs on as it is, without boxes. The default is on.
+## runs on as it is, without boxes. The default is on. It is the boxes
+## part of readerBookStyles.
 ##
 ## In this file it takes the same values as useDb.
 #readerBoxes = 0
