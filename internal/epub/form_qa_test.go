@@ -2,6 +2,7 @@ package epub
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -107,4 +108,53 @@ func hasSheetOrigin(table *fb2text.Styles) bool {
 		}
 	}
 	return len(table.PassedOver) > 0
+}
+
+// The form over any document: FuzzFormSheet varies the stylesheet over one
+// fixed document, so the form's own walk of a document (where a line
+// begins and ends, nesting, stray end tags, <br>, <pre>, lists, a box)
+// was fuzzed by nothing. Here the stylesheet is fixed, with rules of every
+// kind the form reads, and the document varies.
+//
+// Falsifiers: the form changing a line, its text or its box (the lines
+// differ from those without the form), or giving a stretch that is empty,
+// runs outside its line's text, or names no look of the table. It does
+// not check that a look is right, only that the walk stays in step.
+func FuzzFormHTML(f *testing.F) {
+	for _, seed := range []string{
+		testsupport.XHTML("", `<h1>T</h1><p>a <em>b</em> c</p>`),
+		testsupport.StyleExampleHTML,
+		`<ul><li>a<ol start="3"><li class="x">b</ol></ul><table><tr><td>a<td>b</table>`,
+		`<pre class="x"> a\n b</pre><p class="epigraph">e<cite>c</cite></p><q>q</q>`,
+		`<div class="author-note"><p>a<br/>b <span class="radio">c</span></p></div><p hidden>x</p></br></p><hr>`,
+		"<p>a<p>b</div></li><h1>t<h2>u</h1><![CDATA[x]]><!-- c -->",
+		`<p style="color: red; text-indent: 1em">a <span style="font-weight: bold">b</span></p>`,
+	} {
+		f.Add(seed)
+	}
+	css := testsupport.StyleExampleCSS + `
+.x { color: red } p.x { text-indent: 2em } div p { font-weight: bold }
+li span, td { text-decoration: underline } pre { margin: 1em }
+.hidden span { display: none } h1 { font-size: 2em !important }
+`
+	f.Fuzz(func(t *testing.T, body string) {
+		doc := []byte(`<html><head><style>` + css + `</style></head><body>` + body + `</body></html>`)
+		plain := convertDocument(doc, true, &boxFinder{})
+		table := fb2text.NewStyles()
+		form := &formBook{table: table, sheets: func(string, string) []*cssSheet { return nil }}
+		styled := convertDocumentForm(doc, true, &boxFinder{}, form)
+		if !reflect.DeepEqual(withoutForm(styled.lines), plain.lines) {
+			t.Fatalf("the lines differ with the form")
+		}
+		for _, l := range styled.lines {
+			if l.Style < 0 || l.Style >= len(table.Table) {
+				t.Fatalf("look %d of %q, past the table", l.Style, l.Text)
+			}
+			for _, s := range l.Styles {
+				if s.Start < 0 || s.End > len(l.Text) || s.Start >= s.End || s.Style <= 0 || s.Style >= len(table.Table) {
+					t.Fatalf("stretch %v of %q", s, l.Text)
+				}
+			}
+		}
+	})
 }
