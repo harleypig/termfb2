@@ -617,7 +617,9 @@ func (b *lineBuilder) textOffset() int {
 // idPlaces finds where in the lines the elements with an id are, for the
 // links inside the book: an element is at the character of its line its
 // text begins at, or, without text, at the beginning of the next line with
-// text. An id is found once, at its first element.
+// text. One without text after the last character of a line's text is at
+// that last character, in the line it ends. An id is found once, at its
+// first element.
 type idPlaces struct {
 	places  map[string]Place
 	pending []pendingID
@@ -644,17 +646,19 @@ func (p *idPlaces) note(id string, offset int) {
 	p.pending = append(p.pending, pendingID{id: id, offset: offset})
 }
 
-// lineAdded places the pending ids at a line with text, the index line.
-func (p *idPlaces) lineAdded(line int) {
+// lineAdded places the pending ids at a line with text, the index line
+// whose text is text.
+func (p *idPlaces) lineAdded(line int, text string) {
 	if len(p.pending) == 0 {
 		return
 	}
 	if p.places == nil {
 		p.places = map[string]Place{}
 	}
+	last := utf8.RuneCountInString(text) - 1
 	for _, q := range p.pending {
 		if _, found := p.places[q.id]; !found {
-			p.places[q.id] = Place{Line: line, Offset: q.offset}
+			p.places[q.id] = Place{Line: line, Offset: min(q.offset, last)}
 		}
 	}
 	p.pending = p.pending[:0]
@@ -989,7 +993,7 @@ func parseBook(fileName string, parseBody bool, toc *contentsBuilder) (BookInfo,
 							toc.titleLine(len(lines), line.Text)
 						}
 						if line.Text != "" {
-							ids.lineAdded(len(lines))
+							ids.lineAdded(len(lines), line.Text)
 						}
 						line.Note = note
 						line.Pictures = curr.picturesOf(line)

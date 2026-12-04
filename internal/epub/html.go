@@ -250,8 +250,9 @@ func convertHTML(data []byte) []fb2text.Line {
 // convertDocument is convertHTML, and finds as well what the headings are
 // and, with findIDs, where in the lines the elements with an id are. An
 // element with an id is at the first character of its text, or, if it has
-// none, at the beginning of the next line with text. An id is found once,
-// at its first element.
+// none, at the beginning of the next line with text; one without text
+// after the last character of a line is at that last character. An id is
+// found once, at its first element.
 //
 // The lines of a block that boxes takes for a box are marked so
 // (fb2text.Line.Box); with boxes nil no line is. The marks change nothing
@@ -923,9 +924,10 @@ func (c *converter) emit(line fb2text.Line) {
 		if c.ids == nil {
 			c.ids = map[string]textPlace{}
 		}
+		last := max(utf8.RuneCountInString(line.Text)-1, 0)
 		for _, p := range c.pending {
 			if _, found := c.ids[p.id]; !found {
-				c.ids[p.id] = textPlace{line: len(c.lines), offset: p.offset}
+				c.ids[p.id] = textPlace{line: len(c.lines), offset: min(p.offset, last)}
 			}
 		}
 		c.pending = c.pending[:0]

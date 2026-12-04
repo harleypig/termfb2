@@ -50,6 +50,21 @@ func TestLinksLandOnTheirCharacter(t *testing.T) {
 	}
 }
 
+// An element with an id and no text at the end of a paragraph lands on the
+// paragraph's last character (#160), whether a space stands before it or
+// not, and whether it is empty or holds only a space: the line it ends,
+// not the next one, and inside its text. Red if the place counts the space
+// that is trimmed from the end of the line, or the character after the
+// last: the link would land one or two characters past the line's end.
+func TestEmptyElementAtTheEndLandsOnTheLastCharacter(t *testing.T) {
+	for _, end := range []string{`Text <a id="e"/>`, `Text<a id="e"/>`, `Text <strong id="e"> </strong>`} {
+		lines := parseBody(t, `<section><p>`+end+`</p><p>Next.</p><p><a l:href="#e">go</a></p></section>`)
+		if got, want := linksOf(lines[3]), "go>#e@1:3"; got != want {
+			t.Errorf("%s: %s, want %s\n%s", end, got, want, show(lines))
+		}
+	}
+}
+
 // Finding where the elements with an id are costs what the paragraph is
 // long, however many elements it holds (#195). One paragraph of 100,000
 // elements, each with an id, took about 37 seconds when the text of the
