@@ -59,6 +59,14 @@ const (
 var KeyViews = []KeyView{ViewReader, ViewContents, ViewLibrary, ViewQuestion, ViewSettings, ViewSettingValues, ViewLeaveSettings, ViewHelp}
 
 // KeyHelp is a line of the help: the keys that do one thing.
+//
+// How long What may be is held by two tests, and the smaller limit decides.
+// In `termreader -h` a row is at most 79 columns and What starts at column
+// 27 (TestKeysText). In the reader's help at 80 columns What is on one row
+// beside the widest keys of the reader: 76 columns inside the frame, less
+// those keys and a gap of two (TestHelpScreen, in internal/tui). The second
+// is the smaller while the reader has keys as long as "Page Down, Space, f,
+// Ctrl+F".
 type KeyHelp struct {
 	// Keys are the names of the keys as the help shows them, or of what is
 	// done with the mouse.
