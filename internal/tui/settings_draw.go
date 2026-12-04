@@ -205,6 +205,12 @@ func (d display) drawSettingsHint(screen *canvas) {
 	// the keys and the label are one line: spaces between them, not the
 	// frame
 	keys, label, at := d.settingsHint()
+	// while a number is typed p types nothing and the bottom line takes no
+	// click, so there is no label to offer
+	if d.settings.typing {
+		screen.text(1, d.height-1, room, keys, lookTerminal)
+		return
+	}
 	screen.text(1, d.height-1, room, keys+strings.Repeat(" ", at-1-len(keys)), lookTerminal)
 	screen.text(at, d.height-1, len(label), label, lookSelected)
 }
