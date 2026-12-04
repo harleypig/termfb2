@@ -469,3 +469,55 @@ func TestBoxResize(t *testing.T) {
 		t.Errorf("after the resize the top row is %q, want %q", got, want)
 	}
 }
+
+// Right-to-left text and a combining mark at a box's inner edge (#160): at
+// 80 columns the first row of a note is filled to its last cell of text,
+// column 76, by a letter that carries a mark, and the next row begins with
+// one. The mark stays in the cell of its letter, the space and the side
+// stay in columns 77 and 78, and the next word goes on whole in the next
+// row. The program does not reorder right-to-left text; the terminal does.
+//
+// Goes red if a mark is counted as a cell of its own (the row breaks a cell
+// early, or the side moves right), or if a letter and its mark are drawn in
+// two cells or broken across two rows.
+func TestBoxRightToLeftAndMarksAtTheEdge(t *testing.T) {
+	// marks, built from their numbers: a Hebrew vowel sign and an acute
+	// accent, both drawn over the letter before them
+	qamats, acute := rune(0x05B8), rune(0x0301)
+	shalom := string([]rune{0x05E9, 0x05DC, 0x05D5, 0x05DD})
+	for _, tt := range []struct {
+		name   string
+		filler string
+		// edge is a word of two cells whose last one, edgeEnd, carries a
+		// mark; next begins with nextStart, which carries one
+		edge, edgeEnd   string
+		next, nextStart string
+	}{
+		{"right to left", shalom,
+			string([]rune{0x05D1, 0x05DD, qamats}), string([]rune{0x05DD, qamats}),
+			string([]rune{0x05E9, qamats, 0x05DC, 0x05D5, 0x05DD}), string([]rune{0x05E9, qamats})},
+		{"a combining mark", "abcd",
+			string([]rune{'f', 'e', acute}), string([]rune{'e', acute}),
+			string([]rune{'e', acute, 't', 'u', 'd', 'e'}), string([]rune{'e', acute})},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// the indent of two, fourteen words of four with their spaces,
+			// a space and the word of two: the 74 cells of text in the box
+			words := append(slices.Repeat([]string{tt.filler}, 14), tt.edge, tt.next, "end.")
+			s := openBoxBook(t, bookOptions{}, "<p>Before.</p>"+boxNote(strings.Join(words, " ")))
+			top := slices.Index(s.text(), boxTopOf(78))
+			if top < 0 {
+				t.Fatalf("no box:\n%s", strings.Join(s.text(), "\n"))
+			}
+			// row 0 of the screen is the title line; the cells from column 1
+			c := s.drawn()
+			first, second := cellsAt(c, 1, top+2, 78), cellsAt(c, 1, top+3, 78)
+			if first[0] != boxSide || first[75] != tt.edgeEnd || first[76] != " " || first[77] != boxSide {
+				t.Errorf("the first row of the box is\n%q\nwant the side, the text to %q in column 76, a space and the side", first, tt.edgeEnd)
+			}
+			if second[0] != boxSide || second[2] != tt.nextStart || second[77] != boxSide {
+				t.Errorf("the second row of the box is\n%q\nwant the side, a space and %q in column 3", second, tt.nextStart)
+			}
+		})
+	}
+}

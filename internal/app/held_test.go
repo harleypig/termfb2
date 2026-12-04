@@ -61,6 +61,18 @@ func TestReaderHeld(t *testing.T) {
 		t.Errorf("one line before the last position the counter is %q already", before)
 	}
 
+	// A top line past the end of the book (#160): a damaged book whose
+	// notice is longer than the screen. What is saved is the place of the
+	// book's last line, never the beginning of the book.
+	//
+	// Goes red if a line past the end is saved as the beginning of the book.
+	s.ReaderMoved(view.Lines-1, view.Lines)
+	s.ReaderHeld(view.Lines+3, view.Lines+3)
+	end := s.rowPlace(view.Lines - 1)
+	if got := s.LastFileInfo().Place; got == nil || got.Paragraph != end.Paragraph || got.Offset != end.Offset || end.Paragraph == 0 {
+		t.Errorf("held past the end, the saved place is %+v; want that of the last line, %+v", got, end)
+	}
+
 	// a book only opened, held back, has not been tried
 	s2, view2 := startAt(t, confDir, unevenBook(t), false, 100)
 	s2.ReaderHeld(0, view2.Lines-25)

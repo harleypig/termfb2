@@ -20,6 +20,11 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] `-paths` says of a termreader.conf that is a directory, or a link to one, that it cannot be read as the settings; before, it said "exists". A termreader.conf that is a loop of links is called "a loop of links, which leads to no file" by `-paths` and `-write-config`; before, `-write-config` said it was there already
 - [*] Settings screen: a value this reader took from the settings file still says it comes from the file when the file cannot be read any more; before, it showed as the default
 - [*] In `readerStyles`, a kind with no look before the next one, as in `italic: bold:yellow`, is reported as "the look of italic is missing"; before, the message called `bold:yellow` a look it did not know
+- [*] Help: in a terminal too narrow for `Ctrl+Q Ctrl+Q` on one row, its second stroke goes on in the row below indented; before, the two rows began with `Ctrl+Q` alike and read as the same key listed twice
+- [*] Reader: at the end of a damaged book whose notice and `readerEndSpace` together take more rows than the screen has, the space is cut so that the book's last line stays in the top row; before, in the smallest terminal at 50%, End showed the notice and the marker with no line of the book
+- [*] Reader: a damaged book held at its end with its place further on, whose notice gets longer once the terminal says how it counts emoji, keeps that place; before, the reader stayed a line short of the end and the next save wrote that line instead
+- [*] Reader: a damaged book whose notice alone takes more rows than the screen has stops at its end with the last line in the top row, and opens there again; before, End and Page Down went past the last line, the title counted past the total, and the book reopened at its beginning
+- [*] A zero-width space or a byte order mark in a title, a list or another line the program draws is left out, as a soft hyphen is, so that a terminal that gives it a column cannot push the rest of the row into the frame
 
 ## 0.12.0 (2026-12-04)
 

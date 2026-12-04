@@ -128,12 +128,17 @@ func (d display) halfPage() int {
 //
 //	base  = lines + noticeRows + endMarkerGap + 1 - shownRows
 //	space = (textRows*readerEndSpace + 50) / 100, at least 1 above 0
-//	last  = base + space, or 0 where base <= 0
+//	last  = base + space, or 0 where base <= 0, and lines - 1 at most
 //
 // base is the top that puts the marker in the last row of the last page;
 // space is rounded to the nearest row, halves up, as clickTurn rounds its
 // bands. A book whose marker fits the first screen (base <= 0) does not
-// scroll at all, whatever the space.
+// scroll at all, whatever the space. The space never takes the book's last
+// line off the top of the screen: where a notice and the gap leave fewer
+// rows than the space below it, as in the smallest terminal at 50%, the
+// space is cut (#160). Nor does base: a notice longer than the screen would
+// put the marker's row past the last line, and the reader would show no
+// line of the book.
 func (d display) lastPageTop() int {
 	base := d.book.lines + len(d.noticeRows()) + endMarkerGap + 1 - d.shownRows()
 	if base <= 0 {
@@ -143,7 +148,7 @@ func (d display) lastPageTop() int {
 	if percent := d.session.Config().EndSpace; percent > 0 {
 		space = max((d.textRows()*percent+50)/100, 1)
 	}
-	return base + space
+	return max(min(base+space, d.book.lines-1), 0)
 }
 
 // held returns the display with view, the book as the session shows it

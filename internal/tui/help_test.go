@@ -783,6 +783,38 @@ func TestKeyRows(t *testing.T) {
 	}
 }
 
+// A key of two strokes that does not fit the column of the keys, Ctrl+Q
+// Ctrl+Q in the smallest terminal, goes on in the row below indented, so
+// that it does not read as the same key listed twice (#160).
+//
+// Goes red if the second stroke starts its row as a key of its own does.
+func TestKeyRowsKeyOfTwoStrokes(t *testing.T) {
+	lines := []app.KeyHelp{
+		{Keys: []string{"Ctrl+Q Ctrl+Q"}, What: "quit, from any view"},
+		{Keys: []string{"Shift+drag"}, What: "select"},
+	}
+	want := []string{"Ctrl+Q     quit, from", "  Ctrl+Q   any view", "Shift+drag select"}
+	if got := keyRows(lines, 23, ansi.GraphemeWidth); !reflect.DeepEqual(got, want) {
+		t.Errorf("at 23 columns the rows are\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A key whose words are a description, not one stroke repeated, such as
+// "Click (P)review", wraps as any other key: the keys before it stay on
+// their row, and its words go on unindented (#160).
+//
+// Goes red if every key with a space is taken for a key of several
+// strokes: p alone on the first row, (P)review indented.
+func TestKeyRowsKeyOfWordsIsNotStrokes(t *testing.T) {
+	lines := []app.KeyHelp{{Keys: []string{"p", "Click (P)review"}, What: "preview the changes; any key or click comes back"}}
+	// 36 is the help's width in a terminal of 40 columns: a column of 14
+	// for the keys, one cell short of the whole of Click (P)review
+	rows := keyRows(lines, 36, ansi.GraphemeWidth)
+	if len(rows) < 2 || !strings.HasPrefix(rows[0], "p, Click ") || !strings.HasPrefix(rows[1], "(P)review") {
+		t.Errorf("at 36 columns the rows are\n%q\nwant p, Click on the first and (P)review at the start of the second", rows)
+	}
+}
+
 // The last line of the help, in every view, is the version (issue #188):
 // the line `termreader -version` prints, after an empty row below the keys.
 // What the version says depends on how the test was built, so the test

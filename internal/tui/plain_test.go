@@ -10,6 +10,19 @@ import (
 // shy is a soft hyphen, built from its number.
 var shy = string(rune(0xad))
 
+// A zero-width space and a byte order mark in a line the program draws -
+// a title, a cell of the library, a notice - are drawn as nothing (#160),
+// as a soft hyphen is: a terminal may give either a column the program does
+// not count. The text of a book has neither: its parsers leave them out.
+//
+// Goes red if plain lets either through.
+func TestZeroWidthSpaceAndByteOrderMarkAreDrawnAsNothing(t *testing.T) {
+	zwsp, bom := string(rune(0x200b)), string(rune(0xfeff))
+	if got := plain(bom + "zero" + zwsp + "width"); got != "zerowidth" {
+		t.Errorf("plain gives %q, want zerowidth", got)
+	}
+}
+
 // A soft hyphen typed or pasted into a line the program draws is drawn as
 // nothing (#160): the program counts it as no cell, and a terminal that
 // gives it a column would push the rest of the row into the frame. The

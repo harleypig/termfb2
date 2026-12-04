@@ -60,7 +60,7 @@ func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 	// The book is formatted to fit the width of the reader, which is why the
 	// size of the terminal is known before anything is drawn, and with it
 	// whether the book can be shown at all.
-	view, err := session.Start(book, textWidth(term.width), drawnRowsOf(term.width, term.height))
+	start, err := startDisplay(conf, session, book, term.width, term.height)
 	if err != nil {
 		return err
 	}
@@ -70,11 +70,23 @@ func Run(conf *cf.Config, session *app.Session, book *app.Book) error {
 	hangup, stopWatching := watchHangup()
 	defer stopWatching()
 
-	shown := show(newDisplay(conf, session, view, term.width, term.height), term.in, term.out, hangup)
+	shown := show(start, term.in, term.out, hangup)
 
 	// Whatever happened to the display, the place in the book is saved: a
 	// terminal that went away must not cost it.
 	return app.JoinErrors(shown, session.Finish())
+}
+
+// startDisplay starts session on book in a terminal of cols x rows and
+// returns the display that shows it (app.Session.Start). Run starts with it,
+// and so do the tests of the display, so that a change to what Run gives the
+// session is a change to what they test.
+func startDisplay(conf *cf.Config, session *app.Session, book *app.Book, cols, rows int) (display, error) {
+	view, err := session.Start(book, textWidth(cols), drawnRowsOf(cols, rows))
+	if err != nil {
+		return display{}, err
+	}
+	return newDisplay(conf, session, view, cols, rows), nil
 }
 
 // show runs the display on a terminal that is read from in and drawn on

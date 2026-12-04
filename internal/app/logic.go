@@ -213,11 +213,15 @@ func (s *Session) markPlace(place common.Place) common.Place {
 }
 
 // rowPlace returns the place a line of the formatted book begins at; the
-// beginning of the book for a line outside it.
+// beginning of the book for a line before it, or for a book of no lines.
+// A line past the end, the top line of a damaged book whose notice is
+// longer than the screen, has the place of the last line (#160): the
+// beginning would lose the reader's place when it is saved.
 func (s *Session) rowPlace(line int) common.Place {
-	if line < 0 || line >= len(s.lines) {
+	if line < 0 || len(s.lines) == 0 {
 		return common.Place{}
 	}
+	line = min(line, len(s.lines)-1)
 	return common.Place{Paragraph: s.lines[line].Line, Offset: s.lines[line].Offset}
 }
 

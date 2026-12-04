@@ -98,11 +98,10 @@ func openBoxBook(t *testing.T, o bookOptions, bodies ...string) *shown {
 	s.conf, s.session, book = newSession(t, o)
 	s.path = book.FileName
 
-	view, err := s.session.Start(book, textWidth(o.cols), drawnRowsOf(o.cols, o.rows))
-	if err != nil {
+	var err error
+	if s.display, err = startDisplay(s.conf, s.session, book, o.cols, o.rows); err != nil {
 		t.Fatal(err)
 	}
-	s.display = newDisplay(s.conf, s.session, view, o.cols, o.rows)
 	timer := saveTimer
 	t.Cleanup(func() { saveTimer = timer })
 	saveTimer = func(wait time.Duration) tea.Cmd {
