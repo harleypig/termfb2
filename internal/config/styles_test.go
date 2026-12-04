@@ -104,6 +104,10 @@ func TestStylesProblems(t *testing.T) {
 		{"bold : red + blue", `"bold:red+blue": two colours, red and blue`},
 		// a kind:look and a bare word after it stay two parts
 		{"italic:underline cyan", `"cyan" is no kind:look`},
+		// a kind with no look before the next kind:look, joined to it
+		// (#160): the missing look is named, not "bold:yellow" as one
+		{"italic: bold:yellow", `"italic:bold:yellow": the look of italic is missing before bold:yellow`},
+		{"italic:red:yellow", `"italic:red:yellow": "red:yellow" is none of`},
 	} {
 		if _, problem := parseStyles(tt.value); !strings.HasPrefix(problem, tt.problem) {
 			t.Errorf("%q: problem %q, want %q", tt.value, problem, tt.problem)
