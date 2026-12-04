@@ -27,8 +27,9 @@ import (
 // next value, Left the one before: on and off flip, a choice and a colour
 // step through their names and go round, and a number steps by ten, down to
 // 0 where 0 means something. Enter on a setting with a fixed list of values
-// opens the list (settings_values.go), and on a number gives it the next
-// value. Digits on a number type it; Enter takes it. A click on a row
+// opens the list (settings_values.go), and on a number of more than ten
+// values gives it the next value. Digits on a number type it; Enter takes
+// it. A click on a row
 // selects it, and a click on the selected row opens its list where it has
 // one. readerTopLine is a
 // row for each value the line can show, each on or off, in one fixed order
@@ -727,10 +728,10 @@ func (d display) settingsWheeled(button tea.MouseButton) display {
 // pressed on the settings screen, in column x of row y of the terminal: a
 // click on a row selects it and changes nothing (#231), a click on the
 // selected row opens its list where it has one, so that the mouse alone can
-// change a setting, and does nothing on a number; a click on the label
-// (P)review shows the preview as p does. The frame and the empty column
-// inside it at each side, the heading of a group and the explanation take
-// no clicks. With the question open a click on a button answers it, and
+// change a setting, and does nothing on a number without one; a click on
+// the label (P)review shows the preview as p does. The frame and the empty
+// column inside it at each side, the heading of a group and the
+// explanation take no clicks. With the question open a click on a button answers it, and
 // with the open list open the click is the list's (valuesClicked).
 func (d display) settingsClicked(x, y int) display {
 	d.settings.notice = pathNotice{}
@@ -765,7 +766,8 @@ func (d display) settingsClicked(x, y int) display {
 		return d.settingSelected(item)
 	}
 	if _, _, ok := settingValues(d.settings.selected()); ok {
-		return d.valuesOpened()
+		d = d.valuesOpened()
+		d.settings.values.byClick, d.settings.values.clickX, d.settings.values.clickY = true, x, y
 	}
 	return d
 }

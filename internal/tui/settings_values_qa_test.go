@@ -7,19 +7,21 @@ import (
 	"testing"
 
 	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
 )
 
 // The open list of the settings screen (#231), checked by the tester beside
 // settings_values_test.go: every value of every list, and the help over it.
 
 // Every value of every row that has a list, taken by Enter and by a click,
-// is the same change as stepping to it with Right: the same changes, the
+// is the same change as stepping to it with Right (with Left, for a number
+// below its value, since numbers do not go round): the same changes, the
 // same screen (the row and its note, the explanation, the bottom line) and
 // the same colours. Taking the value the row already has changes nothing,
 // and taking the value the row had before after another one leaves nothing
 // changed, so that Escape leaves without the question - as stepping there
 // and back does. The rows are read from the screen, so the six of
-// readerTopLine are among them.
+// readerTopLine and the numbers with a list are among them.
 //
 // Goes red if a value is taken another way than a step to it, if taking the
 // row's own value changes it (a row of readerTopLine flipped by Enter held
@@ -30,7 +32,7 @@ import (
 func TestValuesEveryValueIsAStep(t *testing.T) {
 	base := settingsAt(t)
 	items := base.display.settings.items()
-	lists, rows := 0, 0
+	lists, rows, numbers := 0, 0, 0
 	for i := range items {
 		item := items[i]
 		set := base.display.settings.list[item.setting]
@@ -42,6 +44,9 @@ func TestValuesEveryValueIsAStep(t *testing.T) {
 		if item.name != "" {
 			rows++
 		}
+		if set.Kind == cf.KindNumber {
+			numbers++
+		}
 		for _, value := range values {
 			for _, how := range []string{"Enter", "a click"} {
 				what := fmt.Sprintf("%s %s: %s by %s", set.Name, item.name, value, how)
@@ -49,14 +54,18 @@ func TestValuesEveryValueIsAStep(t *testing.T) {
 				stepped := settingsAt(t)
 				stepped.selectSetting(set.Name, item.name)
 				before := rowValue(stepped.setting(set.Name), item)
-				for range len(values) {
-					if rowValue(stepped.setting(set.Name), item) == value {
-						break
+				// a number does not go round at its ends: Left reaches the
+				// values below it
+				for _, key := range []string{"Right", "Left"} {
+					for range len(values) {
+						if rowValue(stepped.setting(set.Name), item) == value {
+							break
+						}
+						stepped.press(key)
 					}
-					stepped.press("Right")
 				}
 				if got := rowValue(stepped.setting(set.Name), item); got != value {
-					t.Fatalf("%s: Right does not reach it (%s)", what, got)
+					t.Fatalf("%s: Right and Left do not reach it (%s)", what, got)
 				}
 
 				taken := settingsAt(t)
@@ -99,10 +108,17 @@ func TestValuesEveryValueIsAStep(t *testing.T) {
 			}
 		}
 	}
-	// the loop read the rows: a colour, a choice, on and off, and the six of
-	// readerTopLine at least
-	if lists < 9 || rows != len(topLineOrder) {
-		t.Errorf("%d rows with a list met, %d of readerTopLine; want 9 or more and %d", lists, rows, len(topLineOrder))
+	// the loop read the rows: a colour, a choice, on and off, the six of
+	// readerTopLine, and the numbers with a list (hasFixedList)
+	wantNumbers := 0
+	for _, set := range base.display.settings.list {
+		if set.Kind == cf.KindNumber && hasFixedList(set, settingItem{}) {
+			wantNumbers++
+		}
+	}
+	if lists < 9 || rows != len(topLineOrder) || numbers != wantNumbers {
+		t.Errorf("%d rows with a list met, %d of readerTopLine, %d numbers; want 9 or more, %d and %d", lists, rows,
+			numbers, len(topLineOrder), wantNumbers)
 	}
 }
 

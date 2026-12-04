@@ -153,7 +153,7 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"Up", "Down"}, What: "the setting above, below"},
 		{Keys: []string{"Page Up", "Page Down"}, What: "a page of settings up, down"},
 		{Keys: []string{"Home", "End"}, What: "the first, the last setting"},
-		{Keys: []string{"Enter"}, What: "open the list of values; on a number: the next value"},
+		{Keys: []string{"Enter"}, What: "open the list of values; without one: the next value"},
 		{Keys: []string{"Right"}, What: "the next value; on and off flip"},
 		{Keys: []string{"Left"}, What: "the value before"},
 		{Keys: []string{"Digits"}, What: "type a number, then Enter"},

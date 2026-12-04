@@ -13,12 +13,34 @@ import (
 
 // The open list of the settings screen (#231, settings_values.go).
 
-// hasFixedList tells, from the kind of a setting alone, whether its row has
-// a fixed list of values: on and off, a choice, a colour, or a value of
-// readerTopLine. A number has none, and nor does readerTopLine written in a
-// form whose values are no rows.
+// hasFixedList tells, from the kind and the bounds of a setting alone,
+// whether its row has a fixed list of values: on and off, a choice, a
+// colour, a value of readerTopLine, or a number of ten values or fewer
+// (numbersOf). A wider number has none, and nor does readerTopLine written
+// in a form whose values are no rows.
 func hasFixedList(s cf.Setting, item settingItem) bool {
+	if s.Kind == cf.KindNumber {
+		return s.Max > 0 && len(numbersOf(s)) <= 10
+	}
 	return item.name != "" || s.Kind == cf.KindOnOff || s.Kind == cf.KindChoice || s.Kind == cf.KindColour
+}
+
+// numbersOf returns every value a number setting takes, in order, read from
+// its bounds: 0 where it means something below Min, then Min to Max. For no
+// upper bound it returns Min to Min+10, more than any list holds.
+func numbersOf(s cf.Setting) []string {
+	var values []string
+	if s.ZeroMeans != "" && s.Min > 0 {
+		values = append(values, "0")
+	}
+	last := s.Max
+	if last == 0 {
+		last = s.Min + 10
+	}
+	for n := s.Min; n <= last; n++ {
+		values = append(values, fmt.Sprint(n))
+	}
+	return values
 }
 
 // openValues opens the book with conf at a size, the settings screen, and
@@ -82,8 +104,11 @@ func TestValuesEnterOpensEveryList(t *testing.T) {
 
 		kinds[fmt.Sprint(set.Kind, item.name != "")] = true
 		want := set.Choices
-		if item.name != "" || set.Kind == cf.KindOnOff {
+		switch {
+		case item.name != "" || set.Kind == cf.KindOnOff:
 			want = []string{"on", "off"}
+		case set.Kind == cf.KindNumber:
+			want = numbersOf(set)
 		}
 		if !slices.Equal(l.values, want) {
 			t.Errorf("%s: the list offers %v, want %v", what, l.values, want)
@@ -101,9 +126,69 @@ func TestValuesEnterOpensEveryList(t *testing.T) {
 			t.Errorf("%s: moving and Escape changed %v", what, s.display.settings.changes)
 		}
 	}
-	// every kind with a list was met, and a number: the loop read rows
-	if len(kinds) != 4 || numbers == 0 {
-		t.Errorf("lists of %d kinds and %d numbers met, want 4 and some: %v", len(kinds), numbers, kinds)
+	// every kind with a list was met, a number with one among them, and a
+	// number without: the loop read rows
+	if len(kinds) != 5 || numbers == 0 {
+		t.Errorf("lists of %d kinds and %d numbers without met, want 5 and some: %v", len(kinds), numbers, kinds)
+	}
+}
+
+// A number setting has an open list exactly where it takes ten values or
+// fewer, told from its bounds (numbersOf): the list holds every value in
+// order, the current one selected. Left and Right still step it and digits
+// still type it, the list closed. The wider numbers open nothing
+// (TestValuesEnterOpensEveryList, TestValuesClickOnEverySelectedRow).
+//
+// Goes red if the limit is another than ten, a number with a list leaves out
+// a value or orders them otherwise, selects another than its own, or no
+// longer steps or types.
+func TestValuesSmallNumbers(t *testing.T) {
+	conf := settingsConf + "readerMargin = 3\n"
+	with, without := 0, 0
+	for _, set := range settingsAt(t).display.settings.list {
+		if set.Kind != cf.KindNumber {
+			continue
+		}
+		values, _, ok := settingValues(set, settingItem{})
+		if want := hasFixedList(set, settingItem{}); ok != want {
+			t.Errorf("%s, %d values: a list %v, want %v", set.Name, len(numbersOf(set)), ok, want)
+			continue
+		}
+		if !ok {
+			without++
+			continue
+		}
+		with++
+		if want := numbersOf(set); !slices.Equal(values, want) {
+			t.Errorf("%s: the list offers %v, want %v", set.Name, values, want)
+		}
+
+		s := openValues(t, conf, 80, 24, set.Name, "")
+		value := s.setting(set.Name).Value
+		if l := s.display.settings.values; l.written != "" || l.values[l.at] != value {
+			t.Errorf("%s: %q selected (written %q), want %q", set.Name, l.values[l.at], l.written, value)
+		}
+		s.press("Escape")
+		n := 0
+		if _, err := fmt.Sscan(value, &n); err != nil {
+			t.Fatalf("%s is no number: %q", set.Name, value)
+		}
+		s.press("Right")
+		if got, want := s.setting(set.Name).Value, fmt.Sprint(steppedNumber(set, n, 1)); got != want || s.display.settings.values.open {
+			t.Errorf("%s: Right from %s gave %s, want %s (list open %v)", set.Name, value, got, want, s.display.settings.values.open)
+		}
+		s.press("Left")
+		if got := s.setting(set.Name).Value; got != fmt.Sprint(steppedNumber(set, steppedNumber(set, n, 1), -1)) {
+			t.Errorf("%s: Left gave %s", set.Name, got)
+		}
+		s.press(values[0], "Enter")
+		if got := s.setting(set.Name).Value; got != values[0] || s.display.settings.values.open {
+			t.Errorf("%s: typed %s, then Enter: %s (list open %v)", set.Name, values[0], got, s.display.settings.values.open)
+		}
+	}
+	// the settings hold numbers on both sides of the limit
+	if with == 0 || without == 0 {
+		t.Errorf("%d numbers with a list, %d without; want some of each", with, without)
 	}
 }
 

@@ -264,14 +264,16 @@ func settingsKeyChecks() map[string]keyCheck {
 				t.Errorf("down, down, up: row %d, want 1", s.display.settings.item)
 			}
 		},
-		"open the list of values; on a number: the next value": func(t *testing.T, key string) {
+		"open the list of values; without one: the next value": func(t *testing.T, key string) {
 			s := settingsAt(t)
-			s.selectSetting("readerPages", "")
-			s.pressShown(key)
-			if !s.display.settings.values.open || len(s.display.settings.changes) > 0 {
-				t.Errorf("%s on readerPages: list open %v, changes %v", key, s.display.settings.values.open, s.display.settings.changes)
+			for _, name := range []string{"readerPages", "readerMargin"} {
+				s.selectSetting(name, "")
+				s.pressShown(key)
+				if !s.display.settings.values.open || len(s.display.settings.changes) > 0 {
+					t.Errorf("%s on %s: list open %v, changes %v", key, name, s.display.settings.values.open, s.display.settings.changes)
+				}
+				s.press("Escape")
 			}
-			s.press("Escape")
 			s.selectSetting("readerMaxWidth", "")
 			s.pressShown(key)
 			if s.display.settings.values.open || s.setting("readerMaxWidth").Value != "20" {

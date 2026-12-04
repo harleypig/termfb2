@@ -330,6 +330,10 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 		return d, nil
 	}
 
+	// a key between the click that opened the open list and the next click
+	// makes the two no double click
+	d.settings.values.byClick = false
+
 	// Any key comes back from the preview of the settings screen and does
 	// nothing else, Escape among them: it was pressed to stop looking. But
 	// Ctrl+Q twice quits from any view, the preview too, so a Ctrl+Q there

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,11 +12,14 @@ import (
 
 // The open list of the settings screen (#231): Enter on a setting with a
 // fixed list of values - on and off, a choice, a colour, a value of
-// readerTopLine - opens its values in a window over the screen, the value
+// readerTopLine, a number of ten values or fewer, so that the mouse can
+// change it too - opens its values in a window over the screen, the value
 // the setting has selected. Up and Down move, and in the grid of the
 // colours Left and Right too; Enter or a click takes the selected value,
 // which is the same change as stepping to it with Left and Right. Escape,
-// or a click outside the window, closes it and changes nothing. Every
+// or a click outside the window, closes it and changes nothing; the click
+// after the one that opened it does nothing on the same cell, which is
+// where the second click of a double click lands. Every
 // other key does nothing while it is open, but F1, which shows its keys
 // over it, and the keys that work everywhere.
 //
@@ -48,6 +52,12 @@ type valueList struct {
 	// at is the selected entry and top the first row of entries on the
 	// screen.
 	at, top int
+	// byClick tells that a click in column clickX of row clickY of the
+	// terminal opened the list and that no click and no key came since: the
+	// next click there is the second half of a double click, and does
+	// nothing. Position only, not time: the update has no clock.
+	byClick        bool
+	clickX, clickY int
 }
 
 // entryOf returns the index in values of entry e, and false for the entry
@@ -61,7 +71,8 @@ func (l valueList) entryOf(e int) (int, bool) {
 
 // settingValues returns the values the open list offers for a row of the
 // settings screen, whether they are a grid, and false for a row that has no
-// fixed list: a number, or readerTopLine in a form whose values are no rows.
+// fixed list: a number of more than listedNumbers values, or readerTopLine
+// in a form whose values are no rows.
 func settingValues(s cf.Setting, item settingItem) (values []string, grid, ok bool) {
 	switch {
 	case item.name != "", s.Kind == cf.KindOnOff:
@@ -70,8 +81,33 @@ func settingValues(s cf.Setting, item settingItem) (values []string, grid, ok bo
 		return s.Choices, false, true
 	case s.Kind == cf.KindColour:
 		return s.Choices, true, true
+	case s.Kind == cf.KindNumber:
+		values, ok := numberValues(s)
+		return values, false, ok
 	}
 	return nil, false, false
+}
+
+// listedNumbers is the most values a number setting takes for the open list
+// to offer them: few enough that the mouse, which cannot type, picks one
+// from a list a glance takes in.
+const listedNumbers = 10
+
+// numberValues returns every value a number setting takes, in order - 0
+// where it means something below Min, then Min to Max - and false where
+// they are more than listedNumbers or have no upper bound.
+func numberValues(s cf.Setting) ([]string, bool) {
+	if s.Max == 0 {
+		return nil, false
+	}
+	var values []string
+	if s.ZeroMeans != "" && s.Min > 0 {
+		values = append(values, "0")
+	}
+	for n := s.Min; n <= s.Max; n++ {
+		values = append(values, strconv.Itoa(n))
+	}
+	return values, len(values) <= listedNumbers
 }
 
 // rowValue returns the value of a row of the settings screen in the spelling
@@ -187,8 +223,15 @@ func (d display) valueTaken(e int) display {
 // valuesClicked returns the display after a click in column x of row y of
 // the terminal while the open list is open: a click on an entry takes it,
 // one elsewhere in its window does nothing, and one outside the window
-// closes it and does nothing else.
+// closes it and does nothing else. The first click after a click opened the
+// list does nothing where it lands on the cell of that click.
 func (d display) valuesClicked(x, y int) display {
+	l := d.settings.values
+	d.settings.values.byClick = false
+	if l.byClick && x == l.clickX && y == l.clickY {
+		return d
+	}
+
 	box := d.valuesLayout()
 	if x < box.x || x >= box.x+box.width || y < box.y || y >= box.y+box.height {
 		d.settings.values = valueList{}
