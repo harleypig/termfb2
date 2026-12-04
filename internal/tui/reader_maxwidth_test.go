@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // The greatest width of a page (readerMaxWidth, issue #163): a page that is
@@ -159,17 +161,19 @@ func TestMaxWidthCopy(t *testing.T) {
 }
 
 // At the end of the book the marker is in the middle of the capped right
-// page, in its last row, and the title says 100%.
+// page, readerEndSpace (10%, two rows) above its last row, and the title
+// says 100%.
 func TestMaxWidthEnd(t *testing.T) {
 	s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, conf: "readerMaxWidth = 80\n"})
 	s.press("End")
-	if page, row := s.markerAt(); page != 1 || row != wideRowsOfText-1 {
-		t.Fatalf("after End the marker is in page %d row %d, want the last row of the right page", page, row)
+	marker := wideRowsOfText - 1 - spaceRows(wideRowsOfText, 10)
+	if page, row := s.markerAt(); page != 1 || row != marker {
+		t.Fatalf("after End the marker is in page %d row %d, want row %d of the right page", page, row, marker)
 	}
 	// right page from text column 101; the marker centred in its 80
 	want := strings.Repeat(" ", (80-len(endMarker))/2) + endMarker
-	if row := []rune(s.text()[wideRowsOfText-1]); len(row) < 101 || string(row[101:]) != want {
-		t.Errorf("the last row is %q, want %q from column 101", string(row), want)
+	if row := []rune(s.text()[marker]); len(row) < 101 || string(row[101:]) != want {
+		t.Errorf("row %d is %q, want %q from column 101", marker, string(row), want)
 	}
 	if title := s.title(); !strings.HasPrefix(title, "[100%]") {
 		t.Errorf("title = %q, want 100%%", title)
@@ -230,8 +234,10 @@ func TestMaxWidthEveryCell(t *testing.T) {
 					want = 1
 				}
 				s.click(0, x+1, y+1) // the mouse counts from 1
-				if got := s.display.book.top - d.book.top; got != want*page {
-					t.Errorf("at %d %q cell %d,%d: the click moves the text %d lines, want %d", tt.cols, tt.conf, x, y, got, want*page)
+				// a page on can reach the last position (issue #227)
+				moves := app.ScrollTarget(d.book.top, want*page, d.lastPageTop()) - d.book.top
+				if got := s.display.book.top - d.book.top; got != moves || want != 0 && moves == 0 {
+					t.Errorf("at %d %q cell %d,%d: the click moves the text %d lines, want %d", tt.cols, tt.conf, x, y, got, moves)
 				}
 				s.display = d
 			}
@@ -422,6 +428,8 @@ func TestMaxWidthTooSmall(t *testing.T) {
 // A book that ends on the left page of two capped pages: the marker of the
 // end is on the left page, in the middle of its 80 columns, which begin at
 // text column 17 in 198; the right page is empty and the title says 100%.
+// A long book never stops with its end on the left page (its last position,
+// issue #227), so the book is one of eleven lines, which fits the left page.
 //
 // Goes red if the marker is centred in the room rather than in the page,
 // if it is placed from the left edge of the text, or if the right page
@@ -429,11 +437,7 @@ func TestMaxWidthTooSmall(t *testing.T) {
 //
 // — agent-authored
 func TestMaxWidthEndOnTheLeftPage(t *testing.T) {
-	s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, conf: "readerMaxWidth = 80\n"})
-	top := longBookLines - 11
-	for s.display.book.top < top {
-		s.press("Down")
-	}
+	s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, conf: "readerMaxWidth = 80\n", paragraphs: shortParagraphs(11)})
 	marker := 10 + endMarkerGap + 1
 	want := strings.Repeat(" ", 17+(80-len(endMarker))/2) + endMarker
 	if got := strings.TrimRight(s.text()[marker], " "); got != want {

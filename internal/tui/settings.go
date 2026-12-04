@@ -207,7 +207,7 @@ func fileSays(base *cf.Config, list []cf.Setting) map[string]string {
 // colours and the mouse of the settings, which the display keeps itself.
 func (d display) configured(conf *cf.Config) display {
 	result := d.session.Configure(conf, textWidth(d.width))
-	d.book = readerOf(result.Book)
+	d = d.held(result.Book)
 	d.style = textStyle(result.TextColor, result.BackColor)
 	d.mouseSelects = result.MouseSelects
 	if result.SearchDropped {

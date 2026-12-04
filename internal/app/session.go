@@ -66,6 +66,11 @@ type Session struct {
 	// the book, in a terminal that is too small. With position and pages it
 	// tells whether the last line is on the screen (shownRows).
 	rows int
+	// lastTop is the last line that may be at the top of the reader, as the
+	// display said last (ReaderHeld): the end of the book with the rows
+	// below it the display draws there (readerEndSpace, issue #227). -1
+	// until it has said, for a book just shown or formatted again.
+	lastTop int
 	// tried is set when a key has moved or tried to move the reader in the
 	// book that is shown (ReaderMoved); see completed.
 	tried bool
@@ -124,7 +129,7 @@ type Session struct {
 // book and where it was left. The library shows its times in the local time
 // zone.
 func NewSession(conf *cf.Config) *Session {
-	s := &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local, now: time.Now}
+	s := &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local, now: time.Now, lastTop: -1}
 	if info, err := os.Stat(filepath.Join(conf.Dir(), common.LASTFILE)); err == nil {
 		s.lastSaved = info.ModTime()
 	}
@@ -207,6 +212,7 @@ func (s *Session) showAt(position int, place common.Place) BookView {
 	s.place = place
 	s.length = len(s.lines)
 	s.tried = false
+	s.lastTop = -1
 
 	return s.view()
 }
@@ -276,6 +282,28 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 	}
 
 	return s.topLine(topLine, totalLines)
+}
+
+// ReaderHeld tells the session the last line that may be at the top of the
+// reader now, lastTop, and the line at its top, topLine: the line the
+// session gave, or lastTop where that was past it. It returns the title of
+// the reader for that line. The display tells it after every view the
+// session gives (Start, ReaderResized, GoToEntry, Configure, a book of the
+// library), as the last position depends on how the display draws the end
+// of the book (readerEndSpace, issue #227).
+//
+// Holding the line back is no move: nothing falls due to be saved, and a
+// book that was only opened does not count as tried (see completed). The
+// place becomes the one the new line at the top holds, so that the same
+// text stays at the top at another width.
+func (s *Session) ReaderHeld(topLine, lastTop int) string {
+	s.lastTop = lastTop
+	if topLine != s.position {
+		s.position = topLine
+		s.place = s.rowPlace(topLine)
+	}
+
+	return s.topLine(s.position, s.length)
 }
 
 // ReaderResized tells the session that the text of the reader is width

@@ -92,58 +92,65 @@ func bookOfLines(t *testing.T, lines, rows int, conf string) *shown {
 	return s
 }
 
-// pressToTheEnd presses PageDown until the percent is 100 and checks the
-// claim the counter makes to a user at every press: one press moves it on by
-// one, it shows its last screen exactly when the percent first reaches 100
-// (and not a press before or after), and how many it says are left is how
-// many presses it takes. It returns how many presses that was.
+// pressToTheEnd presses PageDown until the text stops at the last position
+// of the book and checks the claim the counter makes to a user at every
+// press: one press moves it on by one, it shows its last screen exactly at
+// the last position (and not a press before or after, #227), the percent is
+// 100 there, and how many it says are left is how many presses it takes. It
+// returns how many presses that was.
 //
 // — agent-authored
 func pressToTheEnd(t *testing.T, s *shown) int {
 	t.Helper()
-	at, of, percent := pageCount(t, s)
+	at, of, _ := pageCount(t, s)
+	last := s.display.lastPageTop()
 	presses := 0
-	for percent < 100 {
+	for s.display.book.top < last {
 		if at == of {
-			t.Fatalf("after %d presses the counter shows %d/%d at %d%%: last screen before the end", presses, at, of, percent)
+			t.Fatalf("after %d presses the counter shows %d/%d at line %d: last screen before the last position %d",
+				presses, at, of, s.display.book.top, last)
 		}
 		s.press("PageDown")
 		presses++
-		nextAt, nextOf, nextPercent := pageCount(t, s)
+		nextAt, nextOf, _ := pageCount(t, s)
 		if nextOf != of || nextAt != at+1 {
 			t.Fatalf("press %d took the counter from %d/%d to %d/%d", presses, at, of, nextAt, nextOf)
 		}
-		at, percent = nextAt, nextPercent
+		at = nextAt
 		if presses > 1000 {
 			t.Fatal("the end is never reached")
 		}
 	}
-	if at != of {
-		t.Fatalf("at 100%% after %d presses the counter shows %d/%d", presses, at, of)
+	if _, _, percent := pageCount(t, s); at != of || percent != 100 {
+		t.Fatalf("at the last position after %d presses the counter shows %d/%d at %d%%", presses, at, of, percent)
 	}
 	return presses
 }
 
 // The page counter against the real page key, not its arithmetic: pressed
 // from the first screen to the last it counts the presses, with one page and
-// with two, for a book that ends exactly where a press lands and one that
-// ends a line past it (one press more). 80x24 shows 22 rows: one page moves
-// 21, two pages show 44 and move 43. Goes red if a press is not one screen of
-// the counter, if the counter reaches its last screen before or after the
-// percent reaches 100, or if the count is off by one at a boundary.
+// with two, for a book whose last position is exactly where a press lands
+// and one whose last position is a line past it (one press more). 80x24
+// shows 22 rows: one page moves 21, two pages show 44 and move 43. The last
+// position is the last line, five empty rows, the marker and two rows of
+// readerEndSpace (#227), so a book of rows-8 lines stops at its first line.
+// Goes red if a press is not one screen of the counter, if the counter
+// reaches its last screen before or after the last position, or if the
+// count is off by one at a boundary.
 //
 // — agent-authored
 func TestTopLinePageCounterCountsThePresses(t *testing.T) {
 	const conf = "readerTopLine = %{pages}|%{percent}\n"
+	const below = endMarkerGap + 1 + 2
 	tests := []struct {
 		name         string
 		pages        string
 		lines, total int
 	}{
-		{"one page, ends where a press lands", "readerPages = one\n", 22 + 3*21, 4},
-		{"one page, a line past it", "readerPages = one\n", 22 + 3*21 + 1, 5},
-		{"two pages, ends where a press lands", "readerPages = two\n", 44 + 2*43, 3},
-		{"two pages, a line past it", "readerPages = two\n", 44 + 2*43 + 1, 4},
+		{"one page, ends where a press lands", "readerPages = one\n", 22 - below + 3*21, 4},
+		{"one page, a line past it", "readerPages = one\n", 22 - below + 3*21 + 1, 5},
+		{"two pages, ends where a press lands", "readerPages = two\n", 44 - below + 2*43, 3},
+		{"two pages, a line past it", "readerPages = two\n", 44 - below + 2*43 + 1, 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

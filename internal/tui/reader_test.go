@@ -39,8 +39,9 @@ func TestReaderKeysMoveTheText(t *testing.T) {
 		{"C-u", start - 11}, {"C-d", start + 11},
 		{"Home", 0}, {"g", 0},
 		// the last page: the last line, five empty rows and the marker of
-		// the end fill the 22 rows of text (#112)
-		{"End", longBookLines + endMarkerGap + 1 - 22}, {"G", longBookLines + endMarkerGap + 1 - 22},
+		// the end in the 22 rows of text (#112), two rows above the bottom
+		// (#227)
+		{"End", longBookEnd}, {"G", longBookEnd},
 	} {
 		s.press("Home")
 		for range start {
@@ -56,11 +57,12 @@ func TestReaderKeysMoveTheText(t *testing.T) {
 	}
 }
 
-// The text stops at the first and at the last line of the book: a key that
-// would go past it goes to it, and one that is pressed there changes nothing.
+// The text stops at the first line of the book and at its last position
+// (#227): a key that would go past it goes to it, and one that is pressed
+// there changes nothing.
 func TestReaderStopsAtBothEnds(t *testing.T) {
 	s := openBook(t, bookOptions{})
-	last := longBookLines - 1
+	last := longBookEnd
 
 	for _, key := range []string{"Up", "k", "K", "PageUp", "b", "C-b", "u", "U", "Home", "g"} {
 		s.press(key)
@@ -69,10 +71,10 @@ func TestReaderStopsAtBothEnds(t *testing.T) {
 	s.press("Down", "Down", "Down", "PageUp")
 	s.wantAt(0)
 
-	// End shows the last page; the keys that move on go to the last line,
-	// and End does not move the text back from there (#112).
+	// End shows the last page (#112); the keys that move on stop there too
+	// (#227).
 	s.press("End")
-	s.wantAt(longBookLines + endMarkerGap + 1 - 22)
+	s.wantAt(last)
 	s.press("PageDown")
 	s.wantAt(last)
 	for _, key := range []string{"Down", "j", "J", "PageDown", "Space", "f", "C-f", "d", "D", "End", "G"} {
@@ -138,10 +140,10 @@ func TestReaderKeysOfNewerKeyboardProtocols(t *testing.T) {
 		{"Down of the number pad", "\x1b[57420u", 25},
 		{"Page Up of the number pad", "\x1b[57421u", 4},
 		{"Home of the number pad", "\x1b[57423u", 0},
-		// End shows the last page (#112)
-		{"End of the number pad", "\x1b[57424u", longBookLines + endMarkerGap + 1 - 22},
-		{"Up of the number pad", "\x1b[57419u", longBookLines + endMarkerGap - 22},
-		{"Page Down of the number pad", "\x1b[57422u", longBookLines - 1},
+		// End shows the last page (#112), which Page Down does not pass (#227)
+		{"End of the number pad", "\x1b[57424u", longBookEnd},
+		{"Up of the number pad", "\x1b[57419u", longBookEnd - 1},
+		{"Page Down of the number pad", "\x1b[57422u", longBookEnd},
 		{"Home", "\x1b[H", 0},
 		// a capital letter, as the letter with Shift and as itself with Shift
 		{"J, the key j with Shift", "\x1b[106;2u", 1},
@@ -253,7 +255,7 @@ func TestReaderKeyBetweenTwoCtrlQ(t *testing.T) {
 		key  string
 		line int // where the reader is after the key
 	}{
-		{"Down", 1}, {"j", 1}, {"PageDown", 21}, {"Space", 21}, {"End", longBookLines + endMarkerGap + 1 - 22},
+		{"Down", 1}, {"j", 1}, {"PageDown", 21}, {"Space", 21}, {"End", longBookEnd},
 		{"Up", 0}, {"x", 0}, {"Escape", 0}, {"Enter", 0}, {"F3", 0}, {"Left", 0},
 		{"C-w", 0}, {"C-s", 0}, {"C-p", 0}, {"C-c", 0},
 	} {
@@ -297,12 +299,13 @@ func TestReaderEscapeAndAKeyInOnePiece(t *testing.T) {
 }
 
 // The mouse wheel moves the text by app.WheelLines lines wherever the mouse
-// is, stops at both ends of the book, and does not take a Ctrl+Q back.
+// is, stops at the first line and at the last position of the book (#227),
+// and does not take a Ctrl+Q back.
 func TestReaderMouseWheel(t *testing.T) {
 	s := openBook(t, bookOptions{})
 	const up, down = 64, 65
 	const step = app.WheelLines
-	last := longBookLines - 1
+	last := longBookEnd
 
 	s.click(up, 40, 5)
 	s.wantAt(0)
@@ -443,11 +446,13 @@ func TestReaderIgnoresPastedText(t *testing.T) {
 // line that holds the place the reader was at (#118). The title counts the
 // lines at the new width. However often the width changes, the place does
 // not move: back at the first size the text is what it was. The reader keeps
-// to one page here; two pages are TestTwoPagesResize's.
+// to one page here; two pages are TestTwoPagesResize's. The book is long
+// enough not to fit even 300x80, where it would be held back to its first
+// line (its last position, #227) and the place would move with it.
 func TestReaderResize(t *testing.T) {
 	paragraph := "The quick brown fox jumps over the lazy dog, and then keeps running through the forest until the paragraph is long enough to need wrapping at any sensible terminal width."
 	var paragraphs []string
-	for i := range 12 {
+	for i := range 100 {
 		paragraphs = append(paragraphs, fmt.Sprintf("%d. %s", i+1, paragraph))
 	}
 	s := openBook(t, bookOptions{paragraphs: paragraphs, conf: "readerPages = one\n"})

@@ -134,19 +134,20 @@ var saveTimer = func(wait time.Duration) tea.Cmd {
 }
 
 // newDisplay returns the display of a session that shows view, the book as
-// the session opened it, in a terminal of width x height cells. Of the
-// settings it takes the colours of the text and readerMouse.
+// the session opened it, in a terminal of width x height cells, held to its
+// last position: a book saved further on opens there. Of the settings it
+// takes the colours of the text and readerMouse.
 func newDisplay(conf *cf.Config, session *app.Session, view app.BookView, width, height int) display {
-	return display{
+	d := display{
 		session: session,
 		style:   textStyle(conf.TextColor, conf.BackColor),
 		width:   width,
 		height:  height,
 		cells:   ansi.WcWidth,
-		book:    readerOf(view),
 
 		mouseSelects: conf.MouseSelects,
 	}
+	return d.held(view)
 }
 
 // tooSmall tells whether the terminal is too small for the program.
@@ -233,6 +234,9 @@ func (d display) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Mode == ansi.ModeUnicodeCore &&
 			(msg.Value == ansi.ModeSet || msg.Value == ansi.ModeReset || msg.Value == ansi.ModePermanentlySet) {
 			d.cells = ansi.GraphemeWidth
+			// the notice of a damaged book is wrapped by cells, and its
+			// rows count for the last position
+			d = d.heldAgain()
 		}
 
 		// The answer to Init: a terminal that has alternate scroll and has
@@ -300,7 +304,7 @@ func (d display) resized(width, height int) display {
 	// the session tells a place that is a guess once; it stays until the
 	// first key, paste or mouse event (update)
 	placeNotice := d.book.placeNotice
-	d.book = readerOf(d.session.ReaderResized(textWidth(width), drawnRowsOf(width, height)))
+	d = d.held(d.session.ReaderResized(textWidth(width), drawnRowsOf(width, height)))
 	d.book.placeNotice = placeNotice
 	if d.libraryOpen {
 		d.library = d.library.fitted(d.libraryPage())

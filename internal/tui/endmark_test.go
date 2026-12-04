@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -67,9 +68,13 @@ func endOf(t *testing.T, o bookOptions) (*shown, endState) {
 // record's percent and "read to the end" are the same with the line on,
 // off and with a text, and the row of the line is the same.
 //
+// The same holds at every readerEndSpace (the issue's second comment): the
+// last place depends on that setting, and on the line not at all.
+//
 // Goes red if off drops the row of the line (the last place moves up by
-// endMarkerGap+1 or the book reads differently), or if a text of another
-// length moves anything.
+// endMarkerGap+1 or the book reads differently), if a text of another
+// length moves anything, or if readerEndSpace and readerEndMark together
+// place the end differently from readerEndSpace alone.
 func TestEndMarkChangesNothingButItsRow(t *testing.T) {
 	short := []string{"One.", "Two."}
 	for _, book := range []struct {
@@ -80,24 +85,36 @@ func TestEndMarkChangesNothingButItsRow(t *testing.T) {
 		{"long", bookOptions{}},
 		{"long on two pages", bookOptions{cols: wideCols, rows: wideRows}},
 	} {
-		t.Run(book.name, func(t *testing.T) {
-			var first endState
-			for i, v := range endMarkValues {
-				o := book.o
-				o.conf = v.conf
-				_, got := endOf(t, o)
-				if !got.completed || got.percent != 100 {
-					t.Errorf("%s: after End the book is at %d%%, completed %v; want 100%% and completed", v.name, got.percent, got.completed)
-				}
-				if i == 0 {
-					first = got
-					continue
-				}
-				if got != first {
-					t.Errorf("readerEndMark %s: %+v\nwant what on gives: %+v", v.name, got, first)
-				}
-			}
-		})
+		for _, percent := range endSpaces {
+			t.Run(fmt.Sprintf("%s %d%%", book.name, percent), func(t *testing.T) {
+				endMarkSame(t, book.o, fmt.Sprintf("readerEndSpace = %d\n", percent))
+			})
+		}
+	}
+}
+
+// endMarkSame fails the test unless the end of the book of o, with the
+// settings space, is the same with every value of readerEndMark.
+func endMarkSame(t *testing.T, book bookOptions, space string) {
+	t.Helper()
+	var first endState
+	for i, v := range endMarkValues {
+		o := book
+		o.conf = space + v.conf
+		_, got := endOf(t, o)
+		if !got.completed || got.percent != 100 {
+			t.Errorf("%s: after End the book is at %d%%, completed %v; want 100%% and completed", v.name, got.percent, got.completed)
+		}
+		if got.top != got.lastTop {
+			t.Errorf("%s: End puts line %d at the top, the last position is %d", v.name, got.top, got.lastTop)
+		}
+		if i == 0 {
+			first = got
+			continue
+		}
+		if got != first {
+			t.Errorf("readerEndMark %s: %+v\nwant what on gives: %+v", v.name, got, first)
+		}
 	}
 }
 
@@ -244,8 +261,8 @@ func TestEndMarkNotSearchedNorCopied(t *testing.T) {
 func TestEndMarkOnTheSettingsScreen(t *testing.T) {
 	s := settingsAt(t)
 	list := s.display.settings.list
-	if n := len(list); n < 2 || list[n-1].Name != "readerEndMark" || list[n-2].Name != "readerStyles" {
-		t.Fatalf("the last two settings are not readerStyles and readerEndMark: %+v", list[max(len(list)-2, 0):])
+	if n := len(list); n < 3 || list[n-2].Name != "readerEndMark" || list[n-3].Name != "readerStyles" {
+		t.Fatalf("readerEndMark is not after readerStyles, last but one: %+v", list[max(len(list)-3, 0):])
 	}
 	s.selectSetting("readerEndMark", "")
 	if got := s.setting("readerEndMark").Value; got != "on" {

@@ -65,6 +65,10 @@ func (s *Session) Config() *cf.Config {
 //     (BookView.EndMark), so the next drawing shows the new one; its row is
 //     there whatever it says, so nothing is formatted again and nothing
 //     moves.
+//   - readerEndSpace: the display reads it from the session for the last
+//     position, and tells the session that position after every view
+//     (ReaderHeld), this one included, so a line at the top past the new
+//     last position is held back to it; nothing is formatted again.
 //   - useDb: the library is opened once, at the start; the new value is
 //     kept for the next start (the settings file) and changes nothing now.
 func (s *Session) Configure(conf *cf.Config, width int) Configured {

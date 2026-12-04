@@ -1,0 +1,425 @@
+package tui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/harleypig/termreader/internal/app"
+	cf "github.com/harleypig/termreader/internal/config"
+)
+
+// The end of a book is one place (readerEndSpace, issue #227): no key, page
+// key, turn of the wheel, click, search, entry of the table of contents,
+// saved place or resize puts a line at the top past the last position, and
+// End goes exactly there. At that position the end line stands
+// readerEndSpace percent of a page's rows of text above the bottom of its
+// page.
+
+// longBookEnd is the last position of the long book at 80x24 with
+// readerEndSpace at its default: the last line, five empty rows and the
+// marker in the 22 rows of text, two rows (10% of 22) above the bottom.
+const longBookEnd = longBookLines + endMarkerGap + 1 - 22 + 2
+
+// endSpaces are the values the tests try: none, the default and the most.
+var endSpaces = []int{0, 10, 50}
+
+// endSizes are the terminals the tests try: the usual one, the smallest
+// one, two pages, and two pages in the lowest terminal.
+var endSizes = []struct {
+	name       string
+	cols, rows int
+	conf       string
+	pages      int
+}{
+	{"80x24", 80, 24, "", 1},
+	{"smallest", app.MinTerminalWidth, app.MinTerminalHeight, "", 1},
+	{"two pages", wideCols, wideRows, "", 2},
+	{"two pages, low", 60, app.MinTerminalHeight, "readerPages = two\n", 2},
+}
+
+// spaceRows is the number of empty rows readerEndSpace = percent leaves
+// below the end line on a page of rows rows, worked out here from the
+// issue's words: the share rounded to the nearest row, halves up, and one
+// row at least above 0.
+func spaceRows(rows, percent int) int {
+	if percent == 0 {
+		return 0
+	}
+	return max((rows*percent+50)/100, 1)
+}
+
+// endLineRow returns the page and the row on it that show the end line
+// (the default text), or -1 and -1 where none does.
+func (s *shown) endLineRow() (page, row int) {
+	s.t.Helper()
+	for p := range s.display.book.pages {
+		for r, text := range s.pageText(p) {
+			if strings.TrimSpace(text) == endMarker {
+				return p, r
+			}
+		}
+	}
+	return -1, -1
+}
+
+// untilStill presses a key, or does what move does, until the line at the
+// top stops moving, and returns that line. It fails the test if the line
+// passes last on the way.
+func (s *shown) untilStill(name string, last int, move func()) int {
+	s.t.Helper()
+	for range 2 * longBookLines {
+		before := s.display.book.top
+		move()
+		if s.display.book.top > last {
+			s.t.Fatalf("%s: the line at the top is %d, past the last position %d", name, s.display.book.top, last)
+		}
+		if s.display.book.top == before {
+			return before
+		}
+	}
+	s.t.Fatalf("%s: the text never stops moving", name)
+	return -1
+}
+
+// endConf returns the settings file of a size and readerEndSpace = percent.
+func endConf(size string, percent int) string {
+	return size + fmt.Sprintf("readerEndSpace = %d\n", percent)
+}
+
+// Every way of moving on stops at one last position, End goes there, and
+// the end line stands readerEndSpace of a page's rows above the bottom
+// there: at 80x24, in the smallest terminal and on two pages, at 0, 10 and
+// 50.
+//
+// Goes red if a page key, the arrow keys, half a page, the wheel or a click
+// still scroll on to the last line of the book, if End goes elsewhere than
+// they stop, or if the space below the end line is not the share of a
+// page's rows.
+func TestEndSpaceOneLastPosition(t *testing.T) {
+	ways := []struct {
+		name string
+		move func(s *shown)
+	}{
+		{"Page Down", func(s *shown) { s.press("PageDown") }},
+		{"Space", func(s *shown) { s.press("Space") }},
+		{"f", func(s *shown) { s.press("f") }},
+		{"a held Down", func(s *shown) { s.press("Down") }},
+		{"j", func(s *shown) { s.press("j") }},
+		{"half a page", func(s *shown) { s.press("C-d") }},
+		{"d", func(s *shown) { s.press("d") }},
+		{"the wheel", func(s *shown) { s.click(65, 10, 5) }},
+		{"a click at the bottom", func(s *shown) { s.click(0, 10, s.display.height) }},
+		{"G", func(s *shown) { s.press("G") }},
+	}
+	for _, size := range endSizes {
+		for _, percent := range endSpaces {
+			t.Run(fmt.Sprintf("%s %d%%", size.name, percent), func(t *testing.T) {
+				s := openBook(t, bookOptions{cols: size.cols, rows: size.rows, conf: endConf(size.conf, percent)})
+				if s.display.book.pages != size.pages {
+					t.Fatalf("%d pages, want %d", s.display.book.pages, size.pages)
+				}
+				rows := s.display.textRows()
+				space := spaceRows(rows, percent)
+
+				s.press("End")
+				last := s.display.book.top
+				if want := s.display.book.lines + endMarkerGap + 1 - size.pages*rows + space; last != want {
+					t.Errorf("End puts line %d at the top, want %d", last, want)
+				}
+				page, row := s.endLineRow()
+				if page != size.pages-1 || rows-1-row != space {
+					t.Errorf("after End the end line is in row %d of page %d, %d rows above the bottom; want page %d and %d rows",
+						row, page, rows-1-row, size.pages-1, space)
+				}
+
+				for _, way := range ways {
+					s.press("Home")
+					if got := s.untilStill(way.name, last, func() { way.move(s) }); got != last {
+						t.Errorf("%s stops at line %d, End at %d", way.name, got, last)
+					}
+					s.press("End")
+					if s.display.book.top != last {
+						t.Errorf("End after %s moves the text to %d, want it to stay at %d", way.name, s.display.book.top, last)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A book that fits the screen with its end line does not scroll, whatever
+// readerEndSpace says: End, Page Down, Down and the wheel leave its first
+// line at the top.
+//
+// Goes red if the space is added to a book that has no last screen to
+// leave.
+func TestEndSpaceShortBookDoesNotScroll(t *testing.T) {
+	for _, percent := range endSpaces {
+		for _, size := range endSizes {
+			s := openBook(t, bookOptions{cols: size.cols, rows: size.rows, paragraphs: []string{"One.", "Two."},
+				conf: endConf(size.conf, percent)})
+			for _, key := range []string{"End", "PageDown", "Down", "C-d"} {
+				s.press(key)
+				if s.display.book.top != 0 {
+					t.Errorf("%s %d%%: %s moves a short book to line %d", size.name, percent, key, s.display.book.top)
+				}
+			}
+			s.click(65, 10, 5)
+			if s.display.book.top != 0 {
+				t.Errorf("%s %d%%: the wheel moves a short book to line %d", size.name, percent, s.display.book.top)
+			}
+		}
+	}
+}
+
+// A damaged book's notice stands between its last line and the end line,
+// and the last position counts its rows: the end line stands the share of
+// the rows above the bottom, and Page Down stops where End goes.
+//
+// Goes red if the notice's rows are left out of the last position.
+func TestEndSpaceDamagedBook(t *testing.T) {
+	for _, size := range endSizes {
+		for _, percent := range endSpaces {
+			s := openBook(t, bookOptions{cols: size.cols, rows: size.rows, cut: true, conf: endConf(size.conf, percent)})
+			rows := s.display.textRows()
+			notice := len(s.display.noticeRows())
+			if notice == 0 {
+				t.Fatalf("%s: the damaged book has no notice", size.name)
+			}
+			s.press("End")
+			last := s.display.book.top
+			if want := s.display.book.lines + notice + endMarkerGap + 1 - size.pages*rows + spaceRows(rows, percent); last != want {
+				t.Errorf("%s %d%%: End puts line %d at the top, want %d", size.name, percent, last, want)
+			}
+			if page, row := s.endLineRow(); page < 0 || page == size.pages-1 && rows-1-row != spaceRows(rows, percent) {
+				t.Errorf("%s %d%%: the end line is in row %d of page %d", size.name, percent, row, page)
+			}
+			s.press("Home")
+			if got := s.untilStill("Page Down", last, func() { s.press("PageDown") }); got != last {
+				t.Errorf("%s %d%%: Page Down stops at %d, End at %d", size.name, percent, got, last)
+			}
+		}
+	}
+}
+
+// The page counter reaches its total exactly at the last position, and not
+// one line before it; the percent is 100 once the last line of the book is
+// on the screen, as it was (the issue's third comment).
+//
+// Goes red if the counter's last screen is still the one that brings the
+// last line onto the screen, or if the percent waits for the last position.
+func TestEndSpacePageCounter(t *testing.T) {
+	for _, size := range endSizes {
+		for _, percent := range endSpaces {
+			s := openBook(t, bookOptions{cols: size.cols, rows: size.rows,
+				conf: endConf(size.conf, percent) + "readerTopLine = <%{pages}> %{percent}%%\n"})
+			s.press("End")
+			last := s.display.book.top
+			total := strings.SplitN(strings.Trim(strings.Fields(s.title())[0], "<>"), "/", 2)
+			if len(total) != 2 || total[0] != total[1] {
+				t.Errorf("%s %d%%: at the last position the title is %q, want the counter at its total", size.name, percent, s.title())
+			}
+			s.press("Up")
+			if counter := strings.Fields(s.title())[0]; strings.Trim(counter, "<>") == total[0]+"/"+total[1] {
+				t.Errorf("%s %d%%: one line above the last position the counter is %s already", size.name, percent, counter)
+			}
+			// the first line at the top that shows the last line of the book
+			shown := s.display.shownRows()
+			s.press("Home")
+			for s.display.book.top+shown < s.display.book.lines {
+				s.press("Down")
+			}
+			if s.display.book.top < last && !strings.HasSuffix(s.title(), " 100%") {
+				t.Errorf("%s %d%%: with the last line on the screen the title is %q, want 100%%", size.name, percent, s.title())
+			}
+		}
+	}
+}
+
+// A search stops at the last position: a match in the last screen is shown
+// on it, not at the top, and n goes on from that match, through every match
+// after it, and round to the first, as it does elsewhere; N goes back
+// through them.
+//
+// Goes red if a match brings its line to the top past the last position,
+// or if n, searching on from the line at the top, finds the same match
+// again and again in the last screen.
+func TestEndSpaceSearch(t *testing.T) {
+	for _, percent := range endSpaces {
+		s := openBook(t, bookOptions{conf: endConf("", percent)})
+		s.press("End")
+		last := s.display.book.top
+		s.press("Home")
+
+		// Paragraph 110 to 119, the lines 109 to 118: all of them in the
+		// last screen
+		first := min(109, last)
+		s.press("/")
+		s.enter("Paragraph 11")
+		if s.display.book.top != first {
+			t.Errorf("%d%%: the first match puts line %d at the top, want %d", percent, s.display.book.top, first)
+		}
+		for n := 2; n <= 10; n++ {
+			s.press("n")
+			if s.display.book.top > last || s.display.search.notice != "" {
+				t.Fatalf("%d%%: match %d: line %d at the top, the bottom line %q", percent, n, s.display.book.top, s.display.search.notice)
+			}
+		}
+		s.press("n")
+		if s.display.search.notice != noticeWrappedForward || s.display.book.top != first {
+			t.Errorf("%d%%: the eleventh n: line %d at the top, the bottom line %q; want the first match again and %q",
+				percent, s.display.book.top, s.display.search.notice, noticeWrappedForward)
+		}
+
+		// back from the last match: N goes through the nine before it
+		s.press("N")
+		if s.display.search.notice != noticeWrappedBackward {
+			t.Errorf("%d%%: N from the first match: the bottom line %q, want %q", percent, s.display.search.notice, noticeWrappedBackward)
+		}
+		for n := 9; n >= 1; n-- {
+			s.press("N")
+			if s.display.search.notice != "" {
+				t.Fatalf("%d%%: N to match %d: the bottom line %q", percent, n, s.display.search.notice)
+			}
+		}
+		if s.display.book.top != first {
+			t.Errorf("%d%%: N back to the first match: line %d at the top, want %d", percent, s.display.book.top, first)
+		}
+	}
+}
+
+// The table of contents goes to an entry in the last screen by showing that
+// screen: the line at the top is the last position, not the entry's.
+//
+// Goes red if an entry brings its line to the top past the last position.
+func TestEndSpaceContents(t *testing.T) {
+	for _, percent := range endSpaces {
+		s := manyChapters(t, 40, bookOptions{conf: endConf("", percent)})
+		s.press("End")
+		last := s.display.book.top
+		s.press("Home", "t", "End", "Enter")
+		if s.display.contentsOpen {
+			t.Fatal("the table is still open")
+		}
+		if s.display.book.top != last {
+			t.Errorf("%d%%: the last entry puts line %d at the top, want the last position %d", percent, s.display.book.top, last)
+		}
+		if !strings.Contains(strings.Join(s.text(), "\n"), "Chapter 40") {
+			t.Errorf("%d%%: the last entry is not on the screen", percent)
+		}
+	}
+}
+
+// reopen starts the program again on the book of s, with its settings
+// directory and the settings file conf, as Run does.
+func reopen(t *testing.T, s *shown, cols, rows int, conf string) *shown {
+	t.Helper()
+	if err := s.session.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.conf.Dir(), "termreader.conf"), []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := cf.InitConfigIn(s.conf.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	unspaced(c)
+	session := app.NewSession(c)
+	book, err := app.ReadBook(session.ChooseBook(s.path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.OpenLibrary(); err != nil {
+		t.Fatal(err)
+	}
+	view, err := session.Start(book, textWidth(cols), drawnRowsOf(cols, rows))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &shown{t: t, display: newDisplay(c, session, view, cols, rows), session: session, conf: c, path: s.path}
+}
+
+// A book saved at a line past the last position opens at the last
+// position, and that does not count as a move: nothing falls due to be
+// saved, and the book is read to its end as it was when it was saved.
+//
+// Goes red if the saved line is put at the top as it is, or if holding it
+// back starts the save timer.
+func TestEndSpaceSavedPlacePastTheEnd(t *testing.T) {
+	s := openBook(t, bookOptions{conf: "useDb = 1\nreaderEndSpace = 50\n"})
+	s.press("End")
+	saved := s.display.book.top
+
+	again := reopen(t, s, 80, 24, "useDb = 1\nreaderEndSpace = 0\n")
+	last := again.display.lastPageTop()
+	if last >= saved {
+		t.Fatalf("the last position at 0%% is %d, not before the saved line %d", last, saved)
+	}
+	if again.display.book.top != last {
+		t.Errorf("the book opens at line %d, want the last position %d", again.display.book.top, last)
+	}
+	if _, due := again.session.SaveWait(); due {
+		t.Error("opening the book counts as a move: a save is due")
+	}
+	if !strings.HasPrefix(again.title(), "[100%]") {
+		t.Errorf("the title is %q, want the book at 100%%", again.title())
+	}
+	again.press("Down")
+	if again.display.book.top != last {
+		t.Errorf("Down moves the book to %d, past the last position %d", again.display.book.top, last)
+	}
+}
+
+// A terminal made taller pulls the line at the top back to the new last
+// position; one made lower leaves it where it is. Neither counts as a move.
+//
+// Goes red if a resize leaves the line at the top past the last position.
+func TestEndSpaceResize(t *testing.T) {
+	for _, percent := range endSpaces {
+		s := openBook(t, bookOptions{conf: endConf("", percent)})
+		s.press("End")
+		low := s.display.book.top
+
+		s.resize(80, 40)
+		high := s.display.lastPageTop()
+		if s.display.book.top != high || high >= low {
+			t.Errorf("%d%%: at 80x40 line %d is at the top, want the last position %d (before %d)", percent, s.display.book.top, high, low)
+		}
+		if page, row := s.endLineRow(); page != 0 || s.display.textRows()-1-row != spaceRows(s.display.textRows(), percent) {
+			t.Errorf("%d%%: at 80x40 the end line is in row %d", percent, row)
+		}
+		s.resize(80, 24)
+		if s.display.book.top != high {
+			t.Errorf("%d%%: back at 80x24 line %d is at the top, want %d where it was", percent, s.display.book.top, high)
+		}
+	}
+}
+
+// The settings screen lists readerEndSpace after readerEndMark, and a
+// change there moves the last position at once: a larger share lets the
+// book scroll further, a smaller one pulls it back.
+//
+// Goes red if the row is missing or out of place, or if the reader keeps
+// the old last position.
+func TestEndSpaceOnTheSettingsScreen(t *testing.T) {
+	s := openBook(t, bookOptions{})
+	s.press("End")
+	before := s.display.book.top
+	s.press("s")
+	list := s.display.settings.list
+	if n := len(list); n < 2 || list[n-1].Name != "readerEndSpace" || list[n-2].Name != "readerEndMark" {
+		t.Fatalf("the last two settings are not readerEndMark and readerEndSpace: %+v", list[max(len(list)-2, 0):])
+	}
+	s.selectSetting("readerEndSpace", "")
+	s.press("0", "Enter")
+	if got := s.setting("readerEndSpace").Value; got != "0" {
+		t.Fatalf("readerEndSpace is %q, want 0", got)
+	}
+	if want := before - spaceRows(s.display.textRows(), 10); s.display.book.top != want || s.display.lastPageTop() != want {
+		t.Errorf("at 0%% line %d is at the top and the last position is %d, want both %d", s.display.book.top, s.display.lastPageTop(), want)
+	}
+}

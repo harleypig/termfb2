@@ -35,22 +35,23 @@ func (s *shown) markerAt() (page, row int) {
 	return page, row
 }
 
-// scrollTo presses Down until the left page begins with line top.
-func (s *shown) scrollTo(top int) {
-	s.t.Helper()
-	for s.display.book.top < top {
-		s.press("Down")
+// shortParagraphs returns n paragraphs of one line each at any width, for
+// a book that ends where a test needs it to from its first line.
+func shortParagraphs(n int) []string {
+	var paragraphs []string
+	for i := range n {
+		paragraphs = append(paragraphs, fmt.Sprintf("Paragraph %02d of the short book.", i+1))
 	}
-	if s.display.book.top != top {
-		s.t.Fatalf("the reader is at line %d, want %d", s.display.book.top, top)
-	}
+	return paragraphs
 }
 
-// The last line of the long book in each of the last rows of the left page:
+// The last line of a book in each of the last rows of the left page:
 // rowsLeft empty rows below it on that page. Six fit the five empty rows and
 // the marker; five, four and one do not, and the marker is clamped to the
 // left page's last row; with none left the marker goes on the right page,
-// endMarkerGap empty rows down, as the one-page rule would put it.
+// endMarkerGap empty rows down, as the one-page rule would put it. The books
+// are as long as that, from the top: a long book stops at its last position
+// (issue #227) before its end reaches the left page.
 //
 // Goes red if the clamp is dropped (5 and 4 put the marker on the right
 // page), starts a row late (`< pageRows-2`: 1 puts it in row 4 of the right
@@ -70,12 +71,11 @@ func TestTwoPagesMarkerNearTheBottomOfTheLeftPage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("%d rows left", tt.rowsLeft), func(t *testing.T) {
-			s := openWide(t, "")
 			lastRow := last - tt.rowsLeft
-			s.scrollTo(longBookLines - 1 - lastRow)
-			s.wantPages(s.display.book.top)
+			s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, paragraphs: shortParagraphs(lastRow + 1)})
+			s.wantPages(0)
 
-			if got, want := s.pageText(0)[lastRow], strings.TrimRight(s.session.BookLine(longBookLines-1), " "); got != want {
+			if got, want := s.pageText(0)[lastRow], strings.TrimRight(s.session.BookLine(lastRow), " "); got != want {
 				t.Fatalf("row %d of the left page = %q, want the last line %q", lastRow, got, want)
 			}
 			if page, row := s.markerAt(); page != tt.page || row != tt.row {
@@ -98,14 +98,16 @@ func TestTwoPagesMarkerNearTheBottomOfTheLeftPage(t *testing.T) {
 // the last row of the right page. Each is all on the screen, so the title
 // says 100% from the start; the marker follows the rules above, and for the
 // book that fills both pages it is below the screen until End, which moves
-// the text up to show it in the last row of the right page.
+// the text up to show it on the right page, readerEndSpace (10%, two rows)
+// above its last row (issue #227).
 //
 // Goes red if a short book's marker leaves the left page, if a book ending
 // in the left page's last row loses its marker, or if End with two pages
 // works out the last screen from one page's rows (lastPageTop with
 // textRows: End would move to line 28, and the marker would be off).
 func TestTwoPagesShortBooks(t *testing.T) {
-	last := wideRowsOfText - 1
+	space := spaceRows(wideRowsOfText, 10)
+	last := wideRowsOfText - 1 - space
 	tests := []struct {
 		name      string
 		lines     int
@@ -114,15 +116,11 @@ func TestTwoPagesShortBooks(t *testing.T) {
 	}{
 		{"shorter than a page", 5, 0, 4 + endMarkerGap + 1, 0},
 		{"ends in the last row of the left page", wideRowsOfText, 1, endMarkerGap, 0},
-		{"ends in the last row of the right page", 2 * wideRowsOfText, -1, -1, endMarkerGap + 1},
+		{"ends in the last row of the right page", 2 * wideRowsOfText, -1, -1, endMarkerGap + 1 + space},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var paragraphs []string
-			for i := range tt.lines {
-				paragraphs = append(paragraphs, fmt.Sprintf("Paragraph %02d of the short book.", i+1))
-			}
-			s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, paragraphs: paragraphs})
+			s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, paragraphs: shortParagraphs(tt.lines)})
 			if s.display.book.lines != tt.lines {
 				t.Fatalf("the book has %d lines, want %d", s.display.book.lines, tt.lines)
 			}
@@ -138,7 +136,7 @@ func TestTwoPagesShortBooks(t *testing.T) {
 			s.wantPages(tt.endTop)
 			if tt.endTop > 0 {
 				if page, row := s.markerAt(); page != 1 || row != last {
-					t.Errorf("after End the marker is in page %d row %d, want the last row of the right page", page, row)
+					t.Errorf("after End the marker is in page %d row %d, want page 1 row %d", page, row, last)
 				}
 			}
 		})

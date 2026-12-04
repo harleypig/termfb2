@@ -28,6 +28,13 @@ type searchState struct {
 	// next key, move of the mouse or change of the terminal; empty for
 	// nothing.
 	notice string
+	// atMatch is set while the reader shows the match the last search went
+	// to, and match is its line: until the next move of the text. A match
+	// in the last screen is not at the top (lastPageTop, issue #227), so the
+	// next search goes on from it rather than from the line at the top,
+	// which would find it again (searchFrom).
+	atMatch bool
+	match   int
 }
 
 // The notices of the search in the bottom line of the reader.
@@ -48,9 +55,9 @@ func (d display) searchPressed(key tea.Key) (display, bool) {
 	case searchBackward:
 		d.search.entering, d.search.backward, d.search.typed = true, true, ""
 	case searchNext:
-		d = d.searched(d.session.SearchAgain(false, d.book.top))
+		d = d.searched(d.session.SearchAgain(false, d.searchFrom()))
 	case searchPrevious:
-		d = d.searched(d.session.SearchAgain(true, d.book.top))
+		d = d.searched(d.session.SearchAgain(true, d.searchFrom()))
 	default:
 		return d, false
 	}
@@ -75,7 +82,7 @@ func (d display) entryPressed(key tea.Key) display {
 		d.search.entering = false
 	case app.KeyEnter:
 		d.search.entering = false
-		d = d.searched(d.session.Search(d.search.typed, d.search.backward, d.book.top))
+		d = d.searched(d.session.Search(d.search.typed, d.search.backward, d.searchFrom()))
 	case app.KeyBackspace:
 		_, size := utf8.DecodeLastRuneInString(d.search.typed)
 		d.search.typed = d.search.typed[:len(d.search.typed)-size]
@@ -104,6 +111,7 @@ func (d display) searched(result app.SearchResult) display {
 	switch result.Outcome {
 	case app.SearchFound, app.SearchWrapped:
 		d = d.scrolled(result.Line - d.book.top)
+		d.search.atMatch, d.search.match = true, result.Line
 		d.search.marked = true
 		if result.Outcome == app.SearchWrapped {
 			d.search.notice = noticeWrappedForward
@@ -120,6 +128,17 @@ func (d display) searched(result app.SearchResult) display {
 		d.search.notice = noticeNoSearch
 	}
 	return d
+}
+
+// searchFrom returns the line a search goes on from: the line of the match
+// the last search went to while the reader still shows it, else the line at
+// the top. The two differ only for a match in the last screen, below the
+// last position.
+func (d display) searchFrom() int {
+	if d.search.atMatch {
+		return d.search.match
+	}
+	return d.book.top
 }
 
 // searchMarks returns the marks of the matches on the rows the reader

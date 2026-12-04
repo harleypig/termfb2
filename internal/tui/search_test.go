@@ -163,11 +163,13 @@ func TestSearchTopWithPages(t *testing.T) {
 }
 
 // wordBook is a book of paragraphs of words that are all different, so that
-// two of them next to each other are found in one place only.
+// two of them next to each other are found in one place only. It is long
+// enough that a match at line 81 of two pages is not in the last screen,
+// where it would not be brought to the top (#227).
 func wordBook(t *testing.T, cols int) *shown {
 	t.Helper()
 	var paragraphs []string
-	for p := range 30 {
+	for p := range 60 {
 		var words []string
 		for w := range 40 {
 			words = append(words, fmt.Sprintf("w%02d%02d", p, w))
@@ -255,9 +257,11 @@ func TestSearchPhraseOverTwoRows(t *testing.T) {
 func TestSearchLetterCase(t *testing.T) {
 	paragraphs := []string{"A first line.", "Die Straße ist lang.", "DIE STRASSE IST BREIT.", "Москва и МОСКВА.", "Ουδείς ΟΥΔΕΊΣ."}
 	s := openBook(t, bookOptions{paragraphs: paragraphs})
+	// the book fits the screen, so it does not scroll (#227): the match's
+	// line is the row it is marked in
 	for _, tt := range []struct {
 		find   string
-		top    int
+		line   int
 		marked string
 	}{
 		{"strasse", 1, "Straße"},
@@ -269,11 +273,11 @@ func TestSearchLetterCase(t *testing.T) {
 	} {
 		s.press("/")
 		s.enter(tt.find)
-		if s.display.book.top != tt.top {
-			t.Errorf("/%s goes to line %d, want %d", tt.find, s.display.book.top, tt.top)
+		if s.display.book.top != 0 {
+			t.Errorf("/%s goes to line %d, want the book to stay at 0", tt.find, s.display.book.top)
 		}
-		if got := s.markedRows()[1]; got != tt.marked {
-			t.Errorf("/%s marks %q, want %q", tt.find, got, tt.marked)
+		if got := s.markedRows()[1+tt.line]; got != tt.marked {
+			t.Errorf("/%s marks %q in row %d, want %q", tt.find, got, 1+tt.line, tt.marked)
 		}
 	}
 }
@@ -295,9 +299,11 @@ func TestSearchGoesRound(t *testing.T) {
 		t.Errorf("after the next key the bottom line is %q, want the hint", got)
 	}
 
+	// line 109 is in the last screen, which the search shows from the last
+	// position (#227)
 	s.press("?")
 	s.enter("Paragraph 110")
-	s.wantAt(109)
+	s.wantAt(min(109, longBookEnd))
 	if got := s.bottomText(); got != noticeWrappedBackward {
 		t.Errorf("the bottom line is %q, want %q", got, noticeWrappedBackward)
 	}
@@ -773,7 +779,8 @@ func TestSearchInASecondBook(t *testing.T) {
 // drawn on the text itself: after a character whose folded form is longer
 // (ß is ss, İ is i and a combining dot, ﬃ is ffi) the marks are still on the
 // characters of the match, also on the second row of a paragraph broken
-// over rows, and that row is put at the top.
+// over rows. The book fits the screen, so it does not scroll (#227), and
+// each match is looked for in the row of its line.
 //
 // Goes red if a match's place in the folded text is taken for its place in
 // the text (the marks shift right by what the folding added), or if the row
@@ -782,28 +789,38 @@ func TestSearchAfterLongerFoldedCharacters(t *testing.T) {
 	filler := strings.Repeat("ßİﬃ word ", 12)
 	paragraphs := []string{"A first line.", filler + "target here " + filler + "second target end."}
 	s := openBook(t, bookOptions{paragraphs: paragraphs})
+	// rowOf returns the row of the screen that shows the line with text
+	rowOf := func(text string) int {
+		t.Helper()
+		for line := range s.display.book.lines {
+			if strings.Contains(s.session.BookLine(line), text) {
+				return 1 + line - s.display.book.top
+			}
+		}
+		t.Fatalf("no line has %q", text)
+		return -1
+	}
 	s.press("/")
 	s.enter("target")
-	top := s.display.book.top
-	if line := s.session.BookLine(top); !strings.Contains(line, "target here") {
-		t.Fatalf("the top line is %q, want the row with the first target", line)
+	if got := s.markedRows()[rowOf("target here")]; got != "target" {
+		t.Errorf("the row of the first target marks %q, want target", got)
 	}
-	if got := s.markedRows()[1]; got != "target" {
-		t.Errorf("the top row marks %q, want target", got)
+	if got := s.display.search.match; !strings.Contains(s.session.BookLine(got), "target here") {
+		t.Errorf("the search went to %q, want the row with the first target", s.session.BookLine(got))
 	}
 	s.press("n")
-	if line := s.session.BookLine(s.display.book.top); !strings.Contains(line, "second target") {
-		t.Errorf("n goes to %q, want the row with the second target", line)
+	if got := s.display.search.match; !strings.Contains(s.session.BookLine(got), "second target") {
+		t.Errorf("n goes to %q, want the row with the second target", s.session.BookLine(got))
 	}
-	if got := s.markedRows()[1]; got != "target" {
-		t.Errorf("after n the top row marks %q, want target", got)
+	if got := s.markedRows()[rowOf("second target")]; got != "target" {
+		t.Errorf("the row of the second target marks %q, want target", got)
 	}
 
 	// what is typed folds the same way: SS finds ß, and a part of a folded
 	// character marks the whole character
 	s.press("/")
 	s.enter("ffi word target")
-	if got := s.markedRows()[1]; got != "ﬃ word target" {
+	if got := s.markedRows()[rowOf("ﬃ word target")]; got != "ﬃ word target" {
 		t.Errorf("/ffi word target marks %q", got)
 	}
 }
@@ -837,13 +854,15 @@ func TestSearchMarksWideCharacters(t *testing.T) {
 	s.enter("漢字 word")
 	screen := newCanvas(s.display.width, s.display.height, s.display.cells, s.display.style)
 	s.display.drawReader(screen)
+	// the book fits and does not scroll (#227): line 1 is in row 2
+	y := 1 + 1 - s.display.book.top
 	left := s.display.pageLeft(0) + 2 + 4 + 1 + 6 + 1
 	for col := left; col < left+4+1+4; col++ {
-		if screen.at(col, 1).look != lookMatch {
+		if screen.at(col, y).look != lookMatch {
 			t.Errorf("column %d of 漢字 word is not marked", col)
 		}
 	}
-	if screen.at(left-1, 1).look == lookMatch || screen.at(left+9, 1).look == lookMatch {
+	if screen.at(left-1, y).look == lookMatch || screen.at(left+9, y).look == lookMatch {
 		t.Error("a cell next to 漢字 word is marked")
 	}
 }

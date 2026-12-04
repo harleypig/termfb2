@@ -50,9 +50,9 @@ func TestClickBands(t *testing.T) {
 				want := 0
 				switch {
 				case y < tt.band:
-					want = app.ScrollTarget(start.book.top, -page, start.book.lines) - start.book.top
+					want = app.ScrollTarget(start.book.top, -page, start.lastPageTop()) - start.book.top
 				case y >= tt.rows-tt.band:
-					want = app.ScrollTarget(start.book.top, page, start.book.lines) - start.book.top
+					want = app.ScrollTarget(start.book.top, page, start.lastPageTop()) - start.book.top
 				}
 				if y == tt.rows-1 && tt.band > 0 && want <= 0 {
 					t.Fatalf("a page on from line %d of %d moves nothing; the book is too short", start.book.top, start.book.lines)
@@ -159,7 +159,10 @@ func TestClickBandsTwoPages(t *testing.T) {
 		for name, col := range middle {
 			for i, row := range []int{1, 3, 12, 22, 24} {
 				s.click(0, col, row)
-				if got, want := s.display.book.top-start.book.top, tt.does[i]*page; got != want {
+				// a page on from the second screen of the long book reaches
+				// its last position, where the text stops (issue #227)
+				want := app.ScrollTarget(start.book.top, tt.does[i]*page, start.lastPageTop()) - start.book.top
+				if got := s.display.book.top - start.book.top; got != want || tt.does[i] != 0 && want == 0 {
 					t.Errorf("readerClickArea = %d, %s, row %d: the click moves the text %d lines, want %d",
 						tt.percent, name, row, got, want)
 				}

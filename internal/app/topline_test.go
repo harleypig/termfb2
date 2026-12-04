@@ -90,7 +90,7 @@ func TestReaderTopLineDefaultIsTheOldLine(t *testing.T) {
 		for _, info := range infos {
 			for _, c := range cases {
 				want := s.want(c.top, c.total, c.rows, info)
-				if got := readerTopLine(s.setting, c.top, c.total, c.rows, info, "Chapter Three"); got != want {
+				if got := readerTopLine(s.setting, c.top, c.total, lastLineTop(c.total, c.rows), c.rows, info, "Chapter Three"); got != want {
 					t.Errorf("%s, %+v at %d of %d, %d rows: %q, want %q", s.name, info, c.top, c.total, c.rows, got, want)
 				}
 			}
@@ -150,24 +150,52 @@ func TestPageCounter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := pageCounter(tt.top, tt.total, tt.rows); got != tt.want {
+			if got := pageCounter(tt.top, tt.total, lastLineTop(tt.total, tt.rows), tt.rows); got != tt.want {
 				t.Errorf("pageCounter(%d, %d, %d) = %q, want %q", tt.top, tt.total, tt.rows, got, tt.want)
 			}
 		})
 	}
 
-	// the counter is on the last screen exactly when the percent is 100
+	// without a last position from the display the counter is on the last
+	// screen exactly when the percent is 100
 	for top := range 100 {
-		last := pageCounter(top, 100, 20) == "6/6"
+		last := pageCounter(top, 100, lastLineTop(100, 20), 20) == "6/6"
 		if last != common.LastLineShown(top, 100, 20) {
-			t.Errorf("at line %d the counter is %q and the last line shown is %v", top, pageCounter(top, 100, 20), !last)
+			t.Errorf("at line %d the counter is %q and the last line shown is %v", top, pageCounter(top, 100, lastLineTop(100, 20), 20), !last)
 		}
+	}
+}
+
+// With a last position past the first line that shows the last line (the
+// end line and readerEndSpace below the book, issue #227), the counter
+// reaches its total exactly there and not before; the screens are still
+// one press of a page key each.
+//
+// Goes red if the counter counts to the last line rather than to the last
+// position.
+func TestPageCounterToTheLastPosition(t *testing.T) {
+	// 100 lines on 20 rows, the end line six rows below and two rows under
+	// it: the last position is 100+6-20+2 = 88, five presses of 19 from the
+	// top
+	for _, tt := range []struct {
+		top  int
+		want string
+	}{
+		{0, "1/6"}, {80, "5/6"}, {87, "5/6"}, {88, "6/6"},
+	} {
+		if got := pageCounter(tt.top, 100, 88, 20); got != tt.want {
+			t.Errorf("pageCounter(%d, 100, 88, 20) = %q, want %q", tt.top, got, tt.want)
+		}
+	}
+	// a book that fits: one screen
+	if got := pageCounter(0, 10, 0, 20); got != "1/1" {
+		t.Errorf("a book that fits: %q, want 1/1", got)
 	}
 }
 
 // Every name of the setting has a value.
 func TestTopLineValuesHasEveryName(t *testing.T) {
-	values := topLineValues(0, 10, 20, fbutils.BookInfo{}, "")
+	values := topLineValues(0, 10, 0, 20, fbutils.BookInfo{}, "")
 	for _, name := range cf.TopLineNames() {
 		if _, ok := values[name]; !ok {
 			t.Errorf("%s has no value", name)
@@ -199,7 +227,7 @@ func TestSessionTopLine(t *testing.T) {
 			}
 
 			title := s.book.Info.Title
-			pages := pageCounter(0, view.Lines, tt.shown)
+			pages := pageCounter(0, view.Lines, lastLineTop(view.Lines, tt.shown), tt.shown)
 			if want := fmt.Sprintf("%s <%s> %d%%", title, pages, common.PercentRead(0, view.Lines)); view.Title != want {
 				t.Errorf("the view's title is %q, want %q", view.Title, want)
 			}

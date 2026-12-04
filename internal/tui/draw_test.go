@@ -43,22 +43,14 @@ func TestScreenOfAShortBook(t *testing.T) {
 		t.Errorf("the screen selects colours although none is configured: %q", content)
 	}
 
-	// From the last line: the line, five empty rows, the mark. End shows the
-	// last page, which is the first one in a book this short (#112); Page
-	// Down goes on to the last line.
-	s.press("PageDown")
-	want = []string{
-		"╔[100%] [2/2] A.Bee - C══════╗",
-		"║  Two.                      ║",
-		"║                            ║",
-		"║                            ║",
-		"║                            ║",
-		"║                            ║",
-		"║                            ║",
-		"║    --- END OF FILE ---     ║",
-	}
-	if got := s.screen()[:len(want)]; strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("at the last line the screen begins\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	// The book fits the screen with its mark, so it does not scroll: End
+	// shows the last page, which is the first one in a book this short
+	// (#112), and Page Down and Down stop there too (issue #227).
+	for _, key := range []string{"End", "PageDown", "Down"} {
+		s.press(key)
+		if got := s.screen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("after %s the screen is\n%s\nwant it as it was\n%s", key, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
 	}
 }
 

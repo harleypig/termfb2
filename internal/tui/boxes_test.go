@@ -247,12 +247,16 @@ func TestBoxWideCharacters(t *testing.T) {
 // characters: the row's indent and the cells of the characters before it
 // in from the page, with one page and with two.
 //
+// The text after the note keeps it out of the last screen, where the
+// match would not be brought to the top (issue #227).
+//
 // Goes red if the marks are drawn without the indent, at the edge of the
 // page.
 func TestBoxSearchMark(t *testing.T) {
 	note := boxNote("Thanks for reading; a zebra came to visit.")
+	after := "<p>" + strings.Join(boxParagraphs("After", 60), "</p><p>") + "</p>"
 	for _, cols := range []int{80, 200} {
-		s := openBoxBook(t, bookOptions{cols: cols, rows: 24}, "<p>"+strings.Join(boxParagraphs("Before", 30), "</p><p>")+"</p>"+note)
+		s := openBoxBook(t, bookOptions{cols: cols, rows: 24}, "<p>"+strings.Join(boxParagraphs("Before", 30), "</p><p>")+"</p>"+note+after)
 		s.press("/")
 		s.enter("zebra")
 

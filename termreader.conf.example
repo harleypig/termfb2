@@ -166,3 +166,13 @@
 ## to it; the rows, the place in the book and the percent are the same
 ## whatever it says.
 #readerEndMark = off
+
+## Where the end of a book stops: how much of a page's rows of text stays
+## empty below that line when you are at the end, in percent, 0 to 50, 10
+## by default. 0 puts the line in the last row of the text.
+##
+## No key, page key, turn of the wheel or click scrolls the book further,
+## and End goes exactly there. Above 0 one row at least stays empty: in a
+## terminal of 24 rows 10 leaves 2. A book that fits the window does not
+## scroll, and the place is the same with readerEndMark = off.
+#readerEndSpace = 0
