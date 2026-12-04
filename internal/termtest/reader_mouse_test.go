@@ -16,35 +16,41 @@ import (
 // The reader that leaves the mouse to the terminal, readerMouse = select,
 // and the copy key (issue #147).
 
+// waitMouseButton waits until tmux says whether the program asks the
+// terminal for clicks and the wheel ("1"), as Bubble Tea does (mode 1002),
+// or not ("0"); where names the view for the failure. On Windows it does
+// nothing: the console has no such state to ask for.
+func waitMouseButton(s *Session, where, want string) {
+	s.t.Helper()
+	if runtime.GOOS == "windows" {
+		return
+	}
+	deadline := time.Now().Add(waitTimeout)
+	for {
+		got, err := terminalFlag(s.term, "mouse_button_flag")
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		if got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			s.t.Errorf("in %s mouse_button_flag = %s, want %s", where, got, want)
+			return
+		}
+		time.Sleep(pollInterval)
+	}
+}
+
 // With readerMouse = select the program does not ask for the mouse while
 // the reader is shown, and asks for it in the library. A click the
 // terminal still reports turns no page; the arrow keys, which a terminal
 // with alternate scroll sends for the wheel, scroll.
 func TestReaderMouseSelects(t *testing.T) {
 	r := openReader(t, "reader-long.fb2", readerOptions{Conf: "readerMouse = select\n"})
-
-	// mouseButton waits until tmux says whether the program asks for clicks
-	// and the wheel ("1"), as Bubble Tea does (mode 1002), or not ("0").
 	mouseButton := func(where, want string) {
 		t.Helper()
-		if runtime.GOOS == "windows" {
-			return // the Windows console has no such state to ask for
-		}
-		deadline := time.Now().Add(waitTimeout)
-		for {
-			got, err := terminalFlag(r.term, "mouse_button_flag")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got == want {
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Errorf("in %s mouse_button_flag = %s, want %s", where, got, want)
-				return
-			}
-			time.Sleep(pollInterval)
-		}
+		waitMouseButton(r.Session, where, want)
 	}
 
 	mouseButton("the reader", "0")
