@@ -148,3 +148,42 @@ jobs:
         env:
           SKIP: no-commit-to-branch
         run: pipx run --spec pre-commit==4.6.2 pre-commit run --all-files --show-diff-on-failure
+
+      # The two hooks that refuse are otherwise seen to refuse only on a
+      # person's machine. Each is handed a case it must refuse, and the step
+      # fails when it does not: a token made up here, in a testdata directory
+      # (which the scanner reads too), and the branch master. In a clone, so
+      # that this checkout keeps its branch and gains no file.
+      - name: The secret scanner and the master check refuse
+        shell: bash
+        run: |
+          pre_commit() { pipx run --spec pre-commit==4.6.2 pre-commit "$@"; }
+
+          red=$RUNNER_TEMP/red
+          git -c advice.detachedHead=false clone --quiet . "$red"
+          cd "$red"
+
+          mkdir -p testdata
+          printf 'token = "ghp_%s"\n' "$(openssl rand -hex 18)" > testdata/planted.txt
+          status=0
+          pre_commit run gitleaks --files testdata/planted.txt > "$RUNNER_TEMP/gitleaks.log" 2>&1 || status=$?
+          if ((status == 0)) || ! grep -q 'RuleID: *github-pat' "$RUNNER_TEMP/gitleaks.log"; then
+            cat "$RUNNER_TEMP/gitleaks.log"
+            echo "::error::gitleaks did not refuse a planted token"
+            exit 1
+          fi
+
+          # on any other branch it passes, so the refusal below is master's
+          git checkout --quiet -B red-path
+          pre_commit run no-commit-to-branch
+
+          git checkout --quiet -B master
+          status=0
+          pre_commit run no-commit-to-branch > "$RUNNER_TEMP/branch.log" 2>&1 || status=$?
+          if ((status == 0)) || ! grep -q '^- hook id: no-commit-to-branch$' "$RUNNER_TEMP/branch.log"; then
+            cat "$RUNNER_TEMP/branch.log"
+            echo "::error::no-commit-to-branch did not refuse a commit on master"
+            exit 1
+          fi
+
+          echo "Both refused their case."

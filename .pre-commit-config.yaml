@@ -13,8 +13,9 @@
 # commit that CI would pass. Add it, or move it out of the tree.
 
 # Golden files and test data are read byte for byte by the tests, and the
-# image is binary: no hook reads them.
-exclude: '(^|/)testdata/|\.golden$|^images/'
+# image is binary: the first three hooks leave them out. The secret scanner
+# reads them, in case test data ever holds something real; the hooks of the
+# Go toolchain match no file there.
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -23,8 +24,11 @@ repos:
       # also outside a merge: a rebase or a stash leaves the same markers
       - id: check-merge-conflict
         args: [--assume-in-merge]
+        exclude: &data '(^|/)testdata/|\.golden$|^images/'
       - id: check-added-large-files
+        exclude: *data
       - id: check-yaml
+        exclude: *data
       # Changes reach master through a pull request. It refuses on master
       # whatever the files, so CI's pre-commit job, which runs on pushes to
       # master, skips it (SKIP in ci.yml).
@@ -50,6 +54,15 @@ repos:
           tar -cf - -- "$@" | tar -xf - -C "$scan" || exit 1;
           cd "$scan" && gitleaks dir --redact --no-banner --verbose .' --
         pass_filenames: true
+
+  # The workflows: a bad key, expression or action input is valid YAML and
+  # would otherwise show only when the workflow runs. Built with Go on first
+  # use, like gitleaks; it runs shellcheck on each run: script where
+  # shellcheck is installed (CI's runner has it).
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
 
   # The Go toolchain on the machine, as CI's setup-go provides it there.
   - repo: local
