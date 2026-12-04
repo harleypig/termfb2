@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -57,7 +58,8 @@ func (e *SettingsWriteError) Unwrap() error {
 // line in the file is in an expressive form, is an error before anything
 // is written. A line too long for the reader (maxSettingsLine) is kept as
 // it is and never changed. Any error from the file is a *SettingsWriteError, and the file is then as it
-// was; only a file made by created is left, which changes nothing.
+// was; only a file made by created is left, which changes nothing. A file
+// larger than maxSettingsFile is such an error.
 func (conf *Config) SaveSettings(changes []Change) (path string, created bool, err error) {
 	type planned struct {
 		row   settingRow
@@ -141,8 +143,34 @@ func renameWhenFree(from, to string) error {
 	return whenFree(func() error { return renameFile(from, to) })
 }
 
-// readFile is os.ReadFile, a variable so that a test can make it fail.
-var readFile = os.ReadFile
+// maxSettingsFile is the most bytes of a settings file a save reads: it
+// holds the file whole, and its new text beside it. The reader at start and
+// the settings screen read a file of any size line by line.
+const maxSettingsFile = 16 << 20
+
+// errSettingsTooLarge is the refusal to save into a file larger than
+// maxSettingsFile.
+var errSettingsTooLarge = fmt.Errorf("the file is larger than %d MiB, the most a save reads; change it in an editor",
+	maxSettingsFile>>20)
+
+// readFile is readSettingsFile, a variable so that a test can make it fail.
+var readFile = readSettingsFile
+
+// readSettingsFile returns the content of the file path, or
+// errSettingsTooLarge for one of more than maxSettingsFile bytes.
+func readSettingsFile(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(io.LimitReader(file, maxSettingsFile+1))
+	if err == nil && len(data) > maxSettingsFile {
+		return nil, errSettingsTooLarge
+	}
+	return data, err
+}
 
 // readWhenFree is readFile, tried again while it is refused (whenFree):
 // Windows can refuse to open the file while another process replaces it,
@@ -155,6 +183,21 @@ func readWhenFree(path string) ([]byte, error) {
 		return err
 	})
 	return data, err
+}
+
+// openFile is os.Open, a variable so that a test can make it fail.
+var openFile = os.Open
+
+// openWhenFree is openFile, tried again while it is refused (whenFree), as
+// readWhenFree is: for the read of the settings at start and the settings
+// screen's.
+func openWhenFree(path string) (*os.File, error) {
+	var file *os.File
+	err := whenFree(func() (err error) {
+		file, err = openFile(path)
+		return err
+	})
+	return file, err
 }
 
 // whenFree calls op, and again for renameRetryFor, at growing intervals,

@@ -1,8 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"strconv"
 	"strings"
 	"sync"
@@ -279,15 +280,15 @@ func checkValue(change Change) (settingRow, string, error) {
 
 // Settings returns the settings that have a plain form, in the order of the
 // example file, with the values conf runs with. Where a value comes from is
-// found in the settings file as it is now; a file that cannot be read
-// counts as setting nothing.
+// found in the settings file as it is now; a file that is not there counts
+// as setting nothing, and for one that is there and cannot be read it is
+// what the file set when conf read it.
 func (conf *Config) Settings() []Setting {
-	inFile := map[string]bool{}
-	if data, err := os.ReadFile(conf.SettingsFile()); err == nil {
-		text := parseSettingsText(data)
-		for _, row := range settingRows {
-			inFile[row.name] = text.obeyed(row) >= 0
-		}
+	inFile, err := optionsInFile(conf.SettingsFile())
+	if errors.Is(err, fs.ErrNotExist) {
+		inFile = nil
+	} else if err != nil {
+		inFile = conf.fileSet
 	}
 
 	defaults := defaultConfig()
@@ -310,6 +311,34 @@ func (conf *Config) Settings() []Setting {
 		})
 	}
 	return settings
+}
+
+// optionsInFile returns the options, by their names in settingRows, that
+// the settings file path sets: those with a line the reader takes
+// (settingsText.obeyed). The file is read line by line, as the reader reads
+// it, so that one of any size is not held whole.
+func optionsInFile(path string) (map[string]bool, error) {
+	file, err := openWhenFree(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	set := map[string]bool{}
+	_, err = eachSettingsLine(file, func(lineNo int, line string, long bool) {
+		if lineNo == 1 {
+			line = strings.TrimPrefix(line, byteOrderMark)
+		}
+		name, ok := optionName(line)
+		if !ok || long {
+			return
+		}
+		_, value, _ := strings.Cut(line, "=")
+		if row, ok := findRow(name); ok && row.readerTakes(strings.TrimSpace(value)) {
+			set[row.name] = true
+		}
+	})
+	return set, err
 }
 
 // defaultConfig returns the options as readOptions starts them, before the

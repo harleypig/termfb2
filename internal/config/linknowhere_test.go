@@ -101,3 +101,44 @@ func TestSaveSettingsLinkNowhere(t *testing.T) {
 		t.Error("the save made the file the link points at")
 	}
 }
+
+// A loop of links in the settings file's place is said to be one (#160):
+// -write-config said "is there already". Goes red if LinkLoop misses a loop
+// of one link or of two, or takes a link to a file or one that leads
+// nowhere for a loop.
+func TestLinkLoop(t *testing.T) {
+	dir := t.TempDir()
+	link := func(target, name string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.Symlink(target, path); err != nil {
+			t.Skipf("no symbolic link here: %v", err)
+		}
+		return path
+	}
+	if err := os.WriteFile(filepath.Join(dir, "real"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	self := link("self", "self")
+	a := link("b", "a")
+	link("a", "b")
+	toFile := link("real", "tofile")
+	nowhere := link("gone", "nowhere")
+
+	for path, want := range map[string]bool{self: true, a: true, toFile: false, nowhere: false} {
+		if got := LinkLoop(path); got != want {
+			t.Errorf("LinkLoop(%s) = %v, want %v", filepath.Base(path), got, want)
+		}
+	}
+
+	conf := mustInitConfigIn(t, dir)
+	if err := os.Symlink(common.CONFIGFILE, filepath.Join(dir, common.CONFIGFILE)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := conf.WriteSettingsFile()
+	var exists *SettingsFileExistsError
+	if !errors.As(err, &exists) || !exists.Loop || !strings.Contains(err.Error(), LinkLoopText) {
+		t.Errorf("WriteSettingsFile on a loop: %v", err)
+	}
+}
