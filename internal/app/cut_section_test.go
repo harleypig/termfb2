@@ -27,6 +27,17 @@ func TestCutBookWithAnEmptySection(t *testing.T) {
 	if err == nil || !strings.HasSuffix(err.Error(), want) {
 		t.Errorf("opened by name: %v, want %q", err, want)
 	}
+	// CheckRows tells it before a terminal is set up, and lets a book with
+	// text pass
+	if book == nil {
+		t.Fatal("ReadBook refused the cut book; it reads, and only its rows are none")
+	}
+	if err := s.CheckRows(book); err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("CheckRows: %v, want %q", err, want)
+	}
+	if sample, err := ReadBook(sampleBookPath(t)); err != nil || s.CheckRows(sample) != nil {
+		t.Errorf("CheckRows of the sample book: %v, %v; want it read and passed", err, s.CheckRows(sample))
+	}
 
 	for _, given := range []string{path, filepath.Dir(path)} {
 		conf, err := cf.InitConfigIn(t.TempDir())
