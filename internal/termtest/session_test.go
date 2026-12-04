@@ -406,6 +406,29 @@ func textOf(screen []string) []string {
 	return rows
 }
 
+// insideOf returns the rows of a screen as textOf does, without the empty
+// column the table of contents, the settings screen and the help keep
+// inside the frame at each side (#231). It fails the test where a row has
+// something in either of the two columns: stripping a column without
+// looking would pass a screen that draws into it, or one that has lost it
+// on the left and keeps a leading space of its own, such as an indent.
+func insideOf(t *testing.T, screen []string) []string {
+	t.Helper()
+	if len(screen) < 3 {
+		return nil
+	}
+	rows := make([]string, 0, len(screen)-2)
+	for i, line := range screen[1 : len(screen)-1] {
+		inner, left := strings.CutPrefix(line, "║")
+		inner, right := strings.CutSuffix(inner, "║")
+		if left && !strings.HasPrefix(inner, " ") || right && !strings.HasSuffix(inner, " ") {
+			t.Errorf("row %d has no empty column inside the frame at both sides: %q", i, line)
+		}
+		rows = append(rows, strings.TrimRight(strings.TrimPrefix(inner, " "), " "))
+	}
+	return rows
+}
+
 // waitFor polls until ok is true for the screen, and fails the test with the
 // screen if that does not happen in time.
 func (s *Session) waitFor(what string, ok func(screen []string) bool) []string {

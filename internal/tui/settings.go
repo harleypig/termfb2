@@ -580,7 +580,8 @@ func (d display) settingsWheeled(button tea.MouseButton) display {
 // settingsClicked returns the display after the left mouse button was
 // pressed on the settings screen, in column x of row y of the terminal: a
 // click on a row selects it, and a click on the selected row changes it as
-// Enter does. With the question open a click on a button answers it.
+// Enter does; the frame and the empty column inside it at each side take
+// no clicks. With the question open a click on a button answers it.
 func (d display) settingsClicked(x, y int) display {
 	d.settings.notice = pathNotice{}
 	if d.settings.leaving {
@@ -594,7 +595,8 @@ func (d display) settingsClicked(x, y int) display {
 	}
 
 	top, rows := d.settingsListArea()
-	if x < 1 || x > d.width-2 || y < top || y >= top+rows {
+	left, width := d.buffered()
+	if x < left || x >= left+width || y < top || y >= top+rows {
 		return d
 	}
 	item := d.settings.top + y - top

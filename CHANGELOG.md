@@ -4,6 +4,8 @@ The newest version first; the lines of a version in the order the changes were m
 
 ## Unreleased
 
+- [*] The table of contents, the settings screen and the help keep one empty column inside their frame at each side, as the text of the reader does; the settings screen's title line is `Settings` alone, without the count of its rows
+
 ## 0.11.0 (2026-12-03)
 
 - [*] Reader: a click turns the page only near the top or the bottom of the window, in a band a tenth of its height each (the title line and the frame's bottom row included, one page or two); a click between them does nothing and leaves the screen as it was, notices included. A click that only brings the window forward, in a console window such as PowerShell or `cmd.exe` where the whole window is text, no longer moves the text. Before, a click in the upper half turned back and one in the lower half on, and with two pages a click on the left page back and on the right page on

@@ -354,6 +354,29 @@ func (s *shown) text() []string {
 	return rows
 }
 
+// inner returns the rows of a window that fills the terminal and keeps an
+// empty column inside its frame at each side, as the table of contents and
+// the help do (frameGap, #231): the rows of text without that column, and
+// without spaces at the end. It fails the test where a row has something
+// in either of the two columns.
+func (s *shown) inner() []string {
+	s.t.Helper()
+	screen := s.screen()
+	if len(screen) < 3 {
+		s.t.Fatalf("the screen has %d lines, want a frame:\n%s", len(screen), strings.Join(screen, "\n"))
+	}
+	gap := strings.Repeat(" ", frameGap)
+	rows := make([]string, 0, len(screen)-2)
+	for i, line := range screen[1 : len(screen)-1] {
+		line = strings.TrimSuffix(strings.TrimPrefix(line, s.frame().vertical), s.frame().vertical)
+		if !strings.HasPrefix(line, gap) || !strings.HasSuffix(line, gap) {
+			s.t.Errorf("row %d has no empty column inside the frame at both sides: %q", i, line)
+		}
+		rows = append(rows, strings.TrimRight(strings.TrimPrefix(line, gap), " "))
+	}
+	return rows
+}
+
 // title returns the top line of the screen without the frame.
 func (s *shown) title() string {
 	return strings.TrimRight(strings.TrimPrefix(s.screen()[0], s.frame().topLeft), s.frame().horizontal+s.frame().topRight)

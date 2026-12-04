@@ -15,10 +15,10 @@ import (
 // goes to the selected entry.
 //
 //	╔[3/12] Contents══════════════════════════════╗
-//	║Part One                                    ▲║
-//	║  Chapter 1 The Storm                       ■║  the selected entry
-//	║  Chapter 2 A very long title that is cut t…░║
-//	║ ...                                        ▼║
+//	║ Part One                                 ▲ ║
+//	║   Chapter 1 The Storm                    ■ ║  the selected entry
+//	║   Chapter 2 A very long title that is cu…░ ║
+//	║  ...                                     ▼ ║
 //	╚F1 help  Esc back════════════════════════════╝
 //
 // The entries and the place they lead to are the session's
@@ -151,15 +151,17 @@ func (d display) contentsWheeled(button tea.MouseButton) display {
 // pressed while the table is open, in column x of row y of the terminal. A
 // click on an entry goes to it. On the scroll bar, a click on an arrow
 // moves the selection by one entry and one beside the mark of the selected
-// entry by a page towards the click, as in the library. The frame and the
-// empty rows below the last entry take no clicks.
+// entry by a page towards the click, as in the library. The frame, the
+// empty column inside it at each side and the empty rows below the last
+// entry take no clicks.
 func (d display) contentsClicked(x, y int) display {
 	row, page := y-1, d.contentsPage()
-	if x < 1 || x > d.width-2 || row < 0 || row >= page {
+	left, width := d.buffered()
+	if x < left || x >= left+width || row < 0 || row >= page {
 		return d
 	}
 
-	if d.contentsBar() && x == d.width-2 {
+	if d.contentsBar() && x == d.contentsBarColumn() {
 		c := d.contents
 		switch mark := 1 + thumbPosition(c.row, len(c.entries), page); {
 		case row == 0:
@@ -208,14 +210,14 @@ func entryIndent(depth int) int {
 }
 
 // drawContents draws the table over the whole screen: the frame, an entry
-// in each row inside it, and the scroll bar in the last column inside the
-// frame if the table has one.
+// in each row inside it, and the scroll bar in the last column of the rows
+// if the table has one; an empty column at each side (buffered).
 func (d display) drawContents(screen *canvas) {
 	screen.fill(0, 0, d.width, d.height, lookTerminal)
 	screen.window(0, 0, d.width, d.height, d.contentsTitle(), frameOnTop, false)
 
 	c, page := d.contents, d.contentsPage()
-	room := d.width - 2
+	x, room := d.buffered()
 	if d.contentsBar() {
 		room--
 	}
@@ -229,11 +231,18 @@ func (d display) drawContents(screen *canvas) {
 			look = lookSelected
 		}
 		indent := entryIndent(c.entries[entry].Depth)
-		screen.fill(1, 1+row, room, 1, look)
-		screen.text(1+indent, 1+row, room-indent, entryText(c.entries[entry].Title, room-indent, screen.count), look)
+		screen.fill(x, 1+row, room, 1, look)
+		screen.text(x+indent, 1+row, room-indent, entryText(c.entries[entry].Title, room-indent, screen.count), look)
 	}
 
 	if d.contentsBar() {
-		screen.scrollBar(d.width-2, 1, page, true, c.row, len(c.entries))
+		screen.scrollBar(d.contentsBarColumn(), 1, page, true, c.row, len(c.entries))
 	}
+}
+
+// contentsBarColumn returns the column of the scroll bar of the table: the
+// last one of its rows, inside the empty column at the right.
+func (d display) contentsBarColumn() int {
+	x, width := d.buffered()
+	return x + width - 1
 }

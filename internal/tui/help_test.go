@@ -497,14 +497,14 @@ func TestHelpScreen(t *testing.T) {
 		t.Errorf("the title is %q, want Keys: Reader", got)
 	}
 
-	text := strings.Join(s.text(), "\n")
+	text := strings.Join(s.inner(), "\n")
 	for _, line := range app.KeysOf(app.ViewReader) {
 		if !strings.Contains(text, strings.Join(line.Keys, ", ")) || !strings.Contains(text, line.What) {
 			t.Errorf("the help does not show %v: %s:\n%s", line.Keys, line.What, text)
 		}
 	}
-	if !strings.Contains(s.text()[0], "Down, j") || !strings.HasSuffix(s.text()[0], "one line down") {
-		t.Errorf("the first row is %q, want the keys and what they do", s.text()[0])
+	if !strings.Contains(s.inner()[0], "Down, j") || !strings.HasSuffix(s.inner()[0], "one line down") {
+		t.Errorf("the first row is %q, want the keys and what they do", s.inner()[0])
 	}
 	if content := s.display.View().Content; strings.Contains(content, "\x1b") {
 		t.Errorf("the help selects a colour or a look: %q", content)
@@ -518,7 +518,8 @@ func TestHelpScreen(t *testing.T) {
 	s.wantAt(1)
 
 	t.Run("one row too long", func(t *testing.T) {
-		all := helpText(app.KeysOf(app.ViewReader), app.VersionLine(), cols-2, ansi.GraphemeWidth)
+		// the frame and the empty columns inside it take four columns
+		all := helpText(app.KeysOf(app.ViewReader), app.VersionLine(), cols-4, ansi.GraphemeWidth)
 		// the frame takes two rows: one row of the help has no room
 		short := len(all) + 1
 		s := openBook(t, bookOptions{cols: cols, rows: short})
@@ -528,13 +529,13 @@ func TestHelpScreen(t *testing.T) {
 		if got, want := s.title(), fmt.Sprintf("[1-%d/%d] Keys: Reader", shown, len(all)); got != want {
 			t.Errorf("at %dx%d the title is %q, want %q", cols, short, got, want)
 		}
-		first := s.text()
+		first := s.inner()
 
 		s.press("Down")
 		if got, want := s.title(), fmt.Sprintf("[2-%d/%d] Keys: Reader", len(all), len(all)); got != want {
 			t.Errorf("scrolled one row the title is %q, want %q", got, want)
 		}
-		last := s.text()
+		last := s.inner()
 
 		// the first screen and the one scrolled by a row are every row
 		if seen := append(first[:1:1], last...); !reflect.DeepEqual(seen, all) {
@@ -571,13 +572,14 @@ func TestHelpInTheSmallestTerminal(t *testing.T) {
 			}
 			s.press("F1")
 
-			all := helpText(app.KeysOf(view), app.VersionLine(), cols-2, ansi.GraphemeWidth)
+			// the frame and the empty columns inside it take four columns
+			all := helpText(app.KeysOf(view), app.VersionLine(), cols-4, ansi.GraphemeWidth)
 			var seen []string
 			for {
 				s.checkFrame(cols, rows)
-				shown := s.text()
+				shown := s.inner()
 				for _, row := range shown {
-					if len([]rune(row)) > cols-2 {
+					if len([]rune(row)) > cols-4 {
 						t.Errorf("the row %q is wider than the window", row)
 					}
 				}
@@ -795,7 +797,7 @@ func TestHelpEndsWithTheVersion(t *testing.T) {
 			}
 			s.press("F1", "End")
 
-			text := s.text()
+			text := s.inner()
 			last := len(text) - 1
 			for last > 0 && text[last] == "" {
 				last--

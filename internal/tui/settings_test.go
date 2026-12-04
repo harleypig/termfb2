@@ -82,11 +82,12 @@ func (s *shown) setting(name string) cf.Setting {
 }
 
 // settingLine returns the row of the screen that begins with the name of a
-// setting.
+// setting, after the frame and the empty column inside it (frameGap).
 func (s *shown) settingLine(name string) string {
 	s.t.Helper()
+	gap := strings.Repeat(" ", frameGap)
 	for _, line := range s.screen() {
-		if strings.HasPrefix(strings.TrimPrefix(line, frameVertical), name+" ") {
+		if strings.HasPrefix(strings.TrimPrefix(line, frameVertical), gap+name+" ") {
 			return line
 		}
 	}
@@ -645,8 +646,9 @@ func TestSettingsResizeAndTooSmall(t *testing.T) {
 	if s.display.settings.item != item || item < s.display.settings.top || item >= s.display.settings.top+rows {
 		t.Errorf("row %d, top %d of %d rows, want row %d in sight", s.display.settings.item, s.display.settings.top, rows, item)
 	}
-	// the column of the names is cut to half the width there
-	if !strings.Contains(strings.Join(s.screen(), "\n"), "readerSearc text") {
+	// the column of the names is cut to half the width inside the empty
+	// columns there: 11 cells, a name in 10 of them
+	if !strings.Contains(strings.Join(s.screen(), "\n"), "readerSear text") {
 		t.Errorf("the selected row is not on the screen:\n%s", strings.Join(s.screen(), "\n"))
 	}
 }
