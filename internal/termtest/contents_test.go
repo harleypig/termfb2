@@ -108,7 +108,7 @@ func TestContentsGoesToAChapter(t *testing.T) {
 			s.Press("t")
 			screen := s.WaitTitle(fmt.Sprintf("[1/%d] Contents", n))
 			checkFrame(t, screen, 80, 24)
-			rows := insideOf(screen)
+			rows := insideOf(t, screen)
 			for i, want := range c.rows {
 				if rows[i] != want {
 					t.Errorf("row %d is %q, want %q", i, rows[i], want)

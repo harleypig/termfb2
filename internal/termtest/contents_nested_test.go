@@ -95,7 +95,7 @@ func TestContentsNestedEPUBWithFragments(t *testing.T) {
 			s.Press("t")
 			screen := s.WaitTitle("[1/8] Contents")
 			want := []string{"Part 1", "  Scene 1.1", "  Scene 1.2", "  Scene 1.3", "Part 2", "  Scene 2.1", "  Scene 2.2", "  Scene 2.3"}
-			rows := insideOf(screen)
+			rows := insideOf(t, screen)
 			for i, w := range want {
 				if rows[i] != w {
 					t.Errorf("row %d is %q, want %q", i, rows[i], w)

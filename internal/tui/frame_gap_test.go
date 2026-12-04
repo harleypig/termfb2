@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/testsupport"
 )
@@ -246,6 +247,234 @@ func TestSettingsTopLineIsItsName(t *testing.T) {
 			got := strings.TrimRight(strings.TrimPrefix(s.screen()[y], frameTopLeft), frameHorizontal+frameTopRight)
 			if got != "Settings" {
 				t.Errorf("at %dx%d after %s the top line of the settings screen is %q, want Settings", cols, rows, key, got)
+			}
+		}
+	}
+}
+
+// clickSizes are the sizes the clicks on the three screens are checked at:
+// the smallest terminal and 80x24, each at its own width and one wider, so
+// that an odd width is among them, and a wide one.
+var clickSizes = [][2]int{
+	{app.MinTerminalWidth, app.MinTerminalHeight}, {app.MinTerminalWidth + 1, app.MinTerminalHeight},
+	{80, 24}, {81, 24}, {200, 50},
+}
+
+// A click on the table of contents lands on what is drawn where it lands,
+// at every size, with the scroll bar and without one: the empty column at
+// either side takes none; the first and the last column of an entry go to
+// it; and with a bar, its column - the last of the rows, inside the empty
+// column at the right - moves the selection by a page and goes nowhere,
+// while the column left of it is still the entry's.
+//
+// Goes red if the click range of the rows reaches into either empty column
+// or stops short of the first or last drawn column, or if the bar takes
+// clicks in any column but its own (the entry's last column, or the empty
+// one at its right), at any of the sizes, odd widths included.
+func TestContentsClicksAtEverySize(t *testing.T) {
+	for _, size := range clickSizes {
+		cols, rows := size[0], size[1]
+		// 100 entries need the bar at every size here; 2 never do
+		for _, n := range []int{100, 2} {
+			open := func() *shown {
+				t.Helper()
+				s := manyChapters(t, n, bookOptions{cols: cols, rows: rows})
+				s.press("t")
+				s.selectedEntry(0)
+				if bar := n > 2; s.display.contentsBar() != bar {
+					t.Fatalf("at %dx%d with %d entries the bar is %v, want %v", cols, rows, n, s.display.contentsBar(), bar)
+				}
+				return s
+			}
+			// The mouse counts from 1: the frame is in columns 1 and cols,
+			// the empty columns in 2 and cols-1; the rows are 3 to cols-2,
+			// and the bar, where there is one, is in cols-2. Row 3 of the
+			// terminal is the second entry.
+			first, last := 3, cols-2
+			if n > 2 {
+				last = cols - 3
+			}
+
+			s := open()
+			for _, x := range []int{2, cols - 1} {
+				s.click(0, x, 3)
+				if !s.display.contentsOpen || s.display.contents.row != 0 || s.session.CurrentEntry() != 0 {
+					t.Errorf("at %dx%d with %d entries a click in empty column %d did something: open %v, row %d, entry %d",
+						cols, rows, n, x, s.display.contentsOpen, s.display.contents.row, s.session.CurrentEntry())
+				}
+			}
+
+			for _, x := range []int{first, last} {
+				s := open()
+				s.click(0, x, 3)
+				if s.display.contentsOpen || s.session.CurrentEntry() != 1 {
+					t.Errorf("at %dx%d with %d entries a click in column %d of the second entry did not go to it: open %v, entry %d",
+						cols, rows, n, x, s.display.contentsOpen, s.session.CurrentEntry())
+				}
+			}
+
+			if n > 2 {
+				// beside the mark, below it, in the last row but the arrow:
+				// a page down, and the table stays open
+				s := open()
+				page := s.display.contentsPage()
+				s.click(0, cols-2, page)
+				if !s.display.contentsOpen || s.display.contents.row != page || s.session.CurrentEntry() != 0 {
+					t.Errorf("at %dx%d a click on the bar below the mark did not move by a page of %d: open %v, row %d, entry %d",
+						cols, rows, page, s.display.contentsOpen, s.display.contents.row, s.session.CurrentEntry())
+				}
+			}
+		}
+	}
+}
+
+// A click on the settings screen lands on the row it shows at every size:
+// the empty column at either side selects nothing, and the first and the
+// last drawn column select the row.
+//
+// Goes red if the click range reaches into either empty column or stops
+// short of the first or the last drawn column, at any of the sizes, odd
+// widths included.
+func TestSettingsClicksAtEverySize(t *testing.T) {
+	for _, size := range clickSizes {
+		cols, rows := size[0], size[1]
+		s := openBook(t, bookOptions{conf: settingsConf, cols: cols, rows: rows})
+		s.press("s")
+		top, shown := s.display.settingsListArea()
+		if shown < 3 || s.display.settings.item != 0 || s.display.settings.top != 0 {
+			t.Fatalf("at %dx%d the list shows %d rows from %d, row %d selected; want 3 at least from the first",
+				cols, rows, shown, s.display.settings.top, s.display.settings.item)
+		}
+		// The mouse counts from 1, and row top+1 of the terminal is the
+		// first row of the list (top counts from 0).
+		for _, x := range []int{2, cols - 1} {
+			s.click(0, x, top+2)
+			if s.display.settings.item != 0 {
+				t.Errorf("at %dx%d a click in empty column %d selected row %d", cols, rows, x, s.display.settings.item)
+			}
+		}
+		s.click(0, 3, top+2)
+		if s.display.settings.item != 1 {
+			t.Errorf("at %dx%d a click on the first drawn column of row 1 selected row %d", cols, rows, s.display.settings.item)
+		}
+		s.click(0, cols-2, top+3)
+		if s.display.settings.item != 2 {
+			t.Errorf("at %dx%d a click on the last drawn column of row 2 selected row %d", cols, rows, s.display.settings.item)
+		}
+	}
+}
+
+// resizeSizes are the sizes a screen is resized to while it is open: down
+// to the smallest terminal and one wider, an odd width, back to 80x24 and
+// a wide odd one.
+var resizeSizes = [][2]int{
+	{app.MinTerminalWidth, app.MinTerminalHeight}, {app.MinTerminalWidth + 1, app.MinTerminalHeight},
+	{81, 24}, {80, 24}, {201, 50},
+}
+
+// Each of the three screens keeps its empty columns when the terminal is
+// resized while it is open, at odd widths too, with characters two cells
+// wide where a row is cut: a long title of the table of contents, and a
+// path of the settings screen's notice, which is cut at its start.
+//
+// Goes red if a screen keeps a width from before the resize anywhere it
+// draws or takes its room from, so that a row, the selection's colour, the
+// bar or half of a wide character lands in an empty column or the frame;
+// or if a width rounds the wrong way at an odd width.
+func TestFrameGapAfterAResize(t *testing.T) {
+	long := "Chapter " + strings.Repeat("桌", 150)
+	var sections []testsupport.Section
+	for i := range 40 {
+		title := fmt.Sprintf("Chapter %d", i+1)
+		if i%7 == 0 {
+			// one cell more each time, so that the cut falls on either
+			// half of a wide character at one width or another
+			title = "Chapter " + strings.Repeat("x", i/7) + long[len("Chapter "):]
+		}
+		sections = append(sections, testsupport.Section{Title: title, Paragraphs: chapterText(t, i+1, 1)})
+	}
+	notice := pathNotice{
+		before: "cannot save the settings to",
+		path:   "/home/" + strings.Repeat("書庫", 30) + "/設定.toml",
+		after:  ": " + strings.Repeat("拒否", 40),
+	}
+
+	for _, screen := range []string{"contents", "settings", "help"} {
+		var s *shown
+		switch screen {
+		case "contents":
+			s = openBook(t, sectionsBook(t, bookOptions{}, sections...))
+			s.press("t")
+		case "settings":
+			s = openBook(t, bookOptions{conf: settingsConf})
+			s.press("s")
+		case "help":
+			s = openBook(t, bookOptions{})
+			s.press("s", "F1")
+		}
+		for _, size := range resizeSizes {
+			cols, rows := size[0], size[1]
+			s.resize(cols, rows)
+			if screen != "settings" {
+				// the settings window stands over the reader, with a
+				// frame of its own in the middle of the screen
+				s.checkFrame(cols, rows)
+			}
+			d := s.display
+			top, bottom := 1, rows-2
+			if screen == "settings" {
+				d.settings.notice = notice
+				y, height := d.settingsWindow()
+				top, bottom = y+1, y+height-2
+			}
+			// the help is not checked for reaching its right side: at most
+			// sizes no row of it comes near (TestHelpKeepsAnEmptyColumnAtEachSide)
+			checkGap(t, drawnScreen(d), top, bottom, screen != "help")
+			if t.Failed() {
+				t.Fatalf("the %s after a resize to %dx%d", screen, cols, rows)
+			}
+		}
+	}
+}
+
+// keyViews are the help's lists of keys: every view's, and the reader's
+// when the mouse is left to the terminal.
+func keyViews() map[string][]app.KeyHelp {
+	views := map[string][]app.KeyHelp{"reader, mouse to the terminal": app.KeysOfSelectingReader()}
+	for _, view := range []app.KeyView{app.ViewReader, app.ViewLibrary, app.ViewQuestion, app.ViewHelp,
+		app.ViewContents, app.ViewSettings, app.ViewLeaveSettings} {
+		views[app.KeyViewName(view)] = app.KeysOf(view)
+	}
+	return views
+}
+
+// Below 25 columns of help - the smallest terminal, 27 wide, and one wider
+// leave it 23 and 24 - no key name and no word of what it does is cut in
+// two, in any view's help: the keys column widens to its longest word.
+// TestHelpInTheSmallestTerminal checks this through the screen for three
+// views at 27 columns; this checks every view's list at both widths.
+//
+// Goes red if the keys column is held to two fifths of the width again
+// (Shift+drag, Shift+Tab, and Ctrl+Home, are cut at 23 and 24), or widened
+// so far that what the keys do has its words cut.
+func TestHelpCutsNoWordInTheNarrowestWidths(t *testing.T) {
+	for name, lines := range keyViews() {
+		for _, width := range []int{app.MinTerminalWidth - 4, app.MinTerminalWidth - 3} {
+			rows := keyRows(lines, width, ansi.GraphemeWidth)
+			for _, row := range rows {
+				if w := cellsOf(row, ansi.GraphemeWidth); w > width {
+					t.Errorf("the help of the %s at %d columns has the row %q of %d cells", name, width, row, w)
+				}
+			}
+			// every word, with a space at each side: a word cut in two
+			// shows as its two pieces apart
+			joined := " " + strings.Join(strings.Fields(strings.Join(rows, " ")), " ") + " "
+			for _, line := range lines {
+				for _, word := range strings.Fields(strings.Join(line.Keys, ", ") + " " + line.What) {
+					if !strings.Contains(joined, " "+word+" ") {
+						t.Errorf("the help of the %s at %d columns cuts %q:\n%s", name, width, word, strings.Join(rows, "\n"))
+					}
+				}
 			}
 		}
 	}
