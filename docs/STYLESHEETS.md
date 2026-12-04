@@ -212,6 +212,8 @@ The counts of every property, not only those above, came out of the same script:
 
 All in `internal/epub`, on `master` at `c8884b0`.
 
+The screen still takes only the box below from a stylesheet; what the reader reads of one now, beyond classes, `termreader -styles BOOK` prints (the README's *What a book asks its text to look like*).
+
 * **One thing, a box.** A block (`div`, `p`, `section`, `blockquote`, `aside` and the other elements of `boxTags` in `style.go`) whose stylesheet gives it a border on all four sides is shown in a box. So is a block with the class `webToEpub-author-note` or `author-note`, with or without a stylesheet (`noteClasses`).
 * **What it reads to decide that.** The stylesheets a document links with a `<link rel="stylesheet">` that is not `alternate` (`start` in `html.go`); rules whose selector is classes alone or after an element name (`.note`, `div.note`, `div.a.b`); in them `border`, `border-top`, `border-right`, `border-bottom` and `border-left`; and an inline `style` attribute, after every rule. Ids, descendant and child selectors, attributes, pseudo-classes, at-rules and everything in them, `!important` declarations, `<style>` elements and inheritance are not read (the comment at the top of `style.go`).
 * **The cascade, that far.** Each side takes the last declaration for it, in order of specificity (classes before an element name) and then of order; a stylesheet linked twice counts at its last link; the inline style comes last.

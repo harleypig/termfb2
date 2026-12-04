@@ -36,7 +36,7 @@ A demo of termreader in action (the application is in portable mode with changed
 ## Limitations
 * No colors of the book's own: the text has the colors of **textColor** and **backColor**, and the color **readerStyles** gives a kind of text, if any; a color the book itself gives its text is not shown
 * Footnotes are not links. The reader reads the text of every FB2 **body** section, so the notes, which most books keep in a second body, are shown after the end of the book, and a footnote mark like [1] stays where it is in the text
-* Of an EPUB book only the text is shown, with its italic, bold and the other styles its tags give it (see **readerStyles** below): no images, no fonts or colors, and no tables as tables. Of the book's stylesheet only one thing is used: a block it draws a border around, such as an author's note, is shown in a box (see **readerBoxes** below). EPUB books with DRM cannot be read
+* Of an EPUB book only the text is shown, with its italic, bold and the other styles its tags give it (see **readerStyles** below): no images, no fonts or colors, and no tables as tables. Of the book's stylesheet only one thing is shown: a block it draws a border around, such as an author's note, is shown in a box (see **readerBoxes** below). The stylesheet is read further for `termreader -styles`, which prints what the book asks its text to look like (see *What a book asks its text to look like* below); the screen does not show that yet. EPUB books with DRM cannot be read
 * Only FB2 and EPUB books are supported. A PDF, DjVu or Kindle (MOBI, AZW) file is recognised and the reader says what it is instead of opening it
 * An FB2 book of more than 256 MiB, unpacked, is read only up to that size, and the reader says so (see *Troubleshooting*)
 * The terminal must be at least 27 columns wide and 17 lines high. In a smaller terminal the reader shows a notice that says so instead of its windows, and goes on when the terminal is made large enough
@@ -86,6 +86,7 @@ To try a build by hand, give every start a directory of its own with `-config-di
 termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
 termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
 termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
+termreader -styles BOOK
 termreader -version
 ```
 
@@ -93,6 +94,7 @@ The reader takes a book file name and these options:
 
 * `-add` adds books to the library without opening them, and ends; see *Adding books to the library* below
 * `-write-config` writes the settings file where the reader reads it and ends; `-paths` shows where the reader's files are and ends. See *Making the settings file, and where the files are* below
+* `-styles BOOK` prints what the book asks its text to look like and ends; the reader does not show it yet. See *What a book asks its text to look like* below
 * `-version` (or `--version`) prints which version of termreader this is on one line of standard output, such as `termreader v0.9.0`, and ends with exit code 0. It needs no terminal and reads no settings file; given with a book, `-add`, `-paths` or `-write-config` it shows the usage text and ends with exit code 2. A build from a clone adds its commit, the commit's date and `modified` when the tree had changes (a file git does not track counts), and a build that carries no version says `termreader (unknown version)` (see *Building*). The same line is the last line of the help (F1)
 
 * `-config-dir DIR` keeps the settings, the last opened book and the library in DIR (see *Files used and created by the application* below)
@@ -137,6 +139,40 @@ portable:         no
 ```
 
 * Neither starts the reader; neither can be given with the other, with `-add` or with a book (exit code 2). With the library switched off, `-paths` says so on the line of the library; where a directory stands in the settings file's place, it says "a directory, which cannot be read as the settings"
+
+## What a book asks its text to look like
+
+```
+termreader -styles book.epub
+```
+
+* `-styles` prints, on standard output, what the book asks its text to look like, and ends. **The reader shows none of it yet**: the screen looks as it did before, and of an EPUB book's stylesheets it still takes only the boxes (see **readerBoxes** below)
+* First the looks: each distinct look the book gives its text, numbered, with how many lines use it and where it comes from: a rule of a stylesheet, by its selector and the stylesheet's name (a class such as `.radio`, an element such as `p`, or both, such as `blockquote.letter`), the `style` attribute of an element (`style attribute`), or the reader's own base for a tag (`base: em`). An FB2 book has no stylesheet: its looks come from its tags through the same base (`base: emphasised`, `base: strong`)
+* Then what was passed over, and why, or `Passed over: nothing`; for example a stylesheet the book links that is not in it, one larger than 1 MiB, the stylesheets past 16 MiB for one book, selectors of kinds not read yet (an id, a child or sibling, an attribute, a pseudo-class or pseudo-element), a loop of `@import`
+* Then the lines that have a look; a line here is a paragraph or a title of the book's text, not a row of the screen, and a line with no look is left out. A run of lines of one look is one entry (`lines 7-8: block ...`); a line with stretches of another look is written in full, each stretch with its look and, where its tag asks for something else, what the tag asks for (`mark: italic`)
+* A file that is not a book is refused as the reader refuses it, with one line on standard error and exit code 1. It needs no terminal and reads no settings file, so `-config-dir` and `-o` change nothing in it. It takes one book and nothing else: without a book, with a second one or with `-add`, `-paths`, `-write-config` or `-version` it shows the usage text and ends with exit code 2
+
+The start of what it prints for a short test book of this project, and its last line with stretches:
+
+```
+Styles of book.epub (EPUB)
+
+Looks: 10
+  style 1 (1 line): italic
+    from: base: em
+  style 2 (2 lines): centred
+    from: base: h1
+  style 3 (1 line): upright
+    from: base: i, blockquote.letter i (OEBPS/example.css)
+...
+Passed over: nothing
+
+Lines:
+...
+line 12 "Thanks for reading! Ping."
+     block: indent 1em, space above 0, space below 0, left 0, right 0, border all sides 1px solid, padding 0.5em [style 10]
+     "Ping.": colour #33aa77, face monospace [style 5]
+```
 
 # Hotkeys
 `termreader -h` prints this list, and F1 shows the part of it for the view you are in; both are made from one list in the program:
