@@ -434,9 +434,31 @@ func (d display) drawValues(screen *canvas) {
 		screen.scrollBar(b.x+b.width-2, b.y+1, b.rows, true, at, len(b.lines))
 	}
 
-	// a refusal is said in the list's bottom frame as well, since the list
-	// can cover the explanation that says it
-	if d.settings.notice.text() != "" {
+	// a refusal the list covers in the explanation is said in the list's
+	// bottom frame instead
+	if d.settings.notice.text() != "" && !d.noticeClear(b) {
 		screen.text(b.x+1, b.y+b.height-1, inner, d.settings.notice.line(inner, screen.count), lookTerminal)
 	}
+}
+
+// noticeClear tells whether the notice is shown whole in the explanation
+// and the open list b covers none of its rows: the rows and the columns
+// drawSettings gives the explanation, under the list or beside it, and the
+// first rows of them, which are the notice's (settingsHelp).
+func (d display) noticeClear(b valuesBox) bool {
+	x, inner := d.buffered()
+	top, rows := d.settingsListArea()
+	width, y, room := inner, top+rows, d.height-2-rows
+	if d.settingsBeside() {
+		gap := len([]rune(settingsSeparator))
+		x, width = x+d.settingsListWidth()+gap, inner-d.settingsListWidth()-gap
+		y, room = top, rows
+	}
+
+	// the last row shown is cut and marked where the explanation goes on
+	n := len(d.settings.notice.rows(width, d.cells))
+	if n > room || n == room && len(d.settingsHelp(width)) > room {
+		return false
+	}
+	return y+n <= b.y || y >= b.y+b.height || x+width <= b.x || x >= b.x+b.width
 }

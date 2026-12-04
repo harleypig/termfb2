@@ -578,9 +578,14 @@ func TestValuesScrollBar(t *testing.T) {
 // kept (#160). A click on the selected row of readerTopLine in its pattern
 // form, which has no list, gives that notice too, as Enter does.
 //
+// The refusal is on the screen once: in the explanation where the list
+// leaves it clear, and in the list's bottom frame where the list covers it.
+//
 // Goes red if the refusal closes the list, as it did, if the list hides
-// the refusal at the smallest terminal, where it covers the explanation, or
-// if the click on the pattern's row says nothing, as it did since #231.
+// the refusal at the smallest terminal, where it covers the explanation, if
+// the refusal is said twice where the explanation shows it (under the list
+// at 80x24, beside it at 120x40), or if the click on the pattern's row says
+// nothing, as it did since #231.
 func TestValuesRefusalKeepsTheListOpen(t *testing.T) {
 	const notice = "textColor is set in the file in a form this screen cannot change"
 	for _, how := range []string{"Enter", "a click"} {
@@ -608,6 +613,18 @@ func TestValuesRefusalKeepsTheListOpen(t *testing.T) {
 		}
 	}
 
+	once := func(t *testing.T, s *shown, where string) {
+		t.Helper()
+		if n := strings.Count(s.screenText(), "textColor is set"); n != 1 {
+			t.Errorf("%s: the refusal is on the screen %d times:\n%s", where, n, s.screenText())
+		}
+	}
+	for _, size := range [][2]int{{80, 24}, {120, 40}} {
+		s := openValues(t, "textColor = bold yellow\n", size[0], size[1], "textColor", "")
+		s.press("Down", "Enter")
+		once(t, s, fmt.Sprintf("at %dx%d", size[0], size[1]))
+	}
+
 	// at the smallest terminal the list covers the explanation: the list's
 	// bottom frame says the refusal until the next key
 	s := openValues(t, "textColor = bold yellow\n", app.MinTerminalWidth, app.MinTerminalHeight, "textColor", "")
@@ -617,6 +634,7 @@ func TestValuesRefusalKeepsTheListOpen(t *testing.T) {
 	if !s.display.settings.values.open || !strings.Contains(frame, "textColor is set") {
 		t.Errorf("at the smallest terminal the list's bottom frame after the refusal is %q", frame)
 	}
+	once(t, s, "at the smallest terminal")
 	s.press("Down")
 	if frame := s.screen()[box.y+box.height-1]; strings.Contains(frame, "textColor is set") {
 		t.Errorf("after the next key the list's bottom frame is %q, still with the refusal", frame)
