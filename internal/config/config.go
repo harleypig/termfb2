@@ -151,6 +151,9 @@ type Config struct {
 	// settingsUnread tells that the configuration file is there and could
 	// not be read; see SettingsUnread
 	settingsUnread bool
+	// fileSet are the options, by their names in settingRows, that a line
+	// of the configuration file set at start; see Settings
+	fileSet map[string]bool
 	// overrides are the options, by name in lower case, set over the file:
 	// with -o, or kept for this run only; see Settings
 	overrides map[string]Source
@@ -708,9 +711,10 @@ func (conf *Config) readOptions() []Problem {
 	conf.EndSpace = DefaultEndSpace
 	conf.UseDb = true
 	conf.settingsUnread = false
+	conf.fileSet = map[string]bool{}
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
-	file, err := os.Open(path)
+	file, err := openWhenFree(path)
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -722,7 +726,12 @@ func (conf *Config) readOptions() []Problem {
 	defer file.Close()
 
 	var problems []Problem
+	unlisted := 0
 	report := func(line int, format string, args ...any) {
+		if len(problems) == maxProblems {
+			unlisted++
+			return
+		}
 		problems = append(problems, Problem{File: path, Line: line, Text: fmt.Sprintf(format, args...)})
 	}
 
@@ -743,18 +752,60 @@ func (conf *Config) readOptions() []Problem {
 			return
 		}
 
-		lineReport := func(format string, args ...any) { report(lineNo, format, args...) }
+		wrong := false
+		lineReport := func(format string, args ...any) {
+			wrong = true
+			report(lineNo, format, args...)
+		}
 		if !conf.setOption(line, lineReport, true) {
-			report(lineNo, "%q %s", trimmed, notAnOption)
+			report(lineNo, "%q %s", shortened(trimmed), notAnOption)
+			return
+		}
+		// As Settings finds it in the file now: a line whose value the
+		// reader takes whole (settingsText.obeyed).
+		if row, ok := findRow(strings.TrimSpace(strings.SplitN(line, "=", 2)[0])); ok && !wrong {
+			conf.fileSet[row.name] = true
 		}
 	})
 
+	if unlisted > 0 {
+		problems = append(problems, Problem{File: path, Text: unlistedText(unlisted)})
+	}
 	if err != nil {
 		conf.settingsUnread = true
-		report(lines+1, "cannot read the settings: %v", err)
+		problems = append(problems, Problem{File: path, Line: lines + 1, Text: fmt.Sprintf("cannot read the settings: %v", err)})
 	}
 
 	return problems
+}
+
+// maxProblems is the most problems of the configuration file that are
+// listed; the rest are counted (unlistedText). A file of a million wrong
+// lines would print a line for each to the terminal.
+const maxProblems = 50
+
+// unlistedText says that n more problems are not listed.
+func unlistedText(n int) string {
+	if n == 1 {
+		return "1 more problem is not listed"
+	}
+	return fmt.Sprintf("%d more problems are not listed", n)
+}
+
+// maxQuoted is the most characters of a line a message quotes.
+const maxQuoted = 60
+
+// shortened returns s cut to its first maxQuoted characters, with "…" after
+// them where it was cut: a line can be 64 KiB long (maxSettingsLine).
+func shortened(s string) string {
+	n := 0
+	for i := range s {
+		if n == maxQuoted {
+			return s[:i] + "…"
+		}
+		n++
+	}
+	return s
 }
 
 // maxSettingsLine is the most bytes of a line of the settings file, its line
