@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Two pages side by side in a wide terminal (issue #121).
@@ -64,7 +65,7 @@ func (s *shown) wantPages(top int) {
 			s.t.Errorf("row %d has something between the pages: %q", i, row)
 		}
 	}
-	title := app.ReaderPageTitle(top, s.display.book.lines, 2*rows, s.info)
+	title := testsupport.ReaderTitle(top, s.display.book.lines, 2*rows, s.info.FirstName, s.info.LastName, s.info.Title)
 	if got, want := s.title(), shortTitle(title, s.display.width-2); got != want {
 		s.t.Errorf("title = %q, want %q", got, want)
 	}

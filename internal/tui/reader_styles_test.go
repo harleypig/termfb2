@@ -280,7 +280,7 @@ func TestReaderStylesSetting(t *testing.T) {
 }
 
 // The row of readerStyles on the settings screen switches the styles of the
-// reader behind the screen at once.
+// reader the screen covers at once (drawn here without the screen).
 //
 // Goes red if a change of readerStyles is not shown until the screen is
 // closed, or not at all.
@@ -293,11 +293,11 @@ func TestReaderStylesSettingsScreen(t *testing.T) {
 	s.selectSetting("readerStyles", "")
 	s.press("Right")
 	if got := styledRuns(s.drawn()); got != nil {
-		t.Errorf("after switching readerStyles the reader behind shows %q, want nothing styled", got)
+		t.Errorf("after switching readerStyles the reader shows %q, want nothing styled", got)
 	}
 	s.press("Left")
 	if len(styledRuns(s.drawn())) == 0 {
-		t.Error("after switching readerStyles back the reader behind shows no styles")
+		t.Error("after switching readerStyles back the reader shows no styles")
 	}
 }
 

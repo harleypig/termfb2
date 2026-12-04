@@ -267,7 +267,8 @@ func TestBoxSameLines(t *testing.T) {
 		"empty at the end": styledBook(t, "", `<div class="author-note"><p>Words.</p><br/></div><p>x</p>`),
 	}
 	for _, k := range testsupport.Kinds {
-		if k.Format == testsupport.EPUBFormat {
+		// a kind that is not read in tests is left out (testsupport.NotRead)
+		if _, skip := testsupport.NotRead[k.Name]; !skip && k.Format == testsupport.EPUBFormat {
 			books[k.Name] = testsupport.BuildKind(t, k.Name).Data
 		}
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The display is tested without a terminal: its Update is given the messages
@@ -404,7 +405,7 @@ func (s *shown) wantAt(line int) {
 	}
 
 	inner := s.display.width - 2
-	title := app.ReaderPageTitle(line, len(s.lines), s.display.textRows(), s.info)
+	title := testsupport.ReaderTitle(line, len(s.lines), s.display.textRows(), s.info.FirstName, s.info.LastName, s.info.Title)
 	if got, want := s.title(), shortTitle(title, inner); got != want {
 		s.t.Errorf("title = %q, want %q", got, want)
 	}

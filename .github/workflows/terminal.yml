@@ -45,11 +45,12 @@ jobs:
 
       # -json keeps the output in test.json for the list of skipped tests; the
       # log shows the same as -v. (bash, so that a failed go test fails the
-      # pipe.)
+      # pipe.) -count=1: the tests build the program themselves, so a result
+      # from the restored Go cache could stand for a program changed since.
       - name: Test
         shell: bash
         run: |
-          go test -tags terminal -json ./internal/termtest | tee test.json \
+          go test -tags terminal -count=1 -json ./internal/termtest | tee test.json \
             | jq -rj 'select(.Action == "output" or .Action == "build-output") | .Output'
 
       # a test that is skipped everywhere looks the same as one that passes
@@ -83,10 +84,10 @@ jobs:
       # -json keeps the output in test.json for the list of skipped tests; the
       # log shows the same as -v, once the tests are done. PowerShell, as
       # before: the tests start the program in a console of their own, and a
-      # bash would change the environment it gets.
+      # bash would change the environment it gets. -count=1 as on Linux.
       - name: Test
         run: |
-          go test -tags terminal -json ./internal/termtest > test.json
+          go test -tags terminal -count=1 -json ./internal/termtest > test.json
           $status = $LASTEXITCODE
           Get-Content test.json | ConvertFrom-Json |
             Where-Object { $_.Action -in 'output', 'build-output' } |

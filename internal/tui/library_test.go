@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/db"
 	"github.com/harleypig/termreader/internal/testsupport"
 )
 
@@ -482,9 +483,18 @@ func TestLibraryEnterOpensTheBook(t *testing.T) {
 	if got := s.text()[0]; got != "  Bleak House, paragraph 01." {
 		t.Errorf("the reader shows %q, want the first paragraph of Bleak House", got)
 	}
-	// where the first book was left is saved
-	if saved := s.conf.ReadLastFileInfo(); saved.File != s.path || saved.Position != 33 {
-		t.Errorf("the last file is %+v, want %s at line 33", saved, s.path)
+	// where the first book was left is saved, and the last file names the
+	// book opened, at the line it was left at (#160)
+	library, err := db.InitDb(s.conf.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := library.BookByFilePath(s.path); b.LineLast != 33 {
+		t.Errorf("the record of the first book is at line %d, want 33", b.LineLast)
+	}
+	bleak := filepath.Join(filepath.Dir(s.path), "bleak.fb2")
+	if saved := s.conf.ReadLastFileInfo(); saved.File != bleak || saved.Position != 0 {
+		t.Errorf("the last file is %+v, want %s at line 0", saved, bleak)
 	}
 
 	// the reader reads the new book, and the library lists both where they are

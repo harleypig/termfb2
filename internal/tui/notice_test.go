@@ -45,7 +45,7 @@ func TestReaderShowsTheNoticeOfADamagedBook(t *testing.T) {
 			// leaves it at its first line (issue #227)
 			s.press("PageDown")
 
-			if got, want := s.title(), shortTitle(app.ReaderPageTitle(0, len(s.lines), s.display.shownRows(), s.info), tt.cols-2); got != want {
+			if got, want := s.title(), shortTitle(testsupport.ReaderTitle(0, len(s.lines), s.display.shownRows(), s.info.FirstName, s.info.LastName, s.info.Title), tt.cols-2); got != want {
 				t.Errorf("title = %q, want %q: the notice is no line of the book", got, want)
 			}
 

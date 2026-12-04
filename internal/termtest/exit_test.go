@@ -46,7 +46,8 @@ func TestExitCtrlQTwice(t *testing.T) {
 
 func TestExitCtrlQOnceIsNotEnough(t *testing.T) {
 	dir := t.TempDir()
-	s := Start(t, Options{Dir: dir}, Book(t, dir, "english.fb2"))
+	book := Book(t, dir, "english.fb2")
+	s := Start(t, Options{Dir: dir}, book)
 	s.WaitTitle(sampleTitle)
 
 	s.Press("C-q")
@@ -58,9 +59,10 @@ func TestExitCtrlQOnceIsNotEnough(t *testing.T) {
 		t.Errorf("title = %q after a single Ctrl+Q, want the book as it was: %q", got, sampleTitle)
 	}
 
-	// Nothing was saved yet.
-	if _, err := os.Stat(filepath.Join(s.ConfDir, "last")); err == nil {
-		t.Errorf("a last file was written while the program is still running")
+	// Nothing was saved since the start, which names the book at its first
+	// line in the last file (#160).
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 0 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d while the program is still running, want %q 0/%d", gotBook, line, total, book, goldenLines)
 	}
 
 	// The second Ctrl+Q ends the program, however late it comes.
@@ -158,9 +160,10 @@ func TestExitCtrlWCtrlCDoesNotLeaveAnEmptyScreen(t *testing.T) {
 	if got := s.Title(); got != goldenTitle(2) {
 		t.Fatalf("the book is not on the screen any more:\n%s", strings.Join(s.Screen(), "\n"))
 	}
-	// Nothing was saved yet.
-	if _, err := os.Stat(filepath.Join(s.ConfDir, "last")); err == nil {
-		t.Errorf("a last file was written while the program is still running")
+	// Nothing was saved since the start: the last file names the book at
+	// its first line, where the start left it (#160), and not at line 2.
+	if gotBook, line, total := s.LastFile(); gotBook != book || line != 0 || total != goldenLines {
+		t.Errorf("last file = %q %d/%d while the program is still running, want %q 0/%d", gotBook, line, total, book, goldenLines)
 	}
 	s.Press("C-q", "C-q")
 

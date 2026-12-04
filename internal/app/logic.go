@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/harleypig/termreader/internal/common"
-	cf "github.com/harleypig/termreader/internal/config"
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
@@ -246,21 +245,6 @@ func (s *Session) prepareLibraryBook(b common.BookRecord, width int) (int, commo
 	changed := s.library != nil && s.library.NoteBookFile(b.FilePath, s.fileSize, s.fileTime)
 	position, place := s.restorePlace(b.Place, b.LineLast, b.LineTotal, changed)
 	return position, place, nil
-}
-
-// ReaderTitle generates the reader window title for a reader that shows no
-// more than its top line: ReaderPageTitle with no rows.
-func ReaderTitle(topLine, totalLines int, info fbutils.BookInfo) string {
-	return ReaderPageTitle(topLine, totalLines, 0, info)
-}
-
-// ReaderPageTitle generates the default reader window title (ReaderTopLine
-// without the setting): percent read, the current line out of the total,
-// and a short book description, "[35%] [56/160] J.Doe - Sample". topLine
-// starts from 0, and rows is the number of rows of text the reader shows.
-// Without a book (no lines) the position is shown as 0 of 0.
-func ReaderPageTitle(topLine, totalLines, rows int, info fbutils.BookInfo) string {
-	return ReaderTopLine(cf.TopLine{}, topLine, totalLines, rows, info)
 }
 
 // LibraryTitle generates the library dialog title that shows the filter.

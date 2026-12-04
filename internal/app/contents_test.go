@@ -215,13 +215,13 @@ func TestTopLineChapter(t *testing.T) {
 }
 
 // The default line has no chapter in it: a book with a table shows what
-// ReaderTopLine, the line of earlier versions, shows.
+// topLineFor, the line of earlier versions, shows.
 func TestTopLineDefaultHasNoChapter(t *testing.T) {
 	_, confDir := newTestSession(t)
 	s, view := startAt(t, confDir, chaptersBook(t), false, 100)
 	row := rowWith(t, s, "Chapter 2")
 	got := s.ReaderMoved(row, view.Lines)
-	if want := ReaderTopLine(cf.TopLine{}, row, view.Lines, s.shownRows(), s.book.Info); got != want || strings.Contains(got, "Chapter 2") {
+	if want := topLineFor(cf.TopLine{}, row, view.Lines, s.shownRows(), s.book.Info); got != want || strings.Contains(got, "Chapter 2") {
 		t.Errorf("the default line is %q, want %q", got, want)
 	}
 }

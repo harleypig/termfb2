@@ -65,7 +65,7 @@ func TestDoneColumnAgreesWithReaderTitle(t *testing.T) {
 	for _, total := range []int{1, 2, 33, 63, 100, 200, 1001} {
 		for line := 0; line < total; line++ {
 			done := GetBookColumnText(common.BookRecord{LineLast: line, LineTotal: total}, 2, time.UTC)
-			title := ReaderTitle(line, total, info)
+			title := titleFor(line, total, info)
 			if !strings.HasPrefix(title, "["+done+"] ") {
 				t.Fatalf("line %d of %d: Done = %q, the reader's title = %q", line+1, total, done, title)
 			}
@@ -136,8 +136,8 @@ func TestRecordBookAddsTheOpenedBook(t *testing.T) {
 	if len(listed) != 1 || listed[0].Title != "Sample Book" {
 		t.Fatalf("the library lists %+v, want the opened book", listed)
 	}
-	if got := GetBookColumnText(listed[0], 2, time.UTC); !strings.HasPrefix(ReaderTitle(0, lines, s.book.Info), "["+got+"] ") {
-		t.Errorf("Done = %q, want the percent of %q", got, ReaderTitle(0, lines, s.book.Info))
+	if got := GetBookColumnText(listed[0], 2, time.UTC); !strings.HasPrefix(titleFor(0, lines, s.book.Info), "["+got+"] ") {
+		t.Errorf("Done = %q, want the percent of %q", got, titleFor(0, lines, s.book.Info))
 	}
 
 	// ... and it is on disk, so it is there if the program is killed

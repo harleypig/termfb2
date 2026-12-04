@@ -255,8 +255,10 @@ func (s *Session) view() BookView {
 //
 // If the book cannot be formatted an error is returned, and the session has
 // no book to save anything of. A book that is shown is in the library from
-// then on, not only after it is closed; reading goes on if it cannot be put
-// there, and Finish returns why.
+// then on, not only after it is closed, and the last file names it at the
+// place it opened at, so that a program that dies before the next save
+// does not reopen the book read before; reading goes on if either cannot be
+// written, and Finish returns why.
 func (s *Session) Start(book *Book, width, rows int) (BookView, error) {
 	s.rows = rows
 	if err := s.setBook(book, s.layout(width)); err != nil {
@@ -266,7 +268,7 @@ func (s *Session) Start(book *Book, width, rows int) (BookView, error) {
 	s.restorePosition(book.FileName)
 	view := s.showAt(s.position, s.place)
 
-	s.failures = append(s.failures, s.recordBook())
+	s.failures = append(s.failures, s.savePlace())
 
 	return view, nil
 }
@@ -496,7 +498,8 @@ type LibraryKeyResult struct {
 //   - If that is the book that is open already, or there is no such row, the
 //     library only closes.
 //   - The progress of the book that was open is saved, and the book that is
-//     open now is in the library from now on, as after Start.
+//     open now is in the library and in the last file from now on, as after
+//     Start.
 //   - If the book cannot be read, the one that was open stays open, and the
 //     library stays as well, to tell why (Err). If the progress of the open
 //     book could not be saved either, Err tells both, the book first. Finish
@@ -539,8 +542,9 @@ func (s *Session) openLibraryBook(row, width int) LibraryKeyResult {
 	}
 	view := s.showAt(position, place)
 
-	// a book that cannot be recorded is reported like a failed save
-	saveErr = JoinErrors(saveErr, s.recordBook())
+	// a book that cannot be recorded, or named in the last file, is
+	// reported like a failed save
+	saveErr = JoinErrors(saveErr, s.savePlace())
 	if saveErr != nil {
 		s.failures = append(s.failures, saveErr)
 		return LibraryKeyResult{Action: LibraryKeyHandled, Book: &view, Err: saveErr}

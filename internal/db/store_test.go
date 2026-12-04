@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // A record exactly as golang-scribble wrote it in earlier versions.
@@ -260,9 +261,7 @@ func TestStoreWriteErrorNamesTheDirectory(t *testing.T) {
 	s := &jsonStore{dir: filepath.Join(t.TempDir(), "books")}
 	// A directory that is not empty in the place of the record: the
 	// temporary file is written but cannot replace it.
-	if err := os.MkdirAll(filepath.Join(s.dir, "id.json", "in the way"), 0755); err != nil {
-		t.Fatal(err)
-	}
+	testsupport.DirInTheWay(t, filepath.Join(s.dir, "id.json"))
 
 	err := s.write("id", struct{}{})
 	if err == nil {

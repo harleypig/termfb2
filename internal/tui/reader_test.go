@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // The keys that move the text, each from the middle of the book, in a
@@ -488,7 +489,7 @@ func TestReaderResize(t *testing.T) {
 			t.Errorf("at %dx%d the reader is at line %d of %d, want %d of %d",
 				size.cols, size.rows, s.display.book.top, s.display.book.lines, top, len(rows))
 		}
-		if got, want := s.title(), shortTitle(app.ReaderPageTitle(top, len(rows), size.rows-2, s.info), size.cols-2); got != want {
+		if got, want := s.title(), shortTitle(testsupport.ReaderTitle(top, len(rows), size.rows-2, s.info.FirstName, s.info.LastName, s.info.Title), size.cols-2); got != want {
 			t.Errorf("at %dx%d the title is %q, want %q", size.cols, size.rows, got, want)
 		}
 
