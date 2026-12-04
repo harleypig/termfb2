@@ -136,6 +136,9 @@ type Config struct {
 	// a book's text (readerStyles, issue #191); the zero value is on, with
 	// the default looks.
 	Styles Styles
+	// EndMark is what the reader shows below the last line of a book
+	// (readerEndMark, issue #227); the zero value is on, DefaultEndMark.
+	EndMark EndMark
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -655,6 +658,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.SearchRegexp = false
 	conf.NoBoxes = false
 	conf.Styles = Styles{}
+	conf.EndMark = EndMark{}
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -815,6 +819,9 @@ var readerOptions = []readerOption{
 	}},
 	{"readerStyles", func(c *Config, r func(string, ...any), _, v string, f bool) {
 		c.Styles = readStyles(r, v, c.Styles, f)
+	}},
+	{"readerEndMark", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.EndMark = readEndMark(r, v, c.EndMark, f)
 	}},
 }
 

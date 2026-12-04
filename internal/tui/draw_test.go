@@ -25,7 +25,7 @@ func TestScreenOfAShortBook(t *testing.T) {
 		"║                            ║",
 		"║                            ║",
 		"║                            ║",
-		"║      --- THE END ---       ║",
+		"║    --- END OF FILE ---     ║",
 		"║                            ║",
 		"║                            ║",
 		"║                            ║",
@@ -55,7 +55,7 @@ func TestScreenOfAShortBook(t *testing.T) {
 		"║                            ║",
 		"║                            ║",
 		"║                            ║",
-		"║      --- THE END ---       ║",
+		"║    --- END OF FILE ---     ║",
 	}
 	if got := s.screen()[:len(want)]; strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("at the last line the screen begins\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

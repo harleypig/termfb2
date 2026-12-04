@@ -61,6 +61,10 @@ func (s *Session) Config() *cf.Config {
 //     and TextStyles reads the setting whenever it is asked, so the next
 //     drawing shows the new looks; nothing is formatted again and the rows
 //     stay as they are.
+//   - readerEndMark: the line below the last line of the book is in Book
+//     (BookView.EndMark), so the next drawing shows the new one; its row is
+//     there whatever it says, so nothing is formatted again and nothing
+//     moves.
 //   - useDb: the library is opened once, at the start; the new value is
 //     kept for the next start (the settings file) and changes nothing now.
 func (s *Session) Configure(conf *cf.Config, width int) Configured {

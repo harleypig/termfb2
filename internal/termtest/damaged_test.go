@@ -24,10 +24,10 @@ func TestDamagedBookSaysSo(t *testing.T) {
 	// end, which is waited for so that the screen below is the one at the
 	// end. The last line is on the screen: the title shows 100%.
 	s.Press("End")
-	s.WaitFor("--- THE END ---")
+	s.WaitFor(endMarker)
 	s.WaitTitle("[100%]")
 	screen := s.WaitFor("*** The book is damaged and its text ends here: XML syntax error on line 43:")
-	if joined := strings.Join(screen, "\n"); !strings.Contains(joined, "unexpected EOF ***") || !strings.Contains(joined, "--- THE END ---") {
+	if joined := strings.Join(screen, "\n"); !strings.Contains(joined, "unexpected EOF ***") || !strings.Contains(joined, endMarker) {
 		t.Errorf("the end of the text is not the notice and the marker:\n%s", joined)
 	}
 

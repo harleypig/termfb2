@@ -162,14 +162,14 @@ func TestVeryLargeTerminalTwoPages(t *testing.T) {
 		if i < len(lines) {
 			want = strings.TrimRight(lines[i], " ")
 		}
-		if left[i] != want && !strings.Contains(left[i], "THE END") {
+		if left[i] != want && !strings.Contains(left[i], endMarker) {
 			t.Errorf("row %d of the left page = %q, want %q", i, left[i], want)
 		}
 		want = ""
 		if pageRows+i < len(lines) {
 			want = strings.TrimRight(lines[pageRows+i], " ")
 		}
-		if right[i] != want && !strings.Contains(right[i], "THE END") {
+		if right[i] != want && !strings.Contains(right[i], endMarker) {
 			t.Errorf("row %d of the right page = %q, want %q", i, right[i], want)
 		}
 	}

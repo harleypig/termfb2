@@ -12,11 +12,10 @@ import (
 // in the book in its top line.
 
 const (
-	// endMarker is shown below the last line of a book, in the middle of
-	// its row.
-	endMarker = "--- THE END ---"
 	// endMarkerGap is the number of empty rows between the last line of the
-	// book and the marker.
+	// book and the marker of the end (readerEndMark). The row of the marker
+	// is there whatever the setting says, so that the rows a book takes
+	// and the last place in it do not depend on it.
 	endMarkerGap = 5
 	// noticeMark stands before and after the notice of a book that was read
 	// in part, so that it is told apart from the text of the book without
@@ -46,6 +45,9 @@ type reader struct {
 	// and on at the top of the right one. margin is the number of empty
 	// columns at each side of a page (readerMargin, issue #187).
 	pages, pageWidth, margin int
+	// endMark is the marker of the end, the text of readerEndMark (issue
+	// #227); empty for none, which leaves its row empty.
+	endMark string
 }
 
 // readerOf returns the reader for a book as the session shows it.
@@ -53,7 +55,7 @@ func readerOf(view app.BookView) reader {
 	return reader{
 		lines: view.Lines, top: view.Position, title: view.Title, notice: view.Notice,
 		placeNotice: view.PlaceNotice, pages: max(view.Pages, 1), pageWidth: view.PageWidth,
-		margin: view.PageMargin,
+		margin: view.PageMargin, endMark: view.EndMark,
 	}
 }
 
@@ -355,7 +357,21 @@ func (d display) textRow(row, marker int, notice []string) string {
 	case line > d.book.lines && line <= d.book.lines+len(notice):
 		return notice[line-d.book.lines-1]
 	case row == marker:
-		return strings.Repeat(" ", max(d.book.pageWidth-len(endMarker), 0)/2) + endMarker
+		return d.endMarkRow()
 	}
 	return ""
+}
+
+// endMarkRow returns the row of the marker of the end: its text in the
+// middle of the page, as the cells of the terminal count it, cut to the
+// page with three dots as a title too wide is (shownTitle), and with the
+// characters a terminal takes for a command made spaces; empty with
+// readerEndMark off.
+func (d display) endMarkRow() string {
+	text := shownTitle(d.book.endMark, d.book.pageWidth, d.cells)
+	if text == "" {
+		return ""
+	}
+	_, used := cut(text, d.book.pageWidth, d.cells)
+	return strings.Repeat(" ", max(d.book.pageWidth-used, 0)/2) + text
 }

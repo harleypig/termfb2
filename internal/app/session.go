@@ -193,6 +193,11 @@ type BookView struct {
 	Pages      int
 	PageWidth  int
 	PageMargin int
+	// EndMark is the line shown below the last line of the book
+	// (readerEndMark, issue #227), as the settings give it; empty for none.
+	// It is no part of the book: its row is there whatever it says, so the
+	// rows of the book and the place in it do not depend on it.
+	EndMark string
 }
 
 // showAt makes position the line the book is read at, and place the place
@@ -215,6 +220,7 @@ func (s *Session) view() BookView {
 		Pages:      max(s.pages, 1),
 		PageWidth:  s.width,
 		PageMargin: s.margin,
+		EndMark:    s.conf.EndMark.Text(),
 		// told once
 		PlaceNotice: s.placeNotice,
 	}

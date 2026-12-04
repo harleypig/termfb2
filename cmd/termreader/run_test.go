@@ -620,7 +620,7 @@ func TestRunConfigProblems(t *testing.T) {
 		{"clean configuration", "useDb = 0\njustify = 1\n", nil, 0, ""},
 		{
 			"problems", "textColour = red\njustify = yes\n", nil, 0,
-			"termreader: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBoxes and readerStyles\n" +
+			"termreader: @file:1: unknown option \"textColour\"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBoxes, readerStyles and readerEndMark\n" +
 				"termreader: @file:2: justify = \"yes\" is not on or off; use 1, on or true, or 0, off or false. It stays off\n",
 		},
 		{
@@ -691,13 +691,16 @@ func TestRunOptionFlag(t *testing.T) {
 			true, cf.Colour{Name: cf.ColourGreen}, 0, ""},
 		{"the last one wins", []string{"-o", "justify=1", "-o", "justify=0"}, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
 		{"unknown option", []string{"-o", "justfy=1"}, false, cf.Colour{}, exitUsage,
-			"termreader: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBoxes and readerStyles\n\n" + usageText},
+			"termreader: -o justfy=1: unknown option \"justfy\"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBoxes, readerStyles and readerEndMark\n\n" + usageText},
 		{"bad value", []string{"-o", "justify=1", "-o", "useDb=no"}, false, cf.Colour{}, exitUsage,
 			"termreader: -o useDb=no: useDb = \"no\" is not on or off; use 1, on or true, or 0, off or false\n\n" + usageText},
 		{"readerClickArea out of range", []string{"-o", "readerClickArea=51"}, false, cf.Colour{}, exitUsage,
 			"termreader: -o readerClickArea=51: readerClickArea = \"51\" is not a number from 0 to 50\n\n" + usageText},
 		{"readerClickArea no number", []string{"-o", "readerClickArea=half"}, false, cf.Colour{}, exitUsage,
 			"termreader: -o readerClickArea=half: readerClickArea = \"half\" is not a number from 0 to 50\n\n" + usageText},
+		{"readerEndMark a text", []string{"-o", "readerEndMark=* * *"}, false, cf.Colour{Name: cf.ColourRed}, 0, ""},
+		{"readerEndMark empty", []string{"-o", "readerEndMark="}, false, cf.Colour{}, exitUsage,
+			"termreader: -o readerEndMark=: readerEndMark = \"\" is empty; use on, off or the text to show\n\n" + usageText},
 		{"not an option", []string{"-o", "justify"}, false, cf.Colour{}, exitUsage,
 			"termreader: -o justify: \"justify\" is not an option: an option is name=value\n\n" + usageText},
 		{"no value", []string{"-o"}, false, cf.Colour{}, exitUsage, "flag needs an argument: -o\n" + usageText},
@@ -732,6 +735,9 @@ func TestRunOptionFlag(t *testing.T) {
 			}
 			if ui.conf.Justify != test.justify || ui.conf.TextColor != test.text {
 				t.Errorf("justify %v, text colour %+v; want %v and %+v", ui.conf.Justify, ui.conf.TextColor, test.justify, test.text)
+			}
+			if want := map[bool]string{true: "* * *", false: cf.DefaultEndMark}[test.name == "readerEndMark a text"]; ui.conf.EndMark.Text() != want {
+				t.Errorf("the end mark is %q, want %q", ui.conf.EndMark.Text(), want)
 			}
 		})
 	}

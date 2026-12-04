@@ -19,7 +19,7 @@ import (
 // Helpers for the tests of the reading view (reader_*_test.go).
 
 // endMarker is what the reader shows below the last line of a book.
-const endMarker = "--- THE END ---"
+const endMarker = "--- END OF FILE ---"
 
 // endMarkerGap is how many empty rows the reader leaves between the last
 // line of the book and the marker.

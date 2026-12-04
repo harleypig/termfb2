@@ -153,3 +153,16 @@
 ## italic, underline it in cyan, and show fixed-width text as plain text:
 ##   termreader -o "readerStyles=italic:underline+cyan fixed:plain" book.fb2
 #readerStyles = 0
+
+## The line the reader shows below the last line of a book: on (the
+## default) shows --- END OF FILE ---, off shows nothing, and any other
+## value is the text to show, as it is written: readerEndMark = * * *
+## shows * * *. A text of your own is set only here, in the settings file.
+##
+## On and off take the same values as every on/off option. To show one of
+## those words, or a text with spaces at its ends, put the text in double
+## quotes: readerEndMark = "off". The line stands five empty rows below the
+## book, in the middle of the page, and a text wider than the page is cut
+## to it; the rows, the place in the book and the percent are the same
+## whatever it says.
+#readerEndMark = off

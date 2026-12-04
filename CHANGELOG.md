@@ -6,6 +6,8 @@ The newest version first; the lines of a version in the order the changes were m
 
 - [*] Reader: a click turns the page only near the top or the bottom of the window, in a band a tenth of its height each (the title line and the frame's bottom row included, one page or two); a click between them does nothing and leaves the screen as it was, notices included. A click that only brings the window forward, in a console window such as PowerShell or `cmd.exe` where the whole window is text, no longer moves the text. Before, a click in the upper half turned back and one in the lower half on, and with two pages a click on the left page back and on the right page on
 - [+] Reader: `readerClickArea` sets the height of each band in percent of the window, 0 to 50, default 10; 0 - a click never turns the page, 50 - every row does, as the halves of 0.10.0. It is on the settings screen and takes `-o`, and has no effect with `readerMouse = select`
+- [*] Reader: the line below the last line of a book reads `--- END OF FILE ---`; before, `--- THE END ---`
+- [+] Reader: `readerEndMark` turns that line off (`off`) or sets its text (any other value, in double quotes to show the word `on` or `off` or spaces at its ends); where the book scrolls to, the counters and the percent are the same with any value. It is on the settings screen and takes `-o`
 
 ## 0.10.0 (2026-12-03)
 

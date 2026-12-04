@@ -63,7 +63,7 @@ func TestRussianBook(t *testing.T) {
 		// book, whatever way it is wrapped.
 		text := textOf(screen)
 		want := "Образец текста Глава первая Короткий эпиграф. Автор эпиграфа " +
-			russianParagraph1 + " " + russianParagraph2 + " Коротко. --- THE END ---"
+			russianParagraph1 + " " + russianParagraph2 + " Коротко. " + endMarker
 		if got := words(text); got != want {
 			t.Errorf("%d columns: the text on the screen is\n%s\nwant\n%s", size.cols, got, want)
 		}

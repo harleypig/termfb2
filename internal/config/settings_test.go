@@ -142,6 +142,7 @@ func TestSettingsValuesAndSources(t *testing.T) {
 		"readerSearch":         {"text", "text", SourceDefault, false},
 		"readerBoxes":          {"on", "on", SourceDefault, false},
 		"readerStyles":         {"on", "on", SourceDefault, false},
+		"readerEndMark":        {"on", "on", SourceDefault, false},
 	}
 
 	settings := conf.Settings()
