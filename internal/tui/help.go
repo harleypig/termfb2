@@ -234,14 +234,15 @@ func keyRowsIn(lines []app.KeyHelp, keysWidth, gap, width int, cells ansi.Method
 const keyIndent = 2
 
 // keyColumnRows lays out keys in rows of at most width cells, as wrapUnits
-// does, but for a key of several strokes, such as Ctrl+Q Ctrl+Q, that does
-// not fit a row: it starts a row of its own, and its rows after the first
-// are indented by keyIndent where the strokes fit, so that the second
-// stroke does not read as another key.
+// does, but for a key of one stroke repeated, such as Ctrl+Q Ctrl+Q, that
+// does not fit a row: it starts a row of its own, and its rows after the
+// first are indented by keyIndent where the strokes fit, so that the second
+// stroke does not read as another key. A key whose words are a description,
+// such as Click (P)review, wraps as wrapUnits has it.
 func keyColumnRows(keys []string, width int, cells ansi.Method) []string {
 	var rows, units []string
 	for _, key := range keys {
-		if cellsOf(key, cells) <= width || !strings.Contains(key, " ") {
+		if cellsOf(key, cells) <= width || !repeatedStroke(key) {
 			units = append(units, key)
 			continue
 		}
@@ -262,6 +263,22 @@ func keyColumnRows(keys []string, width int, cells ansi.Method) []string {
 		}
 	}
 	return append(rows, wrapUnits(units, width, cells)...)
+}
+
+// repeatedStroke tells whether a key of the help is one stroke pressed more
+// than once, such as Ctrl+Q Ctrl+Q; the comma that parts it from the next
+// key does not count.
+func repeatedStroke(key string) bool {
+	strokes := strings.Fields(strings.TrimSuffix(key, ","))
+	if len(strokes) < 2 {
+		return false
+	}
+	for _, stroke := range strokes[1:] {
+		if stroke != strokes[0] {
+			return false
+		}
+	}
+	return true
 }
 
 // wrapUnits joins units with a space into lines of at most width cells of
