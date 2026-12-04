@@ -124,6 +124,11 @@ type element struct {
 	// list and item are the outermost list and the innermost item its text
 	// is in (fb2text.Line.List, Item): its own, or those around it.
 	list, item int
+	// form is its look in the normal form (form.go), nil when the form is
+	// not read; formOwn is false for one nested past maxStyleDepth, which
+	// shares the look of the element around it.
+	form    *elemForm
+	formOwn bool
 }
 
 type list struct {
@@ -213,6 +218,32 @@ type converter struct {
 	sheets     []*styleSheet
 	box        int
 	boxPending bool
+
+	// What the normal form needs (form.go); form is nil where it is not
+	// read. formSheets are the stylesheets of the document in the order of
+	// the cascade, and styleText the text of the <style> element being
+	// read. lineForm is the look of each line so far, beside lines, made
+	// the form of the lines (forms) when the document ends. curLine is the
+	// look of the line being collected, curRun what of it passes inward,
+	// and curLineOrigins where it came from; pendingTops are the blocks, as
+	// indexes of stack, that have no line yet. The stretches of the line so
+	// far are stretches, and the open one is curStretch (0 for none) from
+	// stretchStart to stretchEnd; lineStretches are those of the line being
+	// emitted. lastForm and wantStretch are the look of the last
+	// character's element and its stretch.
+	form                     *formBook
+	formSheets               []*cssSheet
+	styleText                *strings.Builder
+	lineForm                 []formLine
+	forms                    []fb2text.LineLook
+	lineStretches            []fb2text.StyleSpan
+	curLine, curRun          fb2text.Style
+	curLineOrigins           []string
+	pendingTops              []int
+	stretches                []fb2text.StyleSpan
+	curStretch, wantStretch  int
+	stretchStart, stretchEnd int
+	lastForm                 *elemForm
 }
 
 // textPlace is a place in the lines of a document: a line and a character
@@ -238,12 +269,14 @@ type heading struct {
 
 // document is what convertDocument finds in an HTML document. pictures are
 // those after its last line, or all of a document without lines, BeforeLine:
-// they stand before the next line of the book.
+// they stand before the next line of the book. forms is the form of each
+// line, beside lines, where the form was asked for.
 type document struct {
 	lines    []fb2text.Line
 	ids      map[string]textPlace
 	headings []heading
 	pictures []fb2text.Picture
+	forms    []fb2text.LineLook
 }
 
 // convertHTML returns the text of an HTML document as lines for
@@ -265,7 +298,14 @@ func convertHTML(data []byte) []fb2text.Line {
 // (fb2text.Line.Box); with boxes nil no line is. The marks change nothing
 // else: the lines and their text are the same either way.
 func convertDocument(data []byte, findIDs bool, boxes *boxFinder) document {
-	c := &converter{open: map[string]int{}, findIDs: findIDs, boxes: boxes}
+	return convertDocumentForm(data, findIDs, boxes, nil)
+}
+
+// convertDocumentForm is convertDocument, and with form gives the lines
+// their looks in the normal form (form.go). The lines and their text are
+// the same either way.
+func convertDocumentForm(data []byte, findIDs bool, boxes *boxFinder, form *formBook) document {
+	c := &converter{open: map[string]int{}, findIDs: findIDs, boxes: boxes, form: form}
 
 	z := html.NewTokenizer(bytes.NewReader(data))
 	z.AllowCDATA(true)
@@ -279,19 +319,24 @@ func convertDocument(data []byte, findIDs bool, boxes *boxFinder) document {
 				c.endBox()
 			}
 			c.trimEmpty()
-			return document{lines: c.lines, ids: c.ids, headings: c.headings, pictures: c.waiting}
+			if c.form != nil {
+				c.formFinish()
+			}
+			return document{lines: c.lines, ids: c.ids, headings: c.headings, pictures: c.waiting, forms: c.forms}
 
 		case html.TextToken:
 			if c.skip == 0 {
 				c.text(string(z.Text()))
+			} else if c.styleText != nil && c.styleText.Len() <= maxStyleSize {
+				c.styleText.Write(z.Text())
 			}
 
 		case html.StartTagToken:
-			name, attrs := tagOf(z)
+			name, attrs := tagOf(z, c.form != nil)
 			c.start(name, attrs, false)
 
 		case html.SelfClosingTagToken:
-			name, attrs := tagOf(z)
+			name, attrs := tagOf(z, c.form != nil)
 			// <title/> and <script/> are complete in XHTML; the tokenizer
 			// would take all that follows for their content.
 			z.NextIsNotRawText()
@@ -317,8 +362,10 @@ func localName(raw []byte) string {
 // prefix, and the attributes that matter: the id, and the name of an old
 // <a name>; of a <link> its rel and href, of an <a> its href; of an <img>
 // its src, alt and title, and of an SVG <image> its href (or xlink:href) as
-// src.
-func tagOf(z *html.Tokenizer) (string, map[string]string) {
+// src. With asWritten, for the form, the class and the style attribute are kept
+// as written too, as "form-class" and "form-style": CSS reads a class in
+// its letter case, and a face named in a style attribute keeps its case.
+func tagOf(z *html.Tokenizer, asWritten bool) (string, map[string]string) {
 	raw, hasAttr := z.TagName()
 	name := localName(raw)
 
@@ -335,12 +382,19 @@ func tagOf(z *html.Tokenizer) (string, map[string]string) {
 		switch k := string(key); k {
 		case "class", "epub:type", "hidden", "style", "start", "role":
 			set(k, strings.ToLower(string(val)))
+			if asWritten && (k == "class" || k == "style") {
+				set("form-"+k, string(val))
+			}
 		case "id", "name":
 			// an id is matched as it is written
 			set(k, string(val))
 		case "rel":
 			if name == "link" {
 				set(k, string(val))
+			}
+		case "media":
+			if name == "link" || name == "style" {
+				set(k, strings.ToLower(string(val)))
 			}
 		case "href", "xlink:href":
 			if name == "image" {
@@ -403,6 +457,9 @@ func (c *converter) pop() {
 	c.stack = c.stack[:len(c.stack)-1]
 	c.open[e.name]--
 
+	if e.name == "style" && c.styleText != nil {
+		c.formStyleElement()
+	}
 	if e.flags&fSkip != 0 {
 		c.skip--
 	}
@@ -419,6 +476,9 @@ func (c *converter) pop() {
 	}
 	if blockTags[e.name] {
 		c.flush()
+	}
+	if e.formOwn && e.form.block {
+		c.formClose(e.form, len(c.stack))
 	}
 	if e.flags&fBox != 0 {
 		c.box--
@@ -501,6 +561,14 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 			// which is where the cascade has its rules end up
 			c.sheets = slices.DeleteFunc(c.sheets, func(s *styleSheet) bool { return s == sheet })
 			c.sheets = append(c.sheets, sheet)
+		}
+	}
+	if c.form != nil {
+		switch {
+		case name == "link":
+			c.formLink(attrs)
+		case name == "style" && !selfClosing && c.styleText == nil && mediaOK(attrs["media"]):
+			c.styleText = &strings.Builder{}
 		}
 	}
 
@@ -634,6 +702,9 @@ func (c *converter) start(name string, attrs map[string]string, selfClosing bool
 	}
 
 	c.push(name, flags)
+	if c.form != nil {
+		c.formOpen(name, attrs)
+	}
 }
 
 // picture notes a picture where the text is now: in the line after its
@@ -798,6 +869,9 @@ func (c *converter) put(r rune) {
 		if n := len(c.stack); n > 0 {
 			c.list, c.item = c.stack[n-1].list, c.stack[n-1].item
 		}
+		if c.form != nil {
+			c.formLineBegin()
+		}
 	}
 
 	switch {
@@ -830,7 +904,11 @@ func (c *converter) put(r rune) {
 		}
 	}
 
+	if c.form != nil {
+		c.formChar()
+	}
 	c.cur.WriteRune(r)
+	c.stretchEnd = c.cur.Len()
 }
 
 // blockKinds are the elements that make a kind of block, and the kind.
@@ -886,6 +964,7 @@ func (c *converter) flush() {
 				c.pictures[i].At = min(c.pictures[i].At, n)
 			}
 		}
+		c.lineStretches = c.takeStretches()
 		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links,
 			Block: c.block, List: c.list, Item: c.item, Break: c.endBreak, Pictures: c.pictures})
 	case c.blank:
@@ -933,6 +1012,9 @@ func (c *converter) emit(line fb2text.Line) {
 			c.trimEmpty()
 			c.lines = append(c.lines, fb2text.Line{Kind: fb2text.SectionStart, Box: c.boxOf(fb2text.SectionStart),
 				Pictures: c.takeWaiting(nil)})
+			if c.form != nil {
+				c.lineForm = append(c.lineForm, formLine{})
+			}
 		}
 		// The lines of a heading follow each other; a heading of another
 		// level right after it is a heading of its own.
@@ -957,6 +1039,14 @@ func (c *converter) emit(line fb2text.Line) {
 	line.Box = c.boxOf(line.Kind)
 	line.Note = c.note
 	line.Pictures = c.takeWaiting(line.Pictures)
+	if c.form != nil {
+		l := formLine{}
+		if line.Text != "" {
+			l = formLine{style: c.form.look(c.curLine), origins: c.curLineOrigins, stretches: c.lineStretches, text: true}
+		}
+		c.lineStretches = nil
+		c.lineForm = append(c.lineForm, l)
+	}
 	c.lines = append(c.lines, line)
 }
 
@@ -1031,4 +1121,7 @@ func (c *converter) trimEmpty() {
 		c.waiting = append(back, c.waiting...)
 	}
 	c.lines = c.lines[:n]
+	if c.form != nil {
+		c.lineForm = c.lineForm[:n]
+	}
 }

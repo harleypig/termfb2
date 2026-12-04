@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -129,6 +130,8 @@ var Kinds = []Kind{
 	{"epub-notes", EPUBFormat, Works, Reads, "A link to a note in the text, and a document of notes last in the spine", "#15: footnotes"},
 	{"epub-picture", EPUBFormat, Works, Reads, "A picture inside a paragraph, and the picture itself in the spine, as a cover", "#84: pictures are skipped, in the spine too"},
 	{"epub-toc", EPUBFormat, Works, Reads, "A table of contents of its own: a navigation document and an NCX, not in the spine", "#166"},
+	{"epub-style-example", EPUBFormat, Works, Reads, "The worked example of the normal form of styles: a letter in italic with an upright title and small capitals, a signature set right, a hidden line, an author's note in a box with a coloured fixed-width word", "#190: the form of a book's stylesheet"},
+	{"epub-style-cascade", EPUBFormat, Works, Reads, "Every kind of rule the form reads and some it passes over: @import, order, specificity, !important over a style attribute, descendants, a child and an attribute selector, @media, <style>, a print stylesheet, declarations that cannot be read", "#190: the form of a book's stylesheet"},
 	{"epub-series-epub3", EPUBFormat, Works, Reads, "An EPUB 3 package whose series is a belongs-to-collection with a group-position", "#36"},
 	{"epub-sloppy-html", EPUBFormat, Works, Reads, "Not standard: a document of HTML that is no XML, with end tags missing", "#84: any HTML is read"},
 	{"epub-all-non-linear", EPUBFormat, Works, Reads, `Not standard: every spine item linear="no"`, "#84"},
@@ -322,6 +325,77 @@ func stylesKind(tb testing.TB, f Format, markup, read string, emphasised []strin
 		k = epubOfFiles(tb, b, files)
 	}
 	k.Lines[len(k.Lines)-1] = Line{Kind: ParagraphLine, Text: read, Emphasised: emphasised}
+	return k
+}
+
+// The books of the normal form of styles (#190). StyleExampleCSS and
+// StyleExampleHTML are the worked example of the proposal on #190, word for
+// word: a stylesheet of the proposal's own with one rule from Standard
+// Ebooks (CC0, as its comment says), and a letter, a hidden line and an
+// author's note.
+const (
+	StyleFormText   = "STYLEFORM"
+	StyleExampleCSS = `p { text-indent: 1em; margin: 0; }
+blockquote.letter { font-style: italic; margin: 1em 2.5em; }
+blockquote.letter i { font-style: normal; }
+b, strong { font-variant: small-caps; font-weight: normal; }  /* Standard Ebooks, CC0 */
+.signature { text-align: right; }
+.hidden { display: none; }
+.author-note { border: 1px solid; padding: 0.5em; }
+.radio { color: #3a7; font-family: monospace; }
+`
+	StyleExampleHTML = `<blockquote class="letter">
+  <p>Dear Mina, the <i>Demeter</i> came in <b>last night</b>.</p>
+  <p class="signature">J. H.</p>
+</blockquote>
+<p class="hidden">Title, for screen readers only.</p>
+<div class="author-note"><p>Thanks for reading! <span class="radio">Ping.</span></p></div>
+`
+	// StyleCascadeCSS and the others are a book of every kind of rule the
+	// form reads, and of some it passes over: an @import of a stylesheet
+	// that is there and of one that is not, order and specificity,
+	// !important over a style attribute, a descendant, a child selector and
+	// an attribute selector passed over in a list that keeps its other
+	// parts, @media print skipped and screen read, a <style> element, a
+	// stylesheet linked for print only, and declarations that cannot be
+	// read between two that can.
+	StyleCascadeCSS = `@import url("more.css");
+@import "missing.css";
+p { font-weight: bold; }
+p { font-weight: normal; }
+.quiet { font-style: italic !important; }
+div p { color: red; }
+div.box > p { color: blue; }
+p.note, a[href], .ok { text-transform: uppercase; }
+@media print { p { font-size: 3em; } }
+@media screen { p.big { font-size: 1.5em; } }
+.bad { font-weight: nonsense; font-weight: bold; font-weight: wrong; letter-spacing: 0.1em; }
+`
+	StyleCascadeMore  = "span { text-decoration: underline; }\n"
+	StyleCascadePrint = "p { margin-left: 9em; }\n"
+	StyleCascadeHead  = `<style>p.st { text-align: center }</style><link rel="stylesheet" media="print" href="print.css"/>`
+	StyleCascadeHTML  = `<div><p class="quiet" style="font-style: normal">One <span>two</span> three.</p></div>
+<p class="note big st">Four.</p>
+<p class="bad">Five <em class="ok">six</em>.</p>
+`
+)
+
+// styleFormKind builds a book whose last chapter has html in place of its
+// last paragraph, the stylesheets of css (a name beside the chapter, and
+// its text) and head at the end of its head, the first stylesheet linked;
+// a reader is to give lines for the html.
+func styleFormKind(tb testing.TB, css [][2]string, head, html string, lines []Line) Built {
+	b := scriptBook(tb, Latin, StyleFormText)
+	files := EPUBFiles(tb, b)
+	doc := &files[4]
+	doc.Content = Replace(tb, doc.Content, "<p>"+StyleFormText+"</p>", html)
+	doc.Content = Replace(tb, doc.Content, "</head>", `<link rel="stylesheet" href="`+css[0][0]+`"/>`+head+"</head>")
+	dir := path.Dir(doc.Name)
+	for _, c := range css {
+		files = append(files, Text(path.Join(dir, c[0]), c[1]))
+	}
+	k := epubOfFiles(tb, b, files)
+	k.Lines = append(k.Lines[:len(k.Lines)-1], lines...)
 	return k
 }
 
@@ -538,6 +612,22 @@ var builders = map[string]func(testing.TB) Built{
 	},
 	"epub-styles": func(tb testing.TB) Built {
 		return stylesKind(tb, EPUBFormat, epubStyles, epubStylesRead, []string{"em b in em", "i", "strong", "i in code"})
+	},
+	"epub-style-example": func(tb testing.TB) Built {
+		return styleFormKind(tb, [][2]string{{"example.css", StyleExampleCSS}}, "", StyleExampleHTML, []Line{
+			{Kind: ParagraphLine, Text: "Dear Mina, the Demeter came in last night.", Emphasised: []string{"Demeter", "last night"}},
+			{Kind: ParagraphLine, Text: "J. H."},
+			{Kind: ParagraphLine, Text: "Title, for screen readers only."},
+			{Kind: ParagraphLine, Text: "Thanks for reading! Ping."},
+		})
+	},
+	"epub-style-cascade": func(tb testing.TB) Built {
+		return styleFormKind(tb, [][2]string{{"cascade.css", StyleCascadeCSS}, {"more.css", StyleCascadeMore}, {"print.css", StyleCascadePrint}},
+			StyleCascadeHead, StyleCascadeHTML, []Line{
+				{Kind: ParagraphLine, Text: "One two three."},
+				{Kind: ParagraphLine, Text: "Four."},
+				{Kind: ParagraphLine, Text: "Five six.", Emphasised: []string{"six"}},
+			})
 	},
 	"epub-series-epub3": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)

@@ -23,6 +23,7 @@ const (
 const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
        termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
        termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
+       termreader -styles BOOK
        termreader -version
 
 Opens an FB2 or EPUB book in the terminal: book.fb2, also packed with zip
@@ -45,6 +46,15 @@ its name. Without an argument the last opened book is opened again.
         show where the settings file, the library and the last opened
         book are, whether each is there, and whether the reader is
         portable, and end. Nothing is written.
+  -styles BOOK
+        print what the book asks its text to look like, and end. First
+        the looks, numbered, each with how many lines use it and where
+        it comes from (an EPUB book's from its stylesheets, an FB2
+        book's from its tags); then what was passed over and why; then
+        the lines that have a look. A run of lines of one look is one
+        entry ("lines 7-8: block ..."); a line with stretches of another
+        look is written in full, each stretch with its look. Nothing is
+        shown in the reader yet.
   -version
         print which version of termreader this is, and end. The help
         (F1) shows the same line last.
@@ -113,6 +123,7 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	add := flags.Bool("add", false, "add books to the library without opening them")
 	writeConfig := flags.Bool("write-config", false, "write the settings file where it is read")
 	paths := flags.Bool("paths", false, "show where the files are")
+	styles := flags.Bool("styles", false, "print the styles of a book")
 	version := flags.Bool("version", false, "print the version")
 	var options []string
 	flags.Func("o", "an option of the settings, NAME=VALUE", func(opt string) error {
@@ -150,6 +161,18 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	// before the settings are read: the version needs none of them
 	if *version {
 		fmt.Fprintln(stdout, app.VersionLine())
+		return 0
+	}
+
+	// nor does the printout of a book's styles
+	if *styles {
+		if *add || flags.NArg() != 1 {
+			fmt.Fprint(stderr, "termreader: -styles takes one book, and nothing else\n\n", usageText)
+			return exitUsage
+		}
+		if err := app.WriteStyles(stdout, flags.Arg(0)); err != nil {
+			return reportError(stderr, err)
+		}
 		return 0
 	}
 
