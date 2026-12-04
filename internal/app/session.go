@@ -254,9 +254,9 @@ func (s *Session) view() BookView {
 // width of one.
 //
 // If the book cannot be formatted an error is returned, and the session has
-// no book to save anything of. A book that is shown is in the library and
-// in the last file from then on, not only after it is closed; reading goes
-// on if it cannot be put there, and Finish returns why.
+// no book to save anything of. A book that is shown is in the library from
+// then on, not only after it is closed; reading goes on if it cannot be put
+// there, and Finish returns why.
 func (s *Session) Start(book *Book, width, rows int) (BookView, error) {
 	s.rows = rows
 	if err := s.setBook(book, s.layout(width)); err != nil {
@@ -266,7 +266,7 @@ func (s *Session) Start(book *Book, width, rows int) (BookView, error) {
 	s.restorePosition(book.FileName)
 	view := s.showAt(s.position, s.place)
 
-	s.failures = append(s.failures, s.savePlace())
+	s.failures = append(s.failures, s.recordBook())
 
 	return view, nil
 }
@@ -540,7 +540,7 @@ func (s *Session) openLibraryBook(row, width int) LibraryKeyResult {
 	view := s.showAt(position, place)
 
 	// a book that cannot be recorded is reported like a failed save
-	saveErr = JoinErrors(saveErr, s.savePlace())
+	saveErr = JoinErrors(saveErr, s.recordBook())
 	if saveErr != nil {
 		s.failures = append(s.failures, saveErr)
 		return LibraryKeyResult{Action: LibraryKeyHandled, Book: &view, Err: saveErr}
