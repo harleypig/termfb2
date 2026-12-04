@@ -62,7 +62,7 @@ func TestLineBuilderEmphasis(t *testing.T) {
 				Marks: []Mark{{Span: Span{Start: 2, End: 3}, Kind: Emphasised}}},
 		}
 		if !reflect.DeepEqual(lines, want) {
-			t.Errorf("lines = %+v, want %+v", lines, want)
+			t.Errorf("lines = %#v, want %#v", lines, want)
 		}
 	})
 
@@ -85,7 +85,7 @@ func TestLineBuilderEmphasis(t *testing.T) {
 			{Kind: Paragraph, Text: "c d"},
 		}
 		if !reflect.DeepEqual(lines, want) {
-			t.Errorf("lines = %+v, want %+v", lines, want)
+			t.Errorf("lines = %#v, want %#v", lines, want)
 		}
 	})
 }

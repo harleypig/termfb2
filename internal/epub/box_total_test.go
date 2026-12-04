@@ -88,6 +88,32 @@ func TestBoxStylesheetTotalBounded(t *testing.T) {
 	}
 }
 
+// A stylesheet larger than maxStyleSize is passed over without taking
+// anything from the bound (#160), so the stylesheets after it that fit are
+// read. Red if the large one is read and counted: it takes the whole
+// bound, and no paragraph after it is in a box.
+func TestBoxStylesheetTooLargeCostsNothing(t *testing.T) {
+	const size = 1000
+	setStyleTotal(t, 3*size)
+	var links, body strings.Builder
+	var files []entry
+	for i := range 4 {
+		fmt.Fprintf(&links, `<link rel="stylesheet" href="s%d.css"/>`, i)
+		fmt.Fprintf(&body, `<p class="c%d">x</p>`, i)
+		rule := fmt.Sprintf(".c%d{border:1px solid}", i)
+		n := size
+		if i == 0 {
+			n = maxStyleSize + 1
+		}
+		files = append(files, entry{fmt.Sprintf("s%d.css", i), rule + strings.Repeat(" ", n-len(rule))})
+	}
+	doc := `<html><head>` + links.String() + `</head><body>` + body.String() + `</body></html>`
+	data := epubOf(t, packageOf(plainMetadata, "ch1.xhtml"), append(files, entry{"ch1.xhtml", doc})...)
+	if got, want := boxed(t, data), ".bbb"; got != want {
+		t.Errorf("a stylesheet too large, then three that fit: %s, want %s", got, want)
+	}
+}
+
 // A book that links a thousand stylesheets of 64 KiB each, 64 MiB in all,
 // unpacks no more of them than the bound (16 MiB, 256 of them). Red if the
 // bound is taken away: every stylesheet is read, and the bytes allocated,
