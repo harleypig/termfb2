@@ -316,6 +316,10 @@ func showPaths(w io.Writer, conf *cf.Config) {
 			return cf.LinkNowhereText(target)
 		}
 
+		if cf.LinkLoop(path) {
+			return cf.LinkLoopText
+		}
+
 		if errors.Is(err, fs.ErrNotExist) {
 			return "does not exist"
 		}
@@ -338,8 +342,14 @@ func showPaths(w io.Writer, conf *cf.Config) {
 		portable = "yes"
 	}
 
+	// The library is a directory; the settings file must be a file, and a
+	// directory there, or a link to one, cannot be read as the settings.
 	settings := conf.SettingsFile()
-	fmt.Fprintf(w, "settings file:    %s (%s)\n", settings, state(settings))
+	settingsState := state(settings)
+	if info, err := os.Stat(settings); err == nil && info.IsDir() {
+		settingsState = "a directory, which cannot be read as the settings"
+	}
+	fmt.Fprintf(w, "settings file:    %s (%s)\n", settings, settingsState)
 	fmt.Fprintf(w, "library:          %s (%s)\n", library, libraryState)
 	fmt.Fprintf(w, "last opened book: %s (%s)\n", last, state(last))
 	fmt.Fprintf(w, "portable:         %s\n", portable)

@@ -234,6 +234,13 @@ func parseStyles(value string) (Styles, string) {
 		if !ok {
 			return Styles{}, fmt.Sprintf("%q is none of %s", name, nameList(styleNames[:]))
 		}
+		// "italic: bold:yellow" is joined into this part; the look of the
+		// first kind is what is missing, not a look called "bold:yellow".
+		if next, _, found := strings.Cut(words, ":"); found {
+			if _, isKind := styleKindNamed(next); isKind {
+				return Styles{}, fmt.Sprintf("%q: the look of %s is missing before %s", part, name, words)
+			}
+		}
 		look, problem := parseLook(words)
 		if problem != "" {
 			return Styles{}, fmt.Sprintf("%q: %s", part, problem)

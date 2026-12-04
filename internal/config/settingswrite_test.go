@@ -730,7 +730,7 @@ func TestSaveSettingsReadRefusedWhileInUse(t *testing.T) {
 			}
 			return os.ReadFile(path)
 		}
-		t.Cleanup(func() { readFile = os.ReadFile })
+		t.Cleanup(func() { readFile = readSettingsFile })
 
 		_, _, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
 		var writeErr *SettingsWriteError
@@ -757,7 +757,7 @@ func TestSaveSettingsReadRefusedWhileInUse(t *testing.T) {
 			}
 			return os.ReadFile(path)
 		}
-		t.Cleanup(func() { readFile = os.ReadFile })
+		t.Cleanup(func() { readFile = readSettingsFile })
 
 		_, created, err := conf.SaveSettings([]Change{{"readerPages", "two"}})
 		got, _ := os.ReadFile(filepath.Join(dir, common.CONFIGFILE))

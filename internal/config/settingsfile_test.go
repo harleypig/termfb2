@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -181,14 +180,8 @@ func TestWriteSettingsFileDirectory(t *testing.T) {
 	})
 
 	t.Run("cannot be written to", func(t *testing.T) {
-		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-			t.Skip("the mode of a directory does not keep this user from writing")
-		}
 		dir := t.TempDir()
-		if err := os.Chmod(dir, 0o555); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.Chmod(dir, 0o755) })
+		testsupport.ReadOnlyDir(t, dir)
 
 		_, err := mustInitConfigIn(t, dir).WriteSettingsFile()
 		if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), filepath.Join(dir, common.CONFIGFILE)) {
