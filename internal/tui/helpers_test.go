@@ -59,6 +59,11 @@ type bookOptions struct {
 	fb2 []byte
 }
 
+// endMarker is what the reader shows below the last line of a book with
+// readerEndMark at its default, written out here rather than taken from
+// the settings, so that a change of the default text turns these tests red.
+const endMarker = "--- END OF FILE ---"
+
 // The book most tests read: longBookParagraphs paragraphs that fit into one
 // line at any width. Its section begins the book, so no empty line is shown
 // for it. A place in it is easy to see and several pages fit.

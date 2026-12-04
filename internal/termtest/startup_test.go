@@ -32,6 +32,10 @@ func goldenTitle(line int) string {
 // 80x24.
 const goldenRows = 22
 
+// goldenLastPosition is the last position of the sample book in a terminal
+// of 80x24, where End goes and no key scrolls past (#227).
+var goldenLastPosition = lastPosition(goldenLines, goldenRows, 1, defaultEndSpace)
+
 // goldenPlace is how the title line names line (from 0) of the sample book
 // in a terminal of 80x24: "[12%] [4/33]", and 100% when the last line is on
 // the screen.

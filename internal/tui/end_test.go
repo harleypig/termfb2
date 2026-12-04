@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	cf "github.com/harleypig/termreader/internal/config"
 	"github.com/harleypig/termreader/internal/db"
 )
 
@@ -17,7 +18,7 @@ func TestEndAloneReadsTheBookToItsEnd(t *testing.T) {
 	s := openBook(t, bookOptions{conf: "useDb=1\n"})
 	s.press("End")
 
-	top := longBookLines + endMarkerGap + 1 - s.display.textRows()
+	top := longBookLines + endMarkerGap + 1 - s.display.textRows() + spaceRows(s.display.textRows(), cf.DefaultEndSpace)
 	if got := s.title(); !strings.HasPrefix(got, "[100%] ") {
 		t.Errorf("title after End = %q, want 100%%", got)
 	}

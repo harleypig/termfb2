@@ -136,6 +136,13 @@ type Config struct {
 	// a book's text (readerStyles, issue #191); the zero value is on, with
 	// the default looks.
 	Styles Styles
+	// EndMark is what the reader shows below the last line of a book
+	// (readerEndMark, issue #227); the zero value is on, DefaultEndMark.
+	EndMark EndMark
+	// EndSpace is how much of a page's rows of text stays empty below the
+	// end line when the book is at its end, in percent (readerEndSpace,
+	// issue #227), 0 to MaxEndSpace; 0 puts the end line in the last row.
+	EndSpace int
 	// UseDb tells that the library is on.
 	UseDb bool
 
@@ -655,6 +662,8 @@ func (conf *Config) readOptions() []Problem {
 	conf.SearchRegexp = false
 	conf.NoBoxes = false
 	conf.Styles = Styles{}
+	conf.EndMark = EndMark{}
+	conf.EndSpace = DefaultEndSpace
 	conf.UseDb = true
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
@@ -816,6 +825,12 @@ var readerOptions = []readerOption{
 	{"readerStyles", func(c *Config, r func(string, ...any), _, v string, f bool) {
 		c.Styles = readStyles(r, v, c.Styles, f)
 	}},
+	{"readerEndMark", func(c *Config, r func(string, ...any), _, v string, f bool) {
+		c.EndMark = readEndMark(r, v, c.EndMark, f)
+	}},
+	{"readerEndSpace", func(c *Config, r func(string, ...any), n, v string, f bool) {
+		c.EndSpace = readCount(r, n, v, c.EndSpace, MaxEndSpace, f)
+	}},
 }
 
 // optionNames returns the names of readerOptions as a sentence: "a, b and
@@ -953,11 +968,13 @@ func readMaxWidth(report func(string, ...any), value string, old int, fromFile b
 	return old
 }
 
-// The bounds and defaults of readerClickArea, readerParagraphSpace and
-// readerMargin.
+// The bounds and defaults of readerClickArea, readerParagraphSpace,
+// readerMargin and readerEndSpace.
 const (
 	MaxClickArea          = 50
 	DefaultClickArea      = 10
+	MaxEndSpace           = 50
+	DefaultEndSpace       = 10
 	MaxParagraphSpace     = 2
 	DefaultParagraphSpace = 1
 	MaxMargin             = 4

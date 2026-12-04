@@ -202,16 +202,24 @@ func TestReaderStylesUnderASearchMark(t *testing.T) {
 	s.press("/")
 	s.enter("thought end")
 	c := s.drawn()
-	left := columnOf(s, 1, "thought end")
+	// the search goes on from the row after the top, so the match is "loud
+	// thought end", line 2; the book fits the screen and does not scroll
+	// (issue #227), so its row is the third
+	y := 1 + 2 - s.display.book.top
+	left := columnOf(s, y, "thought end")
 	for x := left; x < left+len("thought end"); x++ {
-		if l := c.at(x, 1).look; l != lookMatch {
+		if l := c.at(x, y).look; l != lookMatch {
 			t.Errorf("column %d of the match is in look %d, want the match's", x, l)
 		}
 	}
-	// the search goes on from the row after the top, so the match is "loud
-	// thought end", put at the top
-	if got := runTexts(styledRuns(c)); len(got) == 0 || got[0] != "loud |bold+italic" {
-		t.Errorf("the styled runs are %q, want \"loud |bold+italic\" first", got)
+	var onRow []string
+	for _, run := range styledRuns(c) {
+		if strings.HasPrefix(run, fmt.Sprintf("%d:", y)) {
+			onRow = append(onRow, run)
+		}
+	}
+	if got := runTexts(onRow); len(got) == 0 || got[0] != "loud |bold+italic" {
+		t.Errorf("the styled runs of row %d are %q, want \"loud |bold+italic\" first", y, got)
 	}
 }
 

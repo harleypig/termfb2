@@ -350,7 +350,7 @@ func TestLibraryDeleteThatFails(t *testing.T) {
 	s.Press("Right")
 	s.WaitLibraryStatus("Villette")
 	s.Press("Enter")
-	s.WaitTitle("[100%] [63/63] C.Bronte - Villette")
+	s.WaitTitle(libraryVilletteTitle)
 }
 
 // Remove removes the book the question named, also when the rows of a list

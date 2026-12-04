@@ -65,10 +65,10 @@ func manyChapters(t *testing.T, n int, o bookOptions) *shown {
 	return openBook(t, sectionsBook(t, o, sections...))
 }
 
-// toEntry moves the reader to an entry the way the session does it, apart
-// from the table.
+// toEntry moves the reader to an entry the way the session and the display
+// do it (wentTo), apart from the table: held to the last position (#227).
 func (s *shown) toEntry(entry int) {
-	s.display.book = readerOf(s.session.GoToEntry(entry))
+	s.display = s.display.held(s.session.GoToEntry(entry))
 }
 
 // selectedEntry fails the test unless the table is open with an entry

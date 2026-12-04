@@ -759,6 +759,12 @@ const (
 	libraryBleakTitle      = "[1%] [1/63] C.Dickens - Bleak House"
 )
 
+// libraryVilletteTitle is the title of the reader for Villette in a terminal
+// of 80x24: its record is at its last line, past the last position of the
+// book, so the reader opens it at the last position (#227).
+var libraryVilletteTitle = positionIn(lastPosition(libBookLines, goldenRows, 1, defaultEndSpace), libBookLines, goldenRows) +
+	" C.Bronte - Villette"
+
 // libraryExtraBook is a book that is not in the standard library: the one to
 // read when the open book must be new to the library. It is added to the
 // library when it is opened, between Dickens and Tolstoy in the default

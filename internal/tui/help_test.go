@@ -129,7 +129,7 @@ func keyChecks() map[app.KeyView]map[string]keyCheck {
 		s.press("F1")
 		return s
 	}
-	lastPage := longBookLines + endMarkerGap + 1 - 22
+	lastPage := longBookEnd
 
 	return map[app.KeyView]map[string]keyCheck{
 		app.ViewReader: with(everywhere(readerAt), map[string]keyCheck{
@@ -688,7 +688,7 @@ func TestKeyHintInTheBottomLine(t *testing.T) {
 // In the reader a letter of the keys counts in either case, but g and G,
 // which go to the first line and to the last page.
 func TestReaderCapitalLetters(t *testing.T) {
-	for key, want := range map[string]int{"F": 71, "B": 29, "D": 61, "U": 39, "J": 51, "K": 49, "g": 0, "G": longBookLines + endMarkerGap + 1 - 22} {
+	for key, want := range map[string]int{"F": 71, "B": 29, "D": 61, "U": 39, "J": 51, "K": 49, "g": 0, "G": longBookEnd} {
 		s := readerAt(t)
 		s.press(key)
 		if s.display.book.top != want {
@@ -704,21 +704,24 @@ func TestReaderCapitalLetters(t *testing.T) {
 	}
 }
 
-// End shows the last page and does not move the text back from below its
-// top; a book shorter than the window is all on its first page.
+// End shows the last page, with the marker readerEndSpace (10%, two rows of
+// 22) above its bottom, and Page Down goes no further (issue #227); a book
+// shorter than the window is all on its first page.
 func TestReaderEndShowsTheLastPage(t *testing.T) {
 	s := openBook(t, bookOptions{})
 	s.press("End")
+	last := s.display.book.top
 	rows := s.text()
-	if got := strings.TrimSpace(rows[len(rows)-1]); got != endMarker {
-		t.Errorf("the last row of the last page is %q, want the marker of the end", got)
+	marker := len(rows) - 1 - spaceRows(len(rows), 10)
+	if got := strings.TrimSpace(rows[marker]); got != endMarker {
+		t.Errorf("row %d of the last page is %q, want the marker of the end", marker, got)
 	}
-	if got := rows[len(rows)-1-endMarkerGap-1]; got != "  Paragraph 120 of the long book." {
+	if got := rows[marker-endMarkerGap-1]; got != "  Paragraph 120 of the long book." {
 		t.Errorf("the row above the gap is %q, want the last line of the book", got)
 	}
 
 	s.press("PageDown", "End")
-	s.wantAt(longBookLines - 1)
+	s.wantAt(last)
 
 	short := openBook(t, bookOptions{paragraphs: []string{"One.", "Two."}})
 	short.press("End")

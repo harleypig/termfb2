@@ -14,7 +14,7 @@ import (
 
 // Every move changes the title line, and the title line always names the
 // line that is at the top of the reader. The book is walked from its first
-// line to its last and back, one line at a time.
+// line to its last position (#227) and back, one line at a time.
 func TestReaderTitleFollowsEveryLine(t *testing.T) {
 	// 82 columns: english.fb2 has 32 lines at this width.
 	r := openReader(t, "english.fb2", readerOptions{Cols: 82, Rows: 24})
@@ -40,23 +40,34 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 	}
 
 	check(0)
-	for line := 1; line < total; line++ {
+	last := r.LastPage()
+	// Worked out by hand: 32 lines, five empty rows and the end marker,
+	// with 2 rows (10% of 22) below it, in 22 rows of text: 32+6-22+2.
+	if last != 18 {
+		t.Fatalf("the last position is line %d, want 18", last)
+	}
+	for line := 1; line <= last; line++ {
 		r.Press("Down")
 		check(line)
 	}
-	for line := total - 2; line >= 0; line-- {
+	// no further: a Down there moves nothing, so the Up after it is one
+	// line up from the last position
+	r.Press("Down")
+	for line := last - 1; line >= 0; line-- {
 		r.Press("Up")
 		check(line)
 	}
 
-	// A few of them in plain text, as a reader sees them.
+	// A few of them in plain text, as a reader sees them; the last two are
+	// the line before the last position and the last position, past which
+	// no line comes to the top (#227).
 	for line, title := range map[int]string{
 		0:  "[3%] [1/32] J.Doe - The Golden Sample",
 		1:  "[6%] [2/32] J.Doe - The Golden Sample",
 		9:  "[31%] [10/32] J.Doe - The Golden Sample",
 		10: "[100%] [11/32] J.Doe - The Golden Sample",
-		30: "[100%] [31/32] J.Doe - The Golden Sample",
-		31: "[100%] [32/32] J.Doe - The Golden Sample",
+		17: "[100%] [18/32] J.Doe - The Golden Sample",
+		18: "[100%] [19/32] J.Doe - The Golden Sample",
 	} {
 		if want(line) != title {
 			t.Errorf("the test expects %q for line %d, want %q", want(line), line+1, title)
@@ -80,18 +91,20 @@ func TestReaderTitleAtTheFirstAndTheLastLine(t *testing.T) {
 	}
 	r.WaitTitle(first + book)
 
-	r.Press("End", "PageDown")
-	end := position(last, longSampleLines)
+	// End goes to the last position (#227), with the last line on the
+	// screen
+	r.Press("End")
+	end := positionIn(r.LastPage(), longSampleLines, r.Height)
 	if !strings.HasPrefix(end, "[100%] ") {
-		t.Fatalf("the last line is %q, want it at 100%%", end)
+		t.Fatalf("the last position is %q, want it at 100%%", end)
 	}
 	r.WaitTitle(end + book)
-	r.WaitAt(r.Last())
+	r.WaitAt(r.LastPage())
 
 	// The last line one row below the screen is not the end; one line down
 	// it is.
 	above := last - r.Height
-	ups := make([]string, last-above)
+	ups := make([]string, r.LastPage()-above)
 	for i := range ups {
 		ups[i] = "Up"
 	}

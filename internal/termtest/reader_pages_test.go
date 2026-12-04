@@ -82,8 +82,11 @@ func TestReaderTwoPages(t *testing.T) {
 }
 
 // A book read with two pages opens at the same text with one, a line in the
-// middle of a paragraph as well (#118).
+// middle of a paragraph as well (#118). The terminal is as low as the
+// program runs in, 17 rows, so that the sample scrolls on two pages: at 24
+// rows it fits them and does not scroll at all (#227).
 func TestReaderTwoPagesThenOne(t *testing.T) {
+	const rows = app.MinTerminalHeight
 	dir := t.TempDir()
 	book := Book(t, dir, "english.fb2")
 	_, parsed, err := fb2text.ParseBook(book, true)
@@ -104,13 +107,16 @@ func TestReaderTwoPagesThenOne(t *testing.T) {
 	if line == 0 {
 		t.Fatal("the sample book has no line in the middle of a paragraph")
 	}
+	if last := lastPosition(len(wide), rows-2, 2, defaultEndSpace); line > last {
+		t.Fatalf("the first line in the middle of a paragraph is %d, past the last position %d", line, last)
+	}
 
-	s := Start(t, Options{Cols: 200, Rows: 24, Dir: dir}, book)
-	s.waitFrame(fmt.Sprintf("[1/%d]", len(wide)), 200, 24)
+	s := Start(t, Options{Cols: 200, Rows: rows, Dir: dir}, book)
+	s.waitFrame(fmt.Sprintf("[1/%d]", len(wide)), 200, rows)
 	for range line {
 		s.Press("Down")
 	}
-	s.waitFrame(fmt.Sprintf("[%d/%d]", line+1, len(wide)), 200, 24)
+	s.waitFrame(fmt.Sprintf("[%d/%d]", line+1, len(wide)), 200, rows)
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
@@ -135,9 +141,9 @@ func TestReaderTwoPagesThenOne(t *testing.T) {
 // readerPages=one, as its subject is the text of one page across the whole
 // width; this one keeps for the default what that test checks beside it:
 // nothing of the title line is cut, the whole of a short book is on the
-// screen (100% from the start, and a page key goes to its last line), the
-// library over the reader reaches the last column, and the reader is two
-// pages again after it.
+// screen (100% from the start, and a page key does not scroll it, #227),
+// the library over the reader reaches the last column, and the reader is
+// two pages again after it.
 //
 // Goes red if the default in a terminal this large is one page (the book
 // is then 26 lines formatted for 298, not 27 for 147), or if the library or
@@ -162,36 +168,35 @@ func TestVeryLargeTerminalTwoPages(t *testing.T) {
 		if i < len(lines) {
 			want = strings.TrimRight(lines[i], " ")
 		}
-		if left[i] != want && !strings.Contains(left[i], "THE END") {
+		if left[i] != want && !strings.Contains(left[i], endMarker) {
 			t.Errorf("row %d of the left page = %q, want %q", i, left[i], want)
 		}
 		want = ""
 		if pageRows+i < len(lines) {
 			want = strings.TrimRight(lines[pageRows+i], " ")
 		}
-		if right[i] != want && !strings.Contains(right[i], "THE END") {
+		if right[i] != want && !strings.Contains(right[i], endMarker) {
 			t.Errorf("row %d of the right page = %q, want %q", i, right[i], want)
 		}
 	}
 
-	s.Press("PageDown")
-	s.waitFrame(fmt.Sprintf("[100%%] [%d/%d]", len(lines), len(lines)), cols, rows)
-
-	s.Press("F2")
+	// The library is opened after the page key: once it is on the screen,
+	// the page key was handled, and moved nothing.
+	s.Press("PageDown", "F2")
 	screen = s.waitFrame("Book list []", cols, rows)
 	if !strings.Contains(screen[1], "│FilePath") {
 		t.Errorf("the last column of the library is not on the screen: %q", strings.TrimRight(screen[1], " ║▲"))
 	}
 	s.Press("Escape")
-	screen = s.waitFrame(fmt.Sprintf("[%d/%d]", len(lines), len(lines)), cols, rows)
-	if left, _ := pagesAt(textOf(screen), cols); left[0] != strings.TrimRight(lines[len(lines)-1], " ") {
-		t.Errorf("after the library the left page begins with %q, want the last line %q", left[0], lines[len(lines)-1])
+	screen = s.waitFrame(fmt.Sprintf("[100%%] [1/%d]", len(lines)), cols, rows)
+	if left, _ := pagesAt(textOf(screen), cols); left[0] != strings.TrimRight(lines[0], " ") {
+		t.Errorf("after the library the left page begins with %q, want the first line %q", left[0], lines[0])
 	}
 
 	if code := s.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	if _, line, total := s.LastFile(); line != len(lines)-1 || total != len(lines) {
-		t.Errorf("last file = line %d of %d, want %d of %d", line, total, len(lines)-1, len(lines))
+	if _, line, total := s.LastFile(); line != 0 || total != len(lines) {
+		t.Errorf("last file = line %d of %d, want 0 of %d", line, total, len(lines))
 	}
 }

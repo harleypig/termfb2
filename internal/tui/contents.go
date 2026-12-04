@@ -124,10 +124,12 @@ func (d display) contentsPressed(key tea.Key) display {
 
 // wentTo returns the display after an entry of the table was chosen: the
 // table is closed and the reader shows the entry's first line at the top,
-// also where the reader was in that entry already. The session counts it as
-// a move and saves the place as after any other (app.Session.GoToEntry).
+// also where the reader was in that entry already; an entry in the last
+// screen of the book is shown on it, with the last position at the top
+// (lastPageTop). The session counts it as a move and saves the place as
+// after any other (app.Session.GoToEntry).
 func (d display) wentTo(entry int) display {
-	d.book = readerOf(d.session.GoToEntry(entry))
+	d = d.held(d.session.GoToEntry(entry))
 	d.contentsOpen = false
 	return d
 }

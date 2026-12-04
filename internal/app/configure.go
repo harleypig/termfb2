@@ -61,6 +61,16 @@ func (s *Session) Config() *cf.Config {
 //     and TextStyles reads the setting whenever it is asked, so the next
 //     drawing shows the new looks; nothing is formatted again and the rows
 //     stay as they are.
+//   - readerEndMark: the line below the last line of the book is in Book
+//     (BookView.EndMark), so the next drawing shows the new one; its row is
+//     there whatever it says, so nothing is formatted again and nothing
+//     moves.
+//   - readerEndSpace: the display reads it from the session for the last
+//     position, and tells the session that position after every view
+//     (ReaderHeld), this one included, so a line at the top past the new
+//     last position is held back to it, and one held back goes back to the
+//     place the reader is at (as in ReaderResized); nothing is formatted
+//     again.
 //   - useDb: the library is opened once, at the start; the new value is
 //     kept for the next start (the settings file) and changes nothing now.
 func (s *Session) Configure(conf *cf.Config, width int) Configured {
@@ -80,6 +90,11 @@ func (s *Session) Configure(conf *cf.Config, width int) Configured {
 			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
 			s.length = len(lines)
 		}
+
+	} else if s.lastTop >= 0 && s.position == s.lastTop && s.length > 0 {
+		// held at the last position with the place further on, as in
+		// ReaderResized: a larger readerEndSpace may show the place again
+		s.position = max(s.position, fbutils.RowOf(s.lines, s.place.Paragraph, s.place.Offset))
 	}
 
 	result.Book = s.view()

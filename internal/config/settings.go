@@ -139,6 +139,10 @@ var settingRows = []settingRow{
 		value: func(c *Config) string { return onOff(!c.NoBoxes) }},
 	{name: "readerStyles", kind: KindOnOff,
 		value: func(c *Config) string { return stylesText(c.Styles) }},
+	{name: "readerEndMark", kind: KindOnOff,
+		value: func(c *Config) string { return endMarkText(c.EndMark) }},
+	{name: "readerEndSpace", kind: KindNumber, min: 0, max: MaxEndSpace,
+		value: func(c *Config) string { return strconv.Itoa(c.EndSpace) }},
 }
 
 // searchText is the value of readerSearch for SearchRegexp.
@@ -312,7 +316,7 @@ func (conf *Config) Settings() []Setting {
 // file is read.
 func defaultConfig() *Config {
 	return &Config{
-		Pages: PagesAuto, UseDb: true, ClickArea: DefaultClickArea,
+		Pages: PagesAuto, UseDb: true, ClickArea: DefaultClickArea, EndSpace: DefaultEndSpace,
 		ParagraphSpace: DefaultParagraphSpace, Margin: DefaultMargin,
 	}
 }

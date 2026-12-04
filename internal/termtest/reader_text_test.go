@@ -32,10 +32,12 @@ func TestReaderTextIsFormattedForTheInnerWidth(t *testing.T) {
 				}
 			}
 
-			line := 0
-			for line < r.Last() {
+			// page by page to the last position, where the last line is
+			// on the screen (#227)
+			line, last := 0, r.LastPage()
+			for line < last {
 				r.Press("PageDown")
-				line = min(line+r.Page(), r.Last())
+				line = min(line+r.Page(), last)
 				r.WaitAt(line)
 			}
 
@@ -178,8 +180,8 @@ func TestReaderColours(t *testing.T) {
 			r := openReader(t, "reader-long.fb2", readerOptions{Conf: tt.conf})
 			// to the end, so that rows with text, empty rows and the end
 			// marker are all on the screen
-			r.Press("End", "PageDown", "Up", "Up")
-			r.WaitAt(r.Last() - 2)
+			r.Press("End", "Up", "Up")
+			r.WaitAt(r.LastPage() - 2)
 
 			screen := readerCells(r.Session)
 			if len(screen) != 24 {
@@ -229,8 +231,8 @@ func TestReaderDefaultColours(t *testing.T) {
 	}
 
 	check("reader")
-	r.Press("End", "PageDown", "Up", "Up")
-	r.WaitAt(r.Last() - 2)
+	r.Press("End", "Up", "Up")
+	r.WaitAt(r.LastPage() - 2)
 	check("end of the book")
 	r.Press("F2")
 	r.WaitTitle("Book list")
@@ -240,8 +242,11 @@ func TestReaderDefaultColours(t *testing.T) {
 // The notes, the second <body> of a book, follow the text of the first one.
 func TestReaderNotesFollowTheBook(t *testing.T) {
 	r := openReader(t, "english.fb2", readerOptions{Cols: 82, Rows: 24})
+	// the book is shorter than two screens: a page down goes to its end
+	// (#227)
 	r.Press("PageDown")
-	rows := r.WaitAt(r.Page())
+	top := r.LastPage()
+	rows := r.WaitAt(top)
 
 	// In this order, each on a row of its own, and the note is the last
 	// line of the book.
@@ -257,15 +262,17 @@ func TestReaderNotesFollowTheBook(t *testing.T) {
 	if next != len(want) {
 		t.Fatalf("%q is not on the screen after the lines before it:\n%s", want[next], frameRows(rows))
 	}
-	if r.Page()+lastRow != r.Last() {
-		t.Errorf("the text of the note is line %d of %d, want the last line", r.Page()+lastRow+1, len(r.Lines))
+	if top+lastRow != r.Last() {
+		t.Errorf("the text of the note is line %d of %d, want the last line", top+lastRow+1, len(r.Lines))
 	}
 
-	// With the last line at the top nothing follows it but the end marker.
-	r.Press("End", "PageDown")
-	rows = r.WaitAt(r.Last())
-	if rows[0] != "  The text of the note." {
-		t.Errorf("the last line of the book is %q, want the text of the note", rows[0])
+	// Below the last line nothing follows but the end marker.
+	for i := lastRow + 1; i < len(rows); i++ {
+		if got := strings.TrimSpace(rows[i]); i == lastRow+1+endMarkerGap && got != endMarker {
+			t.Errorf("row %d is %q, want the end marker", i+1, got)
+		} else if i != lastRow+1+endMarkerGap && got != "" {
+			t.Errorf("row %d below the last line is %q, want it empty", i+1, got)
+		}
 	}
 }
 

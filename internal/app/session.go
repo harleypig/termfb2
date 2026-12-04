@@ -66,6 +66,19 @@ type Session struct {
 	// the book, in a terminal that is too small. With position and pages it
 	// tells whether the last line is on the screen (shownRows).
 	rows int
+	// lastTop is the last line that may be at the top of the reader, as the
+	// display said last (ReaderHeld): the end of the book with the rows
+	// below it the display draws there (readerEndSpace, issue #227). -1
+	// until it has said, for a book just shown or formatted again.
+	lastTop int
+	// goneTo is the entry of the table of contents the reader went to last
+	// (GoToEntry); goneToPending is set until the display has said where
+	// it shows it (ReaderHeld). entryHeld is set while the reader shows that
+	// entry below the top, at the last position (issue #227): it is the
+	// entry the reader is in (CurrentEntry) until the text moves.
+	goneTo        int
+	goneToPending bool
+	entryHeld     bool
 	// tried is set when a key has moved or tried to move the reader in the
 	// book that is shown (ReaderMoved); see completed.
 	tried bool
@@ -124,7 +137,7 @@ type Session struct {
 // book and where it was left. The library shows its times in the local time
 // zone.
 func NewSession(conf *cf.Config) *Session {
-	s := &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local, now: time.Now}
+	s := &Session{conf: *conf, saved: conf.ReadLastFileInfo(), zone: time.Local, now: time.Now, lastTop: -1}
 	if info, err := os.Stat(filepath.Join(conf.Dir(), common.LASTFILE)); err == nil {
 		s.lastSaved = info.ModTime()
 	}
@@ -193,6 +206,11 @@ type BookView struct {
 	Pages      int
 	PageWidth  int
 	PageMargin int
+	// EndMark is the line shown below the last line of the book
+	// (readerEndMark, issue #227), as the settings give it; empty for none.
+	// It is no part of the book: its row is there whatever it says, so the
+	// rows of the book and the place in it do not depend on it.
+	EndMark string
 }
 
 // showAt makes position the line the book is read at, and place the place
@@ -202,6 +220,8 @@ func (s *Session) showAt(position int, place common.Place) BookView {
 	s.place = place
 	s.length = len(s.lines)
 	s.tried = false
+	s.lastTop = -1
+	s.goneToPending, s.entryHeld = false, false
 
 	return s.view()
 }
@@ -215,6 +235,7 @@ func (s *Session) view() BookView {
 		Pages:      max(s.pages, 1),
 		PageWidth:  s.width,
 		PageMargin: s.margin,
+		EndMark:    s.conf.EndMark.Text(),
 		// told once
 		PlaceNotice: s.placeNotice,
 	}
@@ -264,12 +285,38 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 		s.position = topLine
 		s.length = totalLines
 		s.place = s.rowPlace(topLine)
+		s.entryHeld = false
 		if !s.moved {
 			s.moved, s.movedAt = true, s.now()
 		}
 	}
 
 	return s.topLine(topLine, totalLines)
+}
+
+// ReaderHeld tells the session the last line that may be at the top of the
+// reader now, lastTop, and the line at its top, topLine: the line the
+// session gave, or lastTop where that was past it. It returns the title of
+// the reader for that line. The display tells it after every view the
+// session gives (Start, ReaderResized, GoToEntry, Configure, a book of the
+// library), as the last position depends on how the display draws the end
+// of the book (readerEndSpace, issue #227).
+//
+// Holding the line back is no move: nothing falls due to be saved, and a
+// book that was only opened does not count as tried (see completed). The
+// place stays the one the reader was at: a terminal made taller for a
+// while, or a width at which the book fits, does not lose it, and the next
+// view at another size starts from it and is held again there. An entry of the table of contents
+// gone to that is held back stays the entry the reader is in until the text
+// moves, though its line is not at the top (CurrentEntry).
+func (s *Session) ReaderHeld(topLine, lastTop int) string {
+	s.lastTop = lastTop
+	if s.goneToPending {
+		s.goneToPending, s.entryHeld = false, topLine != s.position
+	}
+	s.position = topLine
+
+	return s.topLine(s.position, s.length)
 }
 
 // ReaderResized tells the session that the text of the reader is width
@@ -292,6 +339,11 @@ func (s *Session) ReaderResized(width, rows int) BookView {
 			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
 			s.length = len(lines)
 		}
+
+	} else if s.lastTop >= 0 && s.position == s.lastTop && s.length > 0 {
+		// held at the last position with the place further on (ReaderHeld):
+		// a taller terminal held it back, and a lower one may show it again
+		s.position = max(s.position, fbutils.RowOf(s.lines, s.place.Paragraph, s.place.Offset))
 	}
 
 	return s.view()

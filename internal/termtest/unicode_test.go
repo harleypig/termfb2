@@ -63,7 +63,7 @@ func TestRussianBook(t *testing.T) {
 		// book, whatever way it is wrapped.
 		text := textOf(screen)
 		want := "Образец текста Глава первая Короткий эпиграф. Автор эпиграфа " +
-			russianParagraph1 + " " + russianParagraph2 + " Коротко. --- THE END ---"
+			russianParagraph1 + " " + russianParagraph2 + " Коротко. " + endMarker
 		if got := words(text); got != want {
 			t.Errorf("%d columns: the text on the screen is\n%s\nwant\n%s", size.cols, got, want)
 		}
@@ -327,10 +327,14 @@ func TestWideCharactersScrolling(t *testing.T) {
 	// are drawn over each other (windowsWideOverwritten)
 	skipOnWindows(t, windowsCombiningMarks)
 
+	// The texts three times over, so that the book is longer than the
+	// window with its end mark: a book that fits does not scroll (#227).
 	dir := t.TempDir()
-	paragraphs := make([]string, 0, len(wideTexts))
-	for _, text := range wideTexts {
-		paragraphs = append(paragraphs, text.paragraph)
+	paragraphs := make([]string, 0, 3*len(wideTexts))
+	for range 3 {
+		for _, text := range wideTexts {
+			paragraphs = append(paragraphs, text.paragraph)
+		}
 	}
 	s := Start(t, Options{Dir: dir}, wideBook(t, dir, paragraphs...))
 	// the heading, an empty line, the first plain line, the paragraphs, and
@@ -340,9 +344,9 @@ func TestWideCharactersScrolling(t *testing.T) {
 
 	s.Press("Down")
 	after := textOf(s.waitFrame(fmt.Sprintf("[2/%d]", last+1), 80, 24))
-	// the first lines of the window are the book; below them is the mark of
-	// its end, which does not move
-	for i := 0; i < last; i++ {
+	// every row of the window is the one that was below it, the empty rows
+	// past the end of the book included
+	for i := 0; i < len(after)-1; i++ {
 		if after[i] != before[i+1] {
 			t.Errorf("after one line down, line %d is %q, want the line that was below it: %q", i, after[i], before[i+1])
 		}

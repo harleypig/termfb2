@@ -412,7 +412,7 @@ func (d display) libraryKey(key app.Key, char rune) display {
 	result := d.session.LibraryKey(key, char, d.library.row, textWidth(d.width))
 
 	if result.Book != nil {
-		d.book = readerOf(*result.Book)
+		d = d.held(*result.Book)
 	}
 	if result.Err != nil {
 		// the library stays open to show it

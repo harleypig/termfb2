@@ -12,11 +12,10 @@ import (
 // in the book in its top line.
 
 const (
-	// endMarker is shown below the last line of a book, in the middle of
-	// its row.
-	endMarker = "--- THE END ---"
 	// endMarkerGap is the number of empty rows between the last line of the
-	// book and the marker.
+	// book and the marker of the end (readerEndMark). The row of the marker
+	// is there whatever the setting says, so that the rows a book takes
+	// and the last place in it do not depend on it.
 	endMarkerGap = 5
 	// noticeMark stands before and after the notice of a book that was read
 	// in part, so that it is told apart from the text of the book without
@@ -46,6 +45,9 @@ type reader struct {
 	// and on at the top of the right one. margin is the number of empty
 	// columns at each side of a page (readerMargin, issue #187).
 	pages, pageWidth, margin int
+	// endMark is the marker of the end, the text of readerEndMark (issue
+	// #227); empty for none, which leaves its row empty.
+	endMark string
 }
 
 // readerOf returns the reader for a book as the session shows it.
@@ -53,7 +55,7 @@ func readerOf(view app.BookView) reader {
 	return reader{
 		lines: view.Lines, top: view.Position, title: view.Title, notice: view.Notice,
 		placeNotice: view.PlaceNotice, pages: max(view.Pages, 1), pageWidth: view.PageWidth,
-		margin: view.PageMargin,
+		margin: view.PageMargin, endMark: view.EndMark,
 	}
 }
 
@@ -114,20 +116,66 @@ func (d display) halfPage() int {
 	return max(d.shownRows()/2, 1)
 }
 
-// lastPageTop returns the line at the top of the last screen of the book:
-// the one that ends with the marker of the end in its last row, below the
-// notice of a damaged book if it has one, or the first line if the book is
-// shorter than that.
+// lastPageTop returns the last position of the book: the last line that may
+// be at the top of the reader, which no key, search, entry of the table of
+// contents, saved place or resize passes (issue #227), and where End goes.
+//
+// There the marker of the end stands readerEndSpace percent of a page's
+// rows of text above the bottom of the last page, below the notice of a
+// damaged book if it has one. Rows are rows of the text, without the frame;
+// a page's rows are textRows, and the screen shows shownRows of them, on
+// every page:
+//
+//	base  = lines + noticeRows + endMarkerGap + 1 - shownRows
+//	space = (textRows*readerEndSpace + 50) / 100, at least 1 above 0
+//	last  = base + space, or 0 where base <= 0
+//
+// base is the top that puts the marker in the last row of the last page;
+// space is rounded to the nearest row, halves up, as clickTurn rounds its
+// bands. A book whose marker fits the first screen (base <= 0) does not
+// scroll at all, whatever the space.
 func (d display) lastPageTop() int {
-	return max(d.book.lines+len(d.noticeRows())+endMarkerGap+1-d.shownRows(), 0)
+	base := d.book.lines + len(d.noticeRows()) + endMarkerGap + 1 - d.shownRows()
+	if base <= 0 {
+		return 0
+	}
+	space := 0
+	if percent := d.session.Config().EndSpace; percent > 0 {
+		space = max((d.textRows()*percent+50)/100, 1)
+	}
+	return base + space
+}
+
+// held returns the display with view, the book as the session shows it
+// now, held to the last position (lastPageTop): a line at the top past it
+// is put back to it. The session is told the last position and the line at
+// the top, and gives the title for them (app.Session.ReaderHeld); it is no
+// move. In a terminal that is too small no line is held back: nothing is
+// drawn there, and the place is held when the terminal is large enough
+// again.
+func (d display) held(view app.BookView) display {
+	d.book = readerOf(view)
+	d.search.atMatch = false
+	return d.heldAgain()
+}
+
+// heldAgain returns the display with the book it shows held to the last
+// position, as held does, for a change of the display that can move the
+// last position without a new view from the session.
+func (d display) heldAgain() display {
+	last := d.lastPageTop()
+	if !d.tooSmall() && d.book.top > last {
+		d.book.top, d.search.atMatch = last, false
+	}
+	d.book.title = d.session.ReaderHeld(d.book.top, last)
+	return d
 }
 
 // readerPressed returns the display after a key in the reader.
 //
 // End shows the last page (issue #112), and not the last line alone at the
-// top of an empty page. If the reader is past the top of that page already,
-// End leaves it where it is: End never moves the text back. The keys that
-// move on by a line or a page still go on to the last line.
+// top of an empty page: it goes to the last position (lastPageTop), where
+// every key that moves on stops as well.
 func (d display) readerPressed(key tea.Key) display {
 	switch readerMoveOf(key) {
 	case moveLineUp:
@@ -145,7 +193,7 @@ func (d display) readerPressed(key tea.Key) display {
 	case moveHome:
 		return d.scrolled(-d.book.top)
 	case moveEnd:
-		return d.scrolled(max(d.lastPageTop()-d.book.top, 0))
+		return d.scrolled(d.lastPageTop() - d.book.top)
 	}
 
 	if searched, ok := d.searchPressed(key); ok {
@@ -173,12 +221,15 @@ func (d display) readerPressed(key tea.Key) display {
 
 // scrolled returns the display with the text moved by a number of lines:
 // down for a number above 0, up for one below. The text stops at the first
-// and at the last line of the book (app.ScrollTarget). The session is told
-// the place, and gives the title for it, also when the text could not move:
-// a key that tried to move counts for the end of a book that fits the
-// reader (app.Session.ReaderMoved).
+// line of the book and at its last position (lastPageTop, app.ScrollTarget).
+// The session is told the place, and gives the title for it, also when the
+// text could not move: a key that tried to move counts for the end of a book
+// that fits the reader (app.Session.ReaderMoved).
 func (d display) scrolled(lines int) display {
-	d.book.top = app.ScrollTarget(d.book.top, lines, d.book.lines)
+	top := app.ScrollTarget(d.book.top, lines, d.lastPageTop())
+	if top != d.book.top {
+		d.book.top, d.search.atMatch = top, false
+	}
 	d.book.title = d.session.ReaderMoved(d.book.top, d.book.lines)
 	return d
 }
@@ -355,7 +406,21 @@ func (d display) textRow(row, marker int, notice []string) string {
 	case line > d.book.lines && line <= d.book.lines+len(notice):
 		return notice[line-d.book.lines-1]
 	case row == marker:
-		return strings.Repeat(" ", max(d.book.pageWidth-len(endMarker), 0)/2) + endMarker
+		return d.endMarkRow()
 	}
 	return ""
+}
+
+// endMarkRow returns the row of the marker of the end: its text in the
+// middle of the page, as the cells of the terminal count it, cut to the
+// page with three dots as a title too wide is (shownTitle), and with the
+// characters a terminal takes for a command made spaces; empty with
+// readerEndMark off.
+func (d display) endMarkRow() string {
+	text := shownTitle(d.book.endMark, d.book.pageWidth, d.cells)
+	if text == "" {
+		return ""
+	}
+	_, used := cut(text, d.book.pageWidth, d.cells)
+	return strings.Repeat(" ", max(d.book.pageWidth-used, 0)/2) + text
 }

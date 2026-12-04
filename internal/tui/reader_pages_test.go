@@ -179,10 +179,12 @@ func TestTwoPagesClick(t *testing.T) {
 
 	s.click(0, leftCol, wideRows-1)
 	s.wantPages(page)
+	// the second page on stops at the last position (issue #227)
+	last := s.display.lastPageTop()
 	s.click(0, rightCol+widePage-1, wideRows)
-	s.wantPages(2 * page)
+	s.wantPages(min(2*page, last))
 	s.click(0, rightCol, 2)
-	s.wantPages(page)
+	s.wantPages(min(2*page, last) - page)
 	s.click(0, leftCol+widePage-1, 1)
 	s.wantPages(0)
 
@@ -192,9 +194,9 @@ func TestTwoPagesClick(t *testing.T) {
 		s.wantPages(page)
 	}
 	s.click(0, gapCol, wideRows)
-	s.wantPages(2 * page)
+	s.wantPages(min(2*page, last))
 	s.click(0, wideCols, 1)
-	s.wantPages(page)
+	s.wantPages(min(2*page, last) - page)
 
 	// readerMouse = select: a click does nothing
 	s = openWide(t, "readerMouse = select\n")
@@ -203,19 +205,17 @@ func TestTwoPagesClick(t *testing.T) {
 }
 
 // A book that ends on the left page shows the marker of the end on that page
-// and nothing on the right one; the title says 100%, and End shows the
-// marker in the last row of the right page.
+// and nothing on the right one; the title says 100%. A long book stops at
+// its last position before its end reaches the left page (issue #227):
+// there End shows the marker on the right page, readerEndSpace above its
+// last row.
 func TestTwoPagesEndOnTheLeftPage(t *testing.T) {
-	s := openWide(t, "")
 	// the last line in row 10 of the left page
-	top := longBookLines - 11
-	for s.display.book.top < top {
-		s.press("Down")
-	}
-	s.wantPages(top)
+	s := openBook(t, bookOptions{cols: wideCols, rows: wideRows, paragraphs: shortParagraphs(11)})
+	s.wantPages(0)
 
 	left, right := s.pageText(0), s.pageText(1)
-	if want := strings.TrimRight(s.session.BookLine(longBookLines-1), " "); left[10] != want {
+	if want := strings.TrimRight(s.session.BookLine(10), " "); left[10] != want {
 		t.Fatalf("row 10 of the left page = %q, want the last line %q", left[10], want)
 	}
 	if marker := 10 + endMarkerGap + 1; !strings.Contains(left[marker], endMarker) {
@@ -229,15 +229,17 @@ func TestTwoPagesEndOnTheLeftPage(t *testing.T) {
 	}
 
 	// near the bottom of the left page the marker moves up to its last row
-	s.press("Up", "Up", "Up", "Up", "Up", "Up", "Up", "Up")
+	s = openBook(t, bookOptions{cols: wideCols, rows: wideRows, paragraphs: shortParagraphs(19)})
 	left, right = s.pageText(0), s.pageText(1)
 	if !strings.Contains(left[wideRowsOfText-1], endMarker) || strings.Join(right, "") != "" {
 		t.Errorf("the last line in row 18: left page ends with %q, right page %q; want the marker and nothing", left[wideRowsOfText-1], strings.Join(right, ""))
 	}
 
-	s.press("Home", "End")
-	if right := s.pageText(1); !strings.Contains(right[wideRowsOfText-1], endMarker) {
-		t.Errorf("after End the right page ends with %q, want the marker", right[wideRowsOfText-1])
+	s = openWide(t, "")
+	s.press("End")
+	row := wideRowsOfText - 1 - spaceRows(wideRowsOfText, 10)
+	if right := s.pageText(1); !strings.Contains(right[row], endMarker) {
+		t.Errorf("after End row %d of the right page is %q, want the marker", row, right[row])
 	}
 }
 

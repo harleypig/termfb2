@@ -434,8 +434,10 @@ func TestLibraryEnterOnTheOpenBookOnlyCloses(t *testing.T) {
 	lib := newLibrary(t, libraryStandardBooks()...)
 	s := lib.Start("found.fb2", Options{})
 	s.WaitTitle(libraryFoundationTitle)
-	s.Press("PageDown")
-	reader := s.WaitTitle(positionIn(52, 63, goldenRows) + " I.Asimov - Foundation")
+	// a page up from the saved line 31; a page down would stop at the end
+	// of the book (#227)
+	s.Press("PageUp")
+	reader := s.WaitTitle(positionIn(10, 63, goldenRows) + " I.Asimov - Foundation")
 
 	s.OpenLibrary()
 	s.Press("Right")
@@ -444,8 +446,8 @@ func TestLibraryEnterOnTheOpenBookOnlyCloses(t *testing.T) {
 	s.WaitLibraryScreen(reader)
 
 	s.LibraryQuit()
-	if got := lib.Records()["found.fb2"].LineLast; got != 52 {
-		t.Errorf("the saved line = %d, want 52", got)
+	if got := lib.Records()["found.fb2"].LineLast; got != 10 {
+		t.Errorf("the saved line = %d, want 10", got)
 	}
 }
 
@@ -456,12 +458,14 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	lib := newLibrary(t, libraryStandardBooks()...)
 	s := lib.Start("found.fb2", Options{})
 	s.WaitTitle(libraryFoundationTitle)
-	s.Press("PageDown")
-	s.WaitTitle("[53/63] I.Asimov - Foundation")
+	// a page up from the saved line 31; a page down would stop at the end
+	// of the book (#227)
+	s.Press("PageUp")
+	s.WaitTitle("[11/63] I.Asimov - Foundation")
 
 	v := s.OpenLibrary()
-	if got := v.Row("Foundation")[libColDone]; got != libraryDoneIn(52, 63, goldenRows) {
-		t.Errorf("Done of the open book before it is closed = %q, want the place of the reader %q", got, libraryDoneIn(52, 63, goldenRows))
+	if got := v.Row("Foundation")[libColDone]; got != libraryDoneIn(10, 63, goldenRows) {
+		t.Errorf("Done of the open book before it is closed = %q, want the place of the reader %q", got, libraryDoneIn(10, 63, goldenRows))
 	}
 	s.Press("Down", "Down", "Right")
 	s.WaitLibraryStatus("Bleak House")
@@ -469,16 +473,16 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	s.WaitTitle(libraryBleakTitle)
 
 	// on disk while the program is still running
-	if r := lib.Records()["found.fb2"]; r.LineLast != 52 || r.LineTotal != 63 {
-		t.Errorf("the record of the book that was open has line %d of %d, want 52 of 63", r.LineLast, r.LineTotal)
+	if r := lib.Records()["found.fb2"]; r.LineLast != 10 || r.LineTotal != 63 {
+		t.Errorf("the record of the book that was open has line %d of %d, want 10 of 63", r.LineLast, r.LineTotal)
 	}
-	if book, line, total := s.LastFile(); !strings.HasSuffix(book, "found.fb2") || line != 52 || total != 63 {
-		t.Errorf("last file = %q %d/%d, want found.fb2 52/63", book, line, total)
+	if book, line, total := s.LastFile(); !strings.HasSuffix(book, "found.fb2") || line != 10 || total != 63 {
+		t.Errorf("last file = %q %d/%d, want found.fb2 10/63", book, line, total)
 	}
 
 	v = s.OpenLibrary()
-	if got := v.Row("Foundation")[libColDone]; got != libraryDoneIn(52, 63, goldenRows) {
-		t.Errorf("Done of the book that was open = %q, want %q", got, libraryDoneIn(52, 63, goldenRows))
+	if got := v.Row("Foundation")[libColDone]; got != libraryDoneIn(10, 63, goldenRows) {
+		t.Errorf("Done of the book that was open = %q, want %q", got, libraryDoneIn(10, 63, goldenRows))
 	}
 	if got := v.Row("Bleak House")[libColDone]; got != "1%" {
 		t.Errorf("Done of the book that is open now = %q, want the 1%% of the reader's title", got)
@@ -488,7 +492,7 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	s.Press("Right")
 	s.WaitLibraryStatus("Foundation")
 	s.Press("Enter")
-	s.WaitTitle(positionIn(52, 63, goldenRows) + " I.Asimov - Foundation")
+	s.WaitTitle(positionIn(10, 63, goldenRows) + " I.Asimov - Foundation")
 	s.LibraryQuit()
 }
 

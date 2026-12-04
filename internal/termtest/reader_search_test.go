@@ -19,6 +19,7 @@ import (
 
 // The notices of the search, as the bottom line shows them.
 const (
+	searchWrappedForward  = "search went round: on from the start of the book"
 	searchWrappedBackward = "search went round: on from the end of the book"
 	searchNotFound        = "not found: "
 	searchBadPattern      = "not a regular expression: "
@@ -60,17 +61,21 @@ func TestReaderSearch(t *testing.T) {
 	r.Press("N")
 	r.WaitAt(69)
 
+	// A match in the last screen is shown on it, not at the top: the text
+	// stops at the last position (#227), and the match is marked lower down.
+	last := r.LastPage()
 	r.Press("?")
 	r.Type("Paragraph 110")
 	r.Press("Enter")
-	r.WaitAt(109)
+	r.WaitAt(last)
+	waitMarked(t, r.Session, 1+109-last)
 	waitBottomLine(r.Session, "╚", searchWrappedBackward)
 
 	r.Press("/")
 	r.Type("no such words")
 	r.Press("Enter")
 	waitBottomLine(r.Session, "╚", searchNotFound+"no such words")
-	r.WaitAt(109)
+	r.WaitAt(last)
 
 	// Escape leaves the entry line, and a key of the reader moves again
 	r.Press("/")
@@ -78,14 +83,37 @@ func TestReaderSearch(t *testing.T) {
 	r.Press("Escape")
 	waitBottomLine(r.Session, "╚", app.KeyHint(app.ViewReader))
 	r.Press("Up")
-	r.WaitAt(108)
+	r.WaitAt(last - 1)
 
 	if code := r.Quit(); code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
-	if _, saved, total := r.LastFile(); saved != 108 || total != len(r.Lines) {
-		t.Errorf("saved position = %d/%d, want 108/%d", saved, total, len(r.Lines))
+	if _, saved, total := r.LastFile(); saved != last-1 || total != len(r.Lines) {
+		t.Errorf("saved position = %d/%d, want %d/%d", saved, total, last-1, len(r.Lines))
 	}
+}
+
+// n after a match in the last screen goes on from that match, not from the
+// line at the top (#227): the only match of "Paragraph 120" is the last
+// line, so n goes round to it again, and says so. Searched from the top it
+// would find it below without going round.
+//
+// Goes red if n searches from the line at the top, or if the match is
+// brought past the last position.
+func TestReaderSearchAgainInTheLastScreen(t *testing.T) {
+	r := openReader(t, "reader-long.fb2", readerOptions{})
+	last := r.LastPage()
+
+	r.Press("/")
+	r.Type("Paragraph 120")
+	r.Press("Enter")
+	r.WaitAt(last)
+	waitMarked(t, r.Session, 1+r.Last()-last)
+	waitBottomLine(r.Session, "╚", app.KeyHint(app.ViewReader))
+
+	r.Press("n")
+	waitBottomLine(r.Session, "╚", searchWrappedForward)
+	r.WaitAt(last)
 }
 
 // At 200 columns, with two pages, the match is at the top of the left page.
