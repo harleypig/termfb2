@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -183,7 +184,8 @@ func (c *converter) formOpen(name string, attrs map[string]string) {
 		return
 	}
 
-	f := &elemForm{name: name, classes: newClassSet(attrs["class"]), block: blockTags[name], stretchNum: -1, firstLine: len(c.lines)}
+	// the form matches a class as written, as CSS does (tagOf keeps it so)
+	f := &elemForm{name: name, classes: newClassSet(attrs["form-class"]), block: blockTags[name], stretchNum: -1, firstLine: len(c.lines)}
 	var parentStyle *fb2text.Style
 	if parent != nil {
 		parentStyle = &parent.style
@@ -288,8 +290,9 @@ func baseLook(name string, classes *classSet) (fb2text.Style, string) {
 	if s != (fb2text.Style{}) {
 		origin = "base: " + name
 	}
+	// in any letter case, as the boxes find them
 	for _, note := range noteClasses {
-		if classes.has(note) {
+		if slices.ContainsFunc(classes.list, func(c string) bool { return strings.EqualFold(c, note) }) {
 			for k := range 4 {
 				s.Border[k].Style = "solid"
 			}
@@ -368,7 +371,7 @@ func (c *converter) cascade(f *elemForm, attrs map[string]string, parent *fb2tex
 			try(sheet.any)
 		}
 	}
-	if style := attrs["style"]; style != "" && c.formCost(1+strings.Count(style, ";")) {
+	if style := attrs["form-style"]; style != "" && c.formCost(1+strings.Count(style, ";")) {
 		for _, d := range parseDecls(style) {
 			rank := rankAttribute
 			if d.important {

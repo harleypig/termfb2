@@ -111,7 +111,7 @@ func (sheet *cssSheet) read(text string, top bool) {
 		decls := parseDecls(body)
 		for _, sel := range strings.Split(prelude, ",") {
 			sel = strings.TrimSpace(sel)
-			parts, ok := descendantSelector(strings.ToLower(sel))
+			parts, ok := descendantSelector(sel)
 			if !ok {
 				if sel != "" {
 					sheet.passed++
@@ -194,8 +194,10 @@ func supportsKnown(cond string) bool {
 	return ok && knownProperty(strings.TrimSpace(name))
 }
 
-// descendantSelector reads a selector in lower case that is compounds
-// joined by spaces; ok is false for one with anything else in it.
+// descendantSelector reads a selector that is compounds joined by spaces;
+// ok is false for one with anything else in it. An element name is taken
+// in lower case, as HTML's are matched in any case; a class as written, as
+// CSS matches it.
 func descendantSelector(sel string) ([]compound, bool) {
 	if sel == "" || strings.ContainsAny(sel, ">+~[]:#()|\\\"'") {
 		return nil, false
@@ -203,7 +205,7 @@ func descendantSelector(sel string) ([]compound, bool) {
 	var parts []compound
 	for _, word := range strings.Fields(sel) {
 		names := strings.Split(word, ".")
-		element := names[0]
+		element := strings.ToLower(names[0])
 		if element == "*" {
 			element = ""
 		}
@@ -212,7 +214,7 @@ func descendantSelector(sel string) ([]compound, bool) {
 		}
 		p := compound{element: element}
 		for _, c := range names[1:] {
-			if !isName(c, false) {
+			if !isName(strings.ToLower(c), false) {
 				return nil, false
 			}
 			p.classes = append(p.classes, c)
@@ -377,7 +379,10 @@ func expand(name, value string) []decl {
 		}
 		return nil
 	case "font-family":
-		return one("face", value)
+		if f := readFaces(value); f != "" {
+			return one("face", f)
+		}
+		return nil
 	case "font-size":
 		if l, ok := readLength(lower, sizeWords); ok {
 			return one("size", l)
@@ -759,9 +764,78 @@ func readFont(value string) []decl {
 			if !ok || i == len(words)-1 {
 				return nil
 			}
+			faces := readFaces(strings.Join(words[i+1:], " "))
+			if faces == "" {
+				return nil
+			}
 			return []decl{{key: "slant", val: slant}, {key: "caps", val: caps}, {key: "weight", val: weight},
-				{key: "size", val: l}, {key: "face", val: strings.Join(words[i+1:], " ")}}
+				{key: "size", val: l}, {key: "face", val: faces}}
 		}
 	}
 	return nil
+}
+
+// genericFaces are the generic font families, which CSS reads in any
+// letter case when they are not quoted.
+var genericFaces = map[string]bool{
+	"serif": true, "sans-serif": true, "monospace": true, "cursive": true, "fantasy": true,
+	"system-ui": true, "math": true, "emoji": true, "fangsong": true, "ui-serif": true,
+	"ui-sans-serif": true, "ui-monospace": true, "ui-rounded": true,
+}
+
+// readFaces returns a list of font families as the form writes it: each
+// family as written without its quotes, the spaces of an unquoted one
+// made single, a generic one in lower case, joined by ", "; a family that
+// holds a comma or a double quote is written in double quotes. It returns
+// "" for a list with no family in it.
+func readFaces(value string) string {
+	var faces []string
+	add := func(f string, quoted bool) {
+		if !quoted {
+			f = strings.Join(strings.Fields(f), " ")
+			if genericFaces[strings.ToLower(f)] {
+				f = strings.ToLower(f)
+			}
+		}
+		switch {
+		case f == "":
+		case strings.ContainsAny(f, `,"`):
+			faces = append(faces, strconv.Quote(f))
+		default:
+			faces = append(faces, f)
+		}
+	}
+	for _, part := range splitOutsideQuotes(value, ',') {
+		part = strings.TrimSpace(part)
+		if n := len(part); n >= 2 && (part[0] == '"' || part[0] == '\'') && part[n-1] == part[0] {
+			add(part[1:n-1], true)
+		} else {
+			add(part, false)
+		}
+	}
+	return strings.Join(faces, ", ")
+}
+
+// splitOutsideQuotes splits s at each sep that is not inside quotes.
+func splitOutsideQuotes(s string, sep byte) []string {
+	var out []string
+	var quote byte
+	start := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == sep:
+			out = append(out, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, s[start:])
 }

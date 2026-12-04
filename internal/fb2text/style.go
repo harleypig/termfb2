@@ -97,7 +97,8 @@ type Style struct {
 	// Color is the colour of the text: "#rrggbb" where the book gives
 	// red, green and blue, else its word as written ("red").
 	Color string
-	// Face is the faces named, as written: "monospace", "Georgia, serif".
+	// Face is the faces named, in their letter case and without their
+	// quotes, joined by ", ": "monospace", "Iowan Old Style, serif".
 	Face string
 	// Size is the size of the text as the book writes it, relative to the
 	// text around it where the book gives it so ("0.8em", "smaller").
