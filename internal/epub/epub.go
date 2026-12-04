@@ -374,12 +374,13 @@ func sheetText(data []byte) (string, bool) {
 // (formBook.sheets), each once, adding what they unpack to form.size and
 // noting in the table each that is passed over: one not in the book, larger
 // than maxStyleSize, past maxStyleTotal, that cannot be read, or imported
-// deeper than maxImportDepth or by itself.
+// deeper than maxImportDepth or in a loop of imports.
 func (a *archive) formSheets(form *formBook) func(dir, href string) []*cssSheet {
 	read := map[*zip.File][]*cssSheet{}
 	loading := map[*zip.File]bool{}
-	var load func(dir, href string, depth int) []*cssSheet
-	load = func(dir, href string, depth int) []*cssSheet {
+	// from is the stylesheet whose @import names href, nil for a link
+	var load func(dir, href string, depth int, from *zip.File) []*cssSheet
+	load = func(dir, href string, depth int, from *zip.File) []*cssSheet {
 		f := a.findRef(dir, href)
 		if f == nil {
 			form.table.PassOver(href, "not in the book")
@@ -389,7 +390,11 @@ func (a *archive) formSheets(form *formBook) func(dir, href string) []*cssSheet 
 			return sheets
 		}
 		if loading[f] {
-			form.table.PassOver(f.Name, "imports itself")
+			if from == f {
+				form.table.PassOver(f.Name, "imports itself")
+			} else {
+				form.table.PassOver(f.Name, "imported again by "+from.Name+", a loop of @import")
+			}
 			return nil
 		}
 		loading[f] = true
@@ -403,10 +408,19 @@ func (a *archive) formSheets(form *formBook) func(dir, href string) []*cssSheet 
 		case remaining <= 0:
 			form.table.PassOver(f.Name, "the stylesheets of the book are past 16 MiB")
 		default:
-			data, err := readFile(f, min(maxStyleSize, remaining))
+			limit := min(maxStyleSize, remaining)
+			data, err := readFile(f, limit)
 			form.size += int64(len(data))
-			if err != nil {
+			switch {
+			case errors.Is(err, fb2text.ErrTooLarge) && limit < maxStyleSize:
+				form.table.PassOver(f.Name, "the stylesheets of the book are past 16 MiB")
+			case errors.Is(err, fb2text.ErrTooLarge):
+				// the archive said it was smaller
+				form.table.PassOver(f.Name, "larger than 1 MiB")
+			case err != nil:
 				form.table.PassOver(f.Name, "cannot be read: "+err.Error())
+			}
+			if err != nil {
 				break
 			}
 			text, ok := sheetText(data)
@@ -423,14 +437,14 @@ func (a *archive) formSheets(form *formBook) func(dir, href string) []*cssSheet 
 					form.table.PassOver(imp.href, "imported more than "+strconv.Itoa(maxImportDepth)+" deep")
 					continue
 				}
-				out = append(out, load(path.Dir(normalName(f.Name)), imp.href, depth+1)...)
+				out = append(out, load(path.Dir(normalName(f.Name)), imp.href, depth+1, f)...)
 			}
 			out = append(out, sheet)
 		}
 		read[f] = out
 		return out
 	}
-	return func(dir, href string) []*cssSheet { return load(dir, href, 0) }
+	return func(dir, href string) []*cssSheet { return load(dir, href, 0, nil) }
 }
 
 // styleSheets returns what reads the stylesheet a link of a document in the

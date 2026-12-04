@@ -77,6 +77,34 @@ func TestStylesNotABook(t *testing.T) {
 	}
 }
 
+// What -h says of the printout is what it prints: the looks with their
+// count of lines, what was passed over, then the lines, a run of them as
+// one entry in the form -h quotes. Falsifier: -h describing a printout
+// that lists the lines of each look, or quoting an entry the printout does
+// not write.
+func TestStylesHelpIsTrue(t *testing.T) {
+	var help, stderr bytes.Buffer
+	runTo([]string{"-h"}, &help, &stderr, nil)
+	text := help.String() + stderr.String()
+	for _, want := range []string{"how many lines use", "then what was passed over", `("lines 7-8: block ...")`, "written in full"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("-h has no %q", want)
+		}
+	}
+
+	path := testsupport.TempFile(t, "example.epub", testsupport.BuildKind(t, "epub-style-example").Data)
+	var stdout bytes.Buffer
+	if code := runTo([]string{"-styles", path}, &stdout, &stderr, nil); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	out := stdout.String()
+	looks, passed, lines := strings.Index(out, "\nLooks: "), strings.Index(out, "\nPassed over"), strings.Index(out, "\nLines:\n")
+	if looks < 0 || !(looks < passed && passed < lines) || !strings.Contains(out, " lines): ") ||
+		!strings.Contains(out[lines:], "\nlines 7-8: block ") {
+		t.Errorf("the printout is not what -h says:\n%s", out)
+	}
+}
+
 // -styles takes one book and nothing else.
 func TestStylesUsage(t *testing.T) {
 	for _, args := range [][]string{{"-styles"}, {"-styles", "a.epub", "b.epub"}, {"-styles", "-add", "a.epub"}} {

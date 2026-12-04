@@ -47,10 +47,14 @@ its name. Without an argument the last opened book is opened again.
         book are, whether each is there, and whether the reader is
         portable, and end. Nothing is written.
   -styles BOOK
-        print what the book asks its text to look like, and end: the
-        looks its stylesheets give (an FB2 book's come from its tags),
-        where each comes from, what was passed over and why, and which
-        lines use each look. Nothing is shown in the reader yet.
+        print what the book asks its text to look like, and end. First
+        the looks, numbered, each with how many lines use it and where
+        it comes from (an EPUB book's from its stylesheets, an FB2
+        book's from its tags); then what was passed over and why; then
+        the lines that have a look. A run of lines of one look is one
+        entry ("lines 7-8: block ..."); a line with stretches of another
+        look is written in full, each stretch with its look. Nothing is
+        shown in the reader yet.
   -version
         print which version of termreader this is, and end. The help
         (F1) shows the same line last.
