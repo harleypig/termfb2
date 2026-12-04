@@ -65,6 +65,35 @@ func TestEmptyElementAtTheEndLandsOnTheLastCharacter(t *testing.T) {
 	}
 }
 
+// The last character an element without text at the end of a paragraph
+// lands on is counted in runes, as Row counts them, whatever the line ends
+// in: two-cell characters, a combining character (the place is the
+// combining character, in the row of the letter it is on), one character
+// only. Several such elements all land there, and an element at the very
+// beginning, or with text of its own, keeps its place.
+//
+// Red if the last character is counted in bytes: "漢字" is six bytes, and
+// the clamp at five lets the place through at 3, past the line's end. Red
+// as well if only the first of several elements is clamped, or the clamp
+// reaches an element whose place was inside the line.
+func TestEmptyElementsAtTheEndCountCharacters(t *testing.T) {
+	acute := string(rune(0x301))
+	for _, tt := range []struct{ para, want string }{
+		{`漢字 <a id="e"/>`, "go>#e@1:1 f>#f g>#g"},
+		{`Texte` + acute + ` <a id="e"/>`, "go>#e@1:5 f>#f g>#g"},
+		{`X <a id="e"/>`, "go>#e@1:0 f>#f g>#g"},
+		{`Text <a id="e"/><a id="f"/> <a id="g"/>`, "go>#e@1:3 f>#f@1:3 g>#g@1:3"},
+		{`<a id="e"/>Text <a id="f"/>`, "go>#e@1:0 f>#f@1:3 g>#g"},
+		{`Text <strong id="g">here</strong> <a id="e"/>`, "go>#e@1:8 f>#f g>#g@1:5"},
+	} {
+		lines := parseBody(t, `<section><p>`+tt.para+`</p><p>Next.</p>`+
+			`<p><a l:href="#e">go</a> <a l:href="#f">f</a> <a l:href="#g">g</a></p></section>`)
+		if got := linksOf(lines[3]); got != tt.want {
+			t.Errorf("%s: %s, want %s\n%s", tt.para, got, tt.want, show(lines))
+		}
+	}
+}
+
 // Finding where the elements with an id are costs what the paragraph is
 // long, however many elements it holds (#195). One paragraph of 100,000
 // elements, each with an id, took about 37 seconds when the text of the

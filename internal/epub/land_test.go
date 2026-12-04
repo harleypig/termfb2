@@ -78,6 +78,38 @@ func TestEmptyElementAtTheEndLandsOnTheLastCharacter(t *testing.T) {
 	}
 }
 
+// The last character an element without text at the end of a paragraph
+// lands on is counted in runes, as Row counts them, whatever the line ends
+// in: two-cell characters, a combining character (the place is the
+// combining character, in the row of the letter it is on), one character
+// only. Several such elements all land there, an element at the very
+// beginning, or with text of its own, keeps its place, and so does one at
+// the end of a line a <br> ends or of a heading.
+//
+// Red if the last character is counted in bytes: "漢字" is six bytes, and
+// the clamp at five lets the place through at 3, past the line's end. Red
+// as well if only the first of several elements is clamped, or the clamp
+// reaches an element whose place was inside the line.
+func TestEmptyElementsAtTheEndCountCharacters(t *testing.T) {
+	acute := string(rune(0x301))
+	for _, tt := range []struct{ para, want string }{
+		{`<p>漢字 <a id="e"></a></p>`, "go>#e@1:1 f>#f@1:0? g>#g@1:0?"},
+		{`<p>Texte` + acute + ` <a id="e"></a></p>`, "go>#e@1:5 f>#f@1:0? g>#g@1:0?"},
+		{`<p>X <a id="e"></a></p>`, "go>#e@1:0 f>#f@1:0? g>#g@1:0?"},
+		{`<p>Text <a id="e"></a><a id="f"></a> <span id="g"></span></p>`, "go>#e@1:3 f>#f@1:3 g>#g@1:3"},
+		{`<p><a id="e"></a>Text <a id="f"></a></p>`, "go>#e@1:0 f>#f@1:3 g>#g@1:0?"},
+		{`<p>Text <b id="g">here</b> <a id="e"></a></p>`, "go>#e@1:8 f>#f@1:0? g>#g@1:5"},
+		{`<p>Text <a id="e"></a><br/>More</p>`, "go>#e@1:3 f>#f@1:0? g>#g@1:0?"},
+		{`<h2>Title <a id="e"></a></h2>`, "go>#e@1:4 f>#f@1:0? g>#g@1:0?"},
+	} {
+		_, lines := mustParse(t, bookOf(t, tt.para+`<p>Next.</p>`+
+			`<p><a href="#e">go</a> <a href="#f">f</a> <a href="#g">g</a></p>`))
+		if got := epubLinks(lines[len(lines)-1]); got != tt.want {
+			t.Errorf("%s: %s, want %s\n%v", tt.para, got, tt.want, lines)
+		}
+	}
+}
+
 // Finding where the elements with an id are costs what the paragraph is
 // long, however many elements it holds (#195). One paragraph of 100,000
 // elements, each with an id, took about 37 seconds when the text of the
