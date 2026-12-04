@@ -114,6 +114,16 @@ func TestSettingsCutAtAWord(t *testing.T) {
 	if got := d.settingsHelpShown(14, 1); len(got) != 1 || got[0] != "aaaa bbbbbb..." {
 		t.Errorf("the row cut at the end of a word is %q, want %q", got, "aaaa bbbbbb...")
 	}
+
+	// A last row that ends a sentence takes the dots in place of its full
+	// stop: three dots, never four. Goes red as the screen showed it at 46
+	// to 48 columns: "start....". At 13 and 14 the row fits with the dots.
+	for _, width := range []int{13, 14} {
+		d.settings.notice = pathNotice{before: "aaaa bbbb. cccc dddd"}
+		if got := d.settingsHelpShown(width, 1); len(got) != 1 || got[0] != "aaaa bbbb..." {
+			t.Errorf("at width %d the row ending a sentence is %q, want %q", width, got, "aaaa bbbb...")
+		}
+	}
 }
 
 // Where the explanation does not fit its rows, the last row shown ends in

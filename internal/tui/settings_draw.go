@@ -278,7 +278,8 @@ func (d display) settingsHelpShown(width, room int) []string {
 		}
 		last = head
 	}
-	rows[room-1] = strings.TrimRight(last, " ") + titleEllipsis
+	// a full stop at the end gives way to the dots: three, never four
+	rows[room-1] = strings.TrimSuffix(strings.TrimRight(last, " "), ".") + titleEllipsis
 	return rows
 }
 
