@@ -94,6 +94,11 @@ func endConf(size string, percent int) string {
 // there: at 80x24, in the smallest terminal and on two pages, at 0, 10 and
 // 50.
 //
+// The last position and the space are worked out with spaceRows, the
+// program's own sum written again, so what this test alone pins is that
+// every way of moving stops where End goes; TestEndSpaceRowsByHand holds
+// the sum itself, by hand.
+//
 // Goes red if a page key, the arrow keys, half a page, the wheel or a click
 // still scroll on to the last line of the book, if End goes elsewhere than
 // they stop, or if the space below the end line is not the share of a
