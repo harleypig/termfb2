@@ -476,8 +476,10 @@ func TestLibraryOpeningAnotherBookSavesTheProgress(t *testing.T) {
 	if r := lib.Records()["found.fb2"]; r.LineLast != 10 || r.LineTotal != 63 {
 		t.Errorf("the record of the book that was open has line %d of %d, want 10 of 63", r.LineLast, r.LineTotal)
 	}
-	if book, line, total := s.LastFile(); !strings.HasSuffix(book, "found.fb2") || line != 10 || total != 63 {
-		t.Errorf("last file = %q %d/%d, want found.fb2 10/63", book, line, total)
+	// and the last file names the book opened, at the line it was left at
+	// (#160)
+	if book, line, total := s.LastFile(); !strings.HasSuffix(book, "bleak.fb2") || line != 0 || total != 63 {
+		t.Errorf("last file = %q %d/%d, want bleak.fb2 0/63", book, line, total)
 	}
 
 	v = s.OpenLibrary()

@@ -25,6 +25,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Reader: a damaged book held at its end with its place further on, whose notice gets longer once the terminal says how it counts emoji, keeps that place; before, the reader stayed a line short of the end and the next save wrote that line instead
 - [*] Reader: a damaged book whose notice alone takes more rows than the screen has stops at its end with the last line in the top row, and opens there again; before, End and Page Down went past the last line, the title counted past the total, and the book reopened at its beginning
 - [*] A zero-width space or a byte order mark in a title, a list or another line the program draws is left out, as a soft hyphen is, so that a terminal that gives it a column cannot push the rest of the row into the frame
+- [*] A book opened from the library, or from the command line, is the last book at once, at the place it opens at; before, until the first save, the last book was still the one read before, so a program that ended without closing reopened that one
 
 ## 0.12.0 (2026-12-04)
 
