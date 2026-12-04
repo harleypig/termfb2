@@ -120,6 +120,15 @@ type Line struct {
 	// the book says more than Kind does: a Paragraph may be a verse, a
 	// subtitle, a list item. FormatBook does not read it.
 	Block Block
+	// List and Item tell which list and which item of it the line stands
+	// in, where a parser knows lists (EPUB <ul>, <ol> and <li>): List
+	// numbers the outermost list open at the line, so that a list nested in
+	// an item counts as part of the list around it, and Item the innermost
+	// item, each from 1 in the order they begin in the lines of one
+	// document. 0 is no list or no item. Two neighbouring lines of the same
+	// List are two items of it where their Item differs, and two paragraphs
+	// of one item where it is the same. FormatBook does not read them.
+	List, Item int
 	// Break tells that the line ended at a line break inside its block (an
 	// EPUB <br>, or a line of a <pre>), not at the end of the block: the
 	// next line is the same block going on. FormatBook does not read it.
@@ -396,6 +405,9 @@ func (l Line) GoString() string {
 	}
 	if l.Block != PlainBlock {
 		fmt.Fprintf(&out, " block %d", l.Block)
+	}
+	if l.List != 0 || l.Item != 0 {
+		fmt.Fprintf(&out, " list %d item %d", l.List, l.Item)
 	}
 	if l.Break {
 		out.WriteString(" break")
