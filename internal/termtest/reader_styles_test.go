@@ -195,16 +195,26 @@ var styledKinds = []struct {
 	{"fixed", "fixed words", attrDim},
 }
 
-// consoleSGR returns the parameters of the escape sequences that select a
-// rendition which the console host wrote, one entry for each, so that a
-// test can see whether it hands on an attribute its emulator does not keep.
+// consoleSGR returns the renditions the console host selected in what it
+// wrote (sgrRenditions), so that a test can see whether it hands on an
+// attribute its emulator does not keep.
 func consoleSGR(s *Session) []string {
 	raw, ok := s.term.(interface{ Raw() string })
 	if !ok {
 		return nil
 	}
+	return sgrRenditions(raw.Raw())
+}
+
+// sgrRenditions returns the parameters of the escape sequences in text that
+// select a rendition, one entry for each rendition. The numbers that follow
+// 38, 48 or 58 (a colour of the text, the background or the underline:
+// "5;n", or "2;r;g;b") are the colour's and not renditions of their own, so
+// they are left out: the 2 of "38;2;r;g;b" is no dim, and a 9 among its
+// numbers no strike. A colour written with colons ("38:2::r:g:b") is one
+// parameter already.
+func sgrRenditions(text string) []string {
 	var params []string
-	text := raw.Raw()
 	for {
 		at := strings.Index(text, "\x1b[")
 		if at < 0 {
@@ -216,9 +226,47 @@ func consoleSGR(s *Session) []string {
 			return params
 		}
 		if text[end] == 'm' {
-			params = append(params, strings.Split(text[:end], ";")...)
+			fields := strings.Split(text[:end], ";")
+			for i := 0; i < len(fields); i++ {
+				params = append(params, fields[i])
+				switch fields[i] {
+				case "38", "48", "58":
+					if i+1 < len(fields) {
+						switch fields[i+1] {
+						case "5":
+							i += 2
+						case "2":
+							i += 4
+						}
+					}
+				}
+			}
 		}
 		text = text[end:]
+	}
+}
+
+// The renditions of the console host's escape sequences are read without
+// the numbers of a colour (#160): goes red if sgrRenditions takes the 2 of
+// a 24-bit colour for dim, or one of its numbers for a strike, or if it
+// drops a dim or a strike written beside a colour.
+func TestSGRRenditionsLeaveColoursOut(t *testing.T) {
+	for _, tt := range []struct {
+		name, raw string
+		want      []string
+	}{
+		{"24-bit text colour", "\x1b[38;2;2;9;0mx", []string{"38"}},
+		{"24-bit background", "\x1b[48;2;9;2;2mx", []string{"48"}},
+		{"256-colour text", "\x1b[38;5;2mx", []string{"38"}},
+		{"underline colour", "\x1b[58;2;2;2;9mx", []string{"58"}},
+		{"dim and strike beside a colour", "\x1b[2;38;2;1;1;1;9mx", []string{"2", "38", "9"}},
+		{"colons", "\x1b[38:2::2:9:0;2mx", []string{"38:2::2:9:0", "2"}},
+		{"two sequences", "\x1b[0m\x1b[9mx\x1b[Hy", []string{"0", "9"}},
+		{"not a rendition", "\x1b[2Jx\x1b[9;2H", nil},
+	} {
+		if got := sgrRenditions(tt.raw); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: sgrRenditions(%q) = %q, want %q", tt.name, tt.raw, got, tt.want)
+		}
 	}
 }
 

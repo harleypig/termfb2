@@ -188,6 +188,35 @@ func (s *ShellSession) Raw() string {
 	return s.output()
 }
 
+// RawUntil returns RawSoFar once done holds for it, or, if it never does
+// within the wait, what was written by then; the caller says what is
+// missing. It is for a test that reads the bytes right after the screen
+// showed what follows them: the bytes reach the file of RawSoFar through a
+// pipe of tmux's own (pipe-pane into cat), which can be behind the screen
+// tmux already shows, so a single read can miss a sequence that is on its
+// way.
+func (s *ShellSession) RawUntil(done func(raw string) bool) string {
+	s.t.Helper()
+	raw := s.RawSoFar()
+	for deadline := time.Now().Add(waitTimeout); !done(raw) && time.Now().Before(deadline); raw = s.RawSoFar() {
+		time.Sleep(pollInterval)
+	}
+	return raw
+}
+
+// clipboardDone returns a test for RawUntil: true once more than before
+// clipboard sequences (OSC 52 for "c") were written and the last one has
+// come whole, its end included.
+func clipboardDone(before int) func(string) bool {
+	return func(raw string) bool {
+		i := strings.LastIndex(raw, clipboardStart)
+		return strings.Count(raw, clipboardStart) > before && strings.ContainsAny(raw[i+len(clipboardStart):], "\a\x1b")
+	}
+}
+
+// clipboardStart begins the sequence that sets the clipboard.
+const clipboardStart = "\x1b]52;c;"
+
 // WaitRaw waits until the text was written to the terminal.
 func (s *ShellSession) WaitRaw(text string) {
 	s.t.Helper()

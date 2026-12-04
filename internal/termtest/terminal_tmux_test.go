@@ -414,7 +414,8 @@ func uiStartedProblem(s *ShellSession) string {
 // uiStartedProblem can tell a UI from none.
 func expectUIShown(s *ShellSession) {
 	s.t.Helper()
-	if raw := s.RawSoFar(); !strings.Contains(raw, enterUI) {
+	isUI := func(raw string) bool { return strings.Contains(raw, enterUI) }
+	if raw := s.RawUntil(isUI); !isUI(raw) {
 		s.t.Errorf("the terminal was not switched to the alternate screen; written to it:\n%q", raw)
 	}
 	if got := s.Flag("alternate_on"); got != "1" {

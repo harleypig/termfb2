@@ -15,6 +15,7 @@ import (
 	"github.com/harleypig/termreader/internal/common"
 	"github.com/harleypig/termreader/internal/confirm"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // askAbout opens the standard library in a terminal of this size and asks
@@ -389,13 +390,7 @@ func TestQuestionRemoveThatFails(t *testing.T) {
 	s := openLibrary(t, standardLibrary())
 	// Villette is the fourth record; a directory that is not empty is in
 	// the place of its file
-	record := filepath.Join(filepath.Dir(s.path), "conf", "book.db", "books", "00000000-0000-4000-8000-000000000004.json")
-	if err := os.Remove(record); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(record, "in the way"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testsupport.DirInTheWay(t, filepath.Join(filepath.Dir(s.path), "conf", "book.db", "books", "00000000-0000-4000-8000-000000000004.json"))
 
 	s.press("Down", "DC", "Tab", "Space")
 	if s.display.asking {
@@ -434,13 +429,7 @@ func TestQuestionRemoveThatFailsAfterTheRowsMoved(t *testing.T) {
 	}
 	// Emma is the second record; a directory that is not empty is in the
 	// place of its file
-	record := filepath.Join(filepath.Dir(s.path), "conf", "book.db", "books", "00000000-0000-4000-8000-000000000002.json")
-	if err := os.Remove(record); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(record, "in the way"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testsupport.DirInTheWay(t, filepath.Join(filepath.Dir(s.path), "conf", "book.db", "books", "00000000-0000-4000-8000-000000000002.json"))
 	later := time.Now().Add(time.Hour)
 	if err := os.Chtimes(s.file("zzz.fb2"), later, later); err != nil {
 		t.Fatal(err)
