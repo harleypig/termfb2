@@ -9,6 +9,7 @@ import (
 
 	"github.com/harleypig/termreader/internal/app"
 	cf "github.com/harleypig/termreader/internal/config"
+	"github.com/harleypig/termreader/internal/db"
 )
 
 // The end of a book is one place (readerEndSpace, issue #227): no key, page
@@ -234,13 +235,20 @@ func TestEndSpaceDamagedBook(t *testing.T) {
 			}
 			s.press("End")
 			last := s.display.book.top
-			if want := s.display.book.lines + notice + endMarkerGap + 1 - size.pages*rows + spaceRows(rows, percent); last != want {
+			// the space is cut where it would take the book's last line off
+			// the screen: TestEndSpaceKeepsTheLastLineOnTheScreen
+			want := s.display.book.lines + notice + endMarkerGap + 1 - size.pages*rows + spaceRows(rows, percent)
+			cut := want > s.display.book.lines-1
+			if cut {
+				want = s.display.book.lines - 1
+			}
+			if last != want {
 				t.Errorf("%s %d%%: End puts line %d at the top, want %d", size.name, percent, last, want)
 			}
 			// on the last page, the share of the rows above its bottom: in
 			// the lowest terminal with two pages and 50% too, where the last
 			// row of the notice is still on the right page (row 1 of 15)
-			if page, row := s.endLineRow(); page != size.pages-1 || rows-1-row != spaceRows(rows, percent) {
+			if page, row := s.endLineRow(); !cut && (page != size.pages-1 || rows-1-row != spaceRows(rows, percent)) {
 				t.Errorf("%s %d%%: the end line is in row %d of page %d, want %d rows above the bottom of page %d",
 					size.name, percent, row, page, spaceRows(rows, percent), size.pages-1)
 			}
@@ -249,6 +257,45 @@ func TestEndSpaceDamagedBook(t *testing.T) {
 				t.Errorf("%s %d%%: Page Down stops at %d, End at %d", size.name, percent, got, last)
 			}
 		}
+	}
+}
+
+// In the smallest terminal at 50% a damaged book's notice and the gap take
+// so many rows that the whole space would put the book's last line above
+// the top at the last position (#160). The space is cut so that the last
+// line stays in the top row there, End from the top goes to it, and the
+// book is read to its end: 100% in the title and completed when saved.
+//
+// Goes red if the space is added in full, which leaves the reader at the
+// last position with none of the book's lines on the screen.
+func TestEndSpaceKeepsTheLastLineOnTheScreen(t *testing.T) {
+	cols, rows := app.MinTerminalWidth, app.MinTerminalHeight
+	s := openBook(t, bookOptions{cols: cols, rows: rows, cut: true, conf: endConf("useDb = 1\n", 50)})
+	notice := len(s.display.noticeRows())
+	full := s.display.book.lines + notice + endMarkerGap + 1 - s.display.shownRows() + spaceRows(s.display.textRows(), 50)
+	if full <= s.display.book.lines-1 {
+		t.Fatalf("with %d rows of notice the full space keeps the last line on the screen; the test needs a longer notice", notice)
+	}
+
+	s.press("End")
+	if got, want := s.display.book.top, s.display.book.lines-1; got != want {
+		t.Errorf("End puts line %d at the top, want the last line of the book, %d", got, want)
+	}
+	s.press("Home")
+	if got := s.untilStill("Page Down", s.display.book.lines-1, func() { s.press("PageDown") }); got != s.display.book.lines-1 {
+		t.Errorf("Page Down stops at line %d, want %d", got, s.display.book.lines-1)
+	}
+	if !strings.HasPrefix(s.title(), "[100%]") {
+		t.Errorf("at the last position the title is %q, want the book at 100%%", s.title())
+	}
+	// Finish tells that the book is damaged; the place is saved all the same
+	_ = s.session.Finish()
+	library, err := db.InitDb(s.conf.Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := library.BookByFilePath(s.path); b.Percent() != 100 || b.Completed == "" {
+		t.Errorf("saved at the last position the record is at %d%%, completed %q; want 100%% and completed", b.Percent(), b.Completed)
 	}
 }
 
