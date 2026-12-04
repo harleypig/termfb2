@@ -13,10 +13,10 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Settings screen: the `...` that ends a cut explanation stands after a whole word, and in place of a full stop that ends the row; before, it could fall inside a word, or follow a full stop as four dots
 - [*] `termreader -h` lists the reader's mouse with `readerMouse=select` as well, after the reader's keys; before, only the reader's help showed it
 - [*] A book that reads but has nothing to show, such as a cut FB2 book with a section begun and no text, is refused before the terminal is set up, as a file that is no book is; before, it was refused only after the terminal was set up
+- [*] Settings screen: the explanations of `useDb`, `readerBoxes`, `readerStyles` and `readerEndMark` no longer speak to someone editing the file; how to write the values in the file is in the settings file's own text, after the first paragraph
 - [*] Help: in a terminal too narrow for `Ctrl+Q Ctrl+Q` on one row, its second stroke goes on in the row below indented; before, the two rows began with `Ctrl+Q` alike and read as the same key listed twice
 - [*] Reader: at the end of a damaged book whose notice and `readerEndSpace` together take more rows than the screen has, the space is cut so that the book's last line stays in the top row; before, in the smallest terminal at 50%, End showed the notice and the marker with no line of the book
 - [*] Reader: a damaged book held at its end with its place further on, whose notice gets longer once the terminal says how it counts emoji, keeps that place; before, the reader stayed a line short of the end and the next save wrote that line instead
-- [*] Settings screen: the explanations of `useDb`, `readerBoxes`, `readerStyles` and `readerEndMark` no longer speak to someone editing the file; how to write the values in the file is in the settings file's own text, after the first paragraph
 
 ## 0.12.0 (2026-12-04)
 
