@@ -67,6 +67,7 @@ func TestKeyHint(t *testing.T) {
 		ViewHelp:          "Esc close",
 		ViewContents:      "F1 help  Esc back",
 		ViewSettings:      "F1 help  Esc back",
+		ViewSettingValues: "F1 help  Esc close",
 		ViewLeaveSettings: "F1 help  Esc back",
 	}
 	for _, view := range KeyViews {
@@ -90,7 +91,7 @@ func TestKeyHint(t *testing.T) {
 func TestKeyViewName(t *testing.T) {
 	names := map[KeyView]string{
 		ViewReader: "Reader", ViewLibrary: "Library", ViewQuestion: "Remove book", ViewHelp: "Help",
-		ViewContents: "Contents", ViewSettings: "Settings", ViewLeaveSettings: "Settings changed",
+		ViewContents: "Contents", ViewSettings: "Settings", ViewSettingValues: "Values", ViewLeaveSettings: "Settings changed",
 	}
 	seen := map[string]KeyView{}
 	for _, view := range KeyViews {

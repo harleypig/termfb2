@@ -85,12 +85,12 @@ func settingsNothingBeside(t *testing.T, path string) {
 }
 
 // settingsChangeJustify opens the settings screen and switches justify with
-// Enter, waiting for the row to say it was changed.
+// Right, waiting for the row to say it was changed.
 func settingsChangeJustify(s *Session, to string) {
 	s.t.Helper()
 	openSettingsScreen(s)
 	settingsSelect(s, settingsRowJustify)
-	s.Press("Enter")
+	s.Press("Right")
 	waitSettingsRow(s, "justify", to, "changed here")
 }
 
@@ -248,7 +248,7 @@ func TestSettingsSaveKeepsEveryOtherByte(t *testing.T) {
 				return false
 			})
 			settingsSelect(s, settingsRowJustify)
-			s.Press("Enter")
+			s.Press("Right")
 			waitSettingsRow(s, "justify", "on", "changed here")
 			settingsScreenAnswer(s, 0)
 			waitBottomLine(s, "╚", settingsScreenNotice("settings saved to", path, 80))
@@ -319,7 +319,7 @@ func TestSettingsTwoReadersOneFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	settingsSelect(a, settingsRowJustify)
-	a.Press("Enter")
+	a.Press("Right")
 	settingsScreenAnswer(a, 0)
 	want := strings.Replace(edited, "justify = 0", "justify = 1", 1)
 	if got := readSettingsScreenConf(t, path); got != want {

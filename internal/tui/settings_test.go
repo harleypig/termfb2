@@ -264,16 +264,103 @@ func settingsKeyChecks() map[string]keyCheck {
 				t.Errorf("down, down, up: row %d, want 1", s.display.settings.item)
 			}
 		},
-		"select a setting; on the selected one: change it": func(t *testing.T, _ string) {
+		"open the list of values; without one: the next value": func(t *testing.T, key string) {
+			s := settingsAt(t)
+			for _, name := range []string{"readerPages", "readerMargin"} {
+				s.selectSetting(name, "")
+				s.pressShown(key)
+				if !s.display.settings.values.open || len(s.display.settings.changes) > 0 {
+					t.Errorf("%s on %s: list open %v, changes %v", key, name, s.display.settings.values.open, s.display.settings.changes)
+				}
+				s.press("Escape")
+			}
+			s.selectSetting("readerMaxWidth", "")
+			s.pressShown(key)
+			if s.display.settings.values.open || s.setting("readerMaxWidth").Value != "20" {
+				t.Errorf("%s on readerMaxWidth: list open %v, value %s, want 20", key, s.display.settings.values.open, s.setting("readerMaxWidth").Value)
+			}
+		},
+		"select a setting; on the selected one: open its list": func(t *testing.T, _ string) {
 			s := settingsAt(t)
 			justify := s.itemOf("justify", "")
 			s.clickItem(justify)
-			if s.display.settings.item != justify || s.setting("justify").Value != "off" {
-				t.Fatalf("a click on justify: row %d, justify %s", s.display.settings.item, s.setting("justify").Value)
+			if s.display.settings.item != justify || s.setting("justify").Value != "off" || s.display.settings.values.open {
+				t.Fatalf("a click on justify: row %d, justify %s, list open %v", s.display.settings.item, s.setting("justify").Value, s.display.settings.values.open)
 			}
 			s.clickItem(justify)
-			if s.setting("justify").Value != "on" {
-				t.Error("a click on the selected row did not change it")
+			if !s.display.settings.values.open || s.setting("justify").Value != "off" {
+				t.Errorf("a click on the selected row: list open %v, justify %s; want the list, off", s.display.settings.values.open, s.setting("justify").Value)
+			}
+		},
+	}
+}
+
+// valuesAt is settingsAt with the open list of readerPages open.
+func valuesAt(t *testing.T) *shown {
+	t.Helper()
+	s := settingsAt(t)
+	s.selectSetting("readerPages", "")
+	s.press("Enter")
+	if !s.display.settings.values.open {
+		t.Fatal("Enter on readerPages did not open its list")
+	}
+	return s
+}
+
+// valuesKeyChecks are the checks of the keys of the open list (keyChecks).
+func valuesKeyChecks() map[string]keyCheck {
+	return map[string]keyCheck{
+		"the value above, below": func(t *testing.T, key string) {
+			s := valuesAt(t)
+			s.press("Down")
+			s.pressShown(key)
+			if want := map[string]int{"Up": 0, "Down": 2}[key]; s.display.settings.values.at != want || len(s.display.settings.changes) > 0 {
+				t.Errorf("%s from auto's next: entry %d, want %d, and no change", key, s.display.settings.values.at, want)
+			}
+		},
+		"in the grid of the colours: the value left, right": func(t *testing.T, key string) {
+			s := settingsAt(t)
+			s.selectSetting("backColor", "")
+			s.press("Enter", "Right")
+			s.pressShown(key)
+			if want := map[string]int{"Left": 0, "Right": 2}[key]; s.display.settings.values.at != want {
+				t.Errorf("%s in the grid from black: entry %d, want %d", key, s.display.settings.values.at, want)
+			}
+		},
+		"take the selected value": func(t *testing.T, key string) {
+			s := valuesAt(t)
+			s.press("Down")
+			s.pressShown(key)
+			if s.display.settings.values.open || s.setting("readerPages").Value != "one" {
+				t.Errorf("%s: list open %v, readerPages %s, want one", key, s.display.settings.values.open, s.setting("readerPages").Value)
+			}
+		},
+		"show the keys": func(t *testing.T, key string) {
+			s := valuesAt(t)
+			s.pressShown(key)
+			if !s.display.helpOpen || s.display.help.view != app.ViewSettingValues || !s.display.settings.values.open {
+				t.Errorf("%s did not open the help of the open list over it", key)
+			}
+		},
+		"close; the setting stays as it was": func(t *testing.T, key string) {
+			s := valuesAt(t)
+			s.press("Down")
+			s.pressShown(key)
+			if s.display.settings.values.open || !s.display.settingsOpen || len(s.display.settings.changes) > 0 {
+				t.Errorf("%s: list open %v, changes %v", key, s.display.settings.values.open, s.display.settings.changes)
+			}
+		},
+		"take a value; outside the list: close it": func(t *testing.T, _ string) {
+			s := valuesAt(t)
+			box := s.display.valuesLayout()
+			s.click(0, box.x+3, box.y+1+2+1)
+			if s.display.settings.values.open || s.setting("readerPages").Value != "two" {
+				t.Errorf("a click on two: list open %v, readerPages %s", s.display.settings.values.open, s.setting("readerPages").Value)
+			}
+			s.press("Enter")
+			s.click(0, 1, 1)
+			if s.display.settings.values.open || s.setting("readerPages").Value != "two" {
+				t.Errorf("a click outside: list open %v, readerPages %s", s.display.settings.values.open, s.setting("readerPages").Value)
 			}
 		},
 	}
@@ -368,7 +455,7 @@ func TestSettingsKindsAtTheirBounds(t *testing.T) {
 		want        string
 	}{
 		{"justify", "", []string{"Left"}, "on"},
-		{"justify", "", []string{"Enter", "Enter"}, "off"},
+		{"justify", "", []string{"Right", "Right"}, "off"},
 		{"readerMouse", "", []string{"Right", "Right"}, "page"},
 		{"readerMouse", "", []string{"Left"}, "select"},
 		{"readerClickArea", "", []string{"Right"}, "20"},
@@ -390,8 +477,8 @@ func TestSettingsKindsAtTheirBounds(t *testing.T) {
 		{"readerMaxWidth", "", []string{"2", "5", "Enter", "Right"}, "30"},
 		{"readerMaxWidth", "", []string{"5", "Enter"}, "0"},
 		{"readerMaxWidth", "", []string{"5", "BSpace", "6", "0", "Escape"}, "0"},
-		{"readerTopLine", "lines", []string{"Enter"}, "percent author title"},
-		{"readerTopLine", "pages", []string{"Enter"}, "percent lines author title pages"},
+		{"readerTopLine", "lines", []string{"Right"}, "percent author title"},
+		{"readerTopLine", "pages", []string{"Right"}, "percent lines author title pages"},
 		{"readerSearch", "", []string{"Right"}, "regexp"},
 	}
 	for _, c := range cases {
@@ -417,7 +504,12 @@ func TestSettingsKindsAtTheirBounds(t *testing.T) {
 		s := openBook(t, bookOptions{conf: "readerTopLine = title\n"})
 		s.press("s")
 		s.selectSetting("readerTopLine", "title")
-		s.press("Enter")
+		s.press("Right")
+		if got := s.setting("readerTopLine").Value; got != "title" {
+			t.Errorf("readerTopLine %q, want title", got)
+		}
+		// nor off from the open list
+		s.press("Enter", "Down", "Enter")
 		if got := s.setting("readerTopLine").Value; got != "title" {
 			t.Errorf("readerTopLine %q, want title", got)
 		}
@@ -450,7 +542,16 @@ func TestSettingsExpressiveNotChangeable(t *testing.T) {
 			s.press("s")
 			s.selectSetting(c.name, "")
 			before := s.setting(c.name).Value
-			s.press("Right", "Enter", "Left")
+			// Enter opens textColor's list (#231), whose other values are
+			// refused as Left and Right are; Escape closes it
+			s.press("Right", "Enter")
+			if c.name == "textColor" {
+				s.press("Escape")
+			}
+			s.press("Left")
+			if c.name == "textColor" {
+				s.press("Enter", "Down", "Enter")
+			}
 			if got := s.setting(c.name).Value; got != before || len(s.display.settings.changes) > 0 {
 				t.Errorf("%s changed to %q", c.name, got)
 			}
@@ -665,7 +766,7 @@ func TestSettingsSaveRefusedSaysTheChangesAreKept(t *testing.T) {
 	s.selectSetting("justify", "")
 	s.press("Right")
 	s.selectSetting("readerTopLine", "author")
-	s.press("Enter")
+	s.press("Right")
 	s.press("Escape")
 	edited := "readerTopLine = %{title} by %{author}\njustify = 0\n"
 	if err := os.WriteFile(s.conf.SettingsFile(), []byte(edited), 0o644); err != nil {

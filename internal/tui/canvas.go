@@ -66,6 +66,15 @@ type canvas struct {
 	// textLooks are the looks of the styles of the text so far, by how
 	// they are drawn.
 	textLooks map[cf.Look]look
+	// swatches are the looks of the colours of the open list of the
+	// settings screen so far (swatch).
+	swatches map[swatchOf]look
+}
+
+// swatchOf is a look of swatch: a colour, selected or not.
+type swatchOf struct {
+	name     cf.ColourName
+	selected bool
 }
 
 // newCanvas returns an empty canvas of width x height cells: every cell is
@@ -126,6 +135,42 @@ func (c *canvas) styled(style cf.Look) look {
 	l := look(len(c.styles))
 	c.styles = append(c.styles, s)
 	c.textLooks[style] = l
+	return l
+}
+
+// swatch returns the look of a colour in the open list of the settings
+// screen (#231): the colour behind, and in front black or white, whichever
+// stands out from it, so that the name reads whatever the colours of the
+// terminal are - a name drawn in its own colour on the terminal's would
+// vanish where the two are one. selected puts the two the other way round.
+// The terminal's own colour (default) is lookTerminal, or lookSelected.
+func (c *canvas) swatch(name cf.ColourName, selected bool) look {
+	colour, ok := terminalColour(name)
+	switch {
+	case !ok && selected:
+		return lookSelected
+	case !ok:
+		return lookTerminal
+	}
+	if l, ok := c.swatches[swatchOf{name, selected}]; ok {
+		return l
+	}
+
+	front := ansi.Black
+	if name == cf.ColourBlack || name == cf.ColourRed || name == cf.ColourBlue || name == cf.ColourMagenta {
+		front = ansi.White
+	}
+	s := ansi.Style{}.ForegroundColor(front).BackgroundColor(colour)
+	if selected {
+		s = s.Reverse(true)
+	}
+
+	if c.swatches == nil {
+		c.swatches = map[swatchOf]look{}
+	}
+	l := look(len(c.styles))
+	c.styles = append(c.styles, s)
+	c.swatches[swatchOf{name, selected}] = l
 	return l
 }
 

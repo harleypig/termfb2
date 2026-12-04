@@ -23,11 +23,15 @@ import (
 // The settings are in groups, each under a heading row (settingGroups). Up
 // and Down select a setting, Page Up and Page Down one a page away, Home
 // and End the first and the last; a heading is never selected, and the
-// keys and the mouse pass over it. Right and Enter give the selected
-// setting the next value, Left the one before: on and off flip, a choice
-// and a colour step through their names and go round, and a number steps
-// by ten, down to 0 where 0 means something. Digits on a number type it;
-// Enter takes it. readerTopLine is a
+// keys and the mouse pass over it. Right gives the selected setting the
+// next value, Left the one before: on and off flip, a choice and a colour
+// step through their names and go round, and a number steps by ten, down to
+// 0 where 0 means something. Enter on a setting with a fixed list of values
+// opens the list (settings_values.go), and on a number of more than ten
+// values gives it the next value. Digits on a number type it; Enter takes
+// it. A click on a row
+// selects it, and a click on the selected row opens its list where it has
+// one. readerTopLine is a
 // row for each value the line can show, each on or off, in one fixed order
 // (topLineOrder), so that the screen never has to edit an order.
 //
@@ -108,6 +112,8 @@ type settingsView struct {
 	// previewing is set while the reader is shown instead of the screen
 	// (previewEnded).
 	previewing bool
+	// values is the open list of the selected row, while it is open.
+	values valueList
 	// notice is what the screen says about the last thing that went wrong
 	// - a save that failed, a setting that cannot be changed here - until
 	// the next key; empty for nothing.
@@ -304,6 +310,8 @@ func (d display) settingsPressed(key tea.Key) display {
 		return d.leavePressed(key)
 	case d.settings.typing:
 		return d.typingPressed(key)
+	case d.settings.values.open:
+		return d.valuesPressed(key)
 	}
 
 	switch moveOf(key) {
@@ -333,7 +341,7 @@ func (d display) settingsPressed(key tea.Key) display {
 	known, text := appKey(key)
 	switch {
 	case known == app.KeyEnter:
-		return d.settingStepped(1)
+		return d.valuesOpened()
 	case known == app.KeyEscape:
 		return d.settingsLeft()
 	case known == app.KeyChar && len(text) == 1 && text[0] >= '0' && text[0] <= '9':
@@ -703,7 +711,8 @@ func (d display) previewEnded() display {
 func (d display) settingsWheeled(button tea.MouseButton) display {
 	// the wheel in the preview is no key and no click: it neither comes
 	// back nor moves anything
-	if d.settings.leaving || d.settings.typing || d.settings.previewing {
+	// nor does it move the list under the open list
+	if d.settings.leaving || d.settings.typing || d.settings.previewing || d.settings.values.open {
 		return d
 	}
 	switch button {
@@ -717,11 +726,13 @@ func (d display) settingsWheeled(button tea.MouseButton) display {
 
 // settingsClicked returns the display after the left mouse button was
 // pressed on the settings screen, in column x of row y of the terminal: a
-// click on a row selects it, a click on the selected row changes it as
-// Enter does, and a click on the label (P)review shows the preview as p
-// does; the frame and the empty column inside it at each side, the heading
-// of a group and the explanation take no clicks. With the question open a
-// click on a button answers it.
+// click on a row selects it and changes nothing (#231), a click on the
+// selected row opens its list where it has one, so that the mouse alone can
+// change a setting, and does nothing on a number without one; a click on
+// the label (P)review shows the preview as p does. The frame and the empty
+// column inside it at each side, the heading of a group and the
+// explanation take no clicks. With the question open a click on a button answers it, and
+// with the open list open the click is the list's (valuesClicked).
 func (d display) settingsClicked(x, y int) display {
 	d.settings.notice = pathNotice{}
 	if d.settings.leaving {
@@ -732,6 +743,9 @@ func (d display) settingsClicked(x, y int) display {
 	}
 	if d.settings.typing {
 		return d
+	}
+	if d.settings.values.open {
+		return d.valuesClicked(x, y)
 	}
 	if _, label, at := d.settingsHint(); y == d.height-1 && x >= at && x < at+len(label) {
 		d.settings.previewing = true
@@ -751,5 +765,9 @@ func (d display) settingsClicked(x, y int) display {
 	if item := lines[line].item; item != d.settings.item {
 		return d.settingSelected(item)
 	}
-	return d.settingStepped(1)
+	if _, _, ok := settingValues(d.settings.selected()); ok {
+		d = d.valuesOpened()
+		d.settings.values.byClick, d.settings.values.clickX, d.settings.values.clickY = true, x, y
+	}
+	return d
 }
