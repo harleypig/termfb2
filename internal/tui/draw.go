@@ -81,18 +81,25 @@ func (d display) buffered() (x, width int) {
 //
 // A soft hyphen is left out (#160): the program counts it as no cell, as
 // the text of a book leaves it out, while a terminal such as tmux gives it
-// a column, which would push the rest of the row into the frame.
+// a column, which would push the rest of the row into the frame. So are a
+// zero-width space and a byte order mark, which a terminal may give a
+// column as well. The text of a book has none of the three to lose: its
+// parsers leave them out, so a saved place counts the same characters.
 func plain(text string) string {
 	return strings.Map(func(r rune) rune {
-		if r == softHyphen {
+		if r == softHyphen || r == zeroWidthSpace || r == byteOrderMark {
 			return -1
 		}
 		return blank(r)
 	}, text)
 }
 
-// softHyphen is the character plain leaves out, U+00AD.
-const softHyphen = rune(0xad)
+// The characters plain leaves out: U+00AD, U+200B and U+FEFF.
+const (
+	softHyphen     = rune(0xad)
+	zeroWidthSpace = rune(0x200b)
+	byteOrderMark  = rune(0xfeff)
+)
 
 // blanked returns text with every character a terminal takes for a command
 // replaced by a space, as plain does, but with its soft hyphens kept: for
