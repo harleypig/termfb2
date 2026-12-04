@@ -329,6 +329,14 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 		return d, nil
 	}
 
+	// Any key comes back from the preview of the settings screen and does
+	// nothing else, Ctrl+Q and Escape among them: it was pressed to stop
+	// looking. In a terminal too small the notice has the keys, as below.
+	if d.settingsOpen && d.settings.previewing && !d.tooSmall() {
+		d.quitting = false
+		return d.previewEnded(), nil
+	}
+
 	// A terminal sends Alt with a key as Escape followed by the key, and
 	// Escape followed at once by a key cannot be told from that. This
 	// program has no use for Alt, so such a key is what it may have been as
@@ -445,7 +453,15 @@ func (d display) wheeled(button tea.MouseButton) display {
 // line has the keys, and a move under it would change where the search
 // begins.
 func (d display) clicked(mouse tea.Mouse) display {
-	if d.tooSmall() || d.helpOpen || mouse.Button != tea.MouseLeft {
+	if d.tooSmall() || d.helpOpen {
+		return d
+	}
+	// any button comes back from the preview of the settings screen, and
+	// does nothing else
+	if d.settingsOpen && d.settings.previewing {
+		return d.previewEnded()
+	}
+	if mouse.Button != tea.MouseLeft {
 		return d
 	}
 
@@ -522,8 +538,7 @@ func (d display) View() tea.View {
 		d.drawLibrary(screen, frameOnTop)
 	case d.contentsOpen:
 		d.drawContents(screen)
-	case d.settingsOpen:
-		d.drawReader(screen)
+	case d.settingsOpen && !d.settings.previewing:
 		d.drawSettings(screen)
 	default:
 		d.drawReader(screen)

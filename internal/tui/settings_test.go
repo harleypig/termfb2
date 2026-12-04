@@ -149,6 +149,28 @@ func settingsKeyChecks() map[string]keyCheck {
 				t.Errorf("typed 45: %s, page width %d", got, s.display.book.pageWidth)
 			}
 		},
+		"preview the changes; any key or click comes back": func(t *testing.T, key string) {
+			s := settingsAt(t)
+			s.selectSetting("justify", "")
+			s.press("Right")
+			if key == "p" {
+				s.pressShown(key)
+			} else {
+				s.clickPreviewLabel()
+			}
+			if !s.display.settings.previewing || !strings.Contains(s.screen()[0], "%]") {
+				t.Fatalf("%s did not show the reader:\n%s", key, strings.Join(s.screen(), "\n"))
+			}
+			s.press("x")
+			if s.display.settings.previewing || !s.display.settingsOpen || s.setting("justify").Value != "on" {
+				t.Errorf("a key after %s did not come back to the screen with the change", key)
+			}
+			s.press("p")
+			s.click(0, 10, 10)
+			if s.display.settings.previewing {
+				t.Errorf("a click did not come back from the preview")
+			}
+		},
 		"show the keys": func(t *testing.T, key string) {
 			s := settingsAt(t)
 			s.pressShown(key)

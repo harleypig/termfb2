@@ -7,28 +7,43 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/harleypig/termreader/internal/app"
 	cf "github.com/harleypig/termreader/internal/config"
 )
 
-// How the settings screen is drawn (settings.go). In a terminal of 80x24:
+// How the settings screen is drawn (settings.go). It takes the whole
+// screen (#231); in a terminal of 80x24:
 //
-//	╔[35%] [56/160] J.Doe - The Golden Sample══════════════════════════════╗
-//	║ the reader, with the changes                                         ║
-//	║ ...                                                                  ║
 //	╔Settings══════════════════════════════════════════════════════════════╗
 //	║ useDb                on            from the file                     ║
 //	║ textColor            yellow        changed here                      ║
 //	║  ...                                                                 ║
 //	║ the colour of the text of a book: default, black, red, ...           ║
-//	╚F1 help  Esc back═════════════════════════════════════════════════════╝
+//	╚F1 help  Esc back   (P)review your changes ═════════════════════════════╝
 //
 // The rows of the list, the help of the selected setting below them, and
-// what went wrong, if anything, before the help.
+// what went wrong, if anything, before the help. The label in the bottom
+// line is drawn as a chosen button is, in reverse video.
+//
+// The preview shows the reader instead, as it is with the changes, and in
+// its bottom line, in the same look, how to come back:
+//
+//	╔[35%] [56/160] J.Doe - The Golden Sample══════════════════════════════╗
+//	║ the reader, with the changes                                         ║
+//	║ ...                                                                  ║
+//	╚preview - any key returns to the settings═════════════════════════════╝
 
 const (
-	// settingsMinHeight is the height of the window in a low terminal; in
-	// a higher one it takes the lower half.
-	settingsMinHeight = 10
+	// previewLabel and previewLabelShort are the label of the preview in
+	// the bottom line of the settings screen, where there is room for it
+	// and where there is not.
+	previewLabel      = "(P)review your changes"
+	previewLabelShort = "(P)review"
+	// previewLine and previewLineShort are the bottom line of the preview,
+	// the short one for a terminal narrower than the long one: at the
+	// smallest it fits exactly.
+	previewLine      = "preview - any key returns to the settings"
+	previewLineShort = "preview - any key returns"
 	// settingsLabelWidth and settingsValueWidth are the widths of the
 	// columns of the names and of the values. The names' column holds the
 	// longest name, readerParagraphSpace, and a column after it.
@@ -117,11 +132,56 @@ func (n pathNotice) rows(width int, cells ansi.Method) []string {
 }
 
 // settingsWindow returns the top row of the window of the settings screen
-// and its height: the lower half of the terminal, and settingsMinHeight
-// rows at least.
+// and its height: the whole terminal (#231).
 func (d display) settingsWindow() (y, height int) {
-	height = min(d.height, max(d.height-d.height/2, settingsMinHeight))
-	return d.height - height, height
+	return 0, d.height
+}
+
+// settingsHint returns the bottom line of the settings screen: the keys of
+// app.KeyHint that fit beside the label, the label as a button, with a
+// space at each side, and the column the button begins in. The label is
+// long where all the keys fit beside it, and short otherwise; where even
+// the short one does not fit beside all the keys, the keys go from the end
+// - Esc back first, since the help, F1, names every key, Escape among them.
+// No key's text is ever cut. At the smallest terminal that leaves
+// "F1 help" and the short label.
+func (d display) settingsHint() (keys, label string, at int) {
+	room := d.width - 2
+	parts := app.KeyHints(app.ViewSettings)
+	for n := len(parts); n >= 0; n-- {
+		keys = strings.Join(parts[:n], "  ")
+		gap := 0
+		if keys != "" {
+			gap = 2
+		}
+		for _, name := range []string{previewLabel, previewLabelShort} {
+			if len(keys)+gap+len(name)+2 <= room {
+				return keys, " " + name + " ", 1 + len(keys) + gap
+			}
+		}
+	}
+	return "", "", 0
+}
+
+// drawSettingsHint draws the bottom line of the settings screen
+// (settingsHint), or of its preview: how to come back, in the look of the
+// label, so that nobody takes the preview for the reader.
+func (d display) drawSettingsHint(screen *canvas) {
+	room := d.width - 2
+	if d.settings.previewing {
+		line := previewLine
+		if len(line) > room {
+			line = previewLineShort
+		}
+		screen.text(1, d.height-1, room, shownTitle(line, room, screen.count), lookSelected)
+		return
+	}
+
+	// the keys and the label are one line: spaces between them, not the
+	// frame
+	keys, label, at := d.settingsHint()
+	screen.text(1, d.height-1, room, keys+strings.Repeat(" ", at-1-len(keys)), lookTerminal)
+	screen.text(at, d.height-1, len(label), label, lookSelected)
 }
 
 // settingsHelp returns the rows below the list: what went wrong, and what
@@ -232,8 +292,8 @@ func (d display) settingRow(i int, item settingItem) (label, value, note string)
 // the rows of the list.
 const settingsTitle = "Settings"
 
-// drawSettings draws the settings screen over the lower part of the reader,
-// and the question on leaving over it while it is asked. Its rows keep an
+// drawSettings draws the settings screen over the whole terminal, and the
+// question on leaving over it while it is asked. Its rows keep an
 // empty column at each side (buffered).
 func (d display) drawSettings(screen *canvas) {
 	y, height := d.settingsWindow()

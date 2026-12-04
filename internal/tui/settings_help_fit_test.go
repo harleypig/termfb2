@@ -3,11 +3,13 @@ package tui
 import "testing"
 
 // The help of every setting is shown whole on the settings screen of an
-// 80x24 terminal: what the setting does (the first paragraph of its entry
-// in the example file) and the line that says how to change it. The
-// screen gives the help the rows the list does not need, down to three
-// rows of list (settingsListMin), and cuts the rest of the help off; in
-// 80x24 that leaves seven rows.
+// 80x24 terminal in seven rows: what the setting does (the first paragraph
+// of its entry in the example file) and the line that says how to change
+// it. The screen gives the help the rows the list does not need, down to
+// three rows of list (settingsListMin), and cuts the rest of the help off.
+// Seven rows is what the window over the lower half of 80x24 left; the
+// whole screen leaves more, and #231 keeps the seven as the limit, so that
+// the help stays short.
 //
 // Found with readerClickArea (#225), whose first paragraph of nine rows
 // lost its last sentence, "It has no effect with readerMouse = select.",
@@ -23,7 +25,10 @@ func TestSettingsHelpFitsIn80x24(t *testing.T) {
 		t.Fatalf("the list has %d rows; the settings screen lists more", len(items))
 	}
 	_, height := s.display.settingsWindow()
-	room := height - 2 - min(len(items), settingsListMin)
+	room := 7
+	if shown := height - 2 - min(len(items), settingsListMin); shown < room {
+		t.Fatalf("80x24 gives the help %d rows, fewer than %d", shown, room)
+	}
 
 	for i := range items {
 		if s.display.settings.item != i {

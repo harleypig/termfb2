@@ -17,9 +17,9 @@ import (
 )
 
 // The settings screen (issue #168) through the real program: s in the
-// reader opens it over the lower half of the window, a change shows at once
-// in the reader above it, and Escape asks whether to save the changes, keep
-// them for this run or drop them. What the unit tests of the screen cannot
+// reader opens it over the whole window (#231), a change takes effect at
+// once and p shows it in the reader, and Escape asks whether to save the
+// changes, keep them for this run or drop them. What the unit tests of the screen cannot
 // show is the file on the disk after a save, a second start that reads it,
 // and a directory that cannot be written, on Linux and on Windows.
 //
@@ -31,9 +31,25 @@ import (
 // without the rows it shows in front of it.
 const settingsScreenTitle = "Settings═"
 
-// settingsScreenRows is how many rows of the reader the tests compare: the
-// window of the settings takes the lower half of a 24-row terminal.
+// settingsScreenRows is how many rows of the reader the tests compare.
 const settingsScreenRows = 8
+
+// previewLine is the start of the bottom line of the preview of the
+// settings screen at 80 columns.
+const previewLine = "preview - any key returns to the settings"
+
+// waitPreviewRows shows the preview of the settings screen with p, waits
+// until the reader in it shows rows from top on (waitReaderRows), and comes
+// back to the settings screen with a key: the settings screen covers the
+// reader (#231), so the preview is where a change is seen.
+func waitPreviewRows(s *Session, what string, rows []fb2text.Row, top int) {
+	s.t.Helper()
+	s.Press("p")
+	waitBottomLine(s, "╚", previewLine)
+	waitReaderRows(s, what, rows, top)
+	s.Press("x")
+	s.WaitFor(settingsScreenTitle)
+}
 
 // settingsScreenBook writes a book whose paragraphs take several lines, so
 // that justification and the width of a page change what a row holds.
@@ -241,13 +257,13 @@ func settingsScreenStart(t *testing.T, conf string) (s *Session, book, confPath 
 }
 
 // The issue's done-condition for a file that is there: s opens the screen,
-// Enter on justify justifies the reader behind it, Escape and Save write
-// the file and the bottom line names it. Of the file only the line of
-// justify is changed - its comment, a line the reader does not know and the
-// Windows line ends are kept - and a second start reads it.
+// Enter on justify justifies the reader, as the preview (p) shows, Escape
+// and Save write the file and the bottom line names it. Of the file only
+// the line of justify is changed - its comment, a line the reader does not
+// know and the Windows line ends are kept - and a second start reads it.
 //
-// Goes red if s does not open the screen, if a change does not show behind
-// it, if Save does not write the file or writes more than the line of the
+// Goes red if s does not open the screen, if a change does not show in the
+// preview, if Save does not write the file or writes more than the line of the
 // option, if the bottom line does not name the file, or if the saved value
 // is not read at the next start.
 func TestSettingsScreenSaves(t *testing.T) {
@@ -266,7 +282,7 @@ func TestSettingsScreenSaves(t *testing.T) {
 	settingsSelect(s, settingsRowJustify)
 	s.Press("Enter")
 	waitSettingsRow(s, "justify", "on", "changed here")
-	waitReaderRows(s, "the justified text behind the settings", justified, 0)
+	waitPreviewRows(s, "the justified text in the preview", justified, 0)
 
 	settingsScreenAnswer(s, 0)
 	s.WaitGone(settingsScreenTitle)
@@ -302,7 +318,7 @@ func TestSettingsScreenMakesTheFile(t *testing.T) {
 	waitSettingsRow(s, "justify", "off", "")
 	settingsSelect(s, settingsRowJustify)
 	s.Press("Right")
-	waitReaderRows(s, "the justified text behind the settings", justified, 0)
+	waitPreviewRows(s, "the justified text in the preview", justified, 0)
 	settingsScreenAnswer(s, 0)
 
 	waitBottomLine(s, "╚", settingsScreenNotice("settings file made:", confPath, 80))
@@ -335,7 +351,7 @@ func TestSettingsScreenKeepsForThisRun(t *testing.T) {
 	s.Type("40")
 	s.Press("Enter")
 	waitSettingsRow(s, "readerMaxWidth", "40", "changed here")
-	waitReaderRows(s, "pages 40 wide from the same text", narrow, top)
+	waitPreviewRows(s, "pages 40 wide from the same text", narrow, top)
 
 	settingsScreenAnswer(s, 1)
 	s.WaitGone(settingsScreenTitle)
@@ -345,7 +361,6 @@ func TestSettingsScreenKeepsForThisRun(t *testing.T) {
 	}
 
 	openSettingsScreen(s)
-	// the eighth row is below the seven the window shows at first
 	settingsSelect(s, settingsRowMaxWidth)
 	waitSettingsRow(s, "readerMaxWidth", "40", "for this run")
 	s.Press("Escape")
@@ -368,7 +383,7 @@ func TestSettingsScreenDrops(t *testing.T) {
 	openSettingsScreen(s)
 	settingsSelect(s, settingsRowJustify)
 	s.Press("Enter")
-	waitReaderRows(s, "the justified text behind the settings", justified, 0)
+	waitPreviewRows(s, "the justified text in the preview", justified, 0)
 
 	settingsScreenAnswer(s, 2)
 	s.WaitGone(settingsScreenTitle)
@@ -393,7 +408,7 @@ func TestSettingsScreenCannotSave(t *testing.T) {
 	openSettingsScreen(s)
 	settingsSelect(s, settingsRowJustify)
 	s.Press("Enter")
-	waitReaderRows(s, "the justified text behind the settings", justified, 0)
+	waitPreviewRows(s, "the justified text in the preview", justified, 0)
 	settingsScreenAnswer(s, 0)
 
 	// The path, with the colon after it, stays in one row of the 76 inside
@@ -413,7 +428,7 @@ func TestSettingsScreenCannotSave(t *testing.T) {
 		})
 	}
 	waitSettingsRow(s, "justify", "on", "for this run")
-	waitReaderRows(s, "the justified text after the failed save", justified, 0)
+	waitPreviewRows(s, "the justified text after the failed save", justified, 0)
 
 	s.Press("Escape")
 	s.WaitGone(settingsScreenTitle)

@@ -302,10 +302,15 @@ func (d display) drawHelp(screen *canvas) {
 // The order is that: the entry line, then what answers the last key, then
 // the guessed place, which the first key clears in any case (update). The
 // notices that answer a key go with the next key, so only one of them is
-// ever due.
+// ever due. The settings screen's line is its own (drawSettingsHint).
 func (d display) drawKeyHint(screen *canvas) {
 	room := d.width - 2
 	hint := app.KeyHint(d.keyView())
+	if d.keyView() == app.ViewSettings {
+		// the label (P)review, or in the preview the way back (#231)
+		d.drawSettingsHint(screen)
+		return
+	}
 	if d.keyView() == app.ViewReader {
 		switch {
 		case d.search.entering:
