@@ -104,7 +104,7 @@
 ## by spaces or commas. The default, percent lines author title, shows
 ## [35%] [56/160] J.Doe - The Golden Sample. Of the others, pages is the
 ## screen you are on out of all screens at this size, [5/12], and chapter
-## is the title of the entry of the book's table of contents you are in,
+## is the title of the entry of the table of contents you are in,
 ## empty for a book without one.
 ##
 ## For more, write a pattern as the status line of vim is written: %{title}
