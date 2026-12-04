@@ -477,12 +477,11 @@ func TestEveryKeyOfTheHelp(t *testing.T) {
 // the whole screen.
 //
 // The first case is a terminal where all of it fits: 80x30, 28 rows of
-// text. The reader's help has 25 rows today, 23 of keys, an empty one and
-// the version, so three more keys still fit before this case has to grow;
-// it is not 80x24, because the help is not held to 24 rows (issue #160):
-// what does not fit scrolls, which the second case checks at 80 columns in
-// a terminal exactly one row too short for the help - 80x26 today, 80x27
-// once the help has one row more.
+// text, so it has to grow once the reader's help (its keys, an empty row
+// and the version) takes more than 28 rows. It is not 80x24, because the
+// help is not held to 24 rows (issue #160): what does not fit scrolls,
+// which the second case checks at 80 columns in a terminal exactly one row
+// too short for the help, a height it takes from the help itself.
 //
 // Goes red if the help of the reader does not open with h, leaves out a
 // line of the keys, selects a colour, has another bottom line, or does not

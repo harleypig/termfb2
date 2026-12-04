@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Removing a book from the library with Delete. Issue #59, "Deleting".
@@ -325,12 +327,7 @@ func TestLibraryDeleteThatFails(t *testing.T) {
 	lib, s := startStandardLibrary(t, Options{})
 
 	record := filepath.Join(lib.recordsDir(), lib.Records()["zzz.fb2"].fileName)
-	if err := os.Remove(record); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(record, "in the way"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testsupport.DirInTheWay(t, record)
 
 	libraryAskRemove(s, 2, "Villette")
 	s.Press("Tab", "Space")
@@ -370,17 +367,9 @@ func TestLibraryDeleteAfterTheRowsMoved(t *testing.T) {
 	s.WaitTitle("[11/63] I.Asimov - Foundation")
 	moved := time.Now()
 
-	record := filepath.Join(lib.recordsDir(), lib.Records()["found.fb2"].fileName)
-	if err := os.Remove(record); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(record, "in the way"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	restore := testsupport.DirInTheWay(t, filepath.Join(lib.recordsDir(), lib.Records()["found.fb2"].fileName))
 	s.OpenLibrary()
-	if err := os.RemoveAll(record); err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	s.Press("Right", "Right", "F4", "F4")
 	s.WaitLibraryTitles("Villette, Foundation, Anna Karenina, War and Peace, Bleak House")
 	libraryAskRemove(s, 3, "Anna Karenina")

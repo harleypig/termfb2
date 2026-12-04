@@ -30,6 +30,13 @@
 //	scripts/terminal-tests.sh console    (Windows: Windows build, pseudo-console)
 //	scripts/terminal-tests.sh both
 //
+// Most tests that use the mouse write its reports straight into the
+// program's input (readerMouse), which reaches the program whether it asked
+// the terminal for the mouse or not. The tests of mouse_tmux_test.go show
+// the program's tmux in a pane of a second tmux, which plays the terminal,
+// so that a report reaches the program only if it asked for the mouse; they
+// run in tmux only.
+//
 // Not every test can pass on the Windows console. Such a test is skipped
 // there with a reason that starts with "windows:" and says what differs:
 // something the program does differently on Windows, or something the

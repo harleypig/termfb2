@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -166,7 +167,9 @@ func grownSetup(t *testing.T, form string, other bool, args ...string) (opts Opt
 // was left - at the row it was left at for a place of this version, within
 // the one row the contents line adds for a place of v0.8.0 - in any way it
 // can be opened; or if the bottom line does not say that a place of v0.8.0
-// is a guess, or says it of a place of this version. Each route is a state
+// is a guess, or says it of a place of this version; or if the records of
+// the read-only library change, or those of the same route with a library
+// that can be written do not. Each route is a state
 // of the entry point the guard is reached from: restorePosition's two paths
 // (the last file, and a library record of a book named that the last file
 // does not name), prepareLibraryBook (the library), the last file alone
@@ -183,6 +186,10 @@ func TestGrownBookThroughTheProgram(t *testing.T) {
 				opts, serial, _, left := grownSetup(t, form, other, args...)
 				if route == "read-only library" {
 					testsupport.ReadOnlyDir(t, filepath.Join(opts.ConfDir, "book.db", "books"))
+				}
+				var records map[string][]byte
+				if route == "named" || route == "read-only library" {
+					records = recordContents(t, opts.ConfDir)
 				}
 
 				var s *Session
@@ -219,6 +226,22 @@ func TestGrownBookThroughTheProgram(t *testing.T) {
 					}
 				}
 				s.Quit()
+
+				// The read-only route has to be one: the program wrote no
+				// record there, where the same route with a library it can
+				// write ("named") writes the grown book's record. Without
+				// the second half the first would also hold for a program
+				// that never writes a record on this route.
+				switch route {
+				case "read-only library":
+					if !maps.EqualFunc(recordContents(t, opts.ConfDir), records, bytes.Equal) {
+						t.Error("the records of the library changed although it could not be written")
+					}
+				case "named":
+					if maps.EqualFunc(recordContents(t, opts.ConfDir), records, bytes.Equal) {
+						t.Error("the records of the library did not change: the read-only route cannot show that a write failed")
+					}
+				}
 			})
 		}
 	}

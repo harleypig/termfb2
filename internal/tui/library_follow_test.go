@@ -1,32 +1,21 @@
 package tui
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
-// failRecordWrites puts a directory that is not empty in the place of the
-// record file of the open book of standardLibrary, Foundation, the second
-// record, so that a save of its place fails; the function it returns puts
-// it back out of the way, and the next save works.
+// failRecordWrites makes a save of the place of the open book of
+// standardLibrary, Foundation, the second record, fail
+// (testsupport.DirInTheWay); the function it returns lets the next save
+// work.
 func failRecordWrites(t *testing.T, s *shown) (restore func()) {
 	t.Helper()
-	record := filepath.Join(filepath.Dir(s.path), "conf", "book.db", "books", "00000000-0000-4000-8000-000000000002.json")
-	if err := os.Remove(record); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(record, "in the way"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return func() {
-		if err := os.RemoveAll(record); err != nil {
-			t.Fatal(err)
-		}
-	}
+	return testsupport.DirInTheWay(t, filepath.Join(filepath.Dir(s.path), "conf", "book.db", "books", "00000000-0000-4000-8000-000000000002.json"))
 }
 
 // A save that falls due while the library is shown moves the open book in
