@@ -578,8 +578,9 @@ func TestValuesScrollBar(t *testing.T) {
 // kept (#160). A click on the selected row of readerTopLine in its pattern
 // form, which has no list, gives that notice too, as Enter does.
 //
-// Goes red if the refusal closes the list, as it did, or the click on the
-// pattern's row says nothing, as it did since #231.
+// Goes red if the refusal closes the list, as it did, if the list hides
+// the refusal at the smallest terminal, where it covers the explanation, or
+// if the click on the pattern's row says nothing, as it did since #231.
 func TestValuesRefusalKeepsTheListOpen(t *testing.T) {
 	const notice = "textColor is set in the file in a form this screen cannot change"
 	for _, how := range []string{"Enter", "a click"} {
@@ -607,7 +608,21 @@ func TestValuesRefusalKeepsTheListOpen(t *testing.T) {
 		}
 	}
 
-	s := openBook(t, bookOptions{conf: "readerTopLine = %{title} %{percent}\n", cols: 80, rows: 24})
+	// at the smallest terminal the list covers the explanation: the list's
+	// bottom frame says the refusal until the next key
+	s := openValues(t, "textColor = bold yellow\n", app.MinTerminalWidth, app.MinTerminalHeight, "textColor", "")
+	s.press("Down", "Enter")
+	box := s.display.valuesLayout()
+	frame := s.screen()[box.y+box.height-1]
+	if !s.display.settings.values.open || !strings.Contains(frame, "textColor is set") {
+		t.Errorf("at the smallest terminal the list's bottom frame after the refusal is %q", frame)
+	}
+	s.press("Down")
+	if frame := s.screen()[box.y+box.height-1]; strings.Contains(frame, "textColor is set") {
+		t.Errorf("after the next key the list's bottom frame is %q, still with the refusal", frame)
+	}
+
+	s = openBook(t, bookOptions{conf: "readerTopLine = %{title} %{percent}\n", cols: 80, rows: 24})
 	s.press("s")
 	s.selectSetting("readerTopLine", "")
 	s.clickItem(s.display.settings.item)

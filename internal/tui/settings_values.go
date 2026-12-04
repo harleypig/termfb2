@@ -433,4 +433,10 @@ func (d display) drawValues(screen *canvas) {
 		at, _ := b.place(l.at)
 		screen.scrollBar(b.x+b.width-2, b.y+1, b.rows, true, at, len(b.lines))
 	}
+
+	// a refusal is said in the list's bottom frame as well, since the list
+	// can cover the explanation that says it
+	if d.settings.notice.text() != "" {
+		screen.text(b.x+1, b.y+b.height-1, inner, d.settings.notice.line(inner, screen.count), lookTerminal)
+	}
 }
