@@ -882,8 +882,8 @@ func TestSettingsKeyInTheLibrary(t *testing.T) {
 	}
 }
 
-// The colours and the mouse change at once, and two pages show behind the
-// screen.
+// The colours and the mouse change at once, and the reader the settings
+// screen covers takes two pages.
 //
 // Goes red if the display keeps the old colours, asks the terminal for the
 // mouse after readerMouse = select once the screen is left, or does not show

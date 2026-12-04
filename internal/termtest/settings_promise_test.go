@@ -330,8 +330,8 @@ func TestSettingsTwoReadersOneFile(t *testing.T) {
 
 // Drop puts the reader back exactly as it was before the screen opened: in
 // the middle of the book, a search kept with its mark on the screen, every
-// setting from the colours to the width of a page changed behind the screen
-// and then dropped. The whole screen and its colours are compared, not only
+// setting from the colours to the width of a page changed while the screen
+// covers the reader, and then dropped. The whole screen and its colours are compared, not only
 // the rows of text.
 //
 // Goes red if Drop leaves any setting of the screen in force (a colour, the
@@ -354,7 +354,7 @@ func TestSettingsDropPutsTheWholeScreenBack(t *testing.T) {
 	}
 	waitSettingsRow(s, "readerMaxWidth", "20", "changed here")
 	if s.Colours() == colours {
-		t.Fatal("the changes behind the screen changed no colour: the test cannot see a colour left in force")
+		t.Fatal("the changes on the settings screen changed no colour: the test cannot see a colour left in force")
 	}
 	settingsScreenAnswer(s, 2)
 	s.waitFor("the screen as before the settings", func(screen []string) bool {
