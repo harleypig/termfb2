@@ -45,9 +45,13 @@ jobs:
 
       # as in ci.yml: the race detector, and the tests in shuffled order (the
       # log of a failed package has its seed, for go test -shuffle=N). bash
-      # on every system, so that the scripts run on Windows too.
+      # on every system, so that the scripts run on Windows too. Here also
+      # the tests that read a book as large as the limit, some 80 s under
+      # -race, which ci.yml leaves out.
       - name: Test
         shell: bash
+        env:
+          TERMREADER_TEST_LARGE_BOOKS: "1"
         run: |
           status=0
           go test -race -shuffle=on -json ./... > test.json || status=$?

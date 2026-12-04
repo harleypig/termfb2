@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -246,6 +247,50 @@ func TestTooLargeFB2(t *testing.T) {
 	}
 	if !bytes.Contains(start, []byte("<FictionBook")) || !bytes.HasSuffix(end.Bytes(), []byte("</FictionBook>\n")) {
 		t.Errorf("unpacks to %q ... %q, want an FB2 book", start, end.Bytes())
+	}
+}
+
+// The two kinds cut where the others are not (#160), which TestKindsRead
+// cannot tell from another damage: fb2-cut-mid-character ends inside a
+// character and is valid UTF-8 before it, and epub-cut-document is an
+// archive whose directory opens, whose other files read whole, and whose
+// second document ends early while its header says it is whole. Goes red
+// if the cut moves onto the edge of a character, or if the archive is cut
+// anywhere but in that one file's stream.
+func TestCutKinds(t *testing.T) {
+	fb2 := BuildKind(t, "fb2-cut-mid-character").Data
+	if utf8.FullRune(fb2[len(fb2)-1:]) || !utf8.Valid(fb2[:len(fb2)-1]) {
+		t.Errorf("fb2-cut-mid-character ends in %q, want valid UTF-8 and then the first byte of a character", fb2[max(0, len(fb2)-8):])
+	}
+
+	data := BuildKind(t, "epub-cut-document").Data
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("epub-cut-document: the zip directory does not open: %v", err)
+	}
+	want := EPUBFiles(t, SampleBook(t, Latin))
+	if len(r.File) != len(want) {
+		t.Fatalf("epub-cut-document holds %d files, want %d", len(r.File), len(want))
+	}
+	for i, f := range r.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := io.ReadAll(rc)
+		rc.Close()
+		if f.Name != want[i].Name || f.UncompressedSize64 != uint64(len(want[i].Content)) {
+			t.Errorf("file %d is %s of %d bytes, want %s of %d", i, f.Name, f.UncompressedSize64, want[i].Name, len(want[i].Content))
+		}
+		if f.Name == "OEBPS/ch2.xhtml" {
+			if !errors.Is(err, io.ErrUnexpectedEOF) || len(content) >= len(want[i].Content) {
+				t.Errorf("%s: %d of %d bytes and %v, want fewer and an unexpected EOF", f.Name, len(content), len(want[i].Content), err)
+			}
+			continue
+		}
+		if err != nil || !bytes.Equal(content, want[i].Content) {
+			t.Errorf("%s: %v, or not read whole", f.Name, err)
+		}
 	}
 }
 
