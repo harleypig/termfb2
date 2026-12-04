@@ -7,11 +7,11 @@ import (
 )
 
 // Where the settings screen (issue #168) meets boxes (issue #172): the row
-// of readerBoxes switches the boxes of the reader behind the screen at
+// of readerBoxes switches the boxes of the reader the screen covers at
 // once, and Drop gives the reader back the boxes it had.
 //
-// Goes red if the row is missing, if a change of readerBoxes is not shown
-// behind the screen (the frames stay, or do not come back), or if Drop
+// Goes red if the row is missing, if a change of readerBoxes is not made
+// in that reader (the frames stay, or do not come back), or if Drop
 // leaves the reader with or without boxes otherwise than before.
 func TestSettingsBoxesShownAndDropped(t *testing.T) {
 	for _, tt := range []struct {
