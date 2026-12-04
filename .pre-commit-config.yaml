@@ -55,6 +55,15 @@ repos:
           cd "$scan" && gitleaks dir --redact --no-banner --verbose .' --
         pass_filenames: true
 
+  # The workflows: a bad key, expression or action input is valid YAML and
+  # would otherwise show only when the workflow runs. Built with Go on first
+  # use, like gitleaks; it runs shellcheck on each run: script where
+  # shellcheck is installed (CI's runner has it).
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   # The Go toolchain on the machine, as CI's setup-go provides it there.
   - repo: local
     hooks:
