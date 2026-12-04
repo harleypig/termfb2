@@ -572,6 +572,51 @@ func TestValuesScrollBar(t *testing.T) {
 	}
 }
 
+// Taking a value from the open list of a setting written in a form the
+// screen cannot change is refused with its notice, and the list stays open
+// at the entry taken, by Enter and by a click, so that the place in it is
+// kept (#160). A click on the selected row of readerTopLine in its pattern
+// form, which has no list, gives that notice too, as Enter does.
+//
+// Goes red if the refusal closes the list, as it did, or the click on the
+// pattern's row says nothing, as it did since #231.
+func TestValuesRefusalKeepsTheListOpen(t *testing.T) {
+	const notice = "textColor is set in the file in a form this screen cannot change"
+	for _, how := range []string{"Enter", "a click"} {
+		s := openValues(t, "textColor = bold yellow\n", 80, 24, "textColor", "")
+		s.press("Down")
+		at := s.display.settings.values.at
+		if how == "Enter" {
+			s.press("Enter")
+		} else {
+			s.takeByClick(s.display.settings.values.values[at-1])
+		}
+		l := s.display.settings.values
+		if !l.open || l.at != at {
+			t.Errorf("by %s: list open %v at entry %d, want it open at %d", how, l.open, l.at, at)
+		}
+		if got := s.display.settings.notice.text(); got != notice || !strings.Contains(strings.Join(s.screen(), " "), notice) {
+			t.Errorf("by %s: the notice is %q, want %q on the screen:\n%s", how, got, notice, s.screenText())
+		}
+		if s.setting("textColor").Value != "bold yellow" || len(s.display.settings.changes) > 0 {
+			t.Errorf("by %s: the value is %q, changes %v", how, s.setting("textColor").Value, s.display.settings.changes)
+		}
+		s.press("Escape")
+		if s.display.settings.values.open {
+			t.Errorf("by %s: Escape after the refusal does not close the list", how)
+		}
+	}
+
+	s := openBook(t, bookOptions{conf: "readerTopLine = %{title} %{percent}\n", cols: 80, rows: 24})
+	s.press("s")
+	s.selectSetting("readerTopLine", "")
+	s.clickItem(s.display.settings.item)
+	want := "readerTopLine is set in the file in a form this screen cannot change"
+	if got := s.display.settings.notice.text(); got != want || len(s.display.settings.changes) > 0 {
+		t.Errorf("a click on the pattern's selected row: notice %q, changes %v; want %q", got, s.display.settings.changes, want)
+	}
+}
+
 // While the list is open every key that is not its own does nothing: p
 // shows no preview, the page keys, Home and End, a letter and a digit move
 // nothing; F1 shows its keys over it; Ctrl+L draws the screen again with

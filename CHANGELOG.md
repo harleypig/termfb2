@@ -17,6 +17,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Settings screen: a control character in a value the settings file now says is shown as a space in the row's note; before, it reached the terminal
 - [*] Settings screen: while a number is typed the bottom line has no `(P)review` label, since `p` and a click on it do nothing then; before, the label was drawn and did nothing
 - [+] Settings screen: an open list with more rows than the screen shows has a scroll bar inside its right frame; before, nothing marked the values hidden below a long written value
+- [*] Settings screen: taking another value from the open list of a setting written in a form the screen cannot change says so and leaves the list open where it was; before, it closed the list. A click on the selected `readerTopLine` row in its pattern form says why nothing changes, as Enter does; before, it did nothing
 
 ## 0.11.0 (2026-12-03)
 

@@ -28,7 +28,8 @@ import (
 // does not offer (a colour with bold, a text of readerEndMark of its own)
 // is a row of its own above the others, marked with where it was set, and
 // selected; the screen cannot change such a setting, so taking another
-// value refuses as Left and Right do, with the same notice.
+// value refuses as Left and Right do, with the same notice, and the list
+// stays open.
 //
 //	║ ╔textColor═══════════════════════════════════╗ ║
 //	║ ║ default  black   red    [green]  yellow    ║ ║
@@ -195,21 +196,23 @@ func (d display) valueMoved(rows, cols int) display {
 
 // valueTaken returns the display after entry e of the open list was taken:
 // the list closed, and the setting given the value as Left and Right give
-// it one - refused the same way where the screen cannot change it. The
-// written value, or the value the row has, changes nothing.
+// it one. Where the screen cannot change the setting it is refused the same
+// way, and the list stays open at its place (#160). The written value, or
+// the value the row has, changes nothing.
 func (d display) valueTaken(e int) display {
 	s, item := d.settings.selected()
 	l := d.settings.values
+	i, ok := l.entryOf(e)
+	if ok && !settingEditable(s) {
+		return d.settingStepped(1)
+	}
 	d.settings.values = valueList{}
 
-	i, ok := l.entryOf(e)
 	if !ok {
 		return d
 	}
 	value := l.values[i]
 	switch {
-	case !settingEditable(s):
-		return d.settingStepped(1)
 	case value == rowValue(s, item):
 		return d
 	case item.name != "":
