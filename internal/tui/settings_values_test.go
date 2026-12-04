@@ -529,6 +529,49 @@ func TestValuesLongListScrolls(t *testing.T) {
 	}
 }
 
+// An open list that has more rows than the screen shows has a scroll bar
+// inside its right frame, as the table of contents has (#160): with a
+// written value of readerEndMark long enough to fill the list at 27x17,
+// its arrow down marks the values hidden below it, and Down reaches them.
+// A list that fits has no bar.
+//
+// Goes red if the list scrolls with nothing to say so - seen at 27x17 with
+// a written readerEndMark of 216 characters, where off was hidden below it
+// - or if a list that fits draws a bar.
+func TestValuesScrollBar(t *testing.T) {
+	bar := func(s *shown) string {
+		t.Helper()
+		box := s.display.valuesLayout()
+		screen := drawnScreenNow(s.display)
+		column := ""
+		for y := box.y + 1; y < box.y+box.height-1; y++ {
+			column += screen.at(box.x+box.width-2, y).text
+		}
+		return column
+	}
+
+	long := strings.TrimSpace(strings.Repeat("abcdefghijk ", 18))
+	s := openValues(t, "readerEndMark = "+long+"\n", app.MinTerminalWidth, app.MinTerminalHeight, "readerEndMark", "")
+	box := s.display.valuesLayout()
+	if box.rows >= len(box.lines) {
+		t.Fatalf("the list shows %d rows of %d: it does not scroll, and the check reads nothing", box.rows, len(box.lines))
+	}
+	if got := []rune(bar(s)); len(got) != box.rows || string(got[0]) != scrollUp || string(got[len(got)-1]) != scrollDown {
+		t.Errorf("the right column of the list is %q, want a scroll bar of %d cells", string(got), box.rows)
+	}
+	for range len(box.lines) {
+		s.press("Down")
+	}
+	if l := s.display.settings.values; l.values[l.at-1] != "off" {
+		t.Errorf("Down does not reach off: entry %d", l.at)
+	}
+
+	s = openValues(t, settingsConf, 80, 24, "textColor", "")
+	if got := bar(s); strings.ContainsAny(got, scrollUp+scrollDown+scrollTrack) {
+		t.Errorf("a list that fits has %q in its right column", got)
+	}
+}
+
 // While the list is open every key that is not its own does nothing: p
 // shows no preview, the page keys, Home and End, a letter and a digit move
 // nothing; F1 shows its keys over it; Ctrl+L draws the screen again with

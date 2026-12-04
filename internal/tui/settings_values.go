@@ -423,4 +423,11 @@ func (d display) drawValues(screen *canvas) {
 			screen.text(x, y, b.cell, text, look)
 		}
 	}
+
+	// a list with more rows than it shows has a scroll bar, in the empty
+	// column inside its right frame
+	if b.rows < len(b.lines) {
+		at, _ := b.place(l.at)
+		screen.scrollBar(b.x+b.width-2, b.y+1, b.rows, true, at, len(b.lines))
+	}
 }
