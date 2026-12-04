@@ -75,8 +75,8 @@ The grouping in areas is decided; these areas are a proposal. A first grouping o
 | Area | Settings |
 |---|---|
 | Library | `useDb` |
-| Colours and styles | `textColor`, `backColor`, `readerStyles`, `readerBoxes` |
-| Page | `justify`, `readerPages`, `readerMaxWidth`, `readerParagraphSpace`, `readerMargin`, `readerTopLine` |
+| Colours and styles | `textColor`, `backColor`, `readerStyles`, `readerBoxes`, `readerEndMark` |
+| Page | `justify`, `readerPages`, `readerMaxWidth`, `readerParagraphSpace`, `readerMargin`, `readerTopLine`, `readerEndSpace` |
 | Mouse | `readerMouse`, `readerClickArea` |
 | Search | `readerSearch` |
 
