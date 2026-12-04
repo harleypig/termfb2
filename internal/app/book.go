@@ -2,9 +2,7 @@ package app
 
 import (
 	"github.com/harleypig/termreader/internal/common"
-	fbutils "github.com/harleypig/termreader/internal/fb2text"
 	"strings"
-	"unicode/utf8"
 )
 
 // recordBook saves the current book and its reading position (the stored
@@ -117,20 +115,4 @@ func (e joinedError) Error() string {
 
 func (e joinedError) Unwrap() []error {
 	return e
-}
-
-// TitleForBook generates a short description of a book by its full info
-// Used to show it in a reader title
-func TitleForBook(info fbutils.BookInfo) string {
-	var s string
-
-	if info.FirstName != "" {
-		r, _ := utf8.DecodeRuneInString(info.FirstName)
-		s = string(r) + "." + info.LastName
-	} else {
-		s = info.LastName
-	}
-	s += " - " + info.Title
-
-	return s
 }

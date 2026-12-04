@@ -202,9 +202,13 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	session := app.NewSession(conf)
 	fileName := session.ChooseBook(app.ResolveBookPath(flags.Arg(0)))
 
-	// read the book before the terminal UI starts: a file that is missing or
-	// is not a book is reported without touching the terminal
+	// read the book before the terminal UI starts: a file that is missing,
+	// is not a book, or is one of nothing but the start of a section is
+	// reported without touching the terminal
 	book, err := app.ReadBook(fileName)
+	if err == nil {
+		err = session.CheckRows(book)
+	}
 	if err != nil {
 		return stop(err)
 	}

@@ -11,6 +11,8 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Settings screen: an open list with more rows than the screen shows has a scroll bar inside its right frame; before, nothing marked the values hidden below a long written value
 - [*] Settings screen: taking another value from the open list of a setting written in a form the screen cannot change says so and leaves the list open where it was; before, it closed the list. A click on the selected `readerTopLine` row in its pattern form says why nothing changes, as Enter does; before, it did nothing
 - [*] Settings screen: the `...` that ends a cut explanation stands after a whole word, and in place of a full stop that ends the row; before, it could fall inside a word, or follow a full stop as four dots
+- [*] `termreader -h` lists the reader's mouse with `readerMouse=select` as well, after the reader's keys; before, only the reader's help showed it
+- [*] A book that reads but has nothing to show, such as a cut FB2 book with a section begun and no text, is refused before the terminal is set up, as a file that is no book is; before, it was refused only after the terminal was set up
 
 ## 0.12.0 (2026-12-04)
 

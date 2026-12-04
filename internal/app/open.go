@@ -79,6 +79,8 @@ type Book struct {
 	// Info is the description of the book.
 	Info fbutils.BookInfo
 
+	// format is "FB2" or "EPUB", as the messages about the book name it
+	format string
 	// the text as the parser returned it, for FormatBook
 	parsed []fbutils.Line
 	// damage is why the text is not all of the book; nil if it is
@@ -241,7 +243,7 @@ func ReadBook(fileName string) (*Book, error) {
 		return nil, bookError(fileName, notBook(format, fileName, fmt.Errorf("no %s text found", format)))
 	}
 
-	return &Book{FileName: fileName, Info: info, parsed: parsed, damage: damage, toc: contentsOf(toc)}, nil
+	return &Book{FileName: fileName, Info: info, format: format, parsed: parsed, damage: damage, toc: contentsOf(toc)}, nil
 }
 
 // notBookError marks the reason a file cannot be read as a book as one that
@@ -273,16 +275,57 @@ func notBook(format, fileName string, err error) error {
 	return err
 }
 
+// CheckRows returns the error Start would return for a book read with
+// ReadBook that formats to no rows, a book of nothing but the start of a
+// section, such as a cut FB2 book with a section begun and no text; nil if
+// it has rows. It lets a caller refuse such a book before it sets up a
+// terminal, and costs a look at each line, not a formatting.
+func (s *Session) CheckRows(book *Book) error {
+	if !s.hasRows(book.parsed) {
+		return noRowsError(book)
+	}
+	return nil
+}
+
+// hasRows tells whether the lines of a book format to any row at any width,
+// as fbutils.FormatLayout makes them (TestHasRowsAsFormatted ties the two):
+// every line gives a row but the start of a section that nothing comes
+// before, and a line in a box gives the box's frame where boxes are shown.
+func (s *Session) hasRows(parsed []fbutils.Line) bool {
+	for _, line := range parsed {
+		if line.Kind != fbutils.SectionStart || line.Box != 0 && !s.conf.NoBoxes {
+			return true
+		}
+	}
+	return false
+}
+
+// noRowsError is the error for a book that formats to no rows, named by the
+// format of its file as ReadBook names a book with no text.
+func noRowsError(book *Book) error {
+	return bookError(book.FileName, fmt.Errorf("no %s text found", book.format))
+}
+
+// bookRows formats a book for the given text width; an error that names the
+// book if it cannot be formatted or gives no rows.
+func (s *Session) bookRows(book *Book, width int) ([]fbutils.Row, error) {
+	lines, err := s.formatRows(book.parsed, width)
+	if err != nil {
+		return nil, bookError(book.FileName, err)
+	}
+	if len(lines) == 0 {
+		return nil, noRowsError(book)
+	}
+	return lines, nil
+}
+
 // setBook formats a book for the given text width and makes it the book that
 // is shown. If the book cannot be formatted, an error is returned and the
 // current book is left as it is.
 func (s *Session) setBook(book *Book, width int) error {
-	lines, err := s.formatRows(book.parsed, width)
+	lines, err := s.bookRows(book, width)
 	if err != nil {
-		return bookError(book.FileName, err)
-	}
-	if len(lines) == 0 {
-		return bookError(book.FileName, errors.New("no FB2 text found"))
+		return err
 	}
 
 	s.book = *book

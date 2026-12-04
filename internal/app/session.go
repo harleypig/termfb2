@@ -249,9 +249,9 @@ func (s *Session) view() BookView {
 // Start opens the book of ChooseBook, which was read with ReadBook, in a
 // reader whose text is width characters wide in all and rows rows high (0
 // where the reader shows none of it), and returns what the reader shows: the
-// book at the line it was left at. The
-// width is shared by the pages the setting and the width give (PageLayout),
-// and the book is formatted for the width of one.
+// book at the line it was left at. The width is shared by the pages the
+// setting and the width give (PageLayout), and the book is formatted for the
+// width of one.
 //
 // If the book cannot be formatted an error is returned, and the session has
 // no book to save anything of. A book that is shown is in the library from
@@ -306,9 +306,10 @@ func (s *Session) ReaderMoved(topLine, totalLines int) string {
 // book that was only opened does not count as tried (see completed). The
 // place stays the one the reader was at: a terminal made taller for a
 // while, or a width at which the book fits, does not lose it, and the next
-// view at another size starts from it and is held again there. An entry of the table of contents
-// gone to that is held back stays the entry the reader is in until the text
-// moves, though its line is not at the top (CurrentEntry).
+// view at another size starts from it and is held again there. An entry of
+// the table of contents gone to that is held back stays the entry the
+// reader is in until the text moves, though its line is not at the top
+// (CurrentEntry).
 func (s *Session) ReaderHeld(topLine, lastTop int) string {
 	s.lastTop = lastTop
 	if s.goneToPending {
@@ -321,8 +322,8 @@ func (s *Session) ReaderHeld(topLine, lastTop int) string {
 
 // ReaderResized tells the session that the text of the reader is width
 // characters wide in all and rows rows high from now on (issue #13), 0 rows
-// while it shows none of the book, and returns what the reader shows then. The width can make one page two, or
-// two pages one (PageLayout).
+// while it shows none of the book, and returns what the reader shows then.
+// The width can make one page two, or two pages one (PageLayout).
 //
 // At another page width than the one the book is formatted for, the book is
 // formatted again for the new one, and the line at the top is the one that
