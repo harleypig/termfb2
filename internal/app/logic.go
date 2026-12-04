@@ -188,7 +188,16 @@ func (s *Session) currentPlace() common.Place {
 // currentPlace with its mark, and the size and the time of the book's file
 // as it was read (stampFile); without them if the file could not be looked
 // at.
+//
+// While the display holds the reader at the last position with the place
+// further on (ReaderHeld, issue #227), the place is saved, not the line
+// held at: the program saves at its end without a move as well (Finish),
+// and a book opened once in a taller terminal must not lose its place.
 func (s *Session) savedPlace() common.Place {
+	if s.lastTop >= 0 && s.position == s.lastTop &&
+		fbutils.RowOf(s.lines, s.place.Paragraph, s.place.Offset) > s.position {
+		return s.markPlace(s.place)
+	}
 	return s.markPlace(s.currentPlace())
 }
 

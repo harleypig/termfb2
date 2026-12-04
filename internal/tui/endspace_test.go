@@ -150,6 +150,44 @@ func TestEndSpaceOneLastPosition(t *testing.T) {
 	}
 }
 
+// The rows left empty below the end line at the last position, written out
+// by hand from the issue's words for terminals whose share falls on the
+// edges of the rounding: a page of rows-2 rows of text, the share rounded
+// to the nearest row with halves up, at least one row above 0%. The other
+// tests take the share from spaceRows, which is the program's own sum
+// written again; this one is where a misreading shared by both shows.
+//
+// Goes red if the share is rounded down (17 rows at 10% leaves 1, not 2;
+// 17 at 50% leaves 7, not 8), rounded up (24 at 10% leaves 3), counted over
+// the terminal rather than the text (24 at 50% leaves 12), or if a share
+// below one row is dropped (24 at 1% leaves 0).
+func TestEndSpaceRowsByHand(t *testing.T) {
+	cases := []struct {
+		rows, percent, empty int
+	}{
+		{24, 0, 0},
+		{24, 1, 1},  // 0.22 of a row: one at least
+		{24, 10, 2}, // the issue's own example: 2.2
+		{24, 50, 11},
+		{17, 10, 2}, // 1.5: halves up
+		{17, 50, 8}, // 7.5: halves up
+		{18, 10, 2}, // 1.6
+		{18, 30, 5}, // 4.8
+	}
+	for _, c := range cases {
+		s := openBook(t, bookOptions{cols: 80, rows: c.rows, conf: endConf("", c.percent)})
+		s.press("End")
+		page, row := s.endLineRow()
+		if page < 0 {
+			t.Errorf("%d rows, %d%%: no end line after End", c.rows, c.percent)
+			continue
+		}
+		if got := s.display.textRows() - 1 - row; got != c.empty {
+			t.Errorf("%d rows, %d%%: %d empty rows below the end line, want %d", c.rows, c.percent, got, c.empty)
+		}
+	}
+}
+
 // A book that fits the screen with its end line does not scroll, whatever
 // readerEndSpace says: End, Page Down, Down and the wheel leave its first
 // line at the top.
@@ -295,6 +333,89 @@ func TestEndSpaceSearch(t *testing.T) {
 	}
 }
 
+// The edges of a search into the last screen, at 80x24 with the default
+// share (the last position is line 106; line n-1 reads "Paragraph 0nn",
+// so "Paragraph 11" matches the lines 109 to 118 only, all in the last
+// screen): a backward search from the top that wraps round to the very
+// last line; N from the top going back into the last screen, through it,
+// and round again from its first match; a new
+// search while the match gone to is remembered, which goes on from that
+// match; and the same search after the text has moved, which goes on from
+// the line at the top again.
+//
+// Goes red if a wrapped search brings the last line to the top, if N in
+// the last screen finds the same match again rather than the one before
+// it, if a new search starts from the line at the top while the reader
+// still shows the match it went to, or if the match is still remembered
+// after the text moved.
+func TestEndSpaceSearchEdges(t *testing.T) {
+	s := openBook(t, bookOptions{})
+	s.press("End")
+	last := s.display.book.top
+	if last != longBookEnd {
+		t.Fatalf("the last position is %d, want %d", last, longBookEnd)
+	}
+
+	// the very last line, found backward from the top by going round
+	s.press("Home", "?")
+	s.enter("Paragraph 120")
+	if s.display.book.top != last || s.display.search.notice != noticeWrappedBackward || s.display.search.match != 119 {
+		t.Errorf("? from the top to the last line: line %d at the top, match %d, bottom line %q; want %d, 119 and %q",
+			s.display.book.top, s.display.search.match, s.display.search.notice, last, noticeWrappedBackward)
+	}
+	// n goes on backward, as ? did, round to the same match
+	s.press("n")
+	if s.display.book.top != last || s.display.search.match != 119 || s.display.search.notice != noticeWrappedBackward {
+		t.Errorf("n on the only match: line %d at the top, match %d, bottom line %q; want %d, 119 and %q",
+			s.display.book.top, s.display.search.match, s.display.search.notice, last, noticeWrappedBackward)
+	}
+
+	// N from the top goes round into the last screen, then back through it
+	s.press("/")
+	s.enter("Paragraph 11")
+	s.press("Home", "N")
+	if s.display.search.match != 118 || s.display.book.top != last || s.display.search.notice != noticeWrappedBackward {
+		t.Errorf("N from the top: match %d, line %d at the top, bottom line %q; want 118, %d and %q",
+			s.display.search.match, s.display.book.top, s.display.search.notice, last, noticeWrappedBackward)
+	}
+	for want := 117; want >= 109; want-- {
+		s.press("N")
+		if s.display.search.match != want || s.display.search.notice != "" {
+			t.Fatalf("N in the last screen: match %d, bottom line %q; want %d and none", s.display.search.match, s.display.search.notice, want)
+		}
+	}
+	// nothing before the first of them: N goes round again, from inside
+	// the last screen to inside it
+	s.press("N")
+	if s.display.search.match != 118 || s.display.book.top != last || s.display.search.notice != noticeWrappedBackward {
+		t.Errorf("N from the first match: match %d, line %d at the top, bottom line %q; want 118, %d and %q",
+			s.display.search.match, s.display.book.top, s.display.search.notice, last, noticeWrappedBackward)
+	}
+
+	// a new search while a match in the last screen is remembered goes on
+	// from that match, not from the line at the top
+	s.press("/")
+	s.enter("Paragraph 115")
+	s.press("/")
+	s.enter("Paragraph 11")
+	if s.display.search.match != 115 || s.display.book.top != last {
+		t.Errorf("a new search from the match on line 114: match %d, line %d at the top; want 115 and %d",
+			s.display.search.match, s.display.book.top, last)
+	}
+
+	// once the text has moved, the search goes on from the line at the top
+	s.press("Up")
+	if s.display.search.atMatch {
+		t.Error("the text moved and the match is still remembered")
+	}
+	s.press("/")
+	s.enter("Paragraph 11")
+	if s.display.search.match != 109 || s.display.book.top != last {
+		t.Errorf("a search after a move from line %d: match %d, line %d at the top; want 109 and %d",
+			last-1, s.display.search.match, s.display.book.top, last)
+	}
+}
+
 // The table of contents goes to an entry in the last screen by showing that
 // screen: the line at the top is the last position, not the entry's.
 //
@@ -350,6 +471,35 @@ func TestEndSpaceContentsNamesTheEntryGoneTo(t *testing.T) {
 			t.Errorf("%d%%: after the text moved the reader is still in the entry gone to", percent)
 		}
 	}
+}
+
+// Two entries both in the last screen: going to one, then to the other,
+// names each in turn, and the table opens on the one gone to last; after
+// the text has moved the table opens on the entry of the line at the top.
+//
+// Goes red if the second entry gone to is not remembered over the first
+// (the text does not move between them, so nothing else tells them apart),
+// or if the table opens on a remembered entry after the text moved.
+func TestEndSpaceContentsTwoEntriesInTheLastScreen(t *testing.T) {
+	s := manyChapters(t, 40, bookOptions{conf: "readerTopLine = chapter\n"})
+	s.press("End")
+	last := s.display.book.top
+	s.press("Home", "t", "End", "Up", "Enter")
+	if s.display.book.top != last || s.title() != "Chapter 39" {
+		t.Fatalf("entry 39: line %d at the top, title %q; want the last position %d and Chapter 39 (is it in the last screen?)",
+			s.display.book.top, s.title(), last)
+	}
+	s.press("t", "End", "Enter")
+	if s.display.book.top != last || s.title() != "Chapter 40" {
+		t.Errorf("then entry 40: line %d at the top, title %q; want %d and Chapter 40", s.display.book.top, s.title(), last)
+	}
+	s.press("t")
+	s.selectedEntry(39)
+	s.press("Escape", "Up", "t")
+	if top := s.session.CurrentEntry(); top >= 38 {
+		t.Errorf("after a line up the reader is in entry %d, want the one of the line at the top", top)
+	}
+	s.selectedEntry(s.session.CurrentEntry())
 }
 
 // A size at which the book fits the screen holds it at its first line, and
@@ -429,6 +579,17 @@ func TestEndSpaceSavedPlacePastTheEnd(t *testing.T) {
 	if !strings.HasPrefix(again.title(), "[100%]") {
 		t.Errorf("the title is %q, want the book at 100%%", again.title())
 	}
+
+	// Left without a key, the place saved at the end of the program is the
+	// one it was opened at, not the line held at: back at 50% it opens
+	// where it was left. (The program saves at its end whether or not the
+	// reader moved, so a hold that wrote the line held at would lose the
+	// place to one run at a smaller share or in a taller terminal.)
+	third := reopen(t, again, 80, 24, "useDb = 1\nreaderEndSpace = 50\n")
+	if third.display.book.top != saved {
+		t.Errorf("left without a key and opened at 50%% again, the book is at line %d, want %d where it was left", third.display.book.top, saved)
+	}
+
 	again.press("Down")
 	if again.display.book.top != last {
 		t.Errorf("Down moves the book to %d, past the last position %d", again.display.book.top, last)

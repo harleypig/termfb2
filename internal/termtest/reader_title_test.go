@@ -41,6 +41,11 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 
 	check(0)
 	last := r.LastPage()
+	// Worked out by hand: 32 lines, five empty rows and the end marker,
+	// with 2 rows (10% of 22) below it, in 22 rows of text: 32+6-22+2.
+	if last != 18 {
+		t.Fatalf("the last position is line %d, want 18", last)
+	}
 	for line := 1; line <= last; line++ {
 		r.Press("Down")
 		check(line)
@@ -53,14 +58,16 @@ func TestReaderTitleFollowsEveryLine(t *testing.T) {
 		check(line)
 	}
 
-	// A few of them in plain text, as a reader sees them.
+	// A few of them in plain text, as a reader sees them; the last two are
+	// the line before the last position and the last position, past which
+	// no line comes to the top (#227).
 	for line, title := range map[int]string{
 		0:  "[3%] [1/32] J.Doe - The Golden Sample",
 		1:  "[6%] [2/32] J.Doe - The Golden Sample",
 		9:  "[31%] [10/32] J.Doe - The Golden Sample",
 		10: "[100%] [11/32] J.Doe - The Golden Sample",
-		30: "[100%] [31/32] J.Doe - The Golden Sample",
-		31: "[100%] [32/32] J.Doe - The Golden Sample",
+		17: "[100%] [18/32] J.Doe - The Golden Sample",
+		18: "[100%] [19/32] J.Doe - The Golden Sample",
 	} {
 		if want(line) != title {
 			t.Errorf("the test expects %q for line %d, want %q", want(line), line+1, title)
