@@ -286,7 +286,7 @@ func TestContentsIndent(t *testing.T) {
 
 	for depth := 1; depth <= 8; depth++ {
 		want := strings.Repeat(" ", min(2*(depth-1), 10)) + fmt.Sprintf("Level %d", depth)
-		if got := s.text()[depth-1]; got != want {
+		if got := s.inner()[depth-1]; got != want {
 			t.Errorf("row %d is %q, want %q", depth-1, got, want)
 		}
 	}
@@ -303,11 +303,12 @@ func TestContentsLongTitle(t *testing.T) {
 	))
 	s.press("t")
 
-	// 78 cells: "Chapter " and 34 of them is 76, the mark makes 77
-	if got, want := s.text()[0], "Chapter "+strings.Repeat("桌", 34)+cutMark; got != want {
+	// 76 cells inside the empty columns: "Chapter " and 33 of them is 74,
+	// the mark makes 75, and a 34th would not leave a cell for it
+	if got, want := s.inner()[0], "Chapter "+strings.Repeat("桌", 33)+cutMark; got != want {
 		t.Errorf("the long title is shown as %q, want %q", got, want)
 	}
-	if got := s.text()[1]; got != "Short" {
+	if got := s.inner()[1]; got != "Short" {
 		t.Errorf("the short title is shown as %q", got)
 	}
 	s.checkFrame(80, 24)
@@ -324,7 +325,7 @@ func TestContentsTitleWithAControlCharacter(t *testing.T) {
 	if strings.Contains(content, "\x1b]") || strings.Contains(content, "\x07") {
 		t.Errorf("a control character of a title reached the terminal: %q", content)
 	}
-	if got := s.text()[0]; got != "Bad ]0;owned title" {
+	if got := s.inner()[0]; got != "Bad ]0;owned title" {
 		t.Errorf("the title is shown as %q", got)
 	}
 }
@@ -336,7 +337,8 @@ func TestContentsOfThousandsOfEntries(t *testing.T) {
 	s.press("t")
 	s.selectedEntry(0)
 	bar := func(row int) string {
-		return string([]rune(s.screen()[1+row])[78])
+		// the last column of the rows, inside the empty one at the right
+		return string([]rune(s.screen()[1+row])[77])
 	}
 	if bar(0) != scrollUp || bar(1) != scrollMark || bar(21) != scrollDown {
 		t.Errorf("the bar at the top of the table is %q %q %q", bar(0), bar(1), bar(21))
@@ -351,7 +353,7 @@ func TestContentsOfThousandsOfEntries(t *testing.T) {
 	if want := (4999 + 21) / 22; pages != want {
 		t.Errorf("it took %d pages to the end, want %d", pages, want)
 	}
-	if got := s.text()[21]; !strings.HasPrefix(got, "Chapter 5000") {
+	if got := s.inner()[21]; !strings.HasPrefix(got, "Chapter 5000") {
 		t.Errorf("the last row is %q, want the last entry", got)
 	}
 	if bar(20) != scrollMark {
@@ -374,15 +376,15 @@ func TestContentsScrollBarClicks(t *testing.T) {
 	s := manyChapters(t, 100, bookOptions{})
 	s.toEntry(50)
 	s.press("t")
-	// The mouse counts from 1: the bar is in column 79 (the last inside
-	// the frame), its arrows in rows 2 and 23.
-	s.click(0, 79, 2)
+	// The mouse counts from 1: the bar is in column 78 (the last of the
+	// rows, inside the empty column), its arrows in rows 2 and 23.
+	s.click(0, 78, 2)
 	s.selectedEntry(49)
-	s.click(0, 79, 23)
+	s.click(0, 78, 23)
 	s.selectedEntry(50)
-	s.click(0, 79, 22)
+	s.click(0, 78, 22)
 	s.selectedEntry(72)
-	s.click(0, 79, 3)
+	s.click(0, 78, 3)
 	s.selectedEntry(50)
 	// the frame takes no clicks
 	s.click(0, 1, 5)
@@ -437,7 +439,7 @@ func TestContentsResized(t *testing.T) {
 		s.resize(size[0], size[1])
 		s.selectedEntry(99)
 		s.checkFrame(size[0], size[1])
-		rows := s.text()
+		rows := s.inner()
 		if got := rows[len(rows)-1]; !strings.HasPrefix(got, "Chapter 100") {
 			t.Errorf("at %dx%d the last row is %q, want the selected entry", size[0], size[1], got)
 		}
@@ -490,8 +492,9 @@ func TestContentsHelp(t *testing.T) {
 	if got := s.title(); !strings.Contains(got, "Keys: Contents") {
 		t.Errorf("the title of the help is %q", got)
 	}
-	for _, row := range keyRows(app.KeysOf(app.ViewContents), app.MinTerminalWidth-2, ansi.GraphemeWidth) {
-		if ansi.StringWidth(row) > app.MinTerminalWidth-2 {
+	// the frame and the empty columns inside it take four columns
+	for _, row := range keyRows(app.KeysOf(app.ViewContents), app.MinTerminalWidth-4, ansi.GraphemeWidth) {
+		if ansi.StringWidth(row) > app.MinTerminalWidth-4 {
 			t.Errorf("the row %q is wider than the window", row)
 		}
 	}

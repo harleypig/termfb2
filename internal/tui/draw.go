@@ -52,7 +52,20 @@ const (
 	// mouse, at its right end; a click on the middle of it closes the
 	// window.
 	closeButton = "[■]"
+
+	// frameGap is the number of empty columns the table of contents, the
+	// settings screen and the help keep between their frame and what they
+	// show, at each side, as the text of the reader has its margin (#231).
+	// It is fixed: readerMargin is about the text of a book.
+	frameGap = 1
 )
+
+// buffered returns the columns the table of contents, the settings screen
+// and the help show their rows in: the first one, and how many there are,
+// inside the frame and its empty columns (frameGap).
+func (d display) buffered() (x, width int) {
+	return 1 + frameGap, max(d.width-2-2*frameGap, 0)
+}
 
 // plain returns text as it can be put on the screen: without the characters
 // a terminal takes for a command and not for something to show. Each is

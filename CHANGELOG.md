@@ -10,6 +10,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Reader: `readerEndMark` turns that line off (`off`) or sets its text (any other value, in double quotes to show the word `on` or `off` or spaces at its ends); where the book scrolls to, the counters and the percent are the same with any value. It is on the settings screen and takes `-o`
 - [*] Reader: no key scrolls past the end of a book any more: the line keys, the page keys, half a page, the wheel and a click stop where End goes, and so do a search, the table of contents, a place saved further on and a terminal made taller; a book that fits the window does not scroll at all. The counter of screens in the line at the top reaches its last screen there. Before, every key but End scrolled on until the last line of the book was alone at the top
 - [+] Reader: `readerEndSpace` sets how much of a page's rows stays empty below the line of the end there, in percent, 0 to 50, default 10 (2 rows in a terminal of 24); 0 puts the line in the last row. It is on the settings screen and takes `-o`
+- [*] The table of contents, the settings screen and the help keep one empty column inside their frame at each side, as the text of the reader does; the settings screen's title line is `Settings` alone, without the count of its rows
 
 ## 0.10.0 (2026-12-03)
 

@@ -136,7 +136,8 @@ func TestHelpInTheSmallestTerminal(t *testing.T) {
 	r.Press("F1")
 	screen := r.WaitTitle("[1-15/")
 	checkFrame(t, screen, cols, rows)
-	if !strings.HasPrefix(screen[1], "║Down, j") {
+	// the help keeps an empty column inside the frame (#231)
+	if !strings.HasPrefix(screen[1], "║ Down, j") {
 		t.Errorf("the first row of the help is %q", screen[1])
 	}
 

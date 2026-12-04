@@ -21,13 +21,13 @@ import (
 //     view in two columns and the version of the program last. What does
 //     not fit scrolls.
 //
-//	╔[1-15/20] Keys: Reader═╗
-//	║Down, j    one line down║
-//	║Page Down, one page down║
-//	║Space, f,               ║
-//	║Ctrl+F                  ║
-//	║ ...                    ║
-//	╚Esc close═══════════════╝
+//	╔[1-15/20] Keys: Reader═══╗
+//	║ Down, j    one line     ║
+//	║            down         ║
+//	║ Page Down, one page     ║
+//	║ Space, f,  down         ║
+//	║  ...                    ║
+//	╚Esc close════════════════╝
 //
 // Nothing in it depends on colour: it is text in the terminal's own colours.
 
@@ -124,9 +124,11 @@ func (d display) helpLastTop() int {
 	return max(len(d.helpRows())-d.textRows(), 0)
 }
 
-// helpRows returns the rows of the help as it is shown inside the frame.
+// helpRows returns the rows of the help as it is shown inside the frame and
+// its empty columns (buffered).
 func (d display) helpRows() []string {
-	return helpText(d.keysOf(d.help.view), app.VersionLine(), d.width-2, d.cells)
+	_, width := d.buffered()
+	return helpText(d.keysOf(d.help.view), app.VersionLine(), width, d.cells)
 }
 
 // helpText returns the rows of a help of width cells: the keys (keyRows),
@@ -153,13 +155,20 @@ func (d display) keysOf(view app.KeyView) []app.KeyHelp {
 // not fit into its column goes on in the rows below; the keys are broken
 // between two keys where they can.
 func keyRows(lines []app.KeyHelp, width int, cells ansi.Method) []string {
-	longest := 0
+	longest, longestWord := 0, 0
 	for _, line := range lines {
-		longest = max(longest, cellsOf(strings.Join(line.Keys, ", "), cells))
+		joined := strings.Join(line.Keys, ", ")
+		longest = max(longest, cellsOf(joined, cells))
+		for _, word := range strings.Fields(joined) {
+			longestWord = max(longestWord, cellsOf(word, cells))
+		}
 	}
 	// The keys get at most two fifths of the width: what they do is the
-	// longer text. A wider window gets a wider gap between the columns.
-	keysWidth := max(min(longest, width*2/5), 1)
+	// longer text. Where that is too narrow for a word of the keys, such as
+	// Shift+drag in the smallest terminal, they get as much as the word
+	// needs, up to half the width, so that no key is cut in two. A wider
+	// window gets a wider gap between the columns.
+	keysWidth := max(min(longest, width*2/5), min(longestWord, width/2), 1)
 	gap := 1
 	if width >= 40 {
 		gap = 2
@@ -270,9 +279,10 @@ func (d display) drawHelp(screen *canvas) {
 	screen.window(0, 0, d.width, d.height, d.helpTitle(), frameOnTop, false)
 
 	rows := d.helpRows()
+	x, width := d.buffered()
 	for row := range d.textRows() {
 		if d.help.top+row < len(rows) {
-			screen.text(1, 1+row, d.width-2, rows[d.help.top+row], lookTerminal)
+			screen.text(x, 1+row, width, rows[d.help.top+row], lookTerminal)
 		}
 	}
 }

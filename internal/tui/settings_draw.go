@@ -15,11 +15,11 @@ import (
 //	╔[35%] [56/160] J.Doe - The Golden Sample══════════════════════════════╗
 //	║ the reader, with the changes                                         ║
 //	║ ...                                                                  ║
-//	╔[1-6/13] Settings═════════════════════════════════════════════════════╗
-//	║useDb                on            from the file                      ║
-//	║textColor            yellow        changed here                       ║
-//	║ ...                                                                  ║
-//	║the colour of the text of a book: default, black, red, ...            ║
+//	╔Settings══════════════════════════════════════════════════════════════╗
+//	║ useDb                on            from the file                     ║
+//	║ textColor            yellow        changed here                      ║
+//	║  ...                                                                 ║
+//	║ the colour of the text of a book: default, black, red, ...           ║
 //	╚F1 help  Esc back═════════════════════════════════════════════════════╝
 //
 // The rows of the list, the help of the selected setting below them, and
@@ -163,7 +163,8 @@ func (d display) settingsHelp(width int) []string {
 func (d display) settingsListArea() (top, rows int) {
 	y, height := d.settingsWindow()
 	inner := height - 2
-	help := min(len(d.settingsHelp(d.width-2)), max(inner-min(len(d.settings.items()), settingsListMin), 0))
+	_, width := d.buffered()
+	help := min(len(d.settingsHelp(width)), max(inner-min(len(d.settings.items()), settingsListMin), 0))
 	return y + 1, inner - help
 }
 
@@ -226,27 +227,23 @@ func (d display) settingRow(i int, item settingItem) (label, value, note string)
 	return label, plain(value), note
 }
 
-// settingsTitle returns the title of the window: before the name which of
-// the rows are on the screen, if not all of them fit.
-func (d display) settingsTitle() string {
-	rows, count := d.settingsListRows(), len(d.settings.items())
-	if count > rows {
-		return fmt.Sprintf("[%d-%d/%d] Settings", d.settings.top+1, min(d.settings.top+rows, count), count)
-	}
-	return "Settings"
-}
+// settingsTitle is the title of the window: the name of the screen and
+// nothing else (#231). No count is in it, neither the book's nor one of
+// the rows of the list.
+const settingsTitle = "Settings"
 
 // drawSettings draws the settings screen over the lower part of the reader,
-// and the question on leaving over it while it is asked.
+// and the question on leaving over it while it is asked. Its rows keep an
+// empty column at each side (buffered).
 func (d display) drawSettings(screen *canvas) {
 	y, height := d.settingsWindow()
-	inner := d.width - 2
+	x, inner := d.buffered()
 	frameLines := frameOnTop
 	if d.settings.leaving {
 		frameLines = frameBehind
 	}
 	screen.fill(0, y, d.width, height, lookTerminal)
-	screen.window(0, y, d.width, height, d.settingsTitle(), frameLines, false)
+	screen.window(0, y, d.width, height, settingsTitle, frameLines, false)
 
 	labelWidth := min(settingsLabelWidth, inner/2)
 	valueWidth := min(settingsValueWidth, max(inner-labelWidth, 0))
@@ -260,18 +257,18 @@ func (d display) drawSettings(screen *canvas) {
 		look := lookTerminal
 		if i == d.settings.item {
 			look = lookSelected
-			screen.fill(1, top+row, inner, 1, look)
+			screen.fill(x, top+row, inner, 1, look)
 		}
 		label, value, note := d.settingRow(i, items[i])
-		screen.text(1, top+row, labelWidth-1, label, look)
-		screen.text(1+labelWidth, top+row, valueWidth-1, value, look)
-		screen.text(1+labelWidth+valueWidth, top+row, inner-labelWidth-valueWidth, note, look)
+		screen.text(x, top+row, labelWidth-1, label, look)
+		screen.text(x+labelWidth, top+row, valueWidth-1, value, look)
+		screen.text(x+labelWidth+valueWidth, top+row, inner-labelWidth-valueWidth, note, look)
 	}
 
 	help := d.settingsHelp(inner)
 	for row := range height - 2 - rows {
 		if row < len(help) {
-			screen.text(1, top+rows+row, inner, help[row], lookTerminal)
+			screen.text(x, top+rows+row, inner, help[row], lookTerminal)
 		}
 	}
 

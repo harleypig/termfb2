@@ -406,6 +406,17 @@ func textOf(screen []string) []string {
 	return rows
 }
 
+// insideOf returns the rows of a screen as textOf does, without the empty
+// column the table of contents, the settings screen and the help keep
+// inside the frame at the left (#231).
+func insideOf(screen []string) []string {
+	rows := textOf(screen)
+	for i, row := range rows {
+		rows[i] = strings.TrimPrefix(row, " ")
+	}
+	return rows
+}
+
 // waitFor polls until ok is true for the screen, and fails the test with the
 // screen if that does not happen in time.
 func (s *Session) waitFor(what string, ok func(screen []string) bool) []string {

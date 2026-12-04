@@ -101,7 +101,7 @@ func TestContentsOfAWebSerial(t *testing.T) {
 	var listed []string
 	for {
 		screen := s.Screen()
-		for _, row := range textOf(screen) {
+		for _, row := range insideOf(screen) {
 			// the scroll bar in the last column is no part of an entry
 			row = strings.TrimRight(row, " ▲▼░■")
 			if row != "" && !slices.Contains(listed, row) {
