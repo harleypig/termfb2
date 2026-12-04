@@ -35,7 +35,11 @@
 ## its box, and show all of the text plain, without its styles.
 
 ## Save information about all books to the library. The default is on;
-## 1, on or true turn it on, and 0, off or false turn it off.
+## off keeps no library, and only the last book read and its place are
+## remembered.
+##
+## In this file 1, on or true turn it on, and 0, off or false turn it off,
+## as they do every option that is on or off.
 #useDb = 0
 
 ## The color of the text in the reader: black, red, green, yellow, blue,
@@ -58,9 +62,9 @@
 
 ## What the mouse does in the reader: page (the default) - a click near the
 ## top or the bottom turns the page (see readerClickArea) and the wheel
-## scrolls; select - the mouse is left to the
-## terminal, so that a plain drag selects text, and the wheel scrolls only
-## where the terminal sends arrow keys for it (see the README).
+## scrolls; select - the mouse is left to the terminal, so that a plain
+## drag selects text, and the wheel scrolls only where the terminal sends
+## arrow keys for it (see the README).
 #readerMouse = select
 
 ## Where a click turns the page in the reader: the height of a band at the
@@ -128,24 +132,24 @@
 ## Show an author's note of an EPUB book in a box: a block the book's
 ## stylesheet gives a border on all four sides, or one marked as an
 ## author's note by the tool that made the book, is framed; off, the text
-## runs on as it is, without boxes. The default is on; 1, on or true turn
-## it on, and 0, off or false turn it off.
+## runs on as it is, without boxes. The default is on.
+##
+## In this file it takes the same values as useDb.
 #readerBoxes = 0
 
 ## Show the styles of a book's text: italic, bold, underlined, struck
 ## through and fixed-width text each look different from plain text and
 ## from each other, as far as the terminal can show them; off, all of the
-## text is plain. The default is on; 1, on or true turn it on, and 0, off
-## or false turn it off. The settings file can also say how each kind
-## looks, as explained there.
+## text is plain. The default is on. Each kind can also be given a look of
+## its own, written as a list of kind:look.
 ##
-## To say how each kind looks, write a list of kind:look separated by
-## spaces or commas. The kinds are italic, bold, bolditalic (both at once;
-## by default the looks of italic and bold together), underline, struck
-## and fixed. A look is one or more of bold, dim, italic, underline,
-## strike and a color of the text (black, red, green, yellow, blue,
-## magenta, cyan, white or default), joined by +; plain shows the kind as
-## plain text. default is the color of the rest of the text, so
+## In this file on and off take the same values as useDb. To say how each
+## kind looks, separate the kind:look pairs with spaces or commas. The
+## kinds are italic, bold, bolditalic (both at once; by default the looks
+## of italic and bold together), underline, struck and fixed. A look is
+## one or more of bold, dim, italic, underline, strike and a color of the
+## text (black, red, green, yellow, blue, magenta, cyan, white or
+## default), joined by +; plain shows the kind as plain text. default is the color of the rest of the text, so
 ## italic:default alone is plain text too. A kind you leave out keeps its
 ## default look: italic for italic, bold for bold, underline for
 ## underline, strike for struck and dim for fixed. Of a kind you name
@@ -157,7 +161,8 @@
 ## The line the reader shows below the last line of a book: on (the
 ## default) shows --- END OF FILE ---, off shows nothing, and any other
 ## value is the text to show, as it is written: readerEndMark = * * *
-## shows * * *. A text of your own is set only here, in the settings file.
+## shows * * *. The settings screen switches between on and off; a text of
+## your own is written in the file.
 ##
 ## On and off take the same values as every on/off option. To show one of
 ## those words, or a text with spaces at its ends, put the text in double

@@ -19,6 +19,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] `-paths` says of a termreader.conf that is a directory, or a link to one, that it cannot be read as the settings; before, it said "exists". A termreader.conf that is a loop of links is called "a loop of links, which leads to no file" by `-paths` and `-write-config`; before, `-write-config` said it was there already
 - [*] Settings screen: a value this reader took from the settings file still says it comes from the file when the file cannot be read any more; before, it showed as the default
 - [*] In `readerStyles`, a kind with no look before the next one, as in `italic: bold:yellow`, is reported as "the look of italic is missing"; before, the message called `bold:yellow` a look it did not know
+- [*] Settings screen: the explanations of `useDb`, `readerBoxes`, `readerStyles` and `readerEndMark` no longer speak to someone editing the file; how to write the values in the file is in the settings file's own text, after the first paragraph
 
 ## 0.12.0 (2026-12-04)
 
