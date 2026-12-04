@@ -26,6 +26,11 @@ These are the owner's decisions.
   * converting a downloaded book that is not an EPUB into one.
 
   What is not in scope is listed under *Out of scope*.
+* **The terminal app is one front end.** Decided on 2026-12-03. The terminal reader is core to the project, but it is only a presentation layer, and the project is built to be as modular as possible.
+  * **It can be replaced.** A user may replace it; someone who wants to write their own terminal reader is welcome to. The same seam serves a graphical front end and a web front end later.
+  * **What a front end receives.** A front end receives the book's structured text, its stylesheet and configuration. It knows nothing of files or formats. The part below it knows nothing of terminals.
+  * **Layout is the front end's**, guided by the stylesheet. In the owner's words: "the creator of the stylesheet is defining how they want it to appear. The code should try to honor the stylesheet, but we make no guaruntees, especially where we don't control the code."
+  * **Reading state belongs below the front end**: the place in a book, whether it is completed, and the dates. So reading can stop in one front end and go on in another.
 * **How decisions are made.** We lay out what we think; the owner comments or picks another route. A proposal below becomes a decision only when he says so.
 
 # Proposed
@@ -81,6 +86,14 @@ The grouping in areas is decided; these areas are a proposal. A first grouping o
 | Search | `readerSearch` |
 
 The advanced part lists every setting, each with its field, in one list.
+
+## How a place in a book is recorded
+
+The owner asked, on 2026-12-03: "how about just recording the text at the top left of the screen as the current position?", and then: "Maybe a special case of if the end of file is in the display area, don't change the current position ?"
+
+A saved place is already the paragraph at the top of the screen, with a fingerprint of its text. Only in one case is the top of the screen not where the reader is: at the end of a book, where the text cannot scroll far enough. There the reader follows his special case with one refinement (#228 - the end of a book): a screen that was held at the end does not change the place, and a key that really moves the text does, even with the end still on the screen.
+
+The proposal is that, for the part below the front ends (see *The terminal app is one front end* under *Decided*), a place is only about the text: this paragraph, this many characters in, with the fingerprint. No line number of one front end's layout is kept beside it; a record holds one today, as a fallback. The paragraph alone is not fine enough, because a long paragraph fills a small screen several times.
 
 # Open questions
 
@@ -139,6 +152,8 @@ The owner raised each of these on 2026-12-03, to be studied. Each says what is k
 ## 3. Where "not a plugin" ends
 
 Decided: the handling of the configuration is not a plugin. Proposed: the loader is not one either. Open: whether anything else must sit outside plugins, such as the reader's screen, the library's store, or the code that saves a place in a book, and how a plugin's own options reach the configuration without the configuration handling knowing about each plugin.
+
+Partly answered on 2026-12-03 (see *The terminal app is one front end* under *Decided*): the reader's screen is one front end, which a user may replace, and the code that saves a place in a book sits below the front ends, not in one of them. Whether either of them is a plugin is still open.
 
 ## 4. Storage
 
