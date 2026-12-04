@@ -274,8 +274,13 @@ func TestFormBounds(t *testing.T) {
 		for i := range 2000 {
 			fmt.Fprintf(&css, "div p.x { margin-left: %dpx }\n", i)
 		}
-		body := strings.Repeat(`<div><div><p class="x" style="color: red">Text.</p></div></div>`, 300)
-		doc := []byte(`<html><head><style>` + css.String() + `</style></head><body>` + body + `</body></html>`)
+		// each paragraph's own style attribute, so that none takes the look
+		// of one before it (formMemo) and each is matched
+		var body strings.Builder
+		for i := range 300 {
+			fmt.Fprintf(&body, `<div><div><p class="x" style="color: red; z-index: %d">Text.</p></div></div>`, i)
+		}
+		doc := []byte(`<html><head><style>` + css.String() + `</style></head><body>` + body.String() + `</body></html>`)
 		form := &formBook{table: fb2text.NewStyles(), sheets: func(string, string) []*cssSheet { return nil }}
 		start := time.Now()
 		convertDocumentForm(doc, true, &boxFinder{}, form)

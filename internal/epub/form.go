@@ -85,8 +85,19 @@ type formBook struct {
 	// looks holds each distinct look an element or a line has had, once:
 	// they point into it rather than each holding a copy, which on a long
 	// book cost more than the text. A look in it is never changed.
-	looks map[fb2text.Style]*fb2text.Style
+	looks     map[fb2text.Style]*fb2text.Style
+	looksFull bool
 }
+
+// maxFormLooks is how many distinct looks of elements and lines formBook
+// keeps: an honest book has a few hundred, and a book whose every element
+// has a style attribute of its own would otherwise keep one for each. Past
+// it a new look says nothing (noLook), as past fb2text.MaxStyles in the
+// table. A variable for the tests.
+var maxFormLooks = 1 << 15
+
+// noLook is the look that says nothing, never changed.
+var noLook fb2text.Style
 
 // look returns the one copy of s in fb.looks.
 func (fb *formBook) look(s fb2text.Style) *fb2text.Style {
@@ -95,6 +106,14 @@ func (fb *formBook) look(s fb2text.Style) *fb2text.Style {
 	}
 	if fb.looks == nil {
 		fb.looks = map[fb2text.Style]*fb2text.Style{}
+	}
+	if len(fb.looks) >= maxFormLooks {
+		if !fb.looksFull {
+			fb.looksFull = true
+			fb.table.PassOver("looks", "more than "+strconv.Itoa(maxFormLooks)+
+				" distinct looks of elements and lines: those past the bound say nothing")
+		}
+		return &noLook
 	}
 	// a copy made here, as taking the address of s would put every s on
 	// the heap, the many that are found as well
@@ -124,9 +143,23 @@ type elemForm struct {
 	sideM, sideP [2]fb2text.Length
 	sideB        [2]fb2text.Border
 	sideOrigins  []string
-	// firstLine is how many lines the document had when it opened
-	firstLine int
+	// ctx numbers its chain of elements for formMemo, -1 for one not
+	// remembered
+	ctx int32
 }
+
+// formKey is what the look of an element depends on, as formMemo keeps
+// it: the chain of elements around it (the ctx of the one around, 0 for
+// none), its name, and its class and style attributes as written.
+type formKey struct {
+	parent               int32
+	name, classes, style string
+}
+
+// maxFormMemo is how many chains of elements a document remembers the look
+// of. An honest book has a few hundred; one past it is matched each time,
+// as every element was before the memo. A variable for the tests.
+var maxFormMemo = 1 << 14
 
 // formLine is the look of a line of the document, kept until the document
 // ends because the space below it is known only when its blocks close.
@@ -142,6 +175,8 @@ func (c *converter) formLink(attrs map[string]string) {
 	if !hasWord(attrs["rel"], "stylesheet") || hasWord(attrs["rel"], "alternate") || !mediaOK(attrs["media"]) {
 		return
 	}
+	// the looks remembered were matched against the stylesheets before it
+	c.formMemo = nil
 	for _, sheet := range c.form.sheets(c.form.dir, attrs["href"]) {
 		// a stylesheet linked again counts once, at its last link
 		for i, have := range c.formSheets {
@@ -176,6 +211,7 @@ func (c *converter) formStyleElement() {
 	if sheet.passed > 0 {
 		fb.table.PassOver(sheet.name, passedSelectors(sheet.passed))
 	}
+	c.formMemo = nil
 	for _, imp := range sheet.imports {
 		c.formSheets = append(c.formSheets, fb.sheets(fb.dir, imp.href)...)
 	}
@@ -206,14 +242,42 @@ func (c *converter) formOpen(name string, attrs map[string]string) {
 		return
 	}
 
+	// an element whose chain of elements is one met before has the look it
+	// had then (formMemo)
+	key := formKey{name: name, classes: attrs["form-class"], style: attrs["form-style"]}
+	if parent != nil {
+		key.parent = parent.ctx
+	}
+	cacheable := key.parent >= 0 && !fb.spent
+	e.formFirst = len(c.lines)
+	if memo, ok := c.formMemo[key]; ok && cacheable && c.formCost(1) {
+		// one look for every element of the chain, as nothing in it is the
+		// element's own: where its lines begin is on the stack (formFirst)
+		if memo.block {
+			c.pendingTops = append(c.pendingTops, n-1)
+		}
+		e.form, e.formOwn = memo, true
+		return
+	}
+
 	// the form matches a class as written, as CSS does (tagOf keeps it so)
-	f := &elemForm{name: name, classes: newClassSet(attrs["form-class"]), block: blockTags[name], stretchNum: -1, firstLine: len(c.lines)}
+	f := &elemForm{name: name, classes: newClassSet(attrs["form-class"]), block: blockTags[name], stretchNum: -1, ctx: -1}
 	var parentStyle *fb2text.Style
 	if parent != nil {
 		parentStyle = parent.style
 	}
 	own := c.cascade(f, attrs, parentStyle)
 	f.style = fb.look(inheritStyle(own, parentStyle))
+	// remembered only while matching had its way, so that the look is the
+	// one it would have been without the memo
+	if cacheable && !fb.spent && len(c.formMemo) < maxFormMemo {
+		if c.formMemo == nil {
+			c.formMemo = map[formKey]*elemForm{}
+		}
+		c.formCtx++
+		f.ctx = c.formCtx
+		c.formMemo[key] = f
+	}
 
 	if f.block {
 		f.blk = f
@@ -510,14 +574,17 @@ func (p *compound) matches(name string, classes *classSet) bool {
 }
 
 // formClose ends what an own block needs when it closes, at stack index
-// at: the space below of the block goes to its last line; a block without a
-// line leaves nothing.
-func (c *converter) formClose(f *elemForm, at int) {
+// at, whose lines begin at the line first: the space below of the block goes
+// to its last line; a block without a line leaves nothing.
+func (c *converter) formClose(f *elemForm, at, first int) {
 	if last := len(c.pendingTops) - 1; last >= 0 && c.pendingTops[last] == at {
 		c.pendingTops = c.pendingTops[:last]
 		return
 	}
-	for i := len(c.lineForm) - 1; i >= f.firstLine && i >= 0; i-- {
+	if !f.style.Margin[2].Said && !f.style.Padding[2].Said && f.style.Border[2] == (fb2text.Border{}) {
+		return
+	}
+	for i := len(c.lineForm) - 1; i >= first && i >= 0; i-- {
 		if !c.lineForm[i].text {
 			continue
 		}
@@ -567,16 +634,34 @@ func (c *converter) formLineBegin() {
 	}
 	c.pendingTops = c.pendingTops[:0]
 	c.curLine, c.curRun, c.curLineOrigins = st, st.Run(), origins
+	c.putDepth = 0
 }
 
 // formChar notes the look of the character put writes next, at the
 // current end of the line: a stretch begins or ends where it changes.
 func (c *converter) formChar() {
-	n := len(c.stack)
 	var top *elemForm
-	if n > 0 {
+	if n := len(c.stack); n > 0 {
 		top = c.stack[n-1].form
 	}
+	c.formCharOf(top)
+}
+
+// formSpace notes the look of the spaces put writes before the next
+// character: that of the innermost element open both at the character
+// before them and at the next, as the marks have it, so that a space
+// between two elements of one look is in neither ("<u>a</u> <u>b</u>").
+// The spaces a line begins with are in none.
+func (c *converter) formSpace() {
+	var e *elemForm
+	if d := min(c.putDepth, len(c.stack)); d > 0 {
+		e = c.stack[d-1].form
+	}
+	c.formCharOf(e)
+}
+
+// formCharOf is formChar for text right in top, nil for none.
+func (c *converter) formCharOf(top *elemForm) {
 	if top != c.lastForm || top == nil {
 		c.lastForm = top
 		c.wantStretch = 0

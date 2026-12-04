@@ -387,9 +387,8 @@ func JoinOther(byName map[string]string) string {
 // alone, through the same base the EPUB parser starts from, and returns its
 // table: what a format without stylesheets, FB2, says of its text. A
 // stretch is a part of the text under marks whose looks differ from the
-// line's; two stretches of one look with nothing but spaces between are
-// one, and a stretch neither begins nor ends with a space, as the EPUB
-// parser's do.
+// line's, so a space is in a stretch where a mark covers it, as in the
+// EPUB parser's: "<u>a b</u>" is one stretch, "<u>a</u> <u>b</u>" two.
 func FormOfMarks(lines []Line) *Styles {
 	t := NewStyles()
 	t.Lines = make([]LineLook, len(lines))
@@ -440,43 +439,14 @@ func stretchesOfMarks(t *Styles, text string, marks []Mark, run Style) []StyleSp
 		if n == 0 {
 			continue
 		}
-		if last := len(out) - 1; last >= 0 && out[last].Style == n &&
-			strings.Trim(text[out[last].End:a], "  ") == "" {
+		if last := len(out) - 1; last >= 0 && out[last].Style == n && out[last].End == a {
 			out[last].End = b
 			continue
 		}
 		out = append(out, StyleSpan{Span: Span{Start: a, End: b}, Style: n})
 	}
 
-	kept := out[:0]
-	for _, s := range out {
-		for s.Start < s.End && (text[s.Start] == ' ' || strings.HasPrefix(text[s.Start:], " ")) {
-			s.Start += len(stripOne(text[s.Start:]))
-		}
-		for s.End > s.Start && (text[s.End-1] == ' ' || strings.HasSuffix(text[:s.End], " ")) {
-			s.End -= len(lastOne(text[:s.End]))
-		}
-		if s.Start < s.End {
-			kept = append(kept, s)
-		}
-	}
-	return kept
-}
-
-// stripOne and lastOne return the first and the last space of s, a plain
-// or a non-breaking one.
-func stripOne(s string) string {
-	if strings.HasPrefix(s, " ") {
-		return " "
-	}
-	return " "
-}
-
-func lastOne(s string) string {
-	if strings.HasSuffix(s, " ") {
-		return " "
-	}
-	return " "
+	return out
 }
 
 // Describe returns the look in words, the properties in a fixed order,
