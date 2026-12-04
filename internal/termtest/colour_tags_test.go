@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/testsupport"
 )
 
@@ -281,7 +280,7 @@ func TestColourTagsInALongReaderTitle(t *testing.T) {
 			s.Resize(cols, 24)
 		}
 		info, lines := readerFormat(t, path, cols-2, false)
-		want := tagTitleBar(app.ReaderPageTitle(0, len(lines), goldenRows, info), cols)
+		want := tagTitleBar(testsupport.ReaderTitle(0, len(lines), goldenRows, info.FirstName, info.LastName, info.Title), cols)
 		if !strings.HasSuffix(want, "...╗") {
 			t.Fatalf("the title fits into %d columns: %q", cols, want)
 		}

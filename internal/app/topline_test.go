@@ -9,11 +9,30 @@ import (
 	"github.com/harleypig/termreader/internal/common"
 	cf "github.com/harleypig/termreader/internal/config"
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // What the line at the top of the reader shows (readerTopLine, issue #165).
 
-// oldReaderPageTitle is ReaderPageTitle as it was before the setting, written
+// topLineFor is the line at the top for the setting line with the page
+// counter counting to the last line (lastLineTop), as for a reader that
+// draws nothing below the book, and no chapter. The program has no such
+// function: the session counts to the last position the display gives it
+// (#160).
+//
+// — agent-authored
+func topLineFor(line cf.TopLine, topLine, totalLines, rows int, info fbutils.BookInfo) string {
+	return readerTopLine(line, topLine, totalLines, lastLineTop(totalLines, rows), rows, info, "")
+}
+
+// titleFor is the default line at the top of a reader that shows no rows.
+//
+// — agent-authored
+func titleFor(topLine, totalLines int, info fbutils.BookInfo) string {
+	return topLineFor(cf.TopLine{}, topLine, totalLines, 0, info)
+}
+
+// oldReaderPageTitle is the default line as it was before the setting, written
 // out again here rather than called, so that the default of the setting is
 // compared with the line it replaced and not with itself.
 //
@@ -129,6 +148,34 @@ func TestReaderTopLineDefaultIsTheOldLine(t *testing.T) {
 				if got := readerTopLine(s.setting, c.top, c.total, lastLineTop(c.total, c.rows), c.rows, info, "Chapter Three"); got != want {
 					t.Errorf("%s, %+v at %d of %d, %d rows: %q, want %q", s.name, info, c.top, c.total, c.rows, got, want)
 				}
+			}
+		}
+	}
+}
+
+// The tests of the display and the terminal tests take the default line
+// from testsupport.ReaderTitle, which is written out apart from the
+// program; it is the program's default line for every book and place here.
+// Goes red if either of the two changes without the other.
+func TestTestsupportReaderTitleIsTheDefault(t *testing.T) {
+	infos := []fbutils.BookInfo{
+		{FirstName: "Jane", LastName: "Doe", Title: "Sample"},
+		{LastName: "Doe", Title: "Sample"},
+		{FirstName: "Jane", Title: "Sample"},
+		{Title: "Sample"},
+		{FirstName: "Jane", LastName: "Doe"},
+		{FirstName: "Жанна", LastName: "Доу", Title: "Образец"},
+		{},
+	}
+	cases := []struct{ top, total, rows int }{
+		{0, 200, 0}, {0, 200, 20}, {1, 200, 20}, {99, 200, 20}, {179, 200, 20},
+		{180, 200, 20}, {199, 200, 0}, {0, 1, 0}, {0, 10, 20}, {0, 0, 20}, {5, 0, 0},
+	}
+	for _, info := range infos {
+		for _, c := range cases {
+			want := topLineFor(cf.TopLine{}, c.top, c.total, c.rows, info)
+			if got := testsupport.ReaderTitle(c.top, c.total, c.rows, info.FirstName, info.LastName, info.Title); got != want {
+				t.Errorf("%+v at %d of %d, %d rows: testsupport.ReaderTitle = %q, the program's line %q", info, c.top, c.total, c.rows, got, want)
 			}
 		}
 	}
@@ -311,7 +358,7 @@ func TestReaderTopLineDefaultIsTheOldLineForOddBooks(t *testing.T) {
 		for _, info := range infos {
 			for _, c := range []struct{ top, total, rows int }{{0, 200, 20}, {180, 200, 20}, {0, 0, 20}} {
 				want := s.want(c.top, c.total, c.rows, info)
-				if got := ReaderTopLine(s.setting, c.top, c.total, c.rows, info); got != want {
+				if got := topLineFor(s.setting, c.top, c.total, c.rows, info); got != want {
 					t.Errorf("%s, %+v at %d of %d: %q, want %q", s.name, info, c.top, c.total, got, want)
 				}
 			}
@@ -334,7 +381,7 @@ func TestReaderTopLineBookValuesAreNotPattern(t *testing.T) {
 		{"author title", "A.%)Bee%( - 100% %{author} %("},
 	}
 	for _, tt := range tests {
-		if got := ReaderTopLine(topLineOf(t, tt.setting), 0, 10, 20, info); got != tt.want {
+		if got := topLineFor(topLineOf(t, tt.setting), 0, 10, 20, info); got != tt.want {
 			t.Errorf("readerTopLine = %q shows %q, want %q", tt.setting, got, tt.want)
 		}
 	}

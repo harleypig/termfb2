@@ -9,18 +9,12 @@ import (
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
 )
 
-// ReaderTopLine returns the line at the top of the reader as the setting
+// readerTopLine returns the line at the top of the reader as the setting
 // line (readerTopLine, issue #165) has it: topLine is the line at the top of
-// the text, from 0, of totalLines, and rows the number of rows of text the
-// reader shows on all of its pages, 0 while it shows none. The chapter is
-// empty: the session gives it (Session.topLine).
-func ReaderTopLine(line cf.TopLine, topLine, totalLines, rows int, info fbutils.BookInfo) string {
-	return readerTopLine(line, topLine, totalLines, lastLineTop(totalLines, rows), rows, info, "")
-}
-
-// readerTopLine is ReaderTopLine with lastTop, the last line that may be at
-// the top (pageCounter), and chapter, the title of the entry of the table
-// of contents the top line is in (Session.CurrentEntry).
+// the text, from 0, of totalLines; lastTop the last line that may be at the
+// top (pageCounter); rows the number of rows of text the reader shows on
+// all of its pages, 0 while it shows none; and chapter the title of the
+// entry of the table of contents the top line is in (Session.CurrentEntry).
 func readerTopLine(line cf.TopLine, topLine, totalLines, lastTop, rows int, info fbutils.BookInfo, chapter string) string {
 	values := topLineValues(topLine, totalLines, lastTop, rows, info, chapter)
 	return line.Render(func(name string) string { return values[name] })

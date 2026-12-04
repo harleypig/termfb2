@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/harleypig/termreader/internal/app"
 	"github.com/harleypig/termreader/internal/fb2text"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Helpers for the tests of the reading view (reader_*_test.go).
@@ -194,7 +194,7 @@ func (r *readerView) Page() int {
 // TitleAt returns the title line the window must have when the line (from 0)
 // is at the top of the reader: 100% when the last line is on the screen.
 func (r *readerView) TitleAt(line int) string {
-	return app.ReaderPageTitle(line, len(r.Lines), r.Height, r.Info)
+	return testsupport.ReaderTitle(line, len(r.Lines), r.Height, r.Info.FirstName, r.Info.LastName, r.Info.Title)
 }
 
 // RowsAt returns the rows the reader must show when the line (from 0) is at

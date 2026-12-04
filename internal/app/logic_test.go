@@ -544,19 +544,19 @@ func TestReaderTitle(t *testing.T) {
 		{0, 1, "[100%] [1/1] J.Doe - Sample"},
 	}
 	for _, tt := range tests {
-		if got := ReaderTitle(tt.topLine, tt.total, info); got != tt.want {
-			t.Errorf("ReaderTitle(%d, %d) = %q, want %q", tt.topLine, tt.total, got, tt.want)
+		if got := titleFor(tt.topLine, tt.total, info); got != tt.want {
+			t.Errorf("titleFor(%d, %d) = %q, want %q", tt.topLine, tt.total, got, tt.want)
 		}
 	}
 }
 
 func TestReaderTitleEmptyBook(t *testing.T) {
-	ReaderTitle(0, 0, fbutils.BookInfo{}) // must not panic
+	titleFor(0, 0, fbutils.BookInfo{}) // must not panic
 
 	info := fbutils.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample"}
 	for _, top := range []int{0, -1, 5} {
-		if got, want := ReaderTitle(top, 0, info), "[0%] [0/0] J.Doe - Sample"; got != want {
-			t.Errorf("ReaderTitle(%d, 0) = %q, want %q", top, got, want)
+		if got, want := titleFor(top, 0, info), "[0%] [0/0] J.Doe - Sample"; got != want {
+			t.Errorf("titleFor(%d, 0) = %q, want %q", top, got, want)
 		}
 	}
 }

@@ -81,7 +81,7 @@ func TestLastPageIsTheEnd(t *testing.T) {
 			// the last line in the last row: the end, at the line at the top
 			top := view.Lines - rows
 			title := s.ReaderMoved(top, view.Lines)
-			if want := ReaderTitle(top, view.Lines, s.book.Info); title != "[100%]"+want[strings.Index(want, "]")+1:] {
+			if want := titleFor(top, view.Lines, s.book.Info); title != "[100%]"+want[strings.Index(want, "]")+1:] {
 				t.Errorf("title at the last page = %q, want 100%% and line %d", title, top+1)
 			}
 
@@ -107,7 +107,7 @@ func TestBeforeTheLastPage(t *testing.T) {
 	s, view := startRows(t, t.TempDir(), sampleBookPath(t), rows)
 
 	top := view.Lines - rows - 1
-	if got, want := s.ReaderMoved(top, view.Lines), ReaderTitle(top, view.Lines, s.book.Info); got != want {
+	if got, want := s.ReaderMoved(top, view.Lines), titleFor(top, view.Lines, s.book.Info); got != want {
 		t.Errorf("title = %q, want %q", got, want)
 	}
 	if err := s.Finish(); err != nil {
@@ -246,7 +246,7 @@ func TestResizeAtTheEnd(t *testing.T) {
 		t.Errorf("title after the reader grew = %q, want 100%%", title)
 	}
 	title := s.ReaderResized(s.width, rows).Title
-	if want := ReaderTitle(top, view.Lines, s.book.Info); title != want {
+	if want := titleFor(top, view.Lines, s.book.Info); title != want {
 		t.Errorf("title after the reader shrank = %q, want %q", title, want)
 	}
 	if err := s.Finish(); err != nil {

@@ -7,9 +7,7 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/harleypig/termreader/internal/app"
 	cf "github.com/harleypig/termreader/internal/config"
-	"github.com/harleypig/termreader/internal/fb2text"
 )
 
 // The line at the top of the reader as the setting has it (readerTopLine,
@@ -46,8 +44,9 @@ func TestTopLinePatternKeepsControlCharacters(t *testing.T) {
 	if err := conf.SetOption("readerTopLine=<%{title}> %(by %{author}%)"); err != nil {
 		t.Fatal(err)
 	}
-	info := fb2text.BookInfo{FirstName: "Ann", LastName: "B\x1b[31mee", Title: "C\x07\u009b2J\tx"}
-	title := app.ReaderTopLine(conf.TopLine, 0, 10, 20, info)
+	// the author and the title of a book whose names are Ann B<ESC>[31mee
+	values := map[string]string{"author": "A.B\x1b[31mee", "title": "C\x07\u009b2J\tx"}
+	title := conf.TopLine.Render(func(name string) string { return values[name] })
 	if !strings.Contains(title, "\x1b") {
 		t.Fatalf("the line %q lost the escape before it was drawn; the test checks nothing", title)
 	}

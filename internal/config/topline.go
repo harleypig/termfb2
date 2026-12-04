@@ -29,7 +29,7 @@ const DefaultTopLine = "percent lines author title"
 
 // topLineValues are the values the line can show, in the order the
 // messages name them, each with how it looks in the plain form. A value is
-// added here and in what package app gives for it (app.ReaderTopLine).
+// added here and in what package app gives for it (its topLineValues).
 var topLineValues = []struct{ name, plain string }{
 	{"percent", "[%{percent}%%]"},
 	{"lines", "[%{lines}]"},

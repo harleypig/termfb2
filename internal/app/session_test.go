@@ -116,7 +116,7 @@ func TestSessionStartAndFinish(t *testing.T) {
 				FirstName: "Jane", LastName: "Doe", Title: "Sample Book",
 				Sequence: "Samples", Language: "en", Genre: "sf",
 			}
-			if want := (BookView{Lines: view.Lines, Position: 0, Title: ReaderTitle(0, view.Lines, info), Pages: 1, PageWidth: 60, EndMark: cf.DefaultEndMark}); view != want {
+			if want := (BookView{Lines: view.Lines, Position: 0, Title: titleFor(0, view.Lines, info), Pages: 1, PageWidth: 60, EndMark: cf.DefaultEndMark}); view != want {
 				t.Errorf("the reader shows %+v, want %+v", view, want)
 			}
 			if s.BookLine(0) == "" && s.BookLine(1) == "" || s.BookLine(view.Lines) != "" {
@@ -138,7 +138,7 @@ func TestSessionStartAndFinish(t *testing.T) {
 			}
 
 			// the reader moves: the title follows, nothing is saved
-			if got, want := s.ReaderMoved(5, view.Lines), ReaderTitle(5, view.Lines, info); got != want {
+			if got, want := s.ReaderMoved(5, view.Lines), titleFor(5, view.Lines, info); got != want {
 				t.Errorf("title after a move = %q, want %q", got, want)
 			}
 			if err := s.Finish(); err != nil {
@@ -150,7 +150,7 @@ func TestSessionStartAndFinish(t *testing.T) {
 
 			// the next start, without an argument
 			again, view2 := startSession(t, confDir, "", useDb)
-			if want := (BookView{Lines: view.Lines, Position: 5, Title: ReaderTitle(5, view.Lines, info), Pages: 1, PageWidth: 60, EndMark: cf.DefaultEndMark}); view2 != want {
+			if want := (BookView{Lines: view.Lines, Position: 5, Title: titleFor(5, view.Lines, info), Pages: 1, PageWidth: 60, EndMark: cf.DefaultEndMark}); view2 != want {
 				t.Errorf("the reader shows %+v after a restart, want %+v", view2, want)
 			}
 			if useDb {
@@ -395,7 +395,7 @@ func TestSessionLibraryKeyOpensBook(t *testing.T) {
 	if got.Action != LibraryKeyClose || got.Err != nil || got.Book == nil {
 		t.Fatalf("Enter on another book: %+v, want the library closed, a book to show and no error", got)
 	}
-	if want := (BookView{Lines: lines, Position: 4, Title: ReaderTitle(4, lines, s.book.Info), Pages: 1, PageWidth: 60, EndMark: cf.DefaultEndMark}); *got.Book != want {
+	if want := (BookView{Lines: lines, Position: 4, Title: titleFor(4, lines, s.book.Info), Pages: 1, PageWidth: 60, EndMark: cf.DefaultEndMark}); *got.Book != want {
 		t.Errorf("the reader shows %+v, want %+v", *got.Book, want)
 	}
 	if got, want := s.LastFileInfo(), (cf.LastFileInfo{File: second, Position: 4, Length: lines, Place: placeOf(s, 4)}); !reflect.DeepEqual(got, want) {

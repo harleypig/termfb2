@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harleypig/termreader/internal/app"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
 // Text outside ASCII: Russian in UTF-8 and in windows-1251, East Asian wide
@@ -107,7 +107,7 @@ func TestRussianTitleIsShortened(t *testing.T) {
 
 	// the title as the program makes it for the text at this width
 	info, lines := readerFormat(t, book, cols-2, false)
-	full := []rune(app.ReaderPageTitle(0, len(lines), rows-2, info))
+	full := []rune(testsupport.ReaderTitle(0, len(lines), rows-2, info.FirstName, info.LastName, info.Title))
 	if len(full) <= cols-2 || !strings.HasSuffix(string(full), "Л.Толстой - Образец текста") {
 		t.Fatalf("the title %q is not a Russian title longer than %d characters", string(full), cols-2)
 	}
