@@ -648,4 +648,17 @@ func TestEndSpaceOnTheSettingsScreen(t *testing.T) {
 	if want := before - spaceRows(s.display.textRows(), 10); s.display.book.top != want || s.display.lastPageTop() != want {
 		t.Errorf("at 0%% line %d is at the top and the last position is %d, want both %d", s.display.book.top, s.display.lastPageTop(), want)
 	}
+
+	// Holding the text back does not move the place: a larger share again
+	// shows the line the reader was at, as a resize does.
+	for _, percent := range []string{"50", "10"} {
+		s.selectSetting("readerEndSpace", "")
+		s.press(percent[:1], percent[1:], "Enter")
+		if got := s.setting("readerEndSpace").Value; got != percent {
+			t.Fatalf("readerEndSpace is %q, want %s", got, percent)
+		}
+		if s.display.book.top != before {
+			t.Errorf("at %s%% line %d is at the top, want %d where it was", percent, s.display.book.top, before)
+		}
+	}
 }
