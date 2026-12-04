@@ -129,12 +129,13 @@ func TestBoxesOff(t *testing.T) {
 
 // For every kind of test book, and the boxed book, the lines have the same
 // text with boxes and without, and with boxes off no row has a frame or an
-// indent.
+// indent. The kinds that are not read in tests (testsupport.NotRead) are
+// left out.
 func TestBoxesOffEveryKind(t *testing.T) {
 	_, confDir := newTestSession(t)
 	paths := map[string]string{"boxed": boxedEPUB(t)}
 	for _, k := range testsupport.Kinds {
-		if k.Outcome != testsupport.Refused {
+		if _, skip := testsupport.NotRead[k.Name]; !skip && k.Outcome != testsupport.Refused {
 			paths[k.Name] = testsupport.TempFile(t, k.Name+"."+strings.ToLower(string(k.Format)), testsupport.BuildKind(t, k.Name).Data)
 		}
 	}
