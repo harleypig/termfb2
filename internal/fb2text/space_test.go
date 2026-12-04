@@ -153,6 +153,27 @@ func TestNoSpaceInsideABlock(t *testing.T) {
 			{Text: "and ended."},
 			{Text: "Last."},
 		}, want: []string{"First.", "space", "Broken here", "and here", "and ended.", "space", "Last."}},
+		// The items of a list stand directly under each other (#160), a
+		// nested list's items under its parent's too, which share the
+		// outer List; two paragraphs of one item keep the space, and so do
+		// the paragraphs around the list and two lists one after the
+		// other. Goes red if joined leaves list items out, or joins two
+		// paragraphs of one item or two lists.
+		{name: "lists", lines: []Line{
+			{Text: "Before."},
+			{Text: "- one", Block: ListBlock, List: 1, Item: 1},
+			{Text: "- two", Block: ListBlock, List: 1, Item: 2},
+			{Text: "- two a", Block: ListBlock, List: 1, Item: 3},
+			{Text: "- two b", Block: ListBlock, List: 1, Item: 4},
+			{Text: "- three", Block: ListBlock, List: 1, Item: 5},
+			{Text: "1. first", Block: ListBlock, List: 2, Item: 6},
+			{Text: "more of it", Block: ListBlock, List: 2, Item: 6},
+			{Text: "2. second", Block: ListBlock, List: 2, Item: 7},
+			{Text: "After."},
+		}, want: []string{
+			"Before.", "space", "- one", "- two", "- two a", "- two b", "- three",
+			"space", "1. first", "space", "more of it", "2. second", "space", "After.",
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := frames(layoutRows(t, c.lines, Layout{Width: 40, Space: 1})); !reflect.DeepEqual(got, c.want) {

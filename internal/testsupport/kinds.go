@@ -124,6 +124,7 @@ var Kinds = []Kind{
 	{"epub-plain", EPUBFormat, Works, Reads, "A standard EPUB 2 book: metadata with a calibre series, a document per titled section, emphasis", "#84"},
 	{"epub-nested", EPUBFormat, Works, Reads, "Sections inside sections, three deep, each with a heading", "#166: a table of contents needs nesting"},
 	{"epub-styles", EPUBFormat, Works, Reads, "Every tag of a style of text (em, i, b, strong, u, s, strike, del, ins, code, tt, kbd, samp, cite, sub, sup, small, mark), nested in each other", "#191: each kind is shown in a look of its own"},
+	{"epub-lists", EPUBFormat, Works, Reads, "A list with a list nested in an item, an ordered list right after it whose first item has two paragraphs, and paragraphs before and after", "#160: the items of a list had a row of space between them"},
 	{"epub-untitled-sections", EPUBFormat, Works, Reads, "Sections without headings", "#166: a table of contents of a book whose sections have no titles"},
 	{"epub-notes", EPUBFormat, Works, Reads, "A link to a note in the text, and a document of notes last in the spine", "#15: footnotes"},
 	{"epub-picture", EPUBFormat, Works, Reads, "A picture inside a paragraph, and the picture itself in the spine, as a cover", "#84: pictures are skipped, in the spine too"},
@@ -274,6 +275,21 @@ func scriptBook(tb testing.TB, s Script, extra string) Book {
 		b.Sections[1].Paragraphs = append(b.Sections[1].Paragraphs, extra)
 	}
 	return b
+}
+
+// The text of the second chapter of epub-lists (#160): a paragraph, the
+// lines a reader is to give of the two lists of listsHTML, and a paragraph.
+const (
+	listsBefore = "Before the lists."
+	listsAfter  = "After the lists."
+	listsHTML   = "<ul><li>Apples</li><li>Stone fruit<ul><li>Plums</li><li>Cherries</li></ul></li><li>Grapes</li></ul>\n" +
+		"<ol><li><p>First step.</p><p>Its second paragraph.</p></li><li>Second step.</li></ol>\n"
+)
+
+// listsItems are the lines of listsHTML.
+var listsItems = []string{
+	"- Apples", "- Stone fruit", "- Plums", "- Cherries", "- Grapes",
+	"1. First step.", "Its second paragraph.", "2. Second step.",
 }
 
 // The paragraph of the kinds of styles (#191): every tag of a style of
@@ -498,6 +514,17 @@ var builders = map[string]func(testing.TB) Built{
 	"epub-nested":            func(tb testing.TB) Built { return asEPUB(tb, nestedBook(tb)) },
 	"epub-untitled-sections": func(tb testing.TB) Built { return asEPUB(tb, untitledBook(tb)) },
 	"epub-notes":             func(tb testing.TB) Built { return asEPUB(tb, notesBook(tb)) },
+	"epub-lists": func(tb testing.TB) Built {
+		b := SampleBook(tb, Latin)
+		b.Sections[1].Paragraphs = slices.Concat([]string{listsBefore}, listsItems, []string{listsAfter})
+		files := EPUBFiles(tb, b)
+		var paragraphs strings.Builder
+		for _, p := range listsItems {
+			paragraphs.WriteString("<p>" + p + "</p>\n")
+		}
+		files[4].Content = Replace(tb, files[4].Content, paragraphs.String(), listsHTML)
+		return epubOfFiles(tb, b, files)
+	},
 	"epub-picture": func(tb testing.TB) Built {
 		b := pictureBook(tb)
 		files := EPUBFiles(tb, b)

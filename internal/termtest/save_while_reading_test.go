@@ -8,16 +8,21 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/harleypig/termreader/internal/app"
 )
 
 // The place in the book is saved while reading, 30 seconds after a move at
 // the latest, so that it is kept when the program is ended by something it
 // cannot see coming (issue #115): here SIGKILL, which no program can catch,
-// as for a power cut. The test waits for the real timer of the program.
+// as for a power cut. The test waits for the timer of the program, which
+// the test hook app.SaveIntervalEnv shortens to saveWait (#160): waiting
+// out the real 30 seconds made this the slowest terminal test.
 func TestKilledKeepsThePlaceSavedWhileReading(t *testing.T) {
+	const saveWait = 3 * time.Second
 	dir := t.TempDir()
 	book := Book(t, dir, "english.fb2")
-	s := Start(t, Options{Dir: dir}, book)
+	s := Start(t, Options{Dir: dir, Env: []string{app.SaveIntervalEnv + "=" + saveWait.String()}}, book)
 	s.WaitTitle(sampleTitle)
 	s.Press("Down", "Down", "Down")
 	s.WaitTitle(position(3, goldenLines))
@@ -26,19 +31,20 @@ func TestKilledKeepsThePlaceSavedWhileReading(t *testing.T) {
 	lastFile := filepath.Join(s.ConfDir, "last")
 	want := goldenLastFile(t, book, 3)
 
-	// the save is due 30 seconds after the move; a few more for a slow
-	// machine
-	for deadline := moved.Add(45 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+	// the save is due saveWait after the move; more for a slow machine
+	limit := saveWait + 15*time.Second
+	for deadline := moved.Add(limit); ; time.Sleep(100 * time.Millisecond) {
 		if data, _ := os.ReadFile(lastFile); string(data) == want {
 			break
 		}
 		if time.Now().After(deadline) {
 			data, err := os.ReadFile(lastFile)
-			t.Fatalf("45s after a move the last file is %q (%v), want %q", data, err, want)
+			t.Fatalf("%v after a move the last file is %q (%v), want %q", limit, data, err, want)
 		}
 	}
-	if waited := time.Since(moved); waited < 25*time.Second {
-		t.Errorf("the place was saved %v after the move, want about 30s", waited)
+	// moved is taken once the move is seen, a little after it was made
+	if waited := time.Since(moved); waited < saveWait-time.Second {
+		t.Errorf("the place was saved %v after the move, want about %v", waited, saveWait)
 	}
 
 	if err := syscall.Kill(program, syscall.SIGKILL); err != nil {

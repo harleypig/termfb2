@@ -27,6 +27,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A zero-width space or a byte order mark in a title, a list or another line the program draws is left out, as a soft hyphen is, so that a terminal that gives it a column cannot push the rest of the row into the frame
 - [*] Settings screen: the explanation of `readerEndMark` says that a text of your own is set in the settings file or with `-o`, where it said the screen switches between on and off, which read oddly on that screen
 - [*] A book opened from the library, or from the command line, is the last book at once, at the place it opens at; before, until the first save, the last book was still the one read before, so a program that ended without closing reopened that one
+- [*] Reader: the items of a list in an EPUB stand directly under each other, a nested list's too, where `readerParagraphSpace` put a row of space between every two; the rows before and after the list, between two lists and between two paragraphs of one item stay
 
 ## 0.12.0 (2026-12-04)
 

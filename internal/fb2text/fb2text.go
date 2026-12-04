@@ -1123,7 +1123,9 @@ type Layout struct {
 	// the start of a section), nor where a box begins or ends between the
 	// two, nor next to a verse or a subtitle, nor before the author of a poem
 	// or a quotation or after a poem's author, nor after a line a line break
-	// ended. 0 or less is none.
+	// ended, nor between two items of one list (Line.List, Item), a nested
+	// list's included; there is between two paragraphs of one item. 0 or
+	// less is none.
 	Space int
 	// BoxMargin is the number of empty cells between a side of a box and its
 	// text, on each side; less than 1 counts as 1, the one space a box had
@@ -1216,12 +1218,16 @@ func FormatLayout(parsed []Line, layout Layout) ([]Row, error) {
 // an epigraph's), or the one before is the author that ends a poem, which
 // runs on into what follows as a poem without an author does. The parsers
 // hand on nothing about where a stanza begins, so a poem's verses run on
-// through it, as they did before the space. ind is 1 or more: FormatLayout
-// asks only after a paragraph.
+// through it, as they did before the space. The items of a list stand
+// directly under each other (#160): two lines of one list and of two items.
+// ind is 1 or more: FormatLayout asks only after a paragraph.
 func joined(parsed []Line, ind int) bool {
 	before, line := parsed[ind-1], parsed[ind]
 	verseOrSubtitle := func(b Block) bool { return b == VerseBlock || b == SubtitleBlock }
 	if before.Break || verseOrSubtitle(before.Block) || verseOrSubtitle(line.Block) || line.Block == AuthorBlock {
+		return true
+	}
+	if line.List != 0 && line.List == before.List && line.Item != before.Item {
 		return true
 	}
 	// back over the author's lines, as many as it has, to the line before

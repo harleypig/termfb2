@@ -121,6 +121,9 @@ type element struct {
 	// block is the kind of block its text is in: its own, or that of the
 	// element around it (blockOf).
 	block fb2text.Block
+	// list and item are the outermost list and the innermost item its text
+	// is in (fb2text.Line.List, Item): its own, or those around it.
+	list, item int
 }
 
 type list struct {
@@ -137,6 +140,9 @@ type converter struct {
 	stack []element
 	open  map[string]int
 	lists []list
+	// How many outermost lists and how many items have begun: the number of
+	// the last one of each.
+	listCount, itemCount int
 
 	// How many open elements skip their content, emphasise it and so on.
 	skip, em, title, epi, epiAuth, pre int
@@ -161,10 +167,11 @@ type converter struct {
 	// The same for the links of the line.
 	links     []fb2text.Link
 	openLinks []openLink
-	// The block the line came from, known when its first character is, and
-	// whether a line break ends it.
-	block    fb2text.Block
-	endBreak bool
+	// The block the line came from, and its list and item, known when its
+	// first character is, and whether a line break ends it.
+	block      fb2text.Block
+	list, item int
+	endBreak   bool
 	// note is the id of the outermost open note, empty outside one.
 	note string
 	// pictures are those after text of the line, InLine; waiting those
@@ -370,11 +377,23 @@ func isHidden(name string, attrs map[string]string) bool {
 }
 
 func (c *converter) push(name string, flags uint16) {
-	block, ok := blockKinds[name]
-	if n := len(c.stack); !ok && n > 0 {
-		block = c.stack[n-1].block
+	e := element{name: name, flags: flags}
+	if n := len(c.stack); n > 0 {
+		outer := c.stack[n-1]
+		e.block, e.list, e.item = outer.block, outer.list, outer.item
 	}
-	c.stack = append(c.stack, element{name, flags, block})
+	if block, ok := blockKinds[name]; ok {
+		e.block = block
+	}
+	switch {
+	case flags&fList != 0 && e.list == 0:
+		c.listCount++
+		e.list = c.listCount
+	case name == "li" && c.skip == 0:
+		c.itemCount++
+		e.item = c.itemCount
+	}
+	c.stack = append(c.stack, e)
 	c.open[name]++
 }
 
@@ -776,6 +795,9 @@ func (c *converter) put(r rune) {
 		c.cur.WriteString(c.marker)
 		c.marker = ""
 		c.block = c.blockOf()
+		if n := len(c.stack); n > 0 {
+			c.list, c.item = c.stack[n-1].list, c.stack[n-1].item
+		}
 	}
 
 	switch {
@@ -865,7 +887,7 @@ func (c *converter) flush() {
 			}
 		}
 		c.emit(fb2text.Line{Kind: c.kind, Text: c.cur.String(), Emphasis: c.emphasis, Marks: c.marks, Links: c.links,
-			Block: c.block, Break: c.endBreak, Pictures: c.pictures})
+			Block: c.block, List: c.list, Item: c.item, Break: c.endBreak, Pictures: c.pictures})
 	case c.blank:
 		c.emit(fb2text.Line{Kind: fb2text.EmptyLine})
 	}
@@ -873,7 +895,7 @@ func (c *converter) flush() {
 	c.cur.Reset()
 	c.counted, c.runes = 0, 0
 	c.emphasis, c.marks, c.links, c.pictures = nil, nil, nil, nil
-	c.block, c.endBreak = fb2text.PlainBlock, false
+	c.block, c.list, c.item, c.endBreak = fb2text.PlainBlock, 0, 0, false
 	// a separator owed stays for the line the cell's text goes on in
 	c.hasText, c.emOpen, c.blank = false, false, false
 	c.spaces, c.nbsp = 0, 0

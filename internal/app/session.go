@@ -611,8 +611,31 @@ func (s *Session) RemoveAskedBook() (LibraryList, error) {
 // reading of that time (issue #115).
 const saveInterval = 30 * time.Second
 
-// saveAfter is saveInterval, a variable for SaveAtOnce.
-var saveAfter = saveInterval
+// saveAfter is saveInterval, a variable for SaveAtOnce, or the shorter wait
+// SaveIntervalEnv asks for.
+var saveAfter = saveIntervalFrom(os.Getenv(SaveIntervalEnv))
+
+// SaveIntervalEnv is a hook for the terminal tests, which run the program
+// itself and cannot wait out saveInterval cheaply (#160): a Go duration
+// from minSaveInterval up to saveInterval that the program, read once at
+// its start, waits instead. It is not for readers and is told nowhere they
+// look: not in -h, -paths, the settings file or the README.
+const SaveIntervalEnv = "TERMREADER_TEST_SAVE_INTERVAL"
+
+// minSaveInterval is the shortest wait SaveIntervalEnv is taken for: a
+// save on every few moves of a key held down would only cost writes.
+const minSaveInterval = 100 * time.Millisecond
+
+// saveIntervalFrom returns the wait the value of SaveIntervalEnv asks for,
+// or saveInterval for anything that is not a duration within the bounds:
+// the hook can only shorten the wait, and a stray value is no error.
+func saveIntervalFrom(value string) time.Duration {
+	wait, err := time.ParseDuration(value)
+	if err != nil || wait < minSaveInterval || wait > saveInterval {
+		return saveInterval
+	}
+	return wait
+}
 
 // SaveAtOnce makes the save while reading due as soon as the reader has
 // moved, for a test of a display, which cannot steer the clock of the
