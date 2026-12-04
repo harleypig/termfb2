@@ -82,6 +82,26 @@ type formBook struct {
 	spent, deep bool
 	// doc and dir are the document being read and its directory
 	doc, dir string
+	// looks holds each distinct look an element or a line has had, once:
+	// they point into it rather than each holding a copy, which on a long
+	// book cost more than the text. A look in it is never changed.
+	looks map[fb2text.Style]*fb2text.Style
+}
+
+// look returns the one copy of s in fb.looks.
+func (fb *formBook) look(s fb2text.Style) *fb2text.Style {
+	if p, ok := fb.looks[s]; ok {
+		return p
+	}
+	if fb.looks == nil {
+		fb.looks = map[fb2text.Style]*fb2text.Style{}
+	}
+	// a copy made here, as taking the address of s would put every s on
+	// the heap, the many that are found as well
+	p := new(fb2text.Style)
+	*p = s
+	fb.looks[s] = p
+	return p
 }
 
 // elemForm is the look of an open element and what its text needs.
@@ -90,14 +110,14 @@ type elemForm struct {
 	classes classSet
 	// style is its look, computed: its own with what passes inward from
 	// the element around it; origins are where its own came from
-	style   fb2text.Style
+	style   *fb2text.Style
 	origins []string
 	block   bool
 	// blk is the innermost block it is in, itself for a block
 	blk *elemForm
 	// stretch is the look of the text right in it, and stretchNum its
 	// number, -1 until a character needs it
-	stretch    fb2text.Style
+	stretch    *fb2text.Style
 	stretchNum int
 	// For a block: its right and left space and border with those of the
 	// blocks around it, and where they came from.
@@ -111,7 +131,7 @@ type elemForm struct {
 // formLine is the look of a line of the document, kept until the document
 // ends because the space below it is known only when its blocks close.
 type formLine struct {
-	style     fb2text.Style
+	style     *fb2text.Style
 	origins   []string
 	stretches []fb2text.StyleSpan
 	text      bool
@@ -190,14 +210,14 @@ func (c *converter) formOpen(name string, attrs map[string]string) {
 	f := &elemForm{name: name, classes: newClassSet(attrs["form-class"]), block: blockTags[name], stretchNum: -1, firstLine: len(c.lines)}
 	var parentStyle *fb2text.Style
 	if parent != nil {
-		parentStyle = &parent.style
+		parentStyle = parent.style
 	}
 	own := c.cascade(f, attrs, parentStyle)
-	f.style = inheritStyle(own, parentStyle)
+	f.style = fb.look(inheritStyle(own, parentStyle))
 
 	if f.block {
 		f.blk = f
-		f.stretch = f.style.Run()
+		f.stretch = fb.look(f.style.Run())
 		f.sideM = [2]fb2text.Length{f.style.Margin[1], f.style.Margin[3]}
 		f.sideP = [2]fb2text.Length{f.style.Padding[1], f.style.Padding[3]}
 		f.sideB = [2]fb2text.Border{f.style.Border[1], f.style.Border[3]}
@@ -224,9 +244,9 @@ func (c *converter) formOpen(name string, attrs map[string]string) {
 		// what the inline elements up to the block say of their own
 		var acc fb2text.Style
 		if parent != nil && !parent.block {
-			acc = notPassing(parent.stretch)
+			acc = notPassing(*parent.stretch)
 		}
-		f.stretch = fb2text.Overlay(f.style.Run(), fb2text.Overlay(acc, notPassing(own)))
+		f.stretch = fb.look(fb2text.Overlay(f.style.Run(), fb2text.Overlay(acc, notPassing(own))))
 	}
 	e.form, e.formOwn = f, true
 }
@@ -502,11 +522,13 @@ func (c *converter) formClose(f *elemForm, at int) {
 			continue
 		}
 		l := &c.lineForm[i]
-		l.style.Margin[2] = maxLength(l.style.Margin[2], f.style.Margin[2])
-		l.style.Padding[2] = addLength(l.style.Padding[2], f.style.Padding[2])
-		if l.style.Border[2] == (fb2text.Border{}) {
-			l.style.Border[2] = f.style.Border[2]
+		st := *l.style
+		st.Margin[2] = maxLength(st.Margin[2], f.style.Margin[2])
+		st.Padding[2] = addLength(st.Padding[2], f.style.Padding[2])
+		if st.Border[2] == (fb2text.Border{}) {
+			st.Border[2] = f.style.Border[2]
 		}
+		l.style = c.form.look(st)
 		if f.style.Margin[2].Said || f.style.Padding[2].Said || f.style.Border[2] != (fb2text.Border{}) {
 			l.origins = append(l.origins, f.origins...)
 		}
@@ -524,7 +546,7 @@ func (c *converter) formLineBegin() {
 		return
 	}
 	b := c.stack[n-1].form.blk
-	st := b.style
+	st := *b.style
 	st.Margin[1], st.Margin[3] = b.sideM[0], b.sideM[1]
 	st.Padding[1], st.Padding[3] = b.sideP[0], b.sideP[1]
 	st.Border[1], st.Border[3] = b.sideB[0], b.sideB[1]
@@ -558,9 +580,9 @@ func (c *converter) formChar() {
 	if top != c.lastForm || top == nil {
 		c.lastForm = top
 		c.wantStretch = 0
-		if top != nil && top.stretch != c.curRun {
+		if top != nil && *top.stretch != c.curRun {
 			if top.stretchNum < 0 {
-				top.stretchNum = c.form.table.Intern(top.stretch, top.origins...)
+				top.stretchNum = c.form.table.Intern(*top.stretch, top.origins...)
 			}
 			c.wantStretch = top.stretchNum
 		}
@@ -595,7 +617,7 @@ func (c *converter) formFinish() {
 	for i := range c.forms {
 		if i < len(c.lineForm) && c.lineForm[i].text {
 			f := &c.lineForm[i]
-			c.forms[i] = fb2text.LineLook{Style: c.form.table.Intern(f.style, f.origins...), Styles: f.stretches}
+			c.forms[i] = fb2text.LineLook{Style: c.form.table.Intern(*f.style, f.origins...), Styles: f.stretches}
 		}
 	}
 	c.lineForm = nil

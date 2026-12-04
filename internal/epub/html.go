@@ -1042,7 +1042,7 @@ func (c *converter) emit(line fb2text.Line) {
 	if c.form != nil {
 		l := formLine{}
 		if line.Text != "" {
-			l = formLine{style: c.curLine, origins: c.curLineOrigins, stretches: c.lineStretches, text: true}
+			l = formLine{style: c.form.look(c.curLine), origins: c.curLineOrigins, stretches: c.lineStretches, text: true}
 		}
 		c.lineStretches = nil
 		c.lineForm = append(c.lineForm, l)
