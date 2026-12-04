@@ -22,8 +22,9 @@ import (
 //   - the library, which F2 opens and which covers the reader (library.go);
 //   - the question whether to remove a book from the library, a small window
 //     over the library (confirm.go);
-//   - the settings screen, which s opens over the lower part of the reader,
-//     and its question on leaving (settings.go, issue #168);
+//   - the settings screen, which s opens and which covers the reader, its
+//     preview of the reader, and its question on leaving (settings.go,
+//     issues #168 and #231);
 //   - the help with the keys of the view under it, which F1 opens over any
 //     of them (help.go).
 //

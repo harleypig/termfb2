@@ -435,9 +435,10 @@ func (d display) settingSet(name, value string) display {
 
 // tried returns the configuration the running program is given while the
 // screen is open: conf, but with the readerSearch the screen was opened
-// with. Nothing behind the screen shows that setting, and a new kind could
-// drop the kept search (app.Session.Configure), which Drop could not give
-// back; Save and This run give the program the new kind.
+// with. A new kind could drop the kept search (app.Session.Configure),
+// which Drop could not give back; Save and This run give the program the
+// new kind. So the preview shows the marks of a kept search as the old kind
+// found them, where leaving with the new kind may take them away.
 func (v settingsView) tried(conf *cf.Config) *cf.Config {
 	if conf.SearchRegexp == v.base.SearchRegexp {
 		return conf
