@@ -56,7 +56,10 @@ run_wsl() {
 }
 
 run_here() {
-  go test -tags terminal -v "$@" ./internal/termtest
+  # -count=1: the tests build the program themselves, so a cached result
+  # can stand for a program that has changed since. A -count given after
+  # it wins.
+  go test -tags terminal -count=1 -v "$@" ./internal/termtest
 }
 
 case "$(uname -s)" in
