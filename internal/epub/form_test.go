@@ -195,19 +195,33 @@ func TestFormBounds(t *testing.T) {
 			t.Errorf("form %q, want the deep line italic", got)
 		}
 	})
+	// Rules that all match every paragraph spend the work, which stops
+	// within its bound; the bound is lowered here so that the race detector
+	// does not make the test slow, and the counter is what the test pins.
+	// At the real bound, 30,000 such rules over 3,000 paragraphs stopped in
+	// 0.4 s (2026-12-04). Falsifier: a matching rule or a style attribute not
+	// counted, or the count not checked before a step.
 	t.Run("work", func(t *testing.T) {
+		old := maxFormWork
+		maxFormWork = 1 << 20
+		defer func() { maxFormWork = old }()
 		var css strings.Builder
-		for i := range 30000 {
+		for i := range 2000 {
 			fmt.Fprintf(&css, "div p.x { margin-left: %dpx }\n", i)
 		}
-		body := strings.Repeat(`<div><div><p class="x">Text.</p></div></div>`, 3000)
-		data := styledBook(t, css.String(), body)
+		body := strings.Repeat(`<div><div><p class="x" style="color: red">Text.</p></div></div>`, 300)
+		doc := []byte(`<html><head><style>` + css.String() + `</style></head><body>` + body + `</body></html>`)
+		form := &formBook{table: fb2text.NewStyles(), sheets: func(string, string) []*cssSheet { return nil }}
 		start := time.Now()
-		_, table := styledForm(t, data)
-		if !strings.Contains(fmt.Sprint(table.PassedOver), "work of matching") {
-			t.Errorf("passed over %v, want the work", table.PassedOver)
+		convertDocumentForm(doc, true, &boxFinder{}, form)
+		if !form.spent || form.work > maxFormWork {
+			t.Errorf("spent %v, work %d of %d", form.spent, form.work, maxFormWork)
 		}
-		if d := time.Since(start); d > 20*time.Second {
+		if !strings.Contains(fmt.Sprint(form.table.PassedOver), "work of matching") {
+			t.Errorf("passed over %v, want the work", form.table.PassedOver)
+		}
+		// room for a runner many times slower than this machine
+		if d := time.Since(start); d > 30*time.Second {
 			t.Errorf("took %v", d)
 		}
 	})

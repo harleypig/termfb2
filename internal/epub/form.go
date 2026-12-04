@@ -57,8 +57,12 @@ const maxElementOrigins = 8
 // maxStyleWork, for putting it in the order of the cascade and applying it.
 // Counted as one look-up, 30,000 rules that all match every paragraph took
 // 4.6 s to reach the bound; counted as 32, 0.4 s, which is what the bound
-// of the boxes allows (TestFormBounds, 2026-12-04).
+// of the boxes allows (measured 2026-12-04, without the race detector).
 const declWork = 32
+
+// maxFormWork is the bound of the work of the form: that of the boxes,
+// counted apart. A variable for the tests.
+var maxFormWork = maxStyleWork
 
 // formBook is what the form of one book needs across its documents: the
 // table, the stylesheets read (each once), and what reading and matching
@@ -403,7 +407,7 @@ func (c *converter) formCost(n int) bool {
 	if c.form.spent {
 		return false
 	}
-	if c.form.work+n > maxStyleWork {
+	if c.form.work+n > maxFormWork {
 		c.formSpent()
 		return false
 	}
