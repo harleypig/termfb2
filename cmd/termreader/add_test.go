@@ -41,6 +41,12 @@ func TestRunAdd(t *testing.T) {
 	missing := filepath.Join(dir, "nosuch")
 	cut := testsupport.WriteFile(t, filepath.Join(dir, "cut.fb2"), []byte(`<FictionBook><description>`+
 		`<title-info><book-title>Cut</book-title></title-info></description><body><p>First.</p><p>Sec`))
+	// below a directory: an archive whose book cannot be unpacked is told
+	// and counted, one whose only file is no book is passed over
+	packed := filepath.Join(dir, "packed")
+	unpackable := testsupport.WriteFile(t, filepath.Join(packed, "book.zip"),
+		testsupport.UnknownMethodZip(t, "book.fb2", string(readSample(t))))
+	testsupport.WriteFile(t, filepath.Join(packed, "notes.zip"), testsupport.UnknownMethodZip(t, "readme.txt", "Nothing.\n"))
 
 	steps := []struct {
 		name   string
@@ -57,6 +63,8 @@ func TestRunAdd(t *testing.T) {
 		{"a damaged book", []string{cut}, 0,
 			"termreader: the book " + cut + " is damaged and its text ends early: XML syntax error on line 1: unexpected EOF\n" +
 				summary("1", "0", "0")},
+		{"a directory with an archive that cannot be unpacked", []string{packed}, 0,
+			"termreader: cannot add " + unpackable + ": zip: unsupported compression algorithm\n" + summary("0", "0", "1")},
 	}
 	for _, step := range steps {
 		code, stderr, ui := runWith(t, nil, append([]string{"-config-dir", confDir, "-add"}, step.args...)...)

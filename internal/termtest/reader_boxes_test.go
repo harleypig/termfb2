@@ -110,16 +110,22 @@ func TestReaderBoxesAt80Columns(t *testing.T) {
 	}
 
 	// c copies the note's text and no frame
-	const start = "\x1b]52;c;"
+	const start = clipboardStart
 	before := strings.Count(s.RawSoFar(), start)
 	s.Press("c")
 	s.WaitFor("sent to the clipboard")
-	raw := s.RawSoFar()
+	// the notice can be on the screen before the sequence written ahead of
+	// it is in the file of RawSoFar (RawUntil)
+	raw := s.RawUntil(clipboardDone(before))
 	if n := strings.Count(raw, start) - before; n != 1 {
 		t.Fatalf("c wrote %d clipboard sequences, want 1", n)
 	}
 	sequence := raw[strings.LastIndex(raw, start)+len(start):]
-	data, err := base64.StdEncoding.DecodeString(sequence[:strings.IndexAny(sequence, "\a\x1b")])
+	end := strings.IndexAny(sequence, "\a\x1b")
+	if end < 0 {
+		t.Fatalf("the clipboard sequence does not end: %q", sequence)
+	}
+	data, err := base64.StdEncoding.DecodeString(sequence[:end])
 	if err != nil {
 		t.Fatal(err)
 	}

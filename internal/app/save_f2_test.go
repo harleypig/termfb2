@@ -8,25 +8,15 @@ import (
 	"time"
 
 	"github.com/harleypig/termreader/internal/common"
+	"github.com/harleypig/termreader/internal/testsupport"
 )
 
-// failLastFile puts a directory that is not empty in the place of the last
-// file in confDir, so that a save of it fails; the function it returns puts
-// it back out of the way, and the next save works.
+// failLastFile makes a save of the last file in confDir fail
+// (testsupport.DirInTheWay); the function it returns lets the next save
+// work.
 func failLastFile(t *testing.T, confDir string) (restore func()) {
 	t.Helper()
-	last := filepath.Join(confDir, common.LASTFILE)
-	if err := os.RemoveAll(last); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(last, "in the way"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return func() {
-		if err := os.RemoveAll(last); err != nil {
-			t.Fatal(err)
-		}
-	}
+	return testsupport.DirInTheWay(t, filepath.Join(confDir, common.LASTFILE))
 }
 
 // The save at F2 is the save while reading: once it has worked, nothing is
