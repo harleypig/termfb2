@@ -15,10 +15,10 @@ import (
 
 // The settings screen (issue #168): s in the reader opens it. It lists the
 // settings that have a plain form (cf.Config.Settings), each with its value
-// and where the value comes from, and says what the selected one does. A
-// window over the lower part of the reader holds it, so that a change shows
-// at once in the reader above it: the screen is also the way to try a
-// setting.
+// and where the value comes from, and says what the selected one does. It
+// takes the whole screen (#231). A change takes effect at once all the same,
+// and p, or a click on the label (P)review in the bottom line, shows the
+// reader with it: the screen is also the way to try a setting.
 //
 // Up and Down select a setting; Right and Enter give it the next value, Left
 // the one before: on and off flip, a choice and a colour step through their
@@ -26,6 +26,12 @@ import (
 // something. Digits on a number type it; Enter takes it. readerTopLine is a
 // row for each value the line can show, each on or off, in one fixed order
 // (topLineOrder), so that the screen never has to edit an order.
+//
+// p shows the preview: the reader as it is with the changes so far, and a
+// line in its bottom line that says how to come back. It is only a look:
+// any key or click comes back to the screen, at the selected setting, and
+// does nothing else; nothing is saved, dropped or given to the program by
+// it, and the screen cannot be left from it.
 //
 // Escape leaves. Without a change nothing is asked; with one, a question
 // over the screen asks whether to save the changes to the settings file,
@@ -95,6 +101,9 @@ type settingsView struct {
 	// the chosen answer.
 	leaving bool
 	answer  int
+	// previewing is set while the reader is shown instead of the screen
+	// (previewEnded).
+	previewing bool
 	// notice is what the screen says about the last thing that went wrong
 	// - a save that failed, a setting that cannot be changed here - until
 	// the next key; empty for nothing.
@@ -237,6 +246,11 @@ func (d display) settingsPressed(key tea.Key) display {
 		return d.settingStepped(1)
 	case moveLeft:
 		return d.settingStepped(-1)
+	}
+
+	if letter, _ := letterOf(key); letter == 'p' {
+		d.settings.previewing = true
+		return d
 	}
 
 	known, text := appKey(key)
@@ -421,9 +435,10 @@ func (d display) settingSet(name, value string) display {
 
 // tried returns the configuration the running program is given while the
 // screen is open: conf, but with the readerSearch the screen was opened
-// with. Nothing behind the screen shows that setting, and a new kind could
-// drop the kept search (app.Session.Configure), which Drop could not give
-// back; Save and This run give the program the new kind.
+// with. A new kind could drop the kept search (app.Session.Configure),
+// which Drop could not give back; Save and This run give the program the
+// new kind. So the preview shows the marks of a kept search as the old kind
+// found them, where leaving with the new kind may take them away.
 func (v settingsView) tried(conf *cf.Config) *cf.Config {
 	if conf.SearchRegexp == v.base.SearchRegexp {
 		return conf
@@ -562,10 +577,20 @@ func withoutPath(err error) error {
 	return err
 }
 
+// previewEnded returns the display after a key or a click while the
+// preview is shown: the settings screen again, as it was, and nothing
+// else.
+func (d display) previewEnded() display {
+	d.settings.previewing = false
+	return d
+}
+
 // settingsWheeled returns the display after a turn of the mouse wheel on the
 // settings screen: the setting above or below is selected.
 func (d display) settingsWheeled(button tea.MouseButton) display {
-	if d.settings.leaving || d.settings.typing {
+	// the wheel in the preview is no key and no click: it neither comes
+	// back nor moves anything
+	if d.settings.leaving || d.settings.typing || d.settings.previewing {
 		return d
 	}
 	switch button {
@@ -579,9 +604,10 @@ func (d display) settingsWheeled(button tea.MouseButton) display {
 
 // settingsClicked returns the display after the left mouse button was
 // pressed on the settings screen, in column x of row y of the terminal: a
-// click on a row selects it, and a click on the selected row changes it as
-// Enter does; the frame and the empty column inside it at each side take
-// no clicks. With the question open a click on a button answers it.
+// click on a row selects it, a click on the selected row changes it as
+// Enter does, and a click on the label (P)review shows the preview as p
+// does; the frame and the empty column inside it at each side take no
+// clicks. With the question open a click on a button answers it.
 func (d display) settingsClicked(x, y int) display {
 	d.settings.notice = pathNotice{}
 	if d.settings.leaving {
@@ -591,6 +617,10 @@ func (d display) settingsClicked(x, y int) display {
 		return d
 	}
 	if d.settings.typing {
+		return d
+	}
+	if _, label, at := d.settingsHint(); y == d.height-1 && x >= at && x < at+len(label) {
+		d.settings.previewing = true
 		return d
 	}
 

@@ -5,6 +5,8 @@ The newest version first; the lines of a version in the order the changes were m
 ## Unreleased
 
 - [*] The table of contents, the settings screen and the help keep one empty column inside their frame at each side, as the text of the reader does; the settings screen's title line is `Settings` alone, without the count of its rows
+- [*] The settings screen takes the whole screen; before, it covered the lower half and the reader showed above it
+- [+] Settings screen: `p`, or a click on `(P)review your changes` in its bottom line (`(P)review` in a narrow terminal), shows the reader with the changes so far; any key or click comes back to the setting you were on and does nothing else. The preview only shows: nothing is saved, kept or dropped by it
 
 ## 0.11.0 (2026-12-03)
 

@@ -22,8 +22,9 @@ import (
 //   - the library, which F2 opens and which covers the reader (library.go);
 //   - the question whether to remove a book from the library, a small window
 //     over the library (confirm.go);
-//   - the settings screen, which s opens over the lower part of the reader,
-//     and its question on leaving (settings.go, issue #168);
+//   - the settings screen, which s opens and which covers the reader, its
+//     preview of the reader, and its question on leaving (settings.go,
+//     issues #168 and #231);
 //   - the help with the keys of the view under it, which F1 opens over any
 //     of them (help.go).
 //
@@ -329,6 +330,20 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 		return d, nil
 	}
 
+	// Any key comes back from the preview of the settings screen and does
+	// nothing else, Escape among them: it was pressed to stop looking. But
+	// Ctrl+Q twice quits from any view, the preview too, so a Ctrl+Q there
+	// comes back and is the first of the two - or quits, when it is the
+	// second: a click on the label after the first takes nothing back. In a
+	// terminal too small the notice has the keys, as below.
+	if d.settingsOpen && d.settings.previewing && !d.tooSmall() {
+		if isCtrlQ(key) && d.quitting {
+			return d, tea.Quit
+		}
+		d.quitting = isCtrlQ(key)
+		return d.previewEnded(), nil
+	}
+
 	// A terminal sends Alt with a key as Escape followed by the key, and
 	// Escape followed at once by a key cannot be told from that. This
 	// program has no use for Alt, so such a key is what it may have been as
@@ -445,7 +460,15 @@ func (d display) wheeled(button tea.MouseButton) display {
 // line has the keys, and a move under it would change where the search
 // begins.
 func (d display) clicked(mouse tea.Mouse) display {
-	if d.tooSmall() || d.helpOpen || mouse.Button != tea.MouseLeft {
+	if d.tooSmall() || d.helpOpen {
+		return d
+	}
+	// any button comes back from the preview of the settings screen, and
+	// does nothing else
+	if d.settingsOpen && d.settings.previewing {
+		return d.previewEnded()
+	}
+	if mouse.Button != tea.MouseLeft {
 		return d
 	}
 
@@ -522,8 +545,7 @@ func (d display) View() tea.View {
 		d.drawLibrary(screen, frameOnTop)
 	case d.contentsOpen:
 		d.drawContents(screen)
-	case d.settingsOpen:
-		d.drawReader(screen)
+	case d.settingsOpen && !d.settings.previewing:
 		d.drawSettings(screen)
 	default:
 		d.drawReader(screen)

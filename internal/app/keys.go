@@ -140,6 +140,7 @@ var viewKeys = map[KeyView][]KeyHelp{
 		{Keys: []string{"Right", "Enter"}, What: "the next value; on and off flip"},
 		{Keys: []string{"Left"}, What: "the value before"},
 		{Keys: []string{"Digits"}, What: "type a number, then Enter"},
+		{Keys: []string{"p", "Click (P)review"}, What: "preview the changes; any key or click comes back"},
 		{Keys: []string{"F1"}, What: "show the keys", Hint: "help"},
 		{Keys: []string{"Esc"}, What: "leave; asks about the changes", Hint: "back"},
 		{Keys: []string{"Wheel"}, What: "the setting above or below"},
@@ -211,13 +212,19 @@ func KeyViewName(view KeyView) string {
 // first key and the hint word of each line of its help that has one, such as
 // "F1 help  q quit".
 func KeyHint(view KeyView) string {
+	return strings.Join(KeyHints(view), "  ")
+}
+
+// KeyHints returns the parts of KeyHint, one for each key it names, in its
+// order: for a bottom line that has room for only some of them.
+func KeyHints(view KeyView) []string {
 	var parts []string
 	for _, line := range KeysOf(view) {
 		if line.Hint != "" {
 			parts = append(parts, line.Keys[0]+" "+line.Hint)
 		}
 	}
-	return strings.Join(parts, "  ")
+	return parts
 }
 
 // KeysText returns the keys of every view as the help on the command line
