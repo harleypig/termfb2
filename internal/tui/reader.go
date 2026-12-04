@@ -136,7 +136,9 @@ func (d display) halfPage() int {
 // scroll at all, whatever the space. The space never takes the book's last
 // line off the top of the screen: where a notice and the gap leave fewer
 // rows than the space below it, as in the smallest terminal at 50%, the
-// space is cut (#160).
+// space is cut (#160). Nor does base: a notice longer than the screen would
+// put the marker's row past the last line, and the reader would show no
+// line of the book.
 func (d display) lastPageTop() int {
 	base := d.book.lines + len(d.noticeRows()) + endMarkerGap + 1 - d.shownRows()
 	if base <= 0 {
@@ -146,7 +148,7 @@ func (d display) lastPageTop() int {
 	if percent := d.session.Config().EndSpace; percent > 0 {
 		space = max((d.textRows()*percent+50)/100, 1)
 	}
-	return max(min(base+space, d.book.lines-1), base)
+	return max(min(base+space, d.book.lines-1), 0)
 }
 
 // held returns the display with view, the book as the session shows it

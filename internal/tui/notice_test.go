@@ -136,57 +136,7 @@ func TestReaderStartAnswerKeepsTheHeldPlace(t *testing.T) {
 	heart := string([]rune{0x2764, 0xFE0F})
 	for _, tt := range []struct{ name, unit string }{{"shorter", family}, {"longer", heart}} {
 		t.Run(tt.name, func(t *testing.T) {
-			paragraphs := make([]string, longBookParagraphs)
-			for i := range paragraphs {
-				paragraphs[i] = fmt.Sprintf("<p>Paragraph %03d of the long book.</p>", i+1)
-			}
-			missing := strings.Repeat(tt.unit, 60) + ".xhtml"
-			epub := testsupport.ZipFiles(t, []testsupport.File{
-				{Name: "mimetype", Content: []byte("application/epub+zip"), Stored: true},
-				{Name: "META-INF/container.xml", Content: []byte(testsupport.Container("OEBPS/content.opf"))},
-				{Name: "OEBPS/doc1.xhtml", Content: []byte(testsupport.XHTML("Doc", strings.Join(paragraphs, "\n")))},
-				{Name: "OEBPS/content.opf", Content: []byte(testsupport.PackageFile(
-					testsupport.OPFMetadata(testsupport.Book{Title: "Damaged", Authors: []testsupport.Author{{First: "Jane", Last: "Doe"}}}),
-					`<item id="d1" href="doc1.xhtml" media-type="application/xhtml+xml"/>`+"\n"+
-						`<item id="d2" href="`+missing+`" media-type="application/xhtml+xml"/>`,
-					"", `<itemref idref="d1"/><itemref idref="d2"/>`))},
-			})
-			dir := t.TempDir()
-			path := filepath.Join(dir, "book.epub")
-			if err := os.WriteFile(path, epub, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			// start runs the program on the book as Run does, with the
-			// settings file conf; openBook reads only FB2. The timer of the
-			// save while reading ends at once, as openBook has it.
-			timer := saveTimer
-			t.Cleanup(func() { saveTimer = timer })
-			saveTimer = func(time.Duration) tea.Cmd { return func() tea.Msg { return saveDue{} } }
-			start := func(conf string) *shown {
-				t.Helper()
-				if err := os.WriteFile(filepath.Join(dir, "termreader.conf"), []byte(conf), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				c, err := cf.InitConfigIn(dir)
-				if err != nil {
-					t.Fatal(err)
-				}
-				unspaced(c)
-				session := app.NewSession(c)
-				book, err := app.ReadBook(session.ChooseBook(path))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := session.OpenLibrary(); err != nil {
-					t.Fatal(err)
-				}
-				d, err := startDisplay(c, session, book, 80, 24)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return &shown{t: t, display: d, session: session, conf: c, path: path}
-			}
-
+			start := damagedBookStarter(t, strings.Repeat(tt.unit, 60)+".xhtml", 80, 24)
 			s := start("useDb = 1\nreaderEndSpace = 50\n")
 			if !strings.Contains(s.display.book.notice, tt.unit) {
 				t.Fatalf("the notice does not name the missing document: %q", s.display.book.notice)
@@ -212,5 +162,98 @@ func TestReaderStartAnswerKeepsTheHeldPlace(t *testing.T) {
 				t.Errorf("after the answer the place saved is paragraph %d, want %d where the book was opened", got, placed)
 			}
 		})
+	}
+}
+
+// A damaged book whose notice is longer than the screen (#160): at 27x17 a
+// notice naming a missing document of 60 family emoji takes more rows than
+// the reader shows. End and Page Down stop with the book's last line at the
+// top, never past it, and the book reopens there, read to the end.
+//
+// Goes red if the last position is left past the last line: the screen
+// shows no line of the book, the title counts past the total, and the
+// book reopens at its beginning.
+func TestEndOfDamagedBookWithANoticeLongerThanTheScreen(t *testing.T) {
+	family := string([]rune{0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467})
+	for _, key := range []string{"End", "PageDown"} {
+		t.Run(key, func(t *testing.T) {
+			start := damagedBookStarter(t, strings.Repeat(family, 60)+".xhtml", 27, 17)
+			s := start("useDb = 1\n")
+			if notice := len(s.display.noticeRows()); notice+endMarkerGap+1 <= s.display.shownRows() {
+				t.Fatalf("the notice has %d rows of %d shown; the test needs it longer than the screen", notice, s.display.shownRows())
+			}
+			for range s.display.book.lines {
+				s.press(key)
+			}
+			lines := s.display.book.lines
+			if top := s.display.book.top; top != lines-1 {
+				t.Errorf("after %s the top line is %d, want the last line, %d", key, top, lines-1)
+			}
+			total := fmt.Sprint(lines)
+			if title := s.title(); !strings.Contains(title, "[100%] ["+total+"/"+total+"]") {
+				t.Errorf("after %s the title is %q, want [100%%] [%s/%s]", key, title, total, total)
+			}
+			_ = s.session.Finish()
+
+			again := start("useDb = 1\n")
+			if top := again.display.book.top; top != lines-1 {
+				t.Errorf("reopened at line %d, want the last line, %d", top, lines-1)
+			}
+		})
+	}
+}
+
+// damagedBookStarter writes an EPUB of longBookParagraphs paragraphs whose
+// second document, named missing, is not in the file, and returns a start
+// that runs the program on it as Run does, at cols x rows, with the
+// settings file conf; openBook reads only FB2. The timer of the save while
+// reading ends at once, as openBook has it.
+func damagedBookStarter(t *testing.T, missing string, cols, rows int) func(conf string) *shown {
+	t.Helper()
+	paragraphs := make([]string, longBookParagraphs)
+	for i := range paragraphs {
+		paragraphs[i] = fmt.Sprintf("<p>Paragraph %03d of the long book.</p>", i+1)
+	}
+	epub := testsupport.ZipFiles(t, []testsupport.File{
+		{Name: "mimetype", Content: []byte("application/epub+zip"), Stored: true},
+		{Name: "META-INF/container.xml", Content: []byte(testsupport.Container("OEBPS/content.opf"))},
+		{Name: "OEBPS/doc1.xhtml", Content: []byte(testsupport.XHTML("Doc", strings.Join(paragraphs, "\n")))},
+		{Name: "OEBPS/content.opf", Content: []byte(testsupport.PackageFile(
+			testsupport.OPFMetadata(testsupport.Book{Title: "Damaged", Authors: []testsupport.Author{{First: "Jane", Last: "Doe"}}}),
+			`<item id="d1" href="doc1.xhtml" media-type="application/xhtml+xml"/>`+"\n"+
+				`<item id="d2" href="`+missing+`" media-type="application/xhtml+xml"/>`,
+			"", `<itemref idref="d1"/><itemref idref="d2"/>`))},
+	})
+	dir := t.TempDir()
+	path := filepath.Join(dir, "book.epub")
+	if err := os.WriteFile(path, epub, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	timer := saveTimer
+	t.Cleanup(func() { saveTimer = timer })
+	saveTimer = func(time.Duration) tea.Cmd { return func() tea.Msg { return saveDue{} } }
+	return func(conf string) *shown {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "termreader.conf"), []byte(conf), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := cf.InitConfigIn(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unspaced(c)
+		session := app.NewSession(c)
+		book, err := app.ReadBook(session.ChooseBook(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := session.OpenLibrary(); err != nil {
+			t.Fatal(err)
+		}
+		d, err := startDisplay(c, session, book, cols, rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &shown{t: t, display: d, session: session, conf: c, path: path}
 	}
 }
