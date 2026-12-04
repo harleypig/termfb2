@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/harleypig/termreader/internal/app"
 	cf "github.com/harleypig/termreader/internal/config"
 )
 
@@ -106,5 +107,52 @@ func TestSettingsFailedSaveAfterAnotherSave(t *testing.T) {
 	}
 	if got := row("backColor"); got != "backColor default the file now says blue" {
 		t.Errorf("backColor after the failed save: %q", got)
+	}
+}
+
+// What the file says now is seen in a narrow terminal too (#160): the
+// explanation says it before the setting's own help, so that it is among
+// the rows shown when the help is cut, and the row says it in the short
+// form "file: red" where the long one does not fit its column.
+//
+// Goes red if the sentence comes after the setting's help again, which at
+// the smallest terminal with a notice above it cuts it off, or if the row
+// cuts the long note to "the file now" where "file: red" fits.
+func TestSettingsFileSaysInANarrowTerminal(t *testing.T) {
+	other := "textColor = red\n"
+	open := func(cols int) *shown {
+		t.Helper()
+		s := openBook(t, bookOptions{conf: settingsConf, cols: cols, rows: app.MinTerminalHeight})
+		if err := os.WriteFile(s.conf.SettingsFile(), []byte(other), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s.press("s")
+		s.selectSetting("textColor", "")
+		return s
+	}
+
+	s := open(app.MinTerminalWidth)
+	s.display.settings.notice = pathNotice{before: "something went wrong with the settings, and this says so"}
+	shown := strings.Join(strings.Fields(strings.Join(s.explanationRows(), " ")), " ")
+	if !strings.Contains(shown, "The settings file now says red; this reader keeps white until its next start.") {
+		t.Errorf("at the smallest terminal the explanation does not say what the file says:\n%s", shown)
+	}
+
+	shortFrom := 0
+	for cols := app.MinTerminalWidth; cols <= 70; cols++ {
+		s := open(cols)
+		row := strings.Join(strings.Fields(strings.Trim(s.settingLine("textColor"), frameVertical)), " ")
+		_, note, _ := strings.Cut(row, "white ")
+		switch {
+		case note == "the file now says red", note == "file: red":
+			if shortFrom == 0 {
+				shortFrom = cols
+			}
+		case shortFrom > 0:
+			t.Errorf("at %d columns the row says %q, want what the file says whole", cols, note)
+		}
+	}
+	if shortFrom == 0 || shortFrom > 48 {
+		t.Errorf("the row says what the file says from %d columns, want 48 at most", shortFrom)
 	}
 }

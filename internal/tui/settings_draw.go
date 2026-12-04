@@ -209,11 +209,17 @@ func (d display) drawSettingsHint(screen *canvas) {
 	screen.text(at, d.height-1, len(label), label, lookSelected)
 }
 
-// settingsHelp returns the rows below the list: what went wrong, and what
-// the selected setting does, in rows of width cells.
+// settingsHelp returns the rows below the list: what went wrong, what the
+// settings file says now where it says otherwise, and what the selected
+// setting does, in rows of width cells. What the file says comes before
+// the help so that a narrow terminal, which cuts the help, still shows it.
 func (d display) settingsHelp(width int) []string {
 	s, _ := d.settings.selected()
-	text := []string{strings.ReplaceAll(s.Help, "\n", " ")}
+	var text []string
+	if says, ok := d.settings.fileSays[s.Name]; ok && !d.settings.changed(s.Name) {
+		text = append(text, "The settings file now says "+says+"; this reader keeps "+s.Value+" until its next start.")
+	}
+	text = append(text, strings.ReplaceAll(s.Help, "\n", " "))
 
 	switch {
 	case !settingEditable(s):
@@ -229,9 +235,6 @@ func (d display) settingsHelp(width int) []string {
 	}
 	if s.Source == cf.SourceCommandLine {
 		text = append(text, "Given with -o for this start: saved only if changed here.")
-	}
-	if says, ok := d.settings.fileSays[s.Name]; ok && !d.settings.changed(s.Name) {
-		text = append(text, "The settings file now says "+says+"; this reader keeps "+s.Value+" until its next start.")
 	}
 
 	rows := d.settings.notice.rows(width, d.cells)
@@ -361,6 +364,7 @@ const (
 	noteChangedNextStart = "changed here, for the next start"
 	noteChanged          = "changed here"
 	noteFileSays         = "the file now says "
+	noteFileSaysShort    = "file: "
 	noteFromFile         = "from the file"
 	noteCommandLine      = "-o for this start"
 	noteThisRun          = "for this run"
@@ -437,9 +441,13 @@ func (d display) drawSettings(screen *canvas) {
 			screen.fill(x, top+row, list, 1, look)
 		}
 		label, value, note := d.settingRow(i, items[i])
+		noteWidth := list - labelWidth - valueWidth
+		if says, ok := strings.CutPrefix(note, noteFileSays); ok && cellsOf(note, d.cells) > noteWidth {
+			note = noteFileSaysShort + says
+		}
 		screen.text(x, top+row, labelWidth-1, label, look)
 		screen.text(x+labelWidth, top+row, valueWidth-1, value, look)
-		screen.text(x+labelWidth+valueWidth, top+row, list-labelWidth-valueWidth, note, look)
+		screen.text(x+labelWidth+valueWidth, top+row, noteWidth, note, look)
 	}
 
 	if d.settingsBeside() {
