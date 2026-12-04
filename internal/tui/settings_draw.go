@@ -159,7 +159,8 @@ func (d display) settingsWindow() (y, height int) {
 
 // settingsHint returns the bottom line of the settings screen: the keys of
 // app.KeyHint that fit beside the label, the label as a button, with a
-// space at each side, and the column the button begins in. The label is
+// space at each side, and the column the button begins in. A cell of the
+// frame stays between the button and the corner. The label is
 // long where all the keys fit beside it, and short otherwise; where even
 // the short one does not fit beside all the keys, the keys go from the end
 // - Esc back first, since the help, F1, names every key, Escape among them.
@@ -175,7 +176,7 @@ func (d display) settingsHint() (keys, label string, at int) {
 			gap = 2
 		}
 		for _, name := range []string{previewLabel, previewLabelShort} {
-			if len(keys)+gap+len(name)+2 <= room {
+			if len(keys)+gap+len(name)+2 < room {
 				return keys, " " + name + " ", 1 + len(keys) + gap
 			}
 		}
@@ -205,15 +206,27 @@ func (d display) drawSettingsHint(screen *canvas) {
 	// the keys and the label are one line: spaces between them, not the
 	// frame
 	keys, label, at := d.settingsHint()
+	// while a number is typed p types nothing and the bottom line takes no
+	// click, so there is no label to offer
+	if d.settings.typing {
+		screen.text(1, d.height-1, room, keys, lookTerminal)
+		return
+	}
 	screen.text(1, d.height-1, room, keys+strings.Repeat(" ", at-1-len(keys)), lookTerminal)
 	screen.text(at, d.height-1, len(label), label, lookSelected)
 }
 
-// settingsHelp returns the rows below the list: what went wrong, and what
-// the selected setting does, in rows of width cells.
+// settingsHelp returns the rows below the list: what went wrong, what the
+// settings file says now where it says otherwise, and what the selected
+// setting does, in rows of width cells. What the file says comes before
+// the help so that a narrow terminal, which cuts the help, still shows it.
 func (d display) settingsHelp(width int) []string {
 	s, _ := d.settings.selected()
-	text := []string{strings.ReplaceAll(s.Help, "\n", " ")}
+	var text []string
+	if says, ok := d.settings.fileSays[s.Name]; ok && !d.settings.changed(s.Name) {
+		text = append(text, "The settings file now says "+says+"; this reader keeps "+s.Value+" until its next start.")
+	}
+	text = append(text, strings.ReplaceAll(s.Help, "\n", " "))
 
 	switch {
 	case !settingEditable(s):
@@ -229,9 +242,6 @@ func (d display) settingsHelp(width int) []string {
 	}
 	if s.Source == cf.SourceCommandLine {
 		text = append(text, "Given with -o for this start: saved only if changed here.")
-	}
-	if says, ok := d.settings.fileSays[s.Name]; ok && !d.settings.changed(s.Name) {
-		text = append(text, "The settings file now says "+says+"; this reader keeps "+s.Value+" until its next start.")
 	}
 
 	rows := d.settings.notice.rows(width, d.cells)
@@ -261,9 +271,15 @@ func (d display) settingsHelpShown(width, room int) []string {
 	}
 	last := rows[room-1]
 	if cellsOf(last, d.cells)+len(titleEllipsis) > width {
-		last, _ = cut(last, max(width-len(titleEllipsis), 0), d.cells)
+		head, _ := cut(last, max(width-len(titleEllipsis), 0), d.cells)
+		// the dots after a whole word, where the row has one to go back to
+		if i := strings.LastIndex(head, " "); i > 0 && !strings.HasPrefix(last[len(head):], " ") {
+			head = head[:i]
+		}
+		last = head
 	}
-	rows[room-1] = strings.TrimRight(last, " ") + titleEllipsis
+	// a full stop at the end gives way to the dots: three, never four
+	rows[room-1] = strings.TrimSuffix(strings.TrimRight(last, " "), ".") + titleEllipsis
 	return rows
 }
 
@@ -361,6 +377,7 @@ const (
 	noteChangedNextStart = "changed here, for the next start"
 	noteChanged          = "changed here"
 	noteFileSays         = "the file now says "
+	noteFileSaysShort    = "file: "
 	noteFromFile         = "from the file"
 	noteCommandLine      = "-o for this start"
 	noteThisRun          = "for this run"
@@ -394,7 +411,7 @@ func (d display) settingRow(i int, item settingItem) (label, value, note string)
 	default:
 		value = s.Value
 	}
-	return label, plain(value), note
+	return label, plain(value), plain(note)
 }
 
 // settingsTitle is the title of the window: the name of the screen and
@@ -437,9 +454,13 @@ func (d display) drawSettings(screen *canvas) {
 			screen.fill(x, top+row, list, 1, look)
 		}
 		label, value, note := d.settingRow(i, items[i])
+		noteWidth := list - labelWidth - valueWidth
+		if says, ok := strings.CutPrefix(note, noteFileSays); ok && cellsOf(note, d.cells) > noteWidth {
+			note = noteFileSaysShort + says
+		}
 		screen.text(x, top+row, labelWidth-1, label, look)
 		screen.text(x+labelWidth, top+row, valueWidth-1, value, look)
-		screen.text(x+labelWidth+valueWidth, top+row, list-labelWidth-valueWidth, note, look)
+		screen.text(x+labelWidth+valueWidth, top+row, noteWidth, note, look)
 	}
 
 	if d.settingsBeside() {
