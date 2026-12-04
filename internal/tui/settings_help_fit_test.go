@@ -26,7 +26,12 @@ func TestSettingsHelpFitsIn80x24(t *testing.T) {
 	if len(items) < 10 {
 		t.Fatalf("the list has %d rows; the settings screen lists more", len(items))
 	}
+	if s.display.settingsBeside() {
+		t.Fatal("at 80x24 the explanation stands beside the list; the limit is the form under it")
+	}
 	_, height := s.display.settingsWindow()
+	// the width drawSettings gives the help under the list
+	_, width := s.display.buffered()
 	room := 7
 	if shown := height - 2 - min(len(items), settingsListMin); shown < room {
 		t.Fatalf("80x24 gives the help %d rows, fewer than %d", shown, room)
@@ -40,11 +45,7 @@ func TestSettingsHelpFitsIn80x24(t *testing.T) {
 		setting := s.display.settings.list[item.setting]
 		// the rows of the line at the top share one help; check it once
 		if item.name == "" || i == 0 || items[i-1].setting != item.setting {
-			// FIXME: the screen draws the help in s.display.buffered(), two
-			// columns narrower than this (#160); measured there,
-			// readerTopLine's help is 8 rows. The fix is a shorter first
-			// paragraph in the example file, see #231.
-			if help := s.display.settingsHelp(s.display.width - 2); len(help) > room {
+			if help := s.display.settingsHelp(width); len(help) > room {
 				t.Errorf("%s: the help is %d rows, and 80x24 shows %d of them; the rest is cut off:\n%q",
 					setting.Name, len(help), room, help[room:])
 			}
