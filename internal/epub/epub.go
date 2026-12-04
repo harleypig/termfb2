@@ -304,7 +304,7 @@ func (a *archive) pictureRefs(dir string, pictures []fb2text.Picture) {
 // directory dir names, keeping each in read and adding what it unpacked to
 // *size: nil for a stylesheet that is not in the archive, cannot be read,
 // is too large, or would take *size past maxStyleTotal, which changes
-// nothing.
+// nothing. One the archive says is too large is not read and adds nothing.
 func (a *archive) styleSheets(dir string, read map[*zip.File]*styleSheet, size *int64) func(string) *styleSheet {
 	return func(href string) *styleSheet {
 		f := a.findRef(dir, href)
@@ -315,7 +315,10 @@ func (a *archive) styleSheets(dir string, read map[*zip.File]*styleSheet, size *
 			return sheet
 		}
 		var sheet *styleSheet
-		if remaining := maxStyleTotal - *size; remaining > 0 {
+		// A stylesheet the archive says is too large is passed over unread,
+		// so it costs the bound nothing. The archive cannot make one that
+		// says less read past it: the zip reader stops at the size it says.
+		if remaining := maxStyleTotal - *size; remaining > 0 && f.UncompressedSize64 <= maxStyleSize {
 			data, err := readFile(f, min(maxStyleSize, remaining))
 			*size += int64(len(data))
 			if err == nil {
