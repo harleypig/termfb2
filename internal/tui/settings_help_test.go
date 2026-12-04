@@ -86,6 +86,25 @@ func TestSettingsBesideIsTheTextUnderTheList(t *testing.T) {
 	}
 }
 
+// The three dots of a cut explanation stand after a whole word where the
+// last row has a space to go back to (#160): a row of words too full for
+// the dots loses its last word, not the end of it. A row that is one word
+// keeps as much of it as fits.
+//
+// Goes red if the row is cut where the dots fit and nowhere else, as it
+// was: "aaaa bbbb c..." in place of "aaaa bbbb...".
+func TestSettingsCutAtAWord(t *testing.T) {
+	d := settingsAt(t).display
+	d.settings.notice = pathNotice{before: "aaaa bbbb cccc dddd eeee ffff"}
+	if got := d.settingsHelpShown(14, 1); len(got) != 1 || got[0] != "aaaa bbbb..." {
+		t.Errorf("the cut row is %q, want %q", got, []string{"aaaa bbbb..."})
+	}
+	d.settings.notice = pathNotice{before: strings.Repeat("a", 20) + " bbbb"}
+	if got := d.settingsHelpShown(14, 1); len(got) != 1 || got[0] != strings.Repeat("a", 11)+"..." {
+		t.Errorf("the cut row of one word is %q, want %q", got, strings.Repeat("a", 11)+"...")
+	}
+}
+
 // Where the explanation does not fit its rows, the last row shown ends in
 // three dots, under the list and beside it; what comes before the dots is
 // the beginning of the explanation; and the marked row is never wider than

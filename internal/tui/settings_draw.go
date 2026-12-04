@@ -271,7 +271,12 @@ func (d display) settingsHelpShown(width, room int) []string {
 	}
 	last := rows[room-1]
 	if cellsOf(last, d.cells)+len(titleEllipsis) > width {
-		last, _ = cut(last, max(width-len(titleEllipsis), 0), d.cells)
+		head, _ := cut(last, max(width-len(titleEllipsis), 0), d.cells)
+		// the dots after a whole word, where the row has one to go back to
+		if i := strings.LastIndex(head, " "); i > 0 && !strings.HasPrefix(last[len(head):], " ") {
+			head = head[:i]
+		}
+		last = head
 	}
 	rows[room-1] = strings.TrimRight(last, " ") + titleEllipsis
 	return rows
