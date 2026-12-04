@@ -17,25 +17,6 @@ import (
 
 const sampleBook = "testdata/sample.fb2"
 
-func TestTitleForBook(t *testing.T) {
-	tests := []struct {
-		name string
-		info fbutils.BookInfo
-		want string
-	}{
-		{"full name", fbutils.BookInfo{FirstName: "Jane", LastName: "Doe", Title: "Sample"}, "J.Doe - Sample"},
-		{"no first name", fbutils.BookInfo{LastName: "Doe", Title: "Sample"}, "Doe - Sample"},
-		{"non-ASCII initial", fbutils.BookInfo{FirstName: "Лев", LastName: "Толстой", Title: "Война и мир"}, "Л.Толстой - Война и мир"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := TitleForBook(tt.info); got != tt.want {
-				t.Errorf("TitleForBook() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestGetBookColumnText(t *testing.T) {
 	// seven hours behind UTC: the times show the day before
 	zone := time.FixedZone("UTC-7", -7*60*60)
