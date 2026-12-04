@@ -147,12 +147,14 @@ func TestSettingsClickOnEveryRow(t *testing.T) {
 					t.Errorf("%s selected row %d, want row %d, the one it shows", what, after.item, lines[line].item)
 				}
 				// a click selects and changes nothing (#231); on the
-				// selected row it opens the list of a setting that has one
+				// selected row it opens the list of a setting that has one,
+				// which is told from the kind of the setting (hasFixedList),
+				// not from the code that decides it
 				if len(after.changes) > 0 {
 					t.Errorf("%s changed %v", what, after.changes)
 				}
 				if line < len(lines) && lines[line].heading == "" && lines[line].item == before.item {
-					_, _, has := settingValues(s.display.settings.selected())
+					has := hasFixedList(s.display.settings.selected())
 					if after.values.open != has {
 						t.Errorf("%s, the selected row, opened its list %v, want %v", what, after.values.open, has)
 					}
