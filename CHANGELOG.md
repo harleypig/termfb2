@@ -28,6 +28,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] Settings screen: the explanation of `readerEndMark` says that a text of your own is set in the settings file or with `-o`, where it said the screen switches between on and off, which read oddly on that screen
 - [*] A book opened from the library, or from the command line, is the last book at once, at the place it opens at; before, until the first save, the last book was still the one read before, so a program that ended without closing reopened that one
 - [*] Reader: the items of a list in an EPUB stand directly under each other, a nested list's too, where `readerParagraphSpace` put a row of space between every two; the rows before and after the list, between two lists and between two paragraphs of one item stay
+- [+] `termreader -styles BOOK` prints what a book asks its text to look like: the looks its stylesheets give (an FB2 book's come from its tags), where each comes from, what was passed over and why, and which lines use each look; the reader shows nothing new yet
 
 ## 0.12.0 (2026-12-04)
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -90,6 +91,38 @@ func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2te
 // shown in a box are marked (style.go); without, the lines are the same but
 // for the marks.
 func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bool) (fb2text.BookInfo, []fb2text.Line, error) {
+	return readBookForm(r, size, parseBody, toc, boxes, nil)
+}
+
+// ParseBookStyles is ParseBook of the whole book with the normal form of
+// its styles (form.go): the lines carry the numbers of their looks
+// (fb2text.Line.Style and Styles), and the table holds the looks and what
+// was passed over. The lines are those ParseBook gives but for those two
+// fields.
+func ParseBookStyles(fileName string) (fb2text.BookInfo, []fb2text.Line, *fb2text.Styles, error) {
+	file, err := os.Open(fileName)
+	if err != nil {
+		return fb2text.BookInfo{}, nil, nil, err
+	}
+	defer file.Close()
+
+	stat, err := file.Stat()
+	if err != nil {
+		return fb2text.BookInfo{}, nil, nil, err
+	}
+	return ParseStyles(file, stat.Size())
+}
+
+// ParseStyles is ParseBookStyles for an EPUB that is not a file by itself.
+func ParseStyles(r io.ReaderAt, size int64) (fb2text.BookInfo, []fb2text.Line, *fb2text.Styles, error) {
+	table := fb2text.NewStyles()
+	info, lines, err := readBookForm(r, size, true, nil, true, table)
+	return info, lines, table, err
+}
+
+// readBookForm is readBook, and with a table gives the lines their looks
+// in the normal form and fills the table.
+func readBookForm(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bool, table *fb2text.Styles) (fb2text.BookInfo, []fb2text.Line, error) {
 	var info fb2text.BookInfo
 
 	// Names that would be unsafe to unpack to are reported with a usable
@@ -145,6 +178,12 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 	// and what reading and matching them costs is bounded for the whole book
 	var styleRead int64
 	var styleWork int
+	// the form reads its own, with its own count, so it never changes a box
+	var form *formBook
+	if table != nil {
+		form = &formBook{table: table}
+		form.sheets = a.formSheets(form)
+	}
 	var lines []fb2text.Line
 	var total int64
 	// pictures that wait for the next line of the book, from the end of a
@@ -172,7 +211,10 @@ func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bo
 		if boxes {
 			finder = &boxFinder{styles: a.styleSheets(dir, sheets, &styleRead), work: &styleWork}
 		}
-		text := convertDocument(decode(data), true, finder)
+		if form != nil {
+			form.doc, form.dir = doc.Name, dir
+		}
+		text := convertDocumentForm(decode(data), true, finder, form)
 		for i := range text.lines {
 			a.pictureRefs(dir, text.lines[i].Pictures)
 		}
@@ -298,6 +340,64 @@ func (a *archive) pictureRefs(dir string, pictures []fb2text.Picture) {
 			pictures[i].Ref = f.Name
 		}
 	}
+}
+
+// formSheets returns what reads the stylesheets a link names for the form
+// (formBook.sheets), each once, adding what they unpack to form.size and
+// noting in the table each that is passed over: one not in the book, larger
+// than maxStyleSize, past maxStyleTotal, that cannot be read, or imported
+// deeper than maxImportDepth or by itself.
+func (a *archive) formSheets(form *formBook) func(dir, href string) []*cssSheet {
+	read := map[*zip.File][]*cssSheet{}
+	loading := map[*zip.File]bool{}
+	var load func(dir, href string, depth int) []*cssSheet
+	load = func(dir, href string, depth int) []*cssSheet {
+		f := a.findRef(dir, href)
+		if f == nil {
+			form.table.PassOver(href, "not in the book")
+			return nil
+		}
+		if sheets, ok := read[f]; ok {
+			return sheets
+		}
+		if loading[f] {
+			form.table.PassOver(f.Name, "imports itself")
+			return nil
+		}
+		loading[f] = true
+		defer delete(loading, f)
+
+		var out []*cssSheet
+		remaining := maxStyleTotal - form.size
+		switch {
+		case f.UncompressedSize64 > maxStyleSize:
+			form.table.PassOver(f.Name, "larger than 1 MiB")
+		case remaining <= 0:
+			form.table.PassOver(f.Name, "the stylesheets of the book are past 16 MiB")
+		default:
+			data, err := readFile(f, min(maxStyleSize, remaining))
+			form.size += int64(len(data))
+			if err != nil {
+				form.table.PassOver(f.Name, "cannot be read: "+err.Error())
+				break
+			}
+			sheet := parseFormSheet(string(bytes.ToValidUTF8(bytes.TrimPrefix(data, utf8BOM), nil)), f.Name)
+			if sheet.passed > 0 {
+				form.table.PassOver(f.Name, passedSelectors(sheet.passed))
+			}
+			for _, imp := range sheet.imports {
+				if depth >= maxImportDepth {
+					form.table.PassOver(imp.href, "imported more than "+strconv.Itoa(maxImportDepth)+" deep")
+					continue
+				}
+				out = append(out, load(path.Dir(normalName(f.Name)), imp.href, depth+1)...)
+			}
+			out = append(out, sheet)
+		}
+		read[f] = out
+		return out
+	}
+	return func(dir, href string) []*cssSheet { return load(dir, href, 0) }
 }
 
 // styleSheets returns what reads the stylesheet a link of a document in the

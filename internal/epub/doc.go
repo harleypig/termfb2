@@ -170,8 +170,14 @@
 //     so nesting without bound costs its depth times the lines: a book of
 //     40 KB nesting 4,000 marks over 4,000 line breaks took a gigabyte. No
 //     book meant to be read nests so deep.
-//   - What a stylesheet and the classes of an element say beyond a box's
-//     border: #190's.
+//   - What a stylesheet says beyond a box's border is handed on only by
+//     ParseStyles, as the normal form of the book's styles (form.go,
+//     #190), which nothing the reader shows reads yet. Not carried in it:
+//     font files (@font-face), pictures a stylesheet draws (url()), text
+//     a stylesheet adds (::before, ::after), and what selectors other than
+//     elements, classes and their descendants say (an id, a child or
+//     sibling, an attribute, a pseudo-class), which are counted as passed
+//     over. A property outside the form is carried as its name and value.
 //   - var, dfn, abbr and its title, big, bdi, bdo, font, ruby as such, lang
 //     and dir: no caller asks for them yet; each is a kind of mark or a
 //     field to add the way the others were. Of a ruby, the text of rt stays
