@@ -230,3 +230,66 @@ func TestSettingsReadsALargeFileLineByLine(t *testing.T) {
 		}
 	}
 }
+
+// Three readers say which options the settings file sets, and must agree
+// line for line (#160): the save's (parseSettingsText and obeyed, which
+// the settings screen used before it read line by line), the screen's
+// line-by-line read (optionsInFile), and the record the start keeps for a
+// file that cannot be read later (fileSet). Where they part, the screen
+// says "from the file" for a value the save would not find there, or the
+// other way round, and only once the file becomes unreadable.
+//
+// The cases are the ones where the two ways of cutting a file into lines
+// can differ: a byte order mark, CRLF and a lone CR, no final line end,
+// and lines at and around maxSettingsLine, the CR counted in.
+//
+// Goes red if optionsInFile or readOptions counts a line past
+// maxSettingsLine (a long check dropped), keeps the byte order mark on
+// the first line's name (the mark's trim dropped), or counts an option
+// whose only line has a value the reader does not take. It does not cover
+// how a save changes the file; settingswrite_test.go does.
+func TestOptionsInFileAgreesWithTheSave(t *testing.T) {
+	const option = "justify = 1"
+	for _, c := range []struct {
+		name, content string
+	}{
+		{"mark and CRLF", byteOrderMark + option + "\r\nuseDb = 0\r\n"},
+		{"a mark on a later line", "useDb = 0\n" + byteOrderMark + option + "\n"},
+		{"no final line end", "useDb = 0\n" + option},
+		{"a lone CR at the end", option + "\r"},
+		{"letter case", "JUSTIFY = on\n"},
+		{"a later line takes no value", option + "\njustify = maybe\n"},
+		{"the only line takes no value", "justify = maybe\n"},
+		{"a commented line", "# " + option + "\n"},
+		{"exactly the bound", padTo(option, maxSettingsLine) + "\n"},
+		{"one past the bound", padTo(option, maxSettingsLine+1) + "\n"},
+		{"the bound with CRLF", padTo(option, maxSettingsLine) + "\r\n"},
+		{"one under the bound with CRLF", padTo(option, maxSettingsLine-1) + "\r\n"},
+		{"exactly the bound, no line end", padTo(option, maxSettingsLine)},
+		{"one past the bound, no line end", padTo(option, maxSettingsLine+1)},
+		{"the bound and a lone CR", padTo(option, maxSettingsLine) + "\r"},
+		{"a mark and the bound", byteOrderMark + padTo(option, maxSettingsLine-len(byteOrderMark)) + "\n"},
+		{"a mark and one past the bound", byteOrderMark + padTo(option, maxSettingsLine+1-len(byteOrderMark)) + "\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, c.content)
+			conf := mustInitConfigIn(t, dir)
+
+			screen, err := optionsInFile(filepath.Join(dir, common.CONFIGFILE))
+			if err != nil {
+				t.Fatal(err)
+			}
+			save := parseSettingsText([]byte(c.content))
+			// Every row, so that a reader counting an option no line sets
+			// is caught as well as one missing an option a line sets.
+			for _, row := range settingRows {
+				want := save.obeyed(row) >= 0
+				if screen[row.name] != want || conf.fileSet[row.name] != want {
+					t.Errorf("%s: the screen's read %v, the start's record %v; the save's read %v",
+						row.name, screen[row.name], conf.fileSet[row.name], want)
+				}
+			}
+		})
+	}
+}
