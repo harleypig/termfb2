@@ -333,9 +333,13 @@ func (d display) pressed(key tea.Key) (tea.Model, tea.Cmd) {
 	// Any key comes back from the preview of the settings screen and does
 	// nothing else, Escape among them: it was pressed to stop looking. But
 	// Ctrl+Q twice quits from any view, the preview too, so a Ctrl+Q there
-	// comes back and is the first of the two. In a terminal too small the
-	// notice has the keys, as below.
+	// comes back and is the first of the two - or quits, when it is the
+	// second: a click on the label after the first takes nothing back. In a
+	// terminal too small the notice has the keys, as below.
 	if d.settingsOpen && d.settings.previewing && !d.tooSmall() {
+		if isCtrlQ(key) && d.quitting {
+			return d, tea.Quit
+		}
 		d.quitting = isCtrlQ(key)
 		return d.previewEnded(), nil
 	}

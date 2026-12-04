@@ -489,3 +489,24 @@ func TestSettingsPreviewCtrlQTwiceQuits(t *testing.T) {
 			s.display.quitting, s.display.settings.leaving, s.display.settingsOpen)
 	}
 }
+
+// A Ctrl+Q on the settings screen, then a click on the label (P)review: the
+// mouse takes nothing back, so a Ctrl+Q in the preview is the second of the
+// two, and quits.
+//
+// Goes red if the Ctrl+Q that ends the preview starts the pair again
+// instead of finishing it (quitting then takes three).
+func TestSettingsPreviewSecondCtrlQQuits(t *testing.T) {
+	s := settingsAt(t)
+	if quits(s.send(typed(t, terminalKey(t, "C-q"))...)) {
+		t.Fatal("one Ctrl+Q on the settings screen ended the program")
+	}
+	s.clickPreviewLabel()
+	if !s.display.settings.previewing || !s.display.quitting {
+		t.Fatalf("the click after Ctrl+Q: preview %v, quitting %v; want both",
+			s.display.settings.previewing, s.display.quitting)
+	}
+	if !quits(s.send(typed(t, terminalKey(t, "C-q"))...)) {
+		t.Error("Ctrl+Q, a click on the label, Ctrl+Q did not quit")
+	}
+}
