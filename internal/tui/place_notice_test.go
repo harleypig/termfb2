@@ -62,11 +62,9 @@ func guessedBook(t *testing.T, changed bool) *shown {
 		t.Fatal(err)
 	}
 	s.path = b.FileName
-	view, err := s.session.Start(b, textWidth(80), drawnRowsOf(80, 24))
-	if err != nil {
+	if s.display, err = startDisplay(s.conf, s.session, b, 80, 24); err != nil {
 		t.Fatal(err)
 	}
-	s.display = newDisplay(s.conf, s.session, view, 80, 24)
 	timer := saveTimer
 	t.Cleanup(func() { saveTimer = timer })
 	saveTimer = func(time.Duration) tea.Cmd {

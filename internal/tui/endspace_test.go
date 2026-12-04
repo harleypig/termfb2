@@ -552,11 +552,11 @@ func reopen(t *testing.T, s *shown, cols, rows int, conf string) *shown {
 	if err := session.OpenLibrary(); err != nil {
 		t.Fatal(err)
 	}
-	view, err := session.Start(book, textWidth(cols), drawnRowsOf(cols, rows))
+	d, err := startDisplay(c, session, book, cols, rows)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &shown{t: t, display: newDisplay(c, session, view, cols, rows), session: session, conf: c, path: s.path}
+	return &shown{t: t, display: d, session: session, conf: c, path: s.path}
 }
 
 // A book saved at a line past the last position opens at the last
