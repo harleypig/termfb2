@@ -30,9 +30,11 @@ import (
 //
 // Where the terminal is wide enough for the list and settingsExplainMin
 // columns beside it (settingsBeside), the explanation stands to the right
-// of the list instead, after a line, and has every row of the window: the
-// first paragraph of the setting's entry, what the screen adds about it,
-// and as much of the rest of the entry as fits.
+// of the list instead, after a line, and has every row of the window. It is
+// the same text in both places, settingsHelp, only wrapped to another
+// width; the rest of a setting's entry is written for the settings file and
+// stays there. Where the text does not fit its rows, the last row shown
+// ends in three dots.
 //
 //	║ useDb                on            from the file    │ Save information ║
 //	║ Colours and styles ──────────────────────────────── │ about all books  ║
@@ -236,18 +238,27 @@ func (d display) settingsHelp(width int) []string {
 	return rows
 }
 
-// settingsExplanation returns the explanation beside the list, in rows of
-// width cells: the rows under the list (settingsHelp), and after them the
-// rest of the setting's entry, an empty row before each of its paragraphs.
-func (d display) settingsExplanation(width int) []string {
+// settingsHelpShown returns the rows of settingsHelp in width cells that
+// room rows show: all of them where they fit, and otherwise the first room
+// rows with the last ending in the three dots, so that a cut never looks
+// like the end of the explanation. Under the list and beside it alike.
+func (d display) settingsHelpShown(width, room int) []string {
 	rows := d.settingsHelp(width)
-	s, _ := d.settings.selected()
-	for _, part := range strings.Split(s.More, "\n\n") {
-		if words := strings.Fields(plain(part)); len(words) > 0 {
-			rows = append(rows, "")
-			rows = append(rows, wrapUnits(words, width, d.cells)...)
-		}
+	if len(rows) <= room {
+		return rows
 	}
+	if room <= 0 {
+		return nil
+	}
+	rows = rows[:room]
+	if width < len(titleEllipsis) {
+		return rows
+	}
+	last := rows[room-1]
+	if cellsOf(last, d.cells)+len(titleEllipsis) > width {
+		last, _ = cut(last, max(width-len(titleEllipsis), 0), d.cells)
+	}
+	rows[room-1] = strings.TrimRight(last, " ") + titleEllipsis
 	return rows
 }
 
@@ -431,17 +442,15 @@ func (d display) drawSettings(screen *canvas) {
 		// explanation can stand where the line is
 		gap := len([]rune(settingsSeparator))
 		width := inner - list - gap
-		explanation := d.settingsExplanation(width)
-		for row := range min(rows, len(explanation)) {
-			screen.text(x+list+gap, top+row, width, explanation[row], lookTerminal)
+		for row, line := range d.settingsHelpShown(width, rows) {
+			screen.text(x+list+gap, top+row, width, line, lookTerminal)
 		}
 		for row := range rows {
 			screen.text(x+list, top+row, gap, settingsSeparator, lookTerminal)
 		}
 	} else {
-		help := d.settingsHelp(inner)
-		for row := range min(height-2-rows, len(help)) {
-			screen.text(x, top+rows+row, inner, help[row], lookTerminal)
+		for row, line := range d.settingsHelpShown(inner, height-2-rows) {
+			screen.text(x, top+rows+row, inner, line, lookTerminal)
 		}
 	}
 

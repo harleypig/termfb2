@@ -81,10 +81,6 @@ type Setting struct {
 	// Help says what the setting does: the first paragraph of the example
 	// file's explanation of it, with the file's line breaks.
 	Help string
-	// More is the rest of that explanation, after the first paragraph, with
-	// the file's line breaks and an empty line between two paragraphs;
-	// empty where the explanation is one paragraph.
-	More string
 }
 
 // Change is a new value for a setting of the list, in the spelling of
@@ -295,7 +291,7 @@ func (conf *Config) Settings() []Setting {
 	}
 
 	defaults := defaultConfig()
-	help, more := exampleHelp(), exampleMore()
+	help := exampleHelp()
 
 	settings := make([]Setting, 0, len(settingRows))
 	for _, row := range settingRows {
@@ -310,7 +306,7 @@ func (conf *Config) Settings() []Setting {
 		settings = append(settings, Setting{
 			Name: row.name, Kind: row.kind, Value: value, Default: row.value(defaults),
 			Choices: row.choices, Min: row.min, Max: row.max, ZeroMeans: row.zeroMeans,
-			Source: source, Expressive: !plain, NextStart: row.nextStart, Help: help[row.name], More: more[row.name],
+			Source: source, Expressive: !plain, NextStart: row.nextStart, Help: help[row.name],
 		})
 	}
 	return settings
@@ -366,12 +362,11 @@ func (e *ExpressiveError) Error() string {
 	return e.Name + " is set in a form the list cannot show; change it in the settings file"
 }
 
-// exampleEntries returns the explanation of each option of the list, by
-// name, from the example file: the ## lines above the line "#name = value",
-// without the ## and the space after it, an empty line between two
-// paragraphs.
-var exampleEntries = sync.OnceValue(func() map[string][]string {
-	entries := map[string][]string{}
+// exampleHelp returns the explanation of each option of the list, by name,
+// from the example file: the first paragraph of the ## lines above the line
+// "#name = value", without the ## and the space after it.
+var exampleHelp = sync.OnceValue(func() map[string]string {
+	help := map[string]string{}
 	var block []string
 	for _, line := range strings.Split(termreader.ConfigExample, "\n") {
 		line = strings.TrimSuffix(line, "\r")
@@ -381,46 +376,19 @@ var exampleEntries = sync.OnceValue(func() map[string][]string {
 		case strings.HasPrefix(line, "#") && strings.Contains(line, "="):
 			name := strings.TrimSpace(strings.SplitN(line[1:], "=", 2)[0])
 			if row, ok := findRow(name); ok {
-				entries[row.name] = block
+				first := block
+				for i, l := range block {
+					if l == "" {
+						first = block[:i]
+						break
+					}
+				}
+				help[row.name] = strings.Join(first, "\n")
 			}
 			block = nil
 		default:
 			block = nil
 		}
 	}
-	return entries
-})
-
-// exampleHelp returns the first paragraph of the explanation of each option
-// of the list, by name (exampleEntries).
-var exampleHelp = sync.OnceValue(func() map[string]string {
-	help := map[string]string{}
-	for name, block := range exampleEntries() {
-		first, _ := cutParagraph(block)
-		help[name] = strings.Join(first, "\n")
-	}
 	return help
 })
-
-// exampleMore returns the explanation of each option of the list after its
-// first paragraph, by name (exampleEntries): the paragraphs separated by an
-// empty line, empty where the explanation is one paragraph.
-var exampleMore = sync.OnceValue(func() map[string]string {
-	more := map[string]string{}
-	for name, block := range exampleEntries() {
-		_, rest := cutParagraph(block)
-		more[name] = strings.Join(rest, "\n")
-	}
-	return more
-})
-
-// cutParagraph returns the lines of block before its first empty line and
-// those after it.
-func cutParagraph(block []string) (first, rest []string) {
-	for i, l := range block {
-		if l == "" {
-			return block[:i], block[i+1:]
-		}
-	}
-	return block, nil
-}

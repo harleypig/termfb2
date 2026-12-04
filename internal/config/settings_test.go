@@ -99,34 +99,6 @@ func TestSettingsHelpFromExample(t *testing.T) {
 	}
 }
 
-// The rest of a setting's explanation, after its first paragraph, comes
-// with it for a screen that has room for more (#231): the paragraphs after
-// the first, an empty line between two, and nothing for an explanation of
-// one paragraph.
-//
-// Goes red if More holds the first paragraph, loses a paragraph after it,
-// or keeps the ## of the file.
-func TestSettingsMoreFromExample(t *testing.T) {
-	conf := &Config{settingsPath: t.TempDir(), UseDb: true}
-	more := map[string]string{}
-	for _, s := range conf.Settings() {
-		more[s.Name] = s.More
-		if strings.Contains(s.More, "##") {
-			t.Errorf("%s: the rest of the explanation keeps the ##: %q", s.Name, s.More)
-		}
-	}
-	if more["useDb"] != "" {
-		t.Errorf("useDb has one paragraph, and More is %q", more["useDb"])
-	}
-	m := more["readerTopLine"]
-	if !strings.HasPrefix(m, "For more, write a pattern") || strings.Contains(m, "you are in,") {
-		t.Errorf("readerTopLine More = %q, want the paragraphs after the first", m)
-	}
-	if m := more["readerEndMark"]; !strings.HasPrefix(m, "On and off take the same values") {
-		t.Errorf("readerEndMark More = %q, want its second paragraph", m)
-	}
-}
-
 // The defaults of the list are the reader's.
 func TestSettingsDefaultsAreTheReaders(t *testing.T) {
 	read := &Config{settingsPath: t.TempDir()}

@@ -213,14 +213,13 @@ func besideFrom() int {
 
 // The explanation of the selected setting stands under the list in a
 // terminal narrower than besideFrom, and beside it from that width: there
-// it has every row of the window, holds the first paragraph and, where
-// there is room, the rest of the entry, and the list has every row of the
-// window too. The widest row of the list is whole at that width.
+// it has every row of the window and holds the first paragraph, and the
+// list has every row of the window too. In neither place is the rest of
+// the entry shown. The widest row of the list is whole at that width.
 //
 // Goes red if the explanation moves at another width, the list keeps the
-// rows of the explanation beside it, the rest of the entry is not shown
-// beside the list or is shown under it, or the widest note of the list is
-// cut at the width it was derived for.
+// rows of the explanation beside it, the rest of the entry is shown, or
+// the widest note of the list is cut at the width it was derived for.
 func TestSettingsExplanationBeside(t *testing.T) {
 	from := besideFrom()
 	if want := settingsLabelWidth + settingsValueWidth + len(noteChangedNextStart); settingsWidest != want {
@@ -240,12 +239,12 @@ func TestSettingsExplanationBeside(t *testing.T) {
 		explanation := strings.Join(s.explanationRows(), " ")
 		first := strings.Join(strings.Fields(s.setting("readerTopLine").Help), " ")
 		_, listed := s.display.settingsListArea()
+		if strings.Contains(explanation, "For more, write a pattern") {
+			t.Errorf("at %dx%d the rest of the entry is shown:\n%s", cols, rows, strings.Join(s.screen(), "\n"))
+		}
 		if beside {
 			if !strings.Contains(explanation, first) {
 				t.Errorf("at %dx%d the first paragraph is not whole beside the list:\n%s", cols, rows, strings.Join(s.screen(), "\n"))
-			}
-			if rows >= 40 && !strings.Contains(explanation, "For more, write a pattern") {
-				t.Errorf("at %dx%d the rest of the entry is not beside the list:\n%s", cols, rows, strings.Join(s.screen(), "\n"))
 			}
 			if listed != rows-2 {
 				t.Errorf("at %dx%d the list has %d rows beside the explanation, want %d", cols, rows, listed, rows-2)
@@ -257,9 +256,6 @@ func TestSettingsExplanationBeside(t *testing.T) {
 				}
 			}
 		} else {
-			if strings.Contains(explanation, "For more, write a pattern") {
-				t.Errorf("at %dx%d the rest of the entry is under the list", cols, rows)
-			}
 			if !strings.Contains(explanation, strings.Join(strings.Fields(first)[:5], " ")) {
 				t.Errorf("at %dx%d the explanation is not under the list:\n%s", cols, rows, strings.Join(s.screen(), "\n"))
 			}
