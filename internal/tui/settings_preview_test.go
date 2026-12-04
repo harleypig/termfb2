@@ -85,10 +85,10 @@ func TestSettingsPreviewLabel(t *testing.T) {
 		want string
 	}{
 		{app.MinTerminalWidth, "F1 help   (P)review "},
-		{31, "F1 help   (P)review "},
-		{32, "F1 help  Esc back   (P)review "},
-		{44, "F1 help  Esc back   (P)review "},
-		{45, "F1 help  Esc back   (P)review your changes "},
+		{32, "F1 help   (P)review "},
+		{33, "F1 help  Esc back   (P)review "},
+		{45, "F1 help  Esc back   (P)review "},
+		{46, "F1 help  Esc back   (P)review your changes "},
 		{80, "F1 help  Esc back   (P)review your changes "},
 	} {
 		s := openBook(t, bookOptions{conf: settingsConf, cols: c.cols, rows: app.MinTerminalHeight})

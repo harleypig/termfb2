@@ -258,26 +258,28 @@ func (d display) openSettings() display {
 	return d
 }
 
-// fileSays returns, by name, the value the settings file sets now for each
+// fileSays returns, by name, the value the settings file gives now for each
 // setting of list that the program runs with another value of, where that
 // value is the file's own: the file read at the start, or the default. That
-// happens when another running reader saved since (#160); the screen shows
-// what this reader runs with, and says what the file says. A value given
-// with -o or kept for this run is meant to differ from the file, and is
-// left out.
+// happens when another running reader saved since, or a line was changed or
+// taken out by hand (#160); the screen shows what this reader runs with,
+// and says what the file says - for a line taken out, or the file removed,
+// the default. A file that is there and cannot be read says nothing here:
+// its lines may still be what they were. A value given with -o or kept for
+// this run is meant to differ from the file, and is left out.
 func fileSays(base *cf.Config, list []cf.Setting) map[string]string {
 	if base.SettingsDir() == "" {
 		return nil
 	}
 	file, err := cf.InitConfigIn(base.SettingsDir())
-	if err != nil {
+	if err != nil || file.SettingsUnread() {
 		return nil
 	}
 
 	says := map[string]string{}
 	for _, inFile := range file.Settings() {
 		for _, running := range list {
-			if running.Name == inFile.Name && inFile.Source == cf.SourceFile && inFile.Value != running.Value &&
+			if running.Name == inFile.Name && inFile.Value != running.Value &&
 				(running.Source == cf.SourceFile || running.Source == cf.SourceDefault) {
 				says[inFile.Name] = inFile.Value
 			}
@@ -728,8 +730,9 @@ func (d display) settingsWheeled(button tea.MouseButton) display {
 // pressed on the settings screen, in column x of row y of the terminal: a
 // click on a row selects it and changes nothing (#231), a click on the
 // selected row opens its list where it has one, so that the mouse alone can
-// change a setting, and does nothing on a number without one; a click on
-// the label (P)review shows the preview as p does. The frame and the empty
+// change a setting, and does nothing on a number without one - readerTopLine
+// in its pattern form, which has none either, gets the notice of Enter; a
+// click on the label (P)review shows the preview as p does. The frame and the empty
 // column inside it at each side, the heading of a group and the
 // explanation take no clicks. With the question open a click on a button answers it, and
 // with the open list open the click is the list's (valuesClicked).
@@ -765,9 +768,14 @@ func (d display) settingsClicked(x, y int) display {
 	if item := lines[line].item; item != d.settings.item {
 		return d.settingSelected(item)
 	}
-	if _, _, ok := settingValues(d.settings.selected()); ok {
+	s, item := d.settings.selected()
+	if _, _, ok := settingValues(s, item); ok {
 		d = d.valuesOpened()
 		d.settings.values.byClick, d.settings.values.clickX, d.settings.values.clickY = true, x, y
+	} else if !settingEditable(s) {
+		// readerTopLine in its pattern form has no list: the click says why
+		// nothing changes, as Enter does
+		return d.settingStepped(1)
 	}
 	return d
 }

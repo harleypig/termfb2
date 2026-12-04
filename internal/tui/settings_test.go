@@ -559,6 +559,11 @@ func TestSettingsExpressiveNotChangeable(t *testing.T) {
 			if !strings.Contains(screen, c.name+" is "+c.where+" in a form this screen cannot change") {
 				t.Errorf("the screen does not say why %s did not change:\n%s", c.name, strings.Join(s.screen(), "\n"))
 			}
+			if c.name == "textColor" {
+				// the refusal keeps the list open (#160)
+				s.press("Escape")
+				screen = strings.Join(s.screen(), " ")
+			}
 			if !strings.Contains(s.settingLine(c.name), c.where) {
 				t.Errorf("row %q does not say %s", s.settingLine(c.name), c.where)
 			}

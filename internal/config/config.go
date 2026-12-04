@@ -148,6 +148,9 @@ type Config struct {
 
 	// problems found in the configuration file; see Problems
 	problems []Problem
+	// settingsUnread tells that the configuration file is there and could
+	// not be read; see SettingsUnread
+	settingsUnread bool
 	// overrides are the options, by name in lower case, set over the file:
 	// with -o, or kept for this run only; see Settings
 	overrides map[string]Source
@@ -665,6 +668,7 @@ func (conf *Config) readOptions() []Problem {
 	conf.EndMark = EndMark{}
 	conf.EndSpace = DefaultEndSpace
 	conf.UseDb = true
+	conf.settingsUnread = false
 
 	path := renamed(conf.settingsPath, common.CONFIGFILE, common.OLDCONFIGFILE)
 	file, err := os.Open(path)
@@ -673,6 +677,7 @@ func (conf *Config) readOptions() []Problem {
 	}
 
 	if err != nil {
+		conf.settingsUnread = true
 		return []Problem{{File: path, Text: fmt.Sprintf("cannot read the settings: %v", err)}}
 	}
 	defer file.Close()
@@ -706,6 +711,7 @@ func (conf *Config) readOptions() []Problem {
 	})
 
 	if err != nil {
+		conf.settingsUnread = true
 		report(lines+1, "cannot read the settings: %v", err)
 	}
 
@@ -1060,6 +1066,14 @@ func (p Problem) String() string {
 // in the order of the lines.
 func (conf *Config) Problems() []Problem {
 	return conf.problems
+}
+
+// SettingsUnread tells whether InitConfigIn found the configuration file
+// there and could not read it, whole or in part: its options then have
+// their defaults, though the file may set others. A file that is not there
+// is read as one that sets nothing, and this is false for it.
+func (conf *Config) SettingsUnread() bool {
+	return conf.settingsUnread
 }
 
 // SetOption reads opt as a line of the configuration file, "name = value",
