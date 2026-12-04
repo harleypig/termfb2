@@ -1,11 +1,13 @@
 package testsupport
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/flate"
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -107,6 +109,7 @@ var Kinds = []Kind{
 	// FB2: books that are broken
 	{"fb2-cut", FB2Format, Broken, Partial, "Cut off after its first section", "#117"},
 	{"fb2-gzip-cut", FB2Format, Broken, Partial, "Gzipped and cut off half way, as a download that stopped", "#117"},
+	{"fb2-cut-mid-character", FB2Format, Broken, Partial, "Russian text cut off in the middle of a character, in the second section", "#160: no book was cut inside a character"},
 	{"fb2-wrong-nesting", FB2Format, Broken, Partial, "An <emphasis> closed by </p> in the second section", "#117: wrong structure"},
 	{"fb2-unknown-entity", FB2Format, Broken, Partial, "An entity neither XML nor HTML knows, in the second section", "#117"},
 	{"fb2-wrong-encoding", FB2Format, Broken, Partial, "Declares UTF-8, and its second section is in windows-1251", "#47: the declared encoding is honoured, and bytes that are not in it are damage"},
@@ -150,6 +153,7 @@ var Kinds = []Kind{
 
 	// EPUB: books that are broken
 	{"epub-cut", EPUBFormat, Broken, Refused, "Cut off at 60 per cent: the zip directory at its end is lost", "#117"},
+	{"epub-cut-document", EPUBFormat, Broken, Partial, "The zip directory is whole, and the compressed second document is cut off half way", "#160: no EPUB had one entry cut and the rest whole"},
 	{"epub-missing-document", EPUBFormat, Broken, Partial, "The first document of the spine is not in the archive", "#84, #117"},
 	{"epub-damaged-document", EPUBFormat, Broken, Partial, "The first document fails its checksum", "#84, #117"},
 	{"epub-document-too-large", EPUBFormat, Broken, Partial, "The second document is more than 32 MiB unpacked", "#117, #152"},
@@ -439,6 +443,15 @@ var builders = map[string]func(testing.TB) Built{
 		k.Prefix, k.Err = true, "unexpected EOF"
 		return k
 	},
+	"fb2-cut-mid-character": func(tb testing.TB) Built {
+		b := SampleBook(tb, Cyrillic)
+		k := asFB2(tb, b)
+		// "Ла" ends in the two bytes of "а": the first is kept
+		cut := CutAfter(tb, k.Data, "<p>3. Ла")
+		k.Data = cut[:len(cut)-1]
+		k.Lines, k.Err = brokenSecond(b, FB2Format), "invalid UTF-8"
+		return k
+	},
 	"fb2-wrong-nesting": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)
 		k := asFB2(tb, b)
@@ -586,6 +599,11 @@ var builders = map[string]func(testing.TB) Built{
 		data := EPUB(tb, SampleBook(tb, Latin))
 		return Built{Data: data[:len(data)*6/10], Name: "book.epub", Err: "not a valid zip file"}
 	},
+	"epub-cut-document": func(tb testing.TB) Built {
+		b := SampleBook(tb, Latin)
+		return Built{Data: zipCutEntry(tb, EPUBFiles(tb, b), 4), Name: "book.epub", Info: b.Info(),
+			Lines: b.Lines(EPUBFormat)[:1+1+len(b.Sections[0].Paragraphs)], Err: "ch2.xhtml: unexpected EOF"}
+	},
 	"epub-missing-document": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)
 		k := epubOfFiles(tb, b, slices.Delete(EPUBFiles(tb, b), 3, 4))
@@ -674,6 +692,50 @@ func utf16LE(text []byte) []byte {
 		out = append(out, byte(u), byte(u>>8))
 	}
 	return out
+}
+
+// zipCutEntry returns ZipFiles of files with the compressed bytes of the
+// file at cut, which is not stored, cut off half way: the zip directory,
+// the file's checksum and its unpacked size say it is whole, and its
+// stream ends early, as a file damaged inside an archive that is not.
+func zipCutEntry(tb testing.TB, files []File, cut int) []byte {
+	tb.Helper()
+	whole := ZipFiles(tb, files)
+	r, err := zip.NewReader(bytes.NewReader(whole), int64(len(whole)))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i, f := range r.File {
+		if i != cut {
+			if err := zw.Copy(f); err != nil {
+				tb.Fatal(err)
+			}
+			continue
+		}
+		raw, err := f.OpenRaw()
+		if err != nil {
+			tb.Fatal(err)
+		}
+		packed, err := io.ReadAll(raw)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		header := f.FileHeader
+		header.CompressedSize64 = uint64(len(packed) / 2)
+		w, err := zw.CreateRaw(&header)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		if _, err := w.Write(packed[:len(packed)/2]); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		tb.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 // tooLargeFB2 builds a gzipped FB2 book of more than 256 MiB unpacked: a
