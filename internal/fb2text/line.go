@@ -378,6 +378,37 @@ func (l Line) String() string {
 	return out.String()
 }
 
+// GoString returns, for the %#v verb, what String returns followed by
+// everything else the line carries that is not empty: its marks, links,
+// block, break, note and pictures. String leaves them out because the
+// tests compare lines by it; a test that compares whole lines prints them
+// with %#v to show what differs. It is meant to be read, not compiled.
+//
+//	paragraph |a b| [0:1 "a"] marks [{Span:{Start:0 End:1} Kind:emphasised Name:}] block 1
+func (l Line) GoString() string {
+	var out strings.Builder
+	out.WriteString(l.String())
+	if len(l.Marks) > 0 {
+		fmt.Fprintf(&out, " marks %+v", l.Marks)
+	}
+	if len(l.Links) > 0 {
+		fmt.Fprintf(&out, " links %+v", l.Links)
+	}
+	if l.Block != PlainBlock {
+		fmt.Fprintf(&out, " block %d", l.Block)
+	}
+	if l.Break {
+		out.WriteString(" break")
+	}
+	if l.Note != "" {
+		fmt.Fprintf(&out, " note %q", l.Note)
+	}
+	if len(l.Pictures) > 0 {
+		fmt.Fprintf(&out, " pictures %+v", l.Pictures)
+	}
+	return out.String()
+}
+
 // Row is a row of the text to show, as FormatRows makes it: the text of the
 // row, and where it comes from, which is the same at every width. Line is
 // the index of the line of the book (as the parser returned it) that the row

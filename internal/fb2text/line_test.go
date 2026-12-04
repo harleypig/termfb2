@@ -1,6 +1,7 @@
 package fb2text
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -30,6 +31,38 @@ func TestLineString(t *testing.T) {
 	for _, tt := range tests {
 		if got := tt.line.String(); got != tt.want {
 			t.Errorf("String() = %q, want %q", got, tt.want)
+		}
+	}
+}
+
+// %#v shows what a line carries beside what String shows, and only what
+// it carries (#160), down to a slice of lines. Red if GoString leaves out
+// one of the fields, or prints one that is empty.
+func TestLineGoString(t *testing.T) {
+	plain := Line{Text: "a b"}
+	if got, want := fmt.Sprintf("%#v", plain), "paragraph |a b|"; got != want {
+		t.Errorf("a plain line: %q, want %q", got, want)
+	}
+
+	full := Line{
+		Text: "a b", Emphasis: []Span{{0, 1}}, Box: BoxStart,
+		Marks:    []Mark{{Span: Span{0, 1}, Kind: Emphasised}},
+		Links:    []Link{{Span: Span{2, 3}, Href: "#n1", Note: true}},
+		Block:    VerseBlock,
+		Break:    true,
+		Note:     "n2",
+		Pictures: []Picture{{At: 1, Ref: "p.png"}},
+	}
+	got := fmt.Sprintf("%#v", []Line{full})
+	for _, want := range []string{
+		`paragraph |a b| [0:1 "a"] {box start}`,
+		"marks [{Span:{Start:0 End:1} Kind:emphasised Name:}]",
+		"links [{Span:{Start:2 End:3} Href:#n1 Note:true",
+		" block 1", " break", ` note "n2"`,
+		"pictures [{At:1 Place:0 Ref:p.png",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%%#v of a line with everything: %s\nwant it to hold %q", got, want)
 		}
 	}
 }

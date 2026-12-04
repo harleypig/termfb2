@@ -180,7 +180,7 @@ func TestBoxInATableCell(t *testing.T) {
 			_, on := mustParse(t, data)
 			_, plain := mustParse(t, styledBook(t, "", strings.ReplaceAll(tt.body, "author-note", "x")))
 			if !reflect.DeepEqual(fb2text.WithoutBoxes(on), plain) {
-				t.Errorf("the lines differ from those without the note's class:\n%v\n%v", on, plain)
+				t.Errorf("the lines differ from those without the note's class:\n%#v\n%#v", on, plain)
 			}
 		})
 	}
@@ -276,7 +276,7 @@ func TestBoxSameLines(t *testing.T) {
 		_, on, _ := Parse(bytes.NewReader(data), int64(len(data)), true)
 		off := boxesOff(t, data)
 		if !reflect.DeepEqual(fb2text.WithoutBoxes(on), off) {
-			t.Errorf("%s: the lines differ with boxes and without:\n%v\n%v", name, on, off)
+			t.Errorf("%s: the lines differ with boxes and without:\n%#v\n%#v", name, on, off)
 		}
 		for _, l := range off {
 			if l.Box != 0 {
