@@ -607,8 +607,18 @@ var builders = map[string]func(testing.TB) Built{
 		b := SampleBook(tb, Latin)
 		files := EPUBFiles(tb, b)
 		// 32 MiB and a little of one letter, which deflate packs into
-		// some 33 KB
-		files[4].Content = []byte(XHTML("Large", "<p>"+strings.Repeat("a", 32<<20)+"</p>\n"))
+		// some 33 KB. Written once, into a buffer of its size: a string
+		// of it is copied on every concatenation and conversion (#160).
+		head, tail, _ := strings.Cut(XHTML("Large", "<p>LARGE</p>\n"), "LARGE")
+		doc := make([]byte, len(head)+32<<20+len(tail))
+		copy(doc, head)
+		copy(doc[len(doc)-len(tail):], tail)
+		letters := doc[len(head) : len(doc)-len(tail)]
+		letters[0] = 'a'
+		for done := 1; done < len(letters); done *= 2 {
+			copy(letters[done:], letters[:done])
+		}
+		files[4].Content = doc
 		k := epubOfFiles(tb, b, files)
 		k.Lines, k.Err = k.Lines[:1+1+len(b.Sections[0].Paragraphs)], "too large"
 		return k
