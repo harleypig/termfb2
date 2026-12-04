@@ -159,7 +159,8 @@ func (d display) settingsWindow() (y, height int) {
 
 // settingsHint returns the bottom line of the settings screen: the keys of
 // app.KeyHint that fit beside the label, the label as a button, with a
-// space at each side, and the column the button begins in. The label is
+// space at each side, and the column the button begins in. A cell of the
+// frame stays between the button and the corner. The label is
 // long where all the keys fit beside it, and short otherwise; where even
 // the short one does not fit beside all the keys, the keys go from the end
 // - Esc back first, since the help, F1, names every key, Escape among them.
@@ -175,7 +176,7 @@ func (d display) settingsHint() (keys, label string, at int) {
 			gap = 2
 		}
 		for _, name := range []string{previewLabel, previewLabelShort} {
-			if len(keys)+gap+len(name)+2 <= room {
+			if len(keys)+gap+len(name)+2 < room {
 				return keys, " " + name + " ", 1 + len(keys) + gap
 			}
 		}

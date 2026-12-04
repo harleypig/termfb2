@@ -28,7 +28,9 @@ func (s *shown) shownRows() string {
 //
 // Goes red if the click range is one cell longer or shorter at either end
 // than the label as drawn (an off-by-one in settingsClicked, or the mouse's
-// columns counted from 1 there), or the label touches the frame's corner.
+// columns counted from 1 there), or the label touches the frame's corner:
+// a cell of the frame stays between them (#160), where at 32 and 45
+// columns the label's last space stood next to the corner.
 func TestSettingsPreviewLabelClickRange(t *testing.T) {
 	for cols := app.MinTerminalWidth; cols <= 60; cols++ {
 		s := openBook(t, bookOptions{conf: settingsConf, cols: cols, rows: app.MinTerminalHeight})
@@ -44,8 +46,8 @@ func TestSettingsPreviewLabelClickRange(t *testing.T) {
 				last = x
 			}
 		}
-		if first < 1 || last > cols-2 {
-			t.Fatalf("at %d columns the label is drawn on cells %d to %d, want it inside the frame", cols, first, last)
+		if first < 1 || last > cols-3 {
+			t.Fatalf("at %d columns the label is drawn on cells %d to %d, want it inside the frame, a cell from its corner", cols, first, last)
 		}
 
 		// the mouse counts columns from 1, the screen from 0
