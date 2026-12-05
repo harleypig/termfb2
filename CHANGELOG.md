@@ -33,6 +33,7 @@ The newest version first; the lines of a version in the order the changes were m
 - [+] Setting `readerBookStyles`: `on` (the default), `off`, or a list of the parts of a book's own styles to take, `boxes` and `looks`; `readerBoxes` is another name for its boxes part
 - [+] Reader: with the looks part of `readerBookStyles` on, the stretches of an EPUB book's text take the looks its stylesheets and style attributes ask for: italic or upright, bold or not, underline, line-through, fixed-width, and small capitals and changed letters drawn letter for letter (`ß` stays `ß`); a book without a stylesheet, and every FB2 book, looks as before
 - [+] `readerStyles` has a kind `smallcaps`, for small capitals a book's styles ask for, plain by default
+- [+] `termreader -show-passed-over BOOK`: when an EPUB book opens, the first one and those opened from the library, the reader's bottom line says until the next key what of its stylesheets was passed over and why (the first part, and how many there are), also with `readerBookStyles` off; it is for that start only and no setting
 
 ## 0.12.0 (2026-12-04)
 

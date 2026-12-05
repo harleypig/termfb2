@@ -52,12 +52,25 @@ func looksEPUB(t *testing.T, css, body string) []byte {
 // file conf, at 80x24.
 func openLooksBook(t *testing.T, conf string) *shown {
 	t.Helper()
+	return openLooksBookForm(t, conf, false)
+}
+
+// openLooksBookForm is openLooksBook, and with form reads the book with the
+// form of its styles whatever the setting says, as -show-passed-over reads
+// it (app.Session.ReadsForm).
+func openLooksBookForm(t *testing.T, conf string, form bool) *shown {
+	t.Helper()
 	o := bookOptions{cols: 80, rows: 24, conf: conf, file: "book.epub", fb2: looksEPUB(t, looksCSS, looksHTML)}
 	s := &shown{t: t}
 	var book *app.Book
 	s.conf, s.session, book = newSession(t, o)
 	s.path = book.FileName
 	var err error
+	if form {
+		if book, err = app.ReadBookLooks(s.path, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if s.display, err = startDisplay(s.conf, s.session, book, o.cols, o.rows); err != nil {
 		t.Fatal(err)
 	}
@@ -108,13 +121,24 @@ func TestReaderLooksFromStyles(t *testing.T) {
 
 // With the looks part off, the same book is drawn in the looks of its tags
 // and its letters as written, as before step 2; readerBookStyles = boxes
-// takes the boxes alone and so is the same.
+// takes the boxes alone and so is the same. So is a book read with the
+// form of its styles while the part is off, as -show-passed-over reads it.
 //
-// Falsifier: TextStyles or the reading of the book ignoring the setting.
+// Falsifier: TextStyles or the reading of the book ignoring the setting;
+// the lines with the form's marks drawn whenever the book has them
+// (shownLines without its test of the setting), which only the book read
+// with its form shows.
 func TestReaderLooksOff(t *testing.T) {
 	want := []string{"upright|italic", "Demeter|italic", "last night|bold"}
-	for _, conf := range []string{"readerBookStyles = off\n", "readerBookStyles = boxes\n"} {
-		s := openLooksBook(t, conf)
+	for _, c := range []struct {
+		conf string
+		form bool
+	}{{"readerBookStyles = off\n", false}, {"readerBookStyles = boxes\n", false}, {"readerBookStyles = off\n", true}} {
+		conf := c.conf
+		if c.form {
+			conf += " (read with its form)"
+		}
+		s := openLooksBookForm(t, c.conf, c.form)
 		if got := runTexts(styledRuns(s.drawn())); !slices.Equal(got, want) {
 			t.Errorf("%q: the styled runs are\n%q\nwant\n%q", conf, got, want)
 		}

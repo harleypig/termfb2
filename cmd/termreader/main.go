@@ -20,7 +20,8 @@ const (
 	exitUsage = 2
 )
 
-const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
+const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [-show-passed-over]
+                  [BOOK]
        termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
        termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
        termreader -styles BOOK
@@ -46,6 +47,13 @@ its name. Without an argument the last opened book is opened again.
         show where the settings file, the library and the last opened
         book are, whether each is there, and whether the reader is
         portable, and end. Nothing is written.
+  -show-passed-over
+        when an EPUB book opens, the first one and those opened from the
+        library, say on the bottom line of the reader what of its
+        stylesheets was passed over and why, until the next key: the
+        first part, and how many there are if more. -styles prints them
+        all. For this start only: it is no setting. Nothing is said for
+        a book with nothing passed over.
   -styles BOOK
         print what the book asks its text to look like, and end. First
         the looks, numbered, each with how many lines use it and where
@@ -125,6 +133,7 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	writeConfig := flags.Bool("write-config", false, "write the settings file where it is read")
 	paths := flags.Bool("paths", false, "show where the files are")
 	styles := flags.Bool("styles", false, "print the styles of a book")
+	showPassedOver := flags.Bool("show-passed-over", false, "say what of a book's stylesheets was passed over")
 	version := flags.Bool("version", false, "print the version")
 	var options []string
 	flags.Func("o", "an option of the settings, NAME=VALUE", func(opt string) error {
@@ -157,6 +166,20 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	if wrong := endingOptionsMisuse(ending, *add, flags.NArg()); wrong != "" {
 		fmt.Fprint(stderr, "termreader: ", wrong, "\n\n", usageText)
 		return exitUsage
+	}
+
+	// -show-passed-over is said in the reader, which none of these opens
+	if *showPassedOver {
+		if *add {
+			ending = append(ending, "-add")
+		}
+		if *styles {
+			ending = append(ending, "-styles")
+		}
+		if len(ending) > 0 {
+			fmt.Fprint(stderr, "termreader: -show-passed-over and ", ending[0], " cannot be given together\n\n", usageText)
+			return exitUsage
+		}
 	}
 
 	// before the settings are read: the version needs none of them
@@ -224,13 +247,17 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 	// the session reads the last book file name, for the case that the
 	// argument list is empty
 	session := app.NewSession(conf)
+	if *showPassedOver {
+		session.TellPassedOver()
+	}
 	fileName := session.ChooseBook(app.ResolveBookPath(flags.Arg(0)))
 
 	// read the book before the terminal UI starts: a file that is missing,
 	// is not a book, or is one of nothing but the start of a section is
 	// reported without touching the terminal; with the looks part of
-	// readerBookStyles on, an EPUB book is read with its styles
-	book, err := app.ReadBookLooks(fileName, conf.BookStyles.Looks())
+	// readerBookStyles on, or -show-passed-over, an EPUB book is read with
+	// its styles
+	book, err := app.ReadBookLooks(fileName, session.ReadsForm())
 	if err == nil {
 		err = session.CheckRows(book)
 	}

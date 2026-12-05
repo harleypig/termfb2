@@ -29,13 +29,15 @@ import (
 type fakeUI struct {
 	started bool
 	conf    *cf.Config
+	session *app.Session
 	book    *app.Book
 	err     error
 }
 
-func (ui *fakeUI) run(conf *cf.Config, _ *app.Session, book *app.Book) error {
+func (ui *fakeUI) run(conf *cf.Config, session *app.Session, book *app.Book) error {
 	ui.started = true
 	ui.conf = conf
+	ui.session = session
 	ui.book = book
 	return ui.err
 }

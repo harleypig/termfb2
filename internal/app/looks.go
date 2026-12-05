@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	cf "github.com/harleypig/termreader/internal/config"
@@ -220,4 +221,51 @@ func rowFormStyles(marks []fbutils.RowMark, styles cf.Styles, looks []formLook) 
 		out = append(out, Styled{Start: m.Start, End: m.End, Look: look, Letters: fl.letters})
 	}
 	return out
+}
+
+// TellPassedOver makes every book the session opens from now on, the first
+// one and those from the library, say on the bottom line of the reader
+// what of its styles was passed over and why (PassedOverNotice), for the
+// command-line option -show-passed-over. It is no setting: nothing of it
+// is saved or read from the settings file.
+//
+// An EPUB book is read with the form of its styles for it also where the
+// looks part of readerBookStyles is off (ReadsForm): the notice is what
+// was asked for, and the form is not drawn then (shownLines).
+func (s *Session) TellPassedOver() {
+	s.tellPassedOver = true
+}
+
+// ReadsForm tells whether an EPUB book is to be read with the normal form
+// of its styles (ReadBookLooks): for the looks part of readerBookStyles, or
+// for TellPassedOver.
+func (s *Session) ReadsForm() bool {
+	return s.conf.BookStyles.Looks() || s.tellPassedOver
+}
+
+// passedOverNotice is what the bottom line says as the current book opens
+// where TellPassedOver was asked for; "" where it was not, or nothing was
+// passed over.
+func (s *Session) passedOverNotice() string {
+	if !s.tellPassedOver {
+		return ""
+	}
+	return PassedOverNotice(s.book.form)
+}
+
+// PassedOverNotice says what of a book's styles was passed over: the first
+// part and why, and how many there are where there are more, the count
+// first so that a cut line keeps it. "" for a book read without its form,
+// or with nothing passed over. -styles prints them all.
+func PassedOverNotice(form *fbutils.Styles) string {
+	if form == nil || len(form.PassedOver) == 0 {
+		return ""
+	}
+
+	first := form.PassedOver[0]
+	head := "styles: 1 passed over: "
+	if n := len(form.PassedOver); n > 1 {
+		head = "styles: " + strconv.Itoa(n) + " passed over, first: "
+	}
+	return head + first.What + ": " + first.Why
 }

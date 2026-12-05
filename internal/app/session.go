@@ -91,6 +91,10 @@ type Session struct {
 	fileTime    time.Time
 	lastSaved   time.Time
 	placeNotice string
+	// tellPassedOver is set by TellPassedOver, for the command-line option
+	// -show-passed-over: a book that opens says in placeNotice what of its
+	// styles was passed over (passedOverNotice).
+	tellPassedOver bool
 
 	// moved is set when the reader moves and cleared when the place is
 	// saved, and movedAt is when it was set: the place is saved while

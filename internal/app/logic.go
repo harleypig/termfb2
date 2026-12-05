@@ -112,9 +112,11 @@ const GuessNotice = "this book has changed since it was read: the place it opene
 // further on, in the text that was added. The line is taken as a line of
 // the book as it is now instead, which is exact for a book that has grown
 // after the place and is read at the width it was read at; the reader is
-// told that the place is a guess (GuessNotice).
+// told that the place is a guess (GuessNotice). Otherwise, as the book
+// opens, it may be told what of its styles was passed over
+// (passedOverNotice).
 func (s *Session) restorePlace(place *common.Place, position, total int, changed bool) (int, common.Place) {
-	s.placeNotice = ""
+	s.placeNotice = s.passedOverNotice()
 	if place == nil && changed {
 		s.placeNotice = GuessNotice
 		line := ScalePosition(position, 0, len(s.lines))

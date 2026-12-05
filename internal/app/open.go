@@ -362,7 +362,7 @@ func (s *Session) setBook(book *Book, width int) error {
 // openBook reads a book and formats it for the given text width. If the book
 // cannot be read an error is returned and the current book is left as it is.
 func (s *Session) openBook(fileName string, width int) error {
-	book, err := ReadBookLooks(fileName, s.conf.BookStyles.Looks())
+	book, err := ReadBookLooks(fileName, s.ReadsForm())
 	if err != nil {
 		return err
 	}
