@@ -220,7 +220,11 @@ func (c *converter) formStyleElement() {
 
 // passedSelectors says why n selectors were passed over.
 func passedSelectors(n int) string {
-	return strconv.Itoa(n) + " selectors of kinds not read yet (an id, a child or sibling, an attribute, a pseudo-class or pseudo-element)"
+	what := " selectors of kinds"
+	if n == 1 {
+		what = " selector of a kind"
+	}
+	return strconv.Itoa(n) + what + " not read yet (an id, a child or sibling, an attribute, a pseudo-class or pseudo-element)"
 }
 
 // formOpen gives the element just pushed its look.

@@ -34,7 +34,8 @@ func shownBook(t *testing.T, conf cf.Config, book *Book, width int) ([]fbutils.R
 //     a stylesheet is drawn as it was before it was built: the same rows
 //     and the same stretches in the same looks as a book read without its
 //     styles (ReadBook, the path of master);
-//   - with it off, every book is;
+//   - with readerBookStyles off, every book is drawn as master draws it
+//     with readerBoxes off: off takes the boxes as well as the looks;
 //   - on or off, the text is the same: rows, lines, places and contents.
 //
 // Falsifier: a base look that differs from the look its tag had (Code
