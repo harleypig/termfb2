@@ -149,6 +149,22 @@ func TestReaderLooksOff(t *testing.T) {
 	}
 }
 
+// readerStyles off draws every stretch plain, and the letters as the book
+// writes them: changed letters are a look like the others, so they go too.
+//
+// Falsifier: the letters of a stretch drawn changed while readerStyles is
+// off (TextStyles giving the stretches whose letters change).
+func TestReaderStylesOffDrawsNoCapitals(t *testing.T) {
+	s := openLooksBook(t, "readerStyles = off\n")
+	if got := runTexts(styledRuns(s.drawn())); len(got) != 0 {
+		t.Errorf("the styled runs are %q, want none", got)
+	}
+	screen := strings.Join(s.screen(), "\n")
+	if !strings.Contains(screen, "loud straße, QUIET, two words, fixed.") || !strings.Contains(screen, "came in last night.") {
+		t.Errorf("the letters are not drawn as written:\n%s", screen)
+	}
+}
+
 // The looks part changed on the settings screen formats the book again in
 // the looks it now says, with the place held: off then on again, a book
 // opened with the part off is read for its styles when it is turned on.
