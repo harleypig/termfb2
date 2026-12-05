@@ -88,6 +88,12 @@ type Book struct {
 	// toc is the table of contents (contents.go); empty for a book that
 	// has none
 	toc bookContents
+	// form is the normal form of the book's styles, shownAs what each of
+	// its looks is shown as, and looked the lines with marks made from it
+	// (looks.go); nil for a book read without it
+	form    *fbutils.Styles
+	shownAs []formLook
+	looked  []fbutils.Line
 }
 
 // DamagedBookError says that a book is shown in part only: it is damaged, or
@@ -205,6 +211,14 @@ func sniff(fileName string) (isZip bool, other string) {
 // as well; a PDF, DjVu or Kindle file is named as what it is
 // (*UnsupportedFormatError). An empty file name gives ErrNoBook.
 func ReadBook(fileName string) (*Book, error) {
+	return ReadBookLooks(fileName, false)
+}
+
+// ReadBookLooks is ReadBook, and with looks reads an EPUB book's normal
+// form of its styles in the same pass, for the looks part of
+// readerBookStyles (looks.go). An FB2 book is read as ReadBook reads it
+// either way: its looks are those of its tags.
+func ReadBookLooks(fileName string, looks bool) (*Book, error) {
 	if err := CheckBookFile(fileName); err != nil {
 		return nil, err
 	}
@@ -218,8 +232,12 @@ func ReadBook(fileName string) (*Book, error) {
 	var info fbutils.BookInfo
 	var parsed []fbutils.Line
 	var toc []fbutils.ContentsEntry
+	var form *fbutils.Styles
 	err := epub.ErrNotEPUB
-	if isZip {
+	switch {
+	case isZip && looks:
+		info, parsed, toc, form, err = epub.ParseBookContentsStyles(fileName)
+	case isZip:
 		info, parsed, toc, err = epub.ParseBookContents(fileName)
 	}
 	if errors.Is(err, epub.ErrNotEPUB) {
@@ -243,7 +261,11 @@ func ReadBook(fileName string) (*Book, error) {
 		return nil, bookError(fileName, notBook(format, fileName, fmt.Errorf("no %s text found", format)))
 	}
 
-	return &Book{FileName: fileName, Info: info, format: format, parsed: parsed, damage: damage, toc: contentsOf(toc)}, nil
+	book := &Book{FileName: fileName, Info: info, format: format, parsed: parsed, damage: damage, toc: contentsOf(toc)}
+	if format == "EPUB" && form != nil {
+		book.setForm(form)
+	}
+	return book, nil
 }
 
 // notBookError marks the reason a file cannot be read as a book as one that
@@ -309,7 +331,7 @@ func noRowsError(book *Book) error {
 // bookRows formats a book for the given text width; an error that names the
 // book if it cannot be formatted or gives no rows.
 func (s *Session) bookRows(book *Book, width int) ([]fbutils.Row, error) {
-	lines, err := s.formatRows(book.parsed, width)
+	lines, err := s.formatRows(book, width)
 	if err != nil {
 		return nil, bookError(book.FileName, err)
 	}
@@ -340,7 +362,7 @@ func (s *Session) setBook(book *Book, width int) error {
 // openBook reads a book and formats it for the given text width. If the book
 // cannot be read an error is returned and the current book is left as it is.
 func (s *Session) openBook(fileName string, width int) error {
-	book, err := ReadBook(fileName)
+	book, err := ReadBookLooks(fileName, s.conf.BookStyles.Looks())
 	if err != nil {
 		return err
 	}

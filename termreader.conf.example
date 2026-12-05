@@ -163,13 +163,16 @@
 ## In this file on and off take the same values as useDb. To say how each
 ## kind looks, separate the kind:look pairs with spaces or commas. The
 ## kinds are italic, bold, bolditalic (both at once; by default the looks
-## of italic and bold together), underline, struck and fixed. A look is
+## of italic and bold together), underline, struck, fixed and smallcaps
+## (small capitals an EPUB book's styles ask for, which are drawn in
+## capitals letter for letter whatever their look). A look is
 ## one or more of bold, dim, italic, underline, strike and a color of the
 ## text (black, red, green, yellow, blue, magenta, cyan, white or
 ## default), joined by +; plain shows the kind as plain text. default is the color of the rest of the text, so
 ## italic:default alone is plain text too. A kind you leave out keeps its
 ## default look: italic for italic, bold for bold, underline for
-## underline, strike for struck and dim for fixed. Of a kind you name
+## underline, strike for struck, dim for fixed and plain for smallcaps.
+## Of a kind you name
 ## twice, the last one counts. For example, for a terminal that shows no
 ## italic, underline it in cyan, and show fixed-width text as plain text:
 ##   termreader -o "readerStyles=italic:underline+cyan fixed:plain" book.fb2

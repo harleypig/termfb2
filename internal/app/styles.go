@@ -51,16 +51,21 @@ func MarkStyle(kind fbutils.MarkKind) (cf.StyleKind, bool) {
 // characters (runes) of the row's text, as BookRow and BookLine give it,
 // from Start up to, not including, End. A character's cell is the row's
 // Indent plus the cells of the characters before it, as for SearchMarks.
+// Letters says how the stretch's letters are drawn (looks.go); the text
+// is never changed.
 type Styled struct {
 	Start, End int
 	Look       cf.Look
+	Letters    Letters
 }
 
 // TextStyles returns the stretches of rows rows of the book, from top on,
 // that are drawn in a look of their own (readerStyles): for each row its
-// stretches in order, none overlapping and none plain, each in the look of
-// every mark on it put together; nil for a row without one, and nil as a
-// whole while readerStyles is off. Where text is both italic and bold it
+// stretches in order, none overlapping and none plain but where its letters
+// are drawn changed, each in the look of every mark on it put together, or
+// for the marks of a book's styles in the look its style is shown as
+// (looks.go); nil for a row without one, and nil as a whole while
+// readerStyles is off. Where text is both italic and bold it
 // takes the look of bolditalic in place of the two. A row of the margin
 // (an indent, the spaces that centre a title) carries none, and a space
 // the formatting added inside a stretch to justify the row is in it.
@@ -78,7 +83,12 @@ func (s *Session) TextStyles(top, rows int) [][]Styled {
 	}
 	styles := make([][]Styled, end-top)
 	for row := top; row < end; row++ {
-		styles[row-top] = rowStyles(s.lines[row].Marks, s.conf.Styles)
+		marks := s.lines[row].Marks
+		if len(marks) > 0 && marks[0].Look != 0 {
+			styles[row-top] = rowFormStyles(marks, s.conf.Styles, s.book.shownAs)
+			continue
+		}
+		styles[row-top] = rowStyles(marks, s.conf.Styles)
 	}
 	return styles
 }

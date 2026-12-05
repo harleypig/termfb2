@@ -47,6 +47,11 @@ func (s *Session) Config() *cf.Config {
 //     the one that holds the place the book is read at, as after a resize:
 //     the same text stays at the top. The place does not change, so
 //     nothing is saved.
+//   - readerBookStyles: its boxes part as readerBoxes; where its looks
+//     part changes, the book is formatted again in the same way, with the
+//     marks of its styles or of its tags (looks.go). An EPUB book opened
+//     with the looks part off is read again for its styles when the part
+//     is turned on; the text is the same, so the place holds.
 //   - readerTopLine: the title is made from the session's configuration
 //     whenever it is asked for, so the new one is in Book at once.
 //   - readerSearch: the last search is made again for the new kind, or
@@ -83,9 +88,13 @@ func (s *Session) Configure(conf *cf.Config, width int) Configured {
 	}
 
 	pageWidth := s.layout(width)
-	if s.length > 0 && (pageWidth != s.width || conf.Justify != old.Justify || conf.NoBoxes != old.NoBoxes ||
+	looks := conf.BookStyles.Looks() != old.BookStyles.Looks()
+	if looks && conf.BookStyles.Looks() {
+		s.readForm()
+	}
+	if s.length > 0 && (pageWidth != s.width || conf.Justify != old.Justify || conf.NoBoxes != old.NoBoxes || looks ||
 		conf.ParagraphSpace != old.ParagraphSpace || conf.Margin != old.Margin) {
-		if lines, err := s.formatRows(s.book.parsed, pageWidth); err == nil && len(lines) > 0 {
+		if lines, err := s.formatRows(&s.book, pageWidth); err == nil && len(lines) > 0 {
 			s.lines, s.width = lines, pageWidth
 			s.position = fbutils.RowOf(lines, s.place.Paragraph, s.place.Offset)
 			s.length = len(lines)

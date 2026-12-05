@@ -60,10 +60,11 @@ func (s *Session) layout(width int) int {
 }
 
 // formatRows formats the lines of a book for a page width characters wide,
-// as the settings lay it out: justified or not, with or without its boxes
-// (shownLines), with the space between paragraphs and the margin in a box.
-func (s *Session) formatRows(parsed []fbutils.Line, width int) ([]fbutils.Row, error) {
-	return fbutils.FormatLayout(s.shownLines(parsed), fbutils.Layout{
+// as the settings lay it out: justified or not, with or without its boxes,
+// with marks of the book's tags or of its styles (shownLines), with the
+// space between paragraphs and the margin in a box.
+func (s *Session) formatRows(book *Book, width int) ([]fbutils.Row, error) {
+	return fbutils.FormatLayout(s.shownLines(book), fbutils.Layout{
 		Width: width, Justify: s.conf.Justify, Space: s.conf.ParagraphSpace, BoxMargin: s.conf.Margin,
 	})
 }

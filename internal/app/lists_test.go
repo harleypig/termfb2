@@ -30,7 +30,7 @@ func TestListItemsStandUnderEachOther(t *testing.T) {
 	rowsAt := func(space int) []fbutils.Row {
 		t.Helper()
 		s := &Session{conf: cf.Config{ParagraphSpace: space}}
-		rows, err := s.formatRows(book.parsed, 80)
+		rows, err := s.formatRows(book, 80)
 		if err != nil {
 			t.Fatal(err)
 		}

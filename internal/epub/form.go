@@ -10,9 +10,9 @@ import (
 )
 
 // The normal form of a book's styles (#190; the types are fb2text's). Read
-// only when it is asked for (ParseStyles): nothing the reader shows reads
-// it yet, and the boxes still come from style.go, so the screen is what it
-// was.
+// only when it is asked for (ParseStyles, ParseBookContentsStyles): the
+// reader reads it for the looks of stretches of text, and the boxes still
+// come from style.go.
 //
 // Each element that holds text gets a look: the base's look of its tag
 // (fb2text.BaseMarkLook, and below), with the rules of the document's

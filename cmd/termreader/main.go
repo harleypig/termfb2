@@ -53,8 +53,9 @@ its name. Without an argument the last opened book is opened again.
         book's from its tags); then what was passed over and why; then
         the lines that have a look. A run of lines of one look is one
         entry ("lines 7-8: block ..."); a line with stretches of another
-        look is written in full, each stretch with its look. Nothing is
-        shown in the reader yet.
+        look is written in full, each stretch with its look. The reader
+        shows the looks of stretches (readerBookStyles); the rest is not
+        shown yet.
   -version
         print which version of termreader this is, and end. The help
         (F1) shows the same line last.
@@ -227,8 +228,9 @@ func runTo(args []string, stdout, stderr io.Writer, startUI func(*cf.Config, *ap
 
 	// read the book before the terminal UI starts: a file that is missing,
 	// is not a book, or is one of nothing but the start of a section is
-	// reported without touching the terminal
-	book, err := app.ReadBook(fileName)
+	// reported without touching the terminal; with the looks part of
+	// readerBookStyles on, an EPUB book is read with its styles
+	book, err := app.ReadBookLooks(fileName, conf.BookStyles.Looks())
 	if err == nil {
 		err = session.CheckRows(book)
 	}

@@ -42,13 +42,17 @@ const (
 	// StyleFixed is text in a fixed-width face, as computer code: every
 	// face of a terminal is fixed-width, so it needs a look of its own.
 	StyleFixed
+	// StyleSmallCaps is text a book's styles set in small capitals: it is
+	// drawn in capitals letter for letter, and its default look is plain,
+	// as the capitals already set it apart.
+	StyleSmallCaps
 
 	// styleKinds is the number of kinds
 	styleKinds
 )
 
 // styleNames are the names of the kinds in the setting, by StyleKind.
-var styleNames = [styleKinds]string{"italic", "bold", "bolditalic", "underline", "struck", "fixed"}
+var styleNames = [styleKinds]string{"italic", "bold", "bolditalic", "underline", "struck", "fixed", "smallcaps"}
 
 // String returns the name of the kind in the setting.
 func (k StyleKind) String() string {

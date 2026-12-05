@@ -341,6 +341,9 @@ func (d display) drawReader(screen *canvas) {
 			text := d.textRow(shown, marker, notice)
 			box := d.bookRow(shown)
 			x, room := d.pageLeft(page)+box.Indent, d.book.pageWidth-2*box.Indent
+			if shown < len(styles) && styles[shown] != nil {
+				text = drawnLetters(text, styles[shown], d.cells)
+			}
 			screen.text(x, 1+row, room, text, lookText)
 			if shown < len(styles) && styles[shown] != nil {
 				screen.paint(x, 1+row, room, text, styledLooks(screen, text, styles[shown]))

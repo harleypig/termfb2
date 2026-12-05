@@ -333,6 +333,12 @@ func (k MarkKind) String() string {
 type Mark struct {
 	Span
 	Kind MarkKind
+	// Look is, for a mark a caller made from the normal form of the book's
+	// styles rather than from a tag, the number of its look in the form's
+	// table (Styles.Table), and Kind is 0; 0 for a mark of the book. No
+	// parser sets it. It lies in the padding after Kind, so a mark is no
+	// larger for it.
+	Look int32
 	// Name is the name the book gives a Styled mark; empty for the others.
 	Name string
 }
@@ -393,7 +399,7 @@ func (l Line) String() string {
 // tests compare lines by it; a test that compares whole lines prints them
 // with %#v to show what differs. It is meant to be read, not compiled.
 //
-//	paragraph |a b| [0:1 "a"] marks [{Span:{Start:0 End:1} Kind:emphasised Name:}] block 1
+//	paragraph |a b| [0:1 "a"] marks [{Span:{Start:0 End:1} Kind:emphasised Look:0 Name:}] block 1
 func (l Line) GoString() string {
 	var out strings.Builder
 	out.WriteString(l.String())
@@ -469,6 +475,9 @@ type Row struct {
 type RowMark struct {
 	Start, End int
 	Kind       MarkKind
+	// Look is the Mark's Look: the number of a look of the form's table,
+	// for a mark made from the form; 0 for a mark of the book.
+	Look int32
 	// Name is the Mark's Name: the name the book gives a Styled mark.
 	Name string
 }

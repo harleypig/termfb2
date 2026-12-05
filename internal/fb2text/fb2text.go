@@ -1414,7 +1414,7 @@ func markRows(made []Row, places []placing, text string, marks []Mark) {
 		for _, i := range open {
 			m := marks[i]
 			if start, end := clip(m.Span, p.span); start < end {
-				made[k].Marks = append(made[k].Marks, RowMark{Start: charOf(start), End: charOf(end), Kind: m.Kind, Name: m.Name})
+				made[k].Marks = append(made[k].Marks, RowMark{Start: charOf(start), End: charOf(end), Kind: m.Kind, Look: m.Look, Name: m.Name})
 			}
 		}
 	}

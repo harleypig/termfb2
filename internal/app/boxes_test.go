@@ -160,7 +160,7 @@ func TestBoxesOffEveryKind(t *testing.T) {
 			}
 			// the session keeps the lines as parsed, for readerBoxes to be
 			// switched on again; it shows them without boxes
-			for i, l := range s.shownLines(s.book.parsed) {
+			for i, l := range s.shownLines(&s.book) {
 				if l.Text != book.parsed[i].Text || l.Box != 0 {
 					t.Errorf("%s: line %d is %v off, %v on", name, i, l, book.parsed[i])
 				}
