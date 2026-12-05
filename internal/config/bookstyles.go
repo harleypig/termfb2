@@ -141,6 +141,128 @@ func (c *Config) setBookStyles(report func(string, ...any), value string, fromFi
 	c.bookStylesInFile = c.bookStylesInFile || fromFile
 }
 
+// linkedTo returns the other of readerBookStyles and readerBoxes, whose
+// boxes part is the same, for one of them; "" for any other name.
+func linkedTo(name string) string {
+	switch {
+	case strings.EqualFold(name, "readerBookStyles"):
+		return "readerBoxes"
+	case strings.EqualFold(name, "readerBoxes"):
+		return "readerBookStyles"
+	}
+	return ""
+}
+
+// linkedValue returns the setting linked to name (linkedTo) and its value
+// as c runs with it; "" for both where there is none.
+func (c *Config) linkedValue(name string) (other, value string) {
+	other = linkedTo(name)
+	if row, ok := findRow(other); ok {
+		value = row.value(c)
+	}
+	return other, value
+}
+
+// agreeAboutBoxes brings every line of the file that sets readerBookStyles
+// or readerBoxes into agreement about boxes with value, just saved for row,
+// so that the next start runs with what was saved and reports no line that
+// disagrees. Only the value of such a line changes, and only its boxes
+// part: readerBoxes is set on or off in its own spelling, readerBookStyles
+// takes or leaves boxes in the form it is written in. No line is added; a
+// commented-out line, a line too long for the reader and a value the reader
+// refuses are left as they are. Any other row changes nothing.
+func (t *settingsText) agreeAboutBoxes(row settingRow, value string) {
+	var boxes bool
+	switch {
+	case strings.EqualFold(row.name, "readerBookStyles"):
+		b, _ := parseBookStyles(value)
+		boxes = b.Boxes()
+	case strings.EqualFold(row.name, "readerBoxes"):
+		boxes, _ = parseBool(value)
+	default:
+		return
+	}
+
+	stylesRow, _ := findRow("readerBookStyles")
+	boxesRow, _ := findRow("readerBoxes")
+	for i := range t.lines {
+		body, mark := t.body(i)
+		name, ok := optionName(body)
+		if !ok || t.lines[i].long {
+			continue
+		}
+
+		old := t.value(i)
+		switch {
+		case strings.EqualFold(name, boxesRow.name):
+			if on, ok := parseBool(old); ok && on != boxes {
+				t.lines[i].text = mark + withValue(boxesRow, body, onOff(boxes))
+			}
+		case strings.EqualFold(name, stylesRow.name):
+			if b, problem := parseBookStyles(old); problem == "" && b.Boxes() != boxes {
+				t.lines[i].text = mark + withValue(stylesRow, body, bookStylesWithBoxes(old, b, boxes))
+			}
+		}
+	}
+}
+
+// bookStylesWithBoxes returns value, of which b is what it says, with
+// boxes taken or left: a form the screen steps through as the one it steps
+// to, on or off in the spelling of value; a list written by hand with the
+// word boxes added at its end or taken out, its other words and separators
+// kept.
+func bookStylesWithBoxes(value string, b BookStyles, boxes bool) string {
+	if b.text == "" {
+		text := bookStylesText(b.withBoxes(boxes))
+		if _, spelled := parseBool(value); spelled && (text == "on" || text == "off") {
+			return spelledLike(value, text == "on")
+		}
+		return text
+	}
+
+	// words and separators alternate: words[i] follows seps[i], seps[0]
+	// being empty as the value has no spaces around it
+	var words, seps []string
+	isSep := func(r rune) bool { return r == ',' || unicode.IsSpace(r) }
+	for rest := value; rest != ""; {
+		word := strings.IndexFunc(rest, func(r rune) bool { return !isSep(r) })
+		if word < 0 {
+			break
+		}
+		end := strings.IndexFunc(rest[word:], isSep)
+		if end < 0 {
+			end = len(rest) - word
+		}
+		seps, words = append(seps, rest[:word]), append(words, rest[word:word+end])
+		rest = rest[word+end:]
+	}
+
+	if boxes {
+		switch {
+		case isSep(rune(value[len(value)-1])):
+			return value + bookStyleParts[0]
+		case len(seps) > 1:
+			return value + seps[1] + bookStyleParts[0]
+		}
+		return value + " " + bookStyleParts[0]
+	}
+
+	var kept strings.Builder
+	for i, word := range words {
+		if strings.EqualFold(word, bookStyleParts[0]) {
+			continue
+		}
+		if kept.Len() > 0 {
+			kept.WriteString(seps[i])
+		}
+		kept.WriteString(word)
+	}
+	if kept.Len() == 0 {
+		return bookStylesText(BookStyles{noBoxes: true, noLooks: true})
+	}
+	return kept.String()
+}
+
 // setBoxes sets readerBoxes, the boxes part of readerBookStyles, and
 // reports a line of the file that disagrees with a readerBookStyles line
 // above it.

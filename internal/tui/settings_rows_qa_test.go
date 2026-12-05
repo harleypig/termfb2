@@ -221,13 +221,16 @@ func TestSettingsResizeWithTheSelectionAnywhere(t *testing.T) {
 // of noteThisRun.
 func TestSettingsEveryNoteFitsTheWidestRow(t *testing.T) {
 	room := settingsWidest - settingsLabelWidth - settingsValueWidth
-	sources := []cf.Source{cf.SourceDefault, cf.SourceFile, cf.SourceCommandLine, cf.SourceThisRun}
+	sources := []cf.Source{cf.SourceDefault, cf.SourceFile, cf.SourceCommandLine, cf.SourceThisRun, cf.SourceLinked}
 	seen := 0
 	for _, source := range sources {
 		for _, expressive := range []bool{false, true} {
 			for _, nextStart := range []bool{false, true} {
 				for _, changed := range []bool{false, true} {
 					s := cf.Setting{Name: "x", Kind: cf.KindOnOff, Source: source, Expressive: expressive, NextStart: nextStart}
+					if source == cf.SourceLinked {
+						s.Follows = "readerBookStyles"
+					}
 					note := settingSource(s, changed, "")
 					seen++
 					if len(note) > room {

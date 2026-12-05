@@ -17,7 +17,9 @@ import (
 // Writing a changed setting into the settings file (issue #168). The
 // promise is the one the file always had: everything a person wrote there
 // that was not changed stays byte for byte. Only the line of a changed
-// option is rewritten, and on it only the value; comments, blank lines, the
+// option is rewritten, and on it only the value - and the lines of the
+// other of readerBookStyles and readerBoxes, brought into agreement about
+// boxes (agreeAboutBoxes); comments, blank lines, the
 // order, lines that are not options, a byte order mark and the file's own
 // line ends are left as they are.
 
@@ -119,6 +121,7 @@ func (conf *Config) SaveSettings(changes []Change) (path string, created bool, e
 	}
 	for _, p := range plan {
 		text.set(p.row, p.value)
+		text.agreeAboutBoxes(p.row, p.value)
 	}
 
 	if err := replaceFile(path, text.bytes()); err != nil {

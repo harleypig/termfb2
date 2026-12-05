@@ -1186,6 +1186,8 @@ func (conf *Config) SetOption(opt string) error {
 		problems = append(problems, fmt.Sprintf(format, args...))
 	}
 
+	name := strings.TrimSpace(strings.SplitN(opt, "=", 2)[0])
+	other, before := conf.linkedValue(name)
 	trimmed := strings.TrimSpace(opt)
 	if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") || !conf.setOption(opt, report, false) {
 		return fmt.Errorf("%q is not an option: an option is name=value", trimmed)
@@ -1197,6 +1199,11 @@ func (conf *Config) SetOption(opt string) error {
 	if conf.overrides == nil {
 		conf.overrides = map[string]Source{}
 	}
-	conf.overrides[strings.ToLower(strings.TrimSpace(strings.SplitN(opt, "=", 2)[0]))] = SourceCommandLine
+	conf.overrides[strings.ToLower(name)] = SourceCommandLine
+	// the other of readerBookStyles and readerBoxes, changed by this one,
+	// follows it unless it is given with -o itself
+	if _, after := conf.linkedValue(name); after != before && conf.overrides[strings.ToLower(other)] != SourceCommandLine {
+		conf.overrides[strings.ToLower(other)] = SourceLinked
+	}
 	return nil
 }
