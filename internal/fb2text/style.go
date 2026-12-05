@@ -165,10 +165,14 @@ type PassedOver struct {
 
 // LineLook is the form of one line: the number of its block's look, and the
 // stretches of its text whose look differs, in the order of the text. 0 and
-// nil for a line the book gives no look.
+// nil for a line the book gives no look. Tags is true, with 0 and nil, for
+// a line whose document says nothing of its styles (no stylesheet, no
+// <style>, no style attribute) where the form was read without such
+// documents: its looks are those of its tags, the marks of the line.
 type LineLook struct {
 	Style  int
 	Styles []StyleSpan
+	Tags   bool
 }
 
 // MaxStyles is how many distinct looks a book may have, the empty style
@@ -185,8 +189,10 @@ const maxOrigins = 8
 // each look Origins holds where it came from (a selector and its
 // stylesheet, a style attribute, the base of a tag), at most a few places,
 // in the order first found. Lines is the form of each line of the book, by
-// the line's index. PassedOver is what was not read, in the order it was
-// met.
+// the line's index; where the form was read without the documents that say
+// nothing of their styles, a line past its end has the looks of its tags,
+// as with LineLook.Tags. PassedOver is what was not read, in the order it
+// was met.
 type Styles struct {
 	Table      []Style
 	Origins    [][]string

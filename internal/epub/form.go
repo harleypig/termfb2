@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"hash/maphash"
 	"slices"
 	"sort"
 	"strconv"
@@ -80,12 +81,18 @@ type formBook struct {
 	size        int64
 	work        int
 	spent, deep bool
+	// manyStretches is true once a line has held maxLineStretches
+	manyStretches bool
 	// doc and dir are the document being read and its directory
 	doc, dir string
-	// looks holds each distinct look an element or a line has had, once:
-	// they point into it rather than each holding a copy, which on a long
-	// book cost more than the text. A look in it is never changed.
-	looks     map[fb2text.Style]*fb2text.Style
+	// looks holds each distinct look an element or a line has had, once,
+	// by its hash: they point into it rather than each holding a copy,
+	// which on a long book cost more than the text. Keyed by the look
+	// itself, the map held every look twice, a look being near a kilobyte.
+	// A look in it is never changed; nLooks is how many it holds.
+	looks     map[uint64][]*fb2text.Style
+	nLooks    int
+	seed      maphash.Seed
 	looksFull bool
 }
 
@@ -96,18 +103,28 @@ type formBook struct {
 // table. A variable for the tests.
 var maxFormLooks = 1 << 15
 
+// maxLineStretches is how many stretches one line holds; the text of the
+// line past them takes the look of its line. Every test book and the books
+// the cost was measured on have at most 2 to a line, and a line whose
+// every word of a long paragraph has a look of its own stays under it; a
+// book made to cost holds thousands (#190). A variable for the tests.
+var maxLineStretches = 1024
+
 // noLook is the look that says nothing, never changed.
 var noLook fb2text.Style
 
 // look returns the one copy of s in fb.looks.
 func (fb *formBook) look(s fb2text.Style) *fb2text.Style {
-	if p, ok := fb.looks[s]; ok {
-		return p
-	}
 	if fb.looks == nil {
-		fb.looks = map[fb2text.Style]*fb2text.Style{}
+		fb.looks, fb.seed = map[uint64][]*fb2text.Style{}, maphash.MakeSeed()
 	}
-	if len(fb.looks) >= maxFormLooks {
+	h := maphash.Comparable(fb.seed, s)
+	for _, p := range fb.looks[h] {
+		if *p == s {
+			return p
+		}
+	}
+	if fb.nLooks >= maxFormLooks {
 		if !fb.looksFull {
 			fb.looksFull = true
 			fb.table.PassOver("looks", "more than "+strconv.Itoa(maxFormLooks)+
@@ -119,7 +136,8 @@ func (fb *formBook) look(s fb2text.Style) *fb2text.Style {
 	// the heap, the many that are found as well
 	p := new(fb2text.Style)
 	*p = s
-	fb.looks[s] = p
+	fb.looks[h] = append(fb.looks[h], p)
+	fb.nLooks++
 	return p
 }
 
@@ -610,7 +628,7 @@ func (c *converter) formClose(f *elemForm, at, first int) {
 // formLineBegin works out the look of the line whose first character is
 // being put.
 func (c *converter) formLineBegin() {
-	c.lastForm, c.curStretch, c.stretches = nil, 0, nil
+	c.lastForm, c.curStretch, c.stretches, c.stretchesFull = nil, 0, nil, false
 	n := len(c.stack)
 	if n == 0 || c.stack[n-1].form == nil || c.stack[n-1].form.blk == nil {
 		c.curLine, c.curRun, c.curLineOrigins = fb2text.Style{}, fb2text.Style{}, nil
@@ -666,6 +684,9 @@ func (c *converter) formSpace() {
 
 // formCharOf is formChar for text right in top, nil for none.
 func (c *converter) formCharOf(top *elemForm) {
+	if c.stretchesFull {
+		return
+	}
 	if top != c.lastForm || top == nil {
 		c.lastForm = top
 		c.wantStretch = 0
@@ -682,6 +703,14 @@ func (c *converter) formCharOf(top *elemForm) {
 		}
 		c.curStretch = c.wantStretch
 		c.stretchStart = c.cur.Len()
+		if c.curStretch != 0 && len(c.stretches) >= maxLineStretches {
+			c.curStretch, c.stretchesFull = 0, true
+			if fb := c.form; !fb.manyStretches {
+				fb.manyStretches = true
+				fb.table.PassOver(fb.doc, "a line with more than "+strconv.Itoa(maxLineStretches)+
+					" stretches of a look of their own: the text past them takes the look of its line")
+			}
+		}
 	}
 }
 
@@ -695,7 +724,7 @@ func (c *converter) takeStretches() []fb2text.StyleSpan {
 		c.stretches = append(c.stretches, fb2text.StyleSpan{Span: fb2text.Span{Start: c.stretchStart, End: c.stretchEnd}, Style: c.curStretch})
 	}
 	out := c.stretches
-	c.stretches, c.curStretch, c.lastForm = nil, 0, nil
+	c.stretches, c.curStretch, c.lastForm, c.stretchesFull = nil, 0, nil, false
 	return out
 }
 

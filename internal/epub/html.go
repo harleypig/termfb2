@@ -232,7 +232,8 @@ type converter struct {
 	// far are stretches, and the open one is curStretch (0 for none) from
 	// stretchStart to stretchEnd; lineStretches are those of the line being
 	// emitted. lastForm and wantStretch are the look of the last
-	// character's element and its stretch.
+	// character's element and its stretch. stretchesFull is true once the
+	// line holds maxLineStretches, and it takes no more.
 	form                     *formBook
 	formSheets               []*cssSheet
 	styleText                *strings.Builder
@@ -246,6 +247,7 @@ type converter struct {
 	curStretch, wantStretch  int
 	stretchStart, stretchEnd int
 	lastForm                 *elemForm
+	stretchesFull            bool
 	// formMemo is the look of each chain of elements met, and formCtx the
 	// number of the last chain (form.go)
 	formMemo map[formKey]*elemForm

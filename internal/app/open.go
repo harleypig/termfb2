@@ -88,12 +88,14 @@ type Book struct {
 	// toc is the table of contents (contents.go); empty for a book that
 	// has none
 	toc bookContents
-	// form is the normal form of the book's styles, shownAs what each of
-	// its looks is shown as, and looked the lines with marks made from it
-	// (looks.go); nil for a book read without it
+	// form is what is kept of the normal form of the book's styles, what
+	// of them was passed over; shownAs what each of its looks is shown as;
+	// and looked the marks made from it for each line, by its index, whose
+	// looks differ from those of its tags (looks.go). form is nil for a book
+	// read without it, and looked where no line's looks differ.
 	form    *fbutils.Styles
 	shownAs []formLook
-	looked  []fbutils.Line
+	looked  [][]fbutils.Mark
 }
 
 // DamagedBookError says that a book is shown in part only: it is damaged, or

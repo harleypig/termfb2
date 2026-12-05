@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -131,25 +132,35 @@ func formLooks(table *fbutils.Styles) []formLook {
 }
 
 // setForm gives the book the form of its styles: what each look is shown
-// as, and the lines with marks made from it.
+// as, and marks made from it for the lines whose looks differ from those
+// of their tags. Of the form itself only what was passed over is kept: the
+// table and the form of each line are not needed once the marks are made.
 func (b *Book) setForm(form *fbutils.Styles) {
-	b.form, b.shownAs = form, formLooks(form)
-	b.looked = lookedLines(b.parsed, form, b.shownAs)
+	b.shownAs = formLooks(form)
+	b.looked = lookedMarks(b.parsed, form, b.shownAs)
+	b.form = &fbutils.Styles{PassedOver: form.PassedOver}
 }
 
-// lookedLines returns the lines of a book with, in place of each line's
-// marks, marks made from the form of its styles: one for each stretch, and
-// one for each part of its text in no stretch where its block's look
-// shows (the package notes above); looks is what each look is shown as.
-// The lines are copied; parsed is not changed.
-func lookedLines(parsed []fbutils.Line, form *fbutils.Styles, looks []formLook) []fbutils.Line {
+// noMarks is the marks of a line the form gives no look where its tags
+// give one: not nil, so that it is told from a line that keeps its own.
+var noMarks = []fbutils.Mark{}
+
+// lookedMarks returns, for each line of a book by its index, marks made
+// from the form of its styles: one for each stretch, and one for each part
+// of its text in no stretch where its block's look shows (the package notes
+// above); looks is what each look is shown as. A line whose marks would
+// draw it as the marks of its tags do (sameLooks), or that has the looks of
+// its tags (fbutils.LineLook.Tags, or past the form's lines), has nil and
+// keeps its own; the result is nil where every line does, so that a book
+// whose styles change no look keeps no second copy of anything. parsed is
+// not changed.
+func lookedMarks(parsed []fbutils.Line, form *fbutils.Styles, looks []formLook) [][]fbutils.Mark {
 	shows := func(n int) bool { return n > 0 && n < len(looks) && looks[n] != formLook{} }
 
-	out := slices.Clone(parsed)
-	for i := range out {
-		l := &out[i]
-		l.Marks = nil
-		if i >= len(form.Lines) || l.Text == "" {
+	var out [][]fbutils.Mark
+	for i := range parsed {
+		l := &parsed[i]
+		if i >= len(form.Lines) || form.Lines[i].Tags || l.Text == "" {
 			continue
 		}
 
@@ -171,9 +182,85 @@ func lookedLines(parsed []fbutils.Line, form *fbutils.Styles, looks []formLook) 
 			at = st.End
 		}
 		gap(len(l.Text))
-		l.Marks = marks
+		if sameLooks(l.Marks, marks, looks) {
+			continue
+		}
+
+		if out == nil {
+			out = make([][]fbutils.Mark, len(parsed))
+		}
+		if marks == nil {
+			marks = noMarks
+		}
+		out[i] = marks
 	}
 	return out
+}
+
+// sameLooks tells whether a line drawn with the marks form, made from the
+// form of the book's styles, looks as it does drawn with the marks of its
+// tags, tags: every part of its text in the same kinds of text, and no
+// letters drawn changed. TextStyles then gives both the same stretches, as
+// both put the kinds of a part together with lookOf.
+func sameLooks(tags, form []fbutils.Mark, looks []formLook) bool {
+	type edge struct {
+		at    int
+		kinds styleSet
+		delta int
+		side  int
+	}
+
+	var edges []edge
+	for _, m := range tags {
+		if kind, ok := markStyles[m.Kind]; ok && m.Start < m.End {
+			k := styleSet(0).with(kind)
+			edges = append(edges, edge{m.Start, k, 1, 0}, edge{m.End, k, -1, 0})
+		}
+	}
+	for _, m := range form {
+		if m.Look <= 0 || int(m.Look) >= len(looks) || m.Start >= m.End {
+			continue
+		}
+		fl := looks[m.Look]
+		if fl.letters != LettersAsWritten {
+			return false
+		}
+		if fl.kinds != 0 {
+			edges = append(edges, edge{m.Start, fl.kinds, 1, 1}, edge{m.End, fl.kinds, -1, 1})
+		}
+	}
+	slices.SortFunc(edges, func(a, b edge) int { return cmp.Compare(a.at, b.at) })
+
+	// how many marks of each kind are open on each side, between one place
+	// where a mark begins or ends and the next
+	var open [2][32]int
+	for i := 0; i < len(edges); {
+		at := edges[i].at
+		for ; i < len(edges) && edges[i].at == at; i++ {
+			e := edges[i]
+			for _, kind := range allStyles {
+				if e.kinds.has(kind) {
+					open[e.side][kind] += e.delta
+				}
+			}
+		}
+		for _, kind := range allStyles {
+			if (open[0][kind] > 0) != (open[1][kind] > 0) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// lookedMarksOf gives the marks of a line made from the form of the book's
+// styles, for fbutils.Layout.Marks: ok is false for a line that keeps its
+// own.
+func (b *Book) lookedMarksOf(line int) ([]fbutils.Mark, bool) {
+	if line < len(b.looked) && b.looked[line] != nil {
+		return b.looked[line], true
+	}
+	return nil, false
 }
 
 // readForm reads the form of the current book's styles where it was read
@@ -186,7 +273,7 @@ func (s *Session) readForm() {
 		return
 	}
 
-	_, lines, form, err := epub.ParseBookStyles(b.FileName)
+	_, lines, _, form, err := epub.ParseBookContentsStyles(b.FileName)
 	if form == nil || len(lines) != len(b.parsed) {
 		return
 	}

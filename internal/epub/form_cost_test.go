@@ -86,14 +86,64 @@ func TestFormSharedLooksBound(t *testing.T) {
 	doc := []byte(`<html><body>` + body.String() + `</body></html>`)
 	form := &formBook{table: fb2text.NewStyles(), sheets: func(string, string) []*cssSheet { return nil }}
 	got := convertDocumentForm(doc, true, &boxFinder{}, form)
-	if len(form.looks) > maxFormLooks {
-		t.Errorf("%d shared looks, want at most %d", len(form.looks), maxFormLooks)
+	if form.nLooks > maxFormLooks {
+		t.Errorf("%d shared looks, want at most %d", form.nLooks, maxFormLooks)
 	}
 	if !strings.Contains(fmt.Sprint(form.table.PassedOver), "elements and lines") {
 		t.Errorf("passed over %v, want the shared looks", form.table.PassedOver)
 	}
 	plain := convertDocument(doc, true, &boxFinder{})
 	if !reflect.DeepEqual(got.lines, plain.lines) {
+		t.Errorf("the lines differ past the bound")
+	}
+}
+
+// The stretches one line holds are bounded: past the bound the text of the
+// line takes the look of its line, the stretches found so far are kept,
+// what was passed over says so once, and the text is what it is without the
+// form. Falsifier: the bound not checked, so a line whose every word has a
+// look of its own keeps a stretch for each.
+func TestFormLineStretchesBound(t *testing.T) {
+	old := maxLineStretches
+	maxLineStretches = 4
+	defer func() { maxLineStretches = old }()
+	var body strings.Builder
+	for range 2 {
+		body.WriteString(`<p>`)
+		for i := range 10 {
+			fmt.Fprintf(&body, `<u>w%d</u> and `, i)
+		}
+		body.WriteString(`end.</p>`)
+	}
+	data := styledBook(t, "", body.String())
+	lines, table := styledForm(t, data)
+	paragraphs := 0
+	for i, l := range table.Lines {
+		if lines[i].Text == "" {
+			continue
+		}
+		paragraphs++
+		if len(l.Styles) != maxLineStretches {
+			t.Errorf("line %d has %d stretches, want %d", i, len(l.Styles), maxLineStretches)
+		}
+		if n := len(l.Styles); n > 0 && lines[i].Text[l.Styles[n-1].Start:l.Styles[n-1].End] != "w3" {
+			t.Errorf("line %d: the last stretch kept is %q, want w3", i, lines[i].Text[l.Styles[n-1].Start:l.Styles[n-1].End])
+		}
+	}
+	if paragraphs != 2 {
+		t.Fatalf("%d lines with text, want 2", paragraphs)
+	}
+	said := 0
+	for _, p := range table.PassedOver {
+		if strings.Contains(p.Why, "stretches") {
+			said++
+		}
+	}
+	if said != 1 {
+		t.Errorf("passed over %v, want the stretches said once", table.PassedOver)
+	}
+	_, plain := mustParse(t, data)
+	if !reflect.DeepEqual(lines, plain) {
 		t.Errorf("the lines differ past the bound")
 	}
 }

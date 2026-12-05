@@ -1132,6 +1132,10 @@ type Layout struct {
 	// before the margin was known. The box has sides where the width less
 	// the sides and the margins is at least MinWidth.
 	BoxMargin int
+	// Marks, where not nil, gives for a line by its index the marks cut to
+	// its rows in place of the line's own (Line.Marks), where ok is true.
+	// The lines are not changed.
+	Marks func(line int) (marks []Mark, ok bool)
 }
 
 // FormatLayout is FormatRows with the space between paragraphs and the
@@ -1191,7 +1195,13 @@ func FormatLayout(parsed []Line, layout Layout) ([]Row, error) {
 		if inBox && sides {
 			width = inner
 		}
-		rows := formatLine(parsed, ind, width, justify, len(formatted) > 0, &inEpi, &epiWidth)
+		marks := line.Marks
+		if layout.Marks != nil {
+			if m, ok := layout.Marks(ind); ok {
+				marks = m
+			}
+		}
+		rows := formatLine(parsed, ind, marks, width, justify, len(formatted) > 0, &inEpi, &epiWidth)
 		if inBox && sides {
 			for k := range rows {
 				rows[k].Frame, rows[k].Indent = FrameText, indent
@@ -1240,17 +1250,17 @@ func joined(parsed []Line, ind int) bool {
 }
 
 // formatLine returns the rows of the line ind of parsed for the width
-// maxWidth, as FormatRows describes them, each with its Line and Offset set.
-// notFirst tells that rows come before them; inEpi and epiWidth carry
-// whether an epigraph is being formatted, and the width of its longest line,
-// from one line to the next.
-func formatLine(parsed []Line, ind, maxWidth int, justify, notFirst bool, inEpi *bool, epiWidth *int) []Row {
+// maxWidth, as FormatRows describes them, each with its Line and Offset set,
+// and marks cut to them. notFirst tells that rows come before them; inEpi
+// and epiWidth carry whether an epigraph is being formatted, and the width
+// of its longest line, from one line to the next.
+func formatLine(parsed []Line, ind int, marks []Mark, maxWidth int, justify, notFirst bool, inEpi *bool, epiWidth *int) []Row {
 	line := parsed[ind]
 	// the rows of the line, each with its Offset set, and where each is in
 	// the text of the line where the line has marks
 	var made []Row
 	var places []placing
-	place := len(line.Marks) > 0
+	place := len(marks) > 0
 
 	switch line.Kind {
 	case SectionStart:
@@ -1314,7 +1324,7 @@ func formatLine(parsed []Line, ind, maxWidth int, justify, notFirst bool, inEpi 
 		made[k].Line = ind
 	}
 	if place && len(places) == len(made) {
-		markRows(made, places, line.Text, line.Marks)
+		markRows(made, places, line.Text, marks)
 	}
 	return made
 }
