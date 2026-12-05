@@ -126,9 +126,11 @@ type element struct {
 	list, item int
 	// form is its look in the normal form (form.go), nil when the form is
 	// not read; formOwn is false for one nested past maxStyleDepth, which
-	// shares the look of the element around it.
-	form    *elemForm
-	formOwn bool
+	// shares the look of the element around it. formFirst is how many lines
+	// the document had when it opened.
+	form      *elemForm
+	formOwn   bool
+	formFirst int
 }
 
 type list struct {
@@ -230,7 +232,8 @@ type converter struct {
 	// far are stretches, and the open one is curStretch (0 for none) from
 	// stretchStart to stretchEnd; lineStretches are those of the line being
 	// emitted. lastForm and wantStretch are the look of the last
-	// character's element and its stretch.
+	// character's element and its stretch. stretchesFull is true once the
+	// line holds maxLineStretches, and it takes no more.
 	form                     *formBook
 	formSheets               []*cssSheet
 	styleText                *strings.Builder
@@ -244,6 +247,15 @@ type converter struct {
 	curStretch, wantStretch  int
 	stretchStart, stretchEnd int
 	lastForm                 *elemForm
+	stretchesFull            bool
+	// formMemo is the look of each chain of elements met, and formCtx the
+	// number of the last chain (form.go)
+	formMemo map[formKey]*elemForm
+	formCtx  int32
+	// putDepth is how many elements have been open since the last
+	// character put: those open on both sides of the spaces before the
+	// next one (formSpace)
+	putDepth int
 }
 
 // textPlace is a place in the lines of a document: a line and a character
@@ -456,6 +468,7 @@ func (c *converter) pop() {
 	e := c.stack[len(c.stack)-1]
 	c.stack = c.stack[:len(c.stack)-1]
 	c.open[e.name]--
+	c.putDepth = min(c.putDepth, len(c.stack))
 
 	if e.name == "style" && c.styleText != nil {
 		c.formStyleElement()
@@ -478,7 +491,7 @@ func (c *converter) pop() {
 		c.flush()
 	}
 	if e.formOwn && e.form.block {
-		c.formClose(e.form, len(c.stack))
+		c.formClose(e.form, len(c.stack), e.formFirst)
 	}
 	if e.flags&fBox != 0 {
 		c.box--
@@ -874,6 +887,10 @@ func (c *converter) put(r rune) {
 		}
 	}
 
+	formSpaces := c.form != nil && !c.cellSep && (c.spaces > 0 || c.nbsp > 0)
+	if formSpaces {
+		c.formSpace()
+	}
 	switch {
 	case c.cellSep:
 		c.cur.WriteString(" | ")
@@ -887,6 +904,9 @@ func (c *converter) put(r rune) {
 		}
 	}
 	c.cellSep, c.spaces, c.nbsp = false, 0, 0
+	if formSpaces {
+		c.stretchEnd = c.cur.Len()
+	}
 	c.rowText = c.rowText || inRow
 	if c.em > 0 && !c.emOpen {
 		c.emOpen, c.emStart = true, c.cur.Len()
@@ -909,6 +929,7 @@ func (c *converter) put(r rune) {
 	}
 	c.cur.WriteRune(r)
 	c.stretchEnd = c.cur.Len()
+	c.putDepth = len(c.stack)
 }
 
 // blockKinds are the elements that make a kind of block, and the kind.

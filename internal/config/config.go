@@ -131,7 +131,16 @@ type Config struct {
 	// NoBoxes tells that the reader shows no boxes (readerBoxes = off,
 	// issue #172): an author's note of an EPUB book runs on as ordinary
 	// text. Off, which is the default, such a block is shown in a frame.
+	// It is the boxes part of BookStyles, which readerBoxes and
+	// readerBookStyles both set.
 	NoBoxes bool
+	// BookStyles is what the reader takes from a book's own styles
+	// (readerBookStyles, issue #190); the zero value is on, every part
+	// that is built. boxesInFile and bookStylesInFile tell that a line of
+	// the settings file set readerBoxes and readerBookStyles, so that a
+	// later line that disagrees about boxes is reported.
+	BookStyles                    BookStyles
+	boxesInFile, bookStylesInFile bool
 	// Styles is how the reader shows italic, bold and the other styles of
 	// a book's text (readerStyles, issue #191); the zero value is on, with
 	// the default looks.
@@ -706,6 +715,8 @@ func (conf *Config) readOptions() []Problem {
 	conf.TopLine = TopLine{}
 	conf.SearchRegexp = false
 	conf.NoBoxes = false
+	conf.BookStyles = BookStyles{}
+	conf.boxesInFile, conf.bookStylesInFile = false, false
 	conf.Styles = Styles{}
 	conf.EndMark = EndMark{}
 	conf.EndSpace = DefaultEndSpace
@@ -915,9 +926,8 @@ var readerOptions = []readerOption{
 	{"readerSearch", func(c *Config, r func(string, ...any), _, v string, f bool) {
 		c.SearchRegexp = readSearch(r, v, c.SearchRegexp, f)
 	}},
-	{"readerBoxes", func(c *Config, r func(string, ...any), n, v string, f bool) {
-		c.NoBoxes = !readBool(r, n, v, !c.NoBoxes, f)
-	}},
+	{"readerBookStyles", func(c *Config, r func(string, ...any), _, v string, f bool) { c.setBookStyles(r, v, f) }},
+	{"readerBoxes", func(c *Config, r func(string, ...any), n, v string, f bool) { c.setBoxes(r, n, v, f) }},
 	{"readerStyles", func(c *Config, r func(string, ...any), _, v string, f bool) {
 		c.Styles = readStyles(r, v, c.Styles, f)
 	}},
@@ -1176,6 +1186,8 @@ func (conf *Config) SetOption(opt string) error {
 		problems = append(problems, fmt.Sprintf(format, args...))
 	}
 
+	name := strings.TrimSpace(strings.SplitN(opt, "=", 2)[0])
+	other, before := conf.linkedValue(name)
 	trimmed := strings.TrimSpace(opt)
 	if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "/") || !conf.setOption(opt, report, false) {
 		return fmt.Errorf("%q is not an option: an option is name=value", trimmed)
@@ -1187,6 +1199,11 @@ func (conf *Config) SetOption(opt string) error {
 	if conf.overrides == nil {
 		conf.overrides = map[string]Source{}
 	}
-	conf.overrides[strings.ToLower(strings.TrimSpace(strings.SplitN(opt, "=", 2)[0]))] = SourceCommandLine
+	conf.overrides[strings.ToLower(name)] = SourceCommandLine
+	// the other of readerBookStyles and readerBoxes, changed by this one,
+	// follows it unless it is given with -o itself
+	if _, after := conf.linkedValue(name); after != before && conf.overrides[strings.ToLower(other)] != SourceCommandLine {
+		conf.overrides[strings.ToLower(other)] = SourceLinked
+	}
 	return nil
 }

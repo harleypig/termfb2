@@ -56,7 +56,7 @@ func TestLineGoString(t *testing.T) {
 	got := fmt.Sprintf("%#v", []Line{full})
 	for _, want := range []string{
 		`paragraph |a b| [0:1 "a"] {box start}`,
-		"marks [{Span:{Start:0 End:1} Kind:emphasised Name:}]",
+		"marks [{Span:{Start:0 End:1} Kind:emphasised Look:0 Name:}]",
 		"links [{Span:{Start:2 End:3} Href:#n1 Note:true",
 		" block 1", " break", ` note "n2"`,
 		"pictures [{At:1 Place:0 Ref:p.png",

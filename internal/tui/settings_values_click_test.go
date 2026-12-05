@@ -36,14 +36,14 @@ func doubleClickAt(t *testing.T, cols, rows int, name, value string, col, row in
 // Goes red if the first click after the opening click takes the value
 // under it or closes the list.
 func TestValuesDoubleClickTakesNothing(t *testing.T) {
-	s := doubleClickAt(t, 80, 24, "readerPages", "", 36, 12)
+	s := doubleClickAt(t, 80, 24, "readerPages", "", 36, 13)
 	if !s.display.settings.values.open || len(s.display.settings.changes) > 0 || s.setting("readerPages").Value != "auto" {
-		t.Fatalf("readerPages at 80x24, a double click at 36,12: list open %v, changes %v, value %s",
+		t.Fatalf("readerPages at 80x24, a double click at 36,13: list open %v, changes %v, value %s",
 			s.display.settings.values.open, s.display.settings.changes, s.setting("readerPages").Value)
 	}
-	s.click(0, 36, 12)
-	if s.display.settings.values.open || s.setting("readerPages").Value != "one" {
-		t.Errorf("a third click at 36,12: list open %v, value %s; want one taken",
+	s.click(0, 36, 13)
+	if s.display.settings.values.open || s.setting("readerPages").Value != "two" {
+		t.Errorf("a third click at 36,13: list open %v, value %s; want two taken",
 			s.display.settings.values.open, s.setting("readerPages").Value)
 	}
 
@@ -70,21 +70,21 @@ func TestValuesClickElsewhereAfterOpeningActs(t *testing.T) {
 	s := openBook(t, bookOptions{conf: settingsConf, cols: 80, rows: 24})
 	s.press("s")
 	s.selectSetting("readerPages", "")
-	s.click(0, 36, 12)
+	s.click(0, 36, 13)
 	box := s.display.valuesLayout()
-	r, _ := box.place(2)
-	if col, row := box.x+3, box.y+1+r-box.top+1; col == 36 && row == 12 {
-		t.Fatalf("the entry two is at the cell of the opening click")
+	r, _ := box.place(1)
+	if col, row := box.x+3, box.y+1+r-box.top+1; col == 36 && row == 13 {
+		t.Fatalf("the entry one is at the cell of the opening click")
 	}
-	s.takeByClick("two")
-	if s.display.settings.values.open || s.setting("readerPages").Value != "two" {
-		t.Errorf("a click on two after the opening click: list open %v, value %s", s.display.settings.values.open,
+	s.takeByClick("one")
+	if s.display.settings.values.open || s.setting("readerPages").Value != "one" {
+		t.Errorf("a click on one after the opening click: list open %v, value %s", s.display.settings.values.open,
 			s.setting("readerPages").Value)
 	}
 
-	s.click(0, 36, 12)
+	s.click(0, 36, 13)
 	s.click(0, 2, 2)
-	if s.display.settings.values.open || s.setting("readerPages").Value != "two" {
+	if s.display.settings.values.open || s.setting("readerPages").Value != "one" {
 		t.Errorf("a click outside after the opening click: list open %v, value %s", s.display.settings.values.open,
 			s.setting("readerPages").Value)
 	}
@@ -103,8 +103,8 @@ func TestValuesClickGuardEnds(t *testing.T) {
 		opened func(s *shown)
 	}{
 		{"opened by Enter", func(s *shown) { s.press("Enter") }},
-		{"a letter between", func(s *shown) { s.click(0, 36, 12); s.press("x") }},
-		{"the help between", func(s *shown) { s.click(0, 36, 12); s.press("F1", "Escape") }},
+		{"a letter between", func(s *shown) { s.click(0, 36, 13); s.press("x") }},
+		{"the help between", func(s *shown) { s.click(0, 36, 13); s.press("F1", "Escape") }},
 	}
 	for _, c := range cases {
 		s := openBook(t, bookOptions{conf: settingsConf, cols: 80, rows: 24})
@@ -114,9 +114,9 @@ func TestValuesClickGuardEnds(t *testing.T) {
 		if !s.display.settings.values.open {
 			t.Fatalf("%s: the list is not open", c.what)
 		}
-		s.click(0, 36, 12)
-		if s.display.settings.values.open || s.setting("readerPages").Value != "one" {
-			t.Errorf("%s, a click at 36,12: list open %v, value %s; want one taken", c.what,
+		s.click(0, 36, 13)
+		if s.display.settings.values.open || s.setting("readerPages").Value != "two" {
+			t.Errorf("%s, a click at 36,13: list open %v, value %s; want two taken", c.what,
 				s.display.settings.values.open, s.setting("readerPages").Value)
 		}
 	}

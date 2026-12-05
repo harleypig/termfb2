@@ -227,7 +227,7 @@ func newSession(t *testing.T, o bookOptions) (conf *cf.Config, session *app.Sess
 	}
 
 	session = app.NewSession(conf)
-	book, err = app.ReadBook(session.ChooseBook(path))
+	book, err = app.ReadBookLooks(session.ChooseBook(path), conf.BookStyles.Looks())
 	if err != nil {
 		t.Fatal(err)
 	}

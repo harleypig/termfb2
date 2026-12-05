@@ -282,6 +282,12 @@ func TestSaveSettingsIntoTheExample(t *testing.T) {
 					want, source := s.Default, SourceDefault
 					if s.Name == row.name {
 						want, source = value, SourceFile
+					} else if v, ok := coupledValue(row.name, value, s.Name); ok {
+						// not in the file, it follows the one that is
+						want = v
+						if v != s.Default {
+							source = SourceLinked
+						}
 					}
 					if s.Value != want || s.Source != source {
 						t.Errorf("%s = %q from %v, want %q from %v", s.Name, s.Value, s.Source, want, source)

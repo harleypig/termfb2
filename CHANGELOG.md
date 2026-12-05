@@ -29,7 +29,11 @@ The newest version first; the lines of a version in the order the changes were m
 - [*] A book opened from the library, or from the command line, is the last book at once, at the place it opens at; before, until the first save, the last book was still the one read before, so a program that ended without closing reopened that one
 - [*] Reader: the items of a list in an EPUB stand directly under each other, a nested list's too, where `readerParagraphSpace` put a row of space between every two; the rows before and after the list, between two lists and between two paragraphs of one item stay
 - [*] Settings screen: the explanation of `readerParagraphSpace` says that no space is added between the items of a list
-- [+] `termreader -styles BOOK` prints what a book asks its text to look like: the looks its stylesheets give (an FB2 book's come from its tags), where each comes from, what was passed over and why, and which lines use each look; the reader shows nothing new yet
+- [+] `termreader -styles BOOK` prints what a book asks its text to look like: the looks its stylesheets give (an FB2 book's come from its tags), where each comes from, what was passed over and why, and which lines use each look
+- [+] Setting `readerBookStyles`: `on` (the default), `off`, or a list of the parts of a book's own styles to take, `boxes` and `looks`; `readerBoxes` is another name for its boxes part
+- [+] Reader: with the looks part of `readerBookStyles` on, the stretches of an EPUB book's text take the looks its stylesheets and style attributes ask for: italic or upright, bold or not, underline, line-through, fixed-width, and small capitals and changed letters drawn letter for letter (`ß` stays `ß`); a book without a stylesheet, and every FB2 book, looks as before
+- [+] `readerStyles` has a kind `smallcaps`, for small capitals a book's styles ask for, plain by default
+- [+] `termreader -show-passed-over BOOK`: when an EPUB book opens, the first one and those opened from the library, the reader's bottom line says until the next key what of its stylesheets was passed over and why (the first part, and how many there are), also with `readerBookStyles` off; it is for that start only and no setting
 
 ## 0.12.0 (2026-12-04)
 

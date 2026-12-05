@@ -53,7 +53,7 @@ func TestHasRowsAsFormatted(t *testing.T) {
 			for _, width := range []int{fbutils.MinWidth, 60} {
 				t.Run(fmt.Sprintf("%s/noBoxes=%v/%d", name, noBoxes, width), func(t *testing.T) {
 					s := &Session{conf: cf.Config{NoBoxes: noBoxes}}
-					rows, err := s.formatRows(lines, width)
+					rows, err := s.formatRows(&Book{parsed: lines}, width)
 					if err != nil {
 						t.Fatal(err)
 					}

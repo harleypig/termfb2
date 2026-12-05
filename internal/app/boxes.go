@@ -6,14 +6,15 @@ import fbutils "github.com/harleypig/termreader/internal/fb2text"
 // an EPUB book. The parser marks the lines of a box (fbutils.Line.Box) and
 // FormatRows frames them; the setting readerBoxes takes the marks away.
 
-// shownLines returns the lines of a book as the reader shows them: as they
-// are, or without their boxes where readerBoxes is off. The text of the
-// lines is the same either way, so a place in the book is too.
-func (s *Session) shownLines(parsed []fbutils.Line) []fbutils.Line {
+// shownLines returns the lines of a book as the reader shows them: as
+// parsed, and without their boxes where readerBoxes is off. The text of the
+// lines is the same every way, so a place in the book is too. The marks of
+// a book's styles are given beside them (formatRows).
+func (s *Session) shownLines(book *Book) []fbutils.Line {
 	if s.conf.NoBoxes {
-		return fbutils.WithoutBoxes(parsed)
+		return fbutils.WithoutBoxes(book.parsed)
 	}
-	return parsed
+	return book.parsed
 }
 
 // belowBox tells whether a row of this kind is the line below a box, which

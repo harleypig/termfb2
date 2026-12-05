@@ -132,6 +132,7 @@ var Kinds = []Kind{
 	{"epub-toc", EPUBFormat, Works, Reads, "A table of contents of its own: a navigation document and an NCX, not in the spine", "#166"},
 	{"epub-style-example", EPUBFormat, Works, Reads, "The worked example of the normal form of styles: a letter in italic with an upright title and small capitals, a signature set right, a hidden line, an author's note in a box with a coloured fixed-width word", "#190: the form of a book's stylesheet"},
 	{"epub-style-cascade", EPUBFormat, Works, Reads, "Every kind of rule the form reads and some it passes over: @import, order, specificity, !important over a style attribute, descendants, a child and an attribute selector, @media, <style>, a print stylesheet, declarations that cannot be read", "#190: the form of a book's stylesheet"},
+	{"epub-style-looks", EPUBFormat, Works, Reads, "Looks from a stylesheet and style attributes: underline and line-through in a style attribute, an underline inside a line-through, upright inside an italic class, changed letters with a sharp s, a fixed-width face", "#190: the looks of a book's styles"},
 	{"epub-series-epub3", EPUBFormat, Works, Reads, "An EPUB 3 package whose series is a belongs-to-collection with a group-position", "#36"},
 	{"epub-sloppy-html", EPUBFormat, Works, Reads, "Not standard: a document of HTML that is no XML, with end tags missing", "#84: any HTML is read"},
 	{"epub-all-non-linear", EPUBFormat, Works, Reads, `Not standard: every spine item linear="no"`, "#84"},
@@ -334,6 +335,25 @@ func stylesKind(tb testing.TB, f Format, markup, read string, emphasised []strin
 // Ebooks (CC0, as its comment says), and a letter, a hidden line and an
 // author's note.
 const (
+	// StyleLooksCSS and StyleLooksHTML are a book of the looks a book's
+	// styles give stretches of text (step 2 of #190), of this project's
+	// own: lines in a style attribute, an underline inside a line-through,
+	// upright inside a class made italic, changed letters with a sharp s,
+	// and a fixed-width face named before its fallback.
+	StyleLooksCSS = `.struck { text-decoration: line-through; }
+.under { text-decoration: underline; }
+.aside { font-style: italic; }
+.aside em { font-style: normal; }
+.shout { text-transform: uppercase; }
+.quiet { text-transform: lowercase; }
+.name { text-transform: capitalize; }
+.mono { font-family: "Courier New", monospace; }
+`
+	StyleLooksHTML = `<p>A <span style="text-decoration: underline">marked</span> and a <span style="text-decoration: line-through">gone</span> word.</p>
+<p class="struck">All <span class="under">both</span> here.</p>
+<p class="aside">Slanted <em>upright</em> again.</p>
+<p><span class="shout">loud straße</span>, <span class="quiet">QUIET</span>, <span class="name">two words</span>, <span class="mono">fixed</span>.</p>
+`
 	StyleFormText   = "STYLEFORM"
 	StyleExampleCSS = `p { text-indent: 1em; margin: 0; }
 blockquote.letter { font-style: italic; margin: 1em 2.5em; }
@@ -628,6 +648,14 @@ var builders = map[string]func(testing.TB) Built{
 				{Kind: ParagraphLine, Text: "Four."},
 				{Kind: ParagraphLine, Text: "Five six.", Emphasised: []string{"six"}},
 			})
+	},
+	"epub-style-looks": func(tb testing.TB) Built {
+		return styleFormKind(tb, [][2]string{{"looks.css", StyleLooksCSS}}, "", StyleLooksHTML, []Line{
+			{Kind: ParagraphLine, Text: "A marked and a gone word."},
+			{Kind: ParagraphLine, Text: "All both here."},
+			{Kind: ParagraphLine, Text: "Slanted upright again.", Emphasised: []string{"upright"}},
+			{Kind: ParagraphLine, Text: "loud straße, QUIET, two words, fixed."},
+		})
 	},
 	"epub-series-epub3": func(tb testing.TB) Built {
 		b := SampleBook(tb, Latin)

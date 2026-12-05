@@ -19,13 +19,13 @@ func looksOf(s Styles) string {
 	return strings.Join(out, " ")
 }
 
-const defaultLooksText = "italic=italic bold=bold bolditalic=bold+italic underline=underline struck=strike fixed=dim"
+const defaultLooksText = "italic=italic bold=bold bolditalic=bold+italic underline=underline struck=strike fixed=dim smallcaps=plain"
 
 // The default, and the plain form: on gives every kind its default look,
 // off gives plain text to every kind. Goes red if the zero value is off, or
 // off leaves a look.
 func TestStylesPlainForm(t *testing.T) {
-	plain := "italic=plain bold=plain bolditalic=plain underline=plain struck=plain fixed=plain"
+	plain := "italic=plain bold=plain bolditalic=plain underline=plain struck=plain fixed=plain smallcaps=plain"
 	for _, tt := range []struct {
 		value, looks string
 		on           bool
@@ -61,18 +61,19 @@ func TestStylesPlainForm(t *testing.T) {
 // and the last of a kind named twice counts.
 func TestStylesExpressiveForm(t *testing.T) {
 	for _, tt := range []struct{ value, looks string }{
-		{"italic:underline", "italic=underline bold=bold bolditalic=bold+underline underline=underline struck=strike fixed=dim"},
-		{"italic:underline+cyan, bold:yellow", "italic=underline+cyan bold=yellow bolditalic=underline+yellow underline=underline struck=strike fixed=dim"},
-		{"bolditalic:red fixed:plain", "italic=italic bold=bold bolditalic=red underline=underline struck=strike fixed=plain"},
-		{"Struck:Dim+Strike UNDERLINE:underlined+bold", "italic=italic bold=bold bolditalic=bold+italic underline=bold+underline struck=dim+strike fixed=dim"},
+		{"italic:underline", "italic=underline bold=bold bolditalic=bold+underline underline=underline struck=strike fixed=dim smallcaps=plain"},
+		{"SmallCaps:dim", "italic=italic bold=bold bolditalic=bold+italic underline=underline struck=strike fixed=dim smallcaps=dim"},
+		{"italic:underline+cyan, bold:yellow", "italic=underline+cyan bold=yellow bolditalic=underline+yellow underline=underline struck=strike fixed=dim smallcaps=plain"},
+		{"bolditalic:red fixed:plain", "italic=italic bold=bold bolditalic=red underline=underline struck=strike fixed=plain smallcaps=plain"},
+		{"Struck:Dim+Strike UNDERLINE:underlined+bold", "italic=italic bold=bold bolditalic=bold+italic underline=bold+underline struck=dim+strike fixed=dim smallcaps=plain"},
 		{"italic:bold italic:italic+default", defaultLooksText},
-		{"  fixed:white  ,,  ", "italic=italic bold=bold bolditalic=bold+italic underline=underline struck=strike fixed=white"},
+		{"  fixed:white  ,,  ", "italic=italic bold=bold bolditalic=bold+italic underline=underline struck=strike fixed=white smallcaps=plain"},
 		// Spaces around ":" and "+", as a user may write them: the value
 		// reads as two kind:look, and is kept as it was written (String),
 		// so a save of another option leaves the line as it was. Goes red
 		// if the spaces split a kind from its look again.
-		{"italic : underline + cyan, fixed:\tplain", "italic=underline+cyan bold=bold bolditalic=bold+underline+cyan underline=underline struck=strike fixed=plain"},
-		{"bold: yellow", "italic=italic bold=yellow bolditalic=italic+yellow underline=underline struck=strike fixed=dim"},
+		{"italic : underline + cyan, fixed:\tplain", "italic=underline+cyan bold=bold bolditalic=bold+underline+cyan underline=underline struck=strike fixed=plain smallcaps=plain"},
+		{"bold: yellow", "italic=italic bold=yellow bolditalic=italic+yellow underline=underline struck=strike fixed=dim smallcaps=plain"},
 	} {
 		s, problem := parseStyles(tt.value)
 		if problem != "" {
@@ -92,7 +93,7 @@ func TestStylesProblems(t *testing.T) {
 		{"yes", "is not on or off; use 1, on or true, or 0, off or false, or say how each kind looks, as in italic:underline bold:yellow"},
 		{"", "is not on or off"},
 		{"italic:underline bold", `"bold" is no kind:look, as in italic:underline`},
-		{"slanted:underline", `"slanted" is none of italic, bold, bolditalic, underline, struck and fixed`},
+		{"slanted:underline", `"slanted" is none of italic, bold, bolditalic, underline, struck, fixed and smallcaps`},
 		{"italic:blink", `"italic:blink": "blink" is none of bold, dim, italic, underline, strike and plain, nor a colour: default, black, red, green, yellow, blue, magenta, cyan and white`},
 		{"italic:reverse", `"italic:reverse": reverse is how the matches of a search are shown, and no look of a kind`},
 		{"bold:red+blue", `"bold:red+blue": two colours, red and blue`},
@@ -253,7 +254,7 @@ func TestReaderStylesExpressiveKeptBySaveOfAnother(t *testing.T) {
 	}
 
 	back := mustInitConfigIn(t, dir)
-	if got, want := looksOf(back.Styles), "italic=underline+cyan bold=bold bolditalic=bold+underline+cyan underline=underline struck=strike fixed=plain"; got != want {
+	if got, want := looksOf(back.Styles), "italic=underline+cyan bold=bold bolditalic=bold+underline+cyan underline=underline struck=strike fixed=plain smallcaps=plain"; got != want {
 		t.Errorf("read back: %s\nwant %s", got, want)
 	}
 }

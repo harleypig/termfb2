@@ -140,6 +140,7 @@ func TestSettingsValuesAndSources(t *testing.T) {
 		"readerMargin":         {"1", "1", SourceDefault, false},
 		"readerTopLine":        {DefaultTopLine, DefaultTopLine, SourceDefault, false},
 		"readerSearch":         {"text", "text", SourceDefault, false},
+		"readerBookStyles":     {"on", "on", SourceDefault, false},
 		"readerBoxes":          {"on", "on", SourceDefault, false},
 		"readerStyles":         {"on", "on", SourceDefault, false},
 		"readerEndMark":        {"on", "on", SourceDefault, false},

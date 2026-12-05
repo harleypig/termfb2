@@ -636,7 +636,7 @@ func TestInitConfigProblems(t *testing.T) {
 		{
 			"unknown option",
 			"useDb = 1\ntextColour = red\n",
-			[]string{`2: unknown option "textColour"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBoxes, readerStyles, readerEndMark and readerEndSpace`},
+			[]string{`2: unknown option "textColour"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBookStyles, readerBoxes, readerStyles, readerEndMark and readerEndSpace`},
 		},
 		{
 			"value that is not on or off",
@@ -888,7 +888,7 @@ func TestSetOption(t *testing.T) {
 			want{useDb: true, text: Colour{Name: ColourGreen, Bold: true}}, ""},
 		{"the last one wins", []string{"justify=1", "justify=0"}, fromFile, ""},
 		{"unknown option", []string{"justfy=1"}, fromFile,
-			`unknown option "justfy"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBoxes, readerStyles, readerEndMark and readerEndSpace`},
+			`unknown option "justfy"; the options are useDb, textColor, backColor, justify, readerMouse, readerClickArea, readerPages, readerMaxWidth, readerParagraphSpace, readerMargin, readerTopLine, readerSearch, readerBookStyles, readerBoxes, readerStyles, readerEndMark and readerEndSpace`},
 		{"value that is not on or off", []string{"useDb=no"}, fromFile,
 			`useDb = "no" is not on or off; use 1, on or true, or 0, off or false`},
 		{"two words that are not colours", []string{"textColor=pink+blinking"}, fromFile,

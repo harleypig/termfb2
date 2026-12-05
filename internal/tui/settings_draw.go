@@ -366,6 +366,8 @@ func settingSource(s cf.Setting, changed bool, fileValue string) string {
 		return noteCommandLine
 	case cf.SourceThisRun:
 		return noteThisRun
+	case cf.SourceLinked:
+		return noteFollows + s.Follows
 	}
 	return ""
 }
@@ -381,12 +383,15 @@ const (
 	noteFromFile         = "from the file"
 	noteCommandLine      = "-o for this start"
 	noteThisRun          = "for this run"
+	noteFollows          = "follows "
 )
 
 // settingNotes are the notes of settingSource whole: all but the one that
-// names what the file says.
+// names what the file says. A setting follows readerBookStyles at the
+// longest.
 var settingNotes = []string{
 	noteSetWithO, noteSetInFile, noteChangedNextStart, noteChanged, noteFromFile, noteCommandLine, noteThisRun,
+	noteFollows + "readerBookStyles",
 }
 
 // settingRow returns what a row of the settings screen shows: the name of

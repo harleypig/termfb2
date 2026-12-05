@@ -64,6 +64,30 @@ func ParseContents(r io.ReaderAt, size int64) (fb2text.BookInfo, []fb2text.Line,
 	return info, lines, toc.entries(), err
 }
 
+// ParseBookContentsStyles is ParseBookContents with the normal form of the
+// book's styles, read in the same pass over the book: as ParseBookStyles
+// gives it, but that a document that says nothing of its styles (no
+// stylesheet, no <style>, no style attribute) is read without the form, its
+// lines having the looks of their tags (fb2text.LineLook.Tags), so that
+// such a book costs what it costs without the form. The lines and the table
+// of contents are those ParseBookContents gives.
+func ParseBookContentsStyles(fileName string) (fb2text.BookInfo, []fb2text.Line, []fb2text.ContentsEntry, *fb2text.Styles, error) {
+	file, err := os.Open(fileName)
+	if err != nil {
+		return fb2text.BookInfo{}, nil, nil, nil, err
+	}
+	defer file.Close()
+
+	stat, err := file.Stat()
+	if err != nil {
+		return fb2text.BookInfo{}, nil, nil, nil, err
+	}
+
+	toc, table := &contents{}, fb2text.NewStyles()
+	info, lines, err := readBookForm(file, stat.Size(), true, toc, true, table, true)
+	return info, lines, toc.entries(), table, err
+}
+
 // tocLink is an entry of a table file: its title, the index of the entry it
 // is inside (-1 for none), and where it points.
 type tocLink struct {

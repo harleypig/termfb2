@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,12 @@ const (
 	// SourceThisRun - changed in the program and kept for this run only
 	// (WithChanges).
 	SourceThisRun
+	// SourceLinked - the value follows another setting, named by
+	// Setting.Follows, of which it is a part or which is a part of it:
+	// readerBoxes and readerBookStyles, where the other was changed in the
+	// program or given with -o, or sets the boxes where this one is not in
+	// the file.
+	SourceLinked
 )
 
 // Setting is a setting with a plain form, as the list gives it.
@@ -73,6 +80,9 @@ type Setting struct {
 	Min, Max  int
 	ZeroMeans string
 	Source    Source
+	// Follows names the setting the value follows, where Source is
+	// SourceLinked; "" otherwise.
+	Follows string
 	// Expressive tells that the value is in a form the list cannot show; the
 	// setting is then not changed through the list (SaveSettings and
 	// WithChanges refuse it).
@@ -136,6 +146,8 @@ var settingRows = []settingRow{
 		value: func(c *Config) string { return topLineText(c.TopLine) }},
 	{name: "readerSearch", kind: KindChoice, choices: []string{"text", "regexp"},
 		value: func(c *Config) string { return searchText(c.SearchRegexp) }},
+	{name: "readerBookStyles", kind: KindChoice, choices: bookStylesChoices,
+		value: func(c *Config) string { return bookStylesText(c.BookStyles) }},
 	{name: "readerBoxes", kind: KindOnOff,
 		value: func(c *Config) string { return onOff(!c.NoBoxes) }},
 	{name: "readerStyles", kind: KindOnOff,
@@ -299,15 +311,22 @@ func (conf *Config) Settings() []Setting {
 		value := row.value(conf)
 
 		source := conf.overrides[strings.ToLower(row.name)]
-		if source == SourceDefault && inFile[row.name] {
+		follows := linkedTo(row.name)
+		switch {
+		case source == SourceDefault && inFile[row.name]:
 			source = SourceFile
+		case source == SourceDefault && follows != "" && value != row.value(defaults):
+			source = SourceLinked
+		}
+		if source != SourceLinked {
+			follows = ""
 		}
 
 		_, plain := row.plain(value)
 		settings = append(settings, Setting{
 			Name: row.name, Kind: row.kind, Value: value, Default: row.value(defaults),
 			Choices: row.choices, Min: row.min, Max: row.max, ZeroMeans: row.zeroMeans,
-			Source: source, Expressive: !plain, NextStart: row.nextStart, Help: help[row.name],
+			Source: source, Follows: follows, Expressive: !plain, NextStart: row.nextStart, Help: help[row.name],
 		})
 	}
 	return settings
@@ -371,10 +390,25 @@ func (conf *Config) WithChanges(changes []Change, saved bool) (*Config, error) {
 			return nil, &ExpressiveError{Name: row.name}
 		}
 
+		other, before := changed.linkedValue(row.name)
 		changed.setOption(row.name+"="+value, func(string, ...any) {}, false)
 		delete(changed.overrides, strings.ToLower(row.name))
 		if !saved {
 			changed.overrides[strings.ToLower(row.name)] = SourceThisRun
+		}
+
+		// The other of readerBookStyles and readerBoxes follows this one
+		// for this run. Saved, the file says so (SaveSettings), or the
+		// other is not there and Settings finds that it follows.
+		if other != "" && !slices.ContainsFunc(changes, func(c Change) bool { return strings.EqualFold(c.Name, other) }) {
+			key := strings.ToLower(other)
+			_, after := changed.linkedValue(row.name)
+			switch {
+			case saved && changed.overrides[key] == SourceLinked:
+				delete(changed.overrides, key)
+			case !saved && after != before:
+				changed.overrides[key] = SourceLinked
+			}
 		}
 	}
 	return &changed, nil

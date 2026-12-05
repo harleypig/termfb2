@@ -92,7 +92,7 @@ func Parse(r io.ReaderAt, size int64, parseBody bool) (fb2text.BookInfo, []fb2te
 // shown in a box are marked (style.go); without, the lines are the same but
 // for the marks.
 func readBook(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bool) (fb2text.BookInfo, []fb2text.Line, error) {
-	return readBookForm(r, size, parseBody, toc, boxes, nil)
+	return readBookForm(r, size, parseBody, toc, boxes, nil, false)
 }
 
 // ParseBookStyles is ParseBook of the whole book with the normal form of
@@ -116,13 +116,15 @@ func ParseBookStyles(fileName string) (fb2text.BookInfo, []fb2text.Line, *fb2tex
 // ParseStyles is ParseBookStyles for an EPUB that is not a file by itself.
 func ParseStyles(r io.ReaderAt, size int64) (fb2text.BookInfo, []fb2text.Line, *fb2text.Styles, error) {
 	table := fb2text.NewStyles()
-	info, lines, err := readBookForm(r, size, true, nil, true, table)
+	info, lines, err := readBookForm(r, size, true, nil, true, table, false)
 	return info, lines, table, err
 }
 
 // readBookForm is readBook, and with a table gives the lines their looks
-// in the normal form and fills the table.
-func readBookForm(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bool, table *fb2text.Styles) (fb2text.BookInfo, []fb2text.Line, error) {
+// in the normal form and fills the table. With lean a document that says
+// nothing of its styles (saysStyle) is read without the form, and its lines
+// are given the looks of their tags (fb2text.LineLook.Tags).
+func readBookForm(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxes bool, table *fb2text.Styles, lean bool) (fb2text.BookInfo, []fb2text.Line, error) {
 	var info fb2text.BookInfo
 
 	// Names that would be unsafe to unpack to are reported with a usable
@@ -211,10 +213,15 @@ func readBookForm(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxe
 		if boxes {
 			finder = &boxFinder{styles: a.styleSheets(dir, sheets, &styleRead), work: &styleWork}
 		}
+		data = decode(data)
+		docForm := form
 		if form != nil {
 			form.doc, form.dir = doc.Name, dir
+			if lean && !saysStyle(data) {
+				docForm = nil
+			}
 		}
-		text := convertDocumentForm(decode(data), true, finder, form)
+		text := convertDocumentForm(data, true, finder, docForm)
 		for i := range text.lines {
 			a.pictureRefs(dir, text.lines[i].Pictures)
 		}
@@ -226,7 +233,13 @@ func readBookForm(r io.ReaderAt, size int64, parseBody bool, toc *contents, boxe
 			toc.addDocument(doc, len(lines), text)
 			inside = a.insideLinks(inside, doc, dir, len(lines), text.lines)
 			lines = append(lines, text.lines...)
-			if table != nil {
+			// a document read without the form adds nothing until one read
+			// with it follows, so that a book whose documents say nothing of
+			// their styles has no form of its lines at all
+			if docForm != nil {
+				for len(table.Lines) < len(lines)-len(text.lines)-1 {
+					table.Lines = append(table.Lines, fb2text.LineLook{Tags: true})
+				}
 				table.Lines = append(table.Lines, fb2text.LineLook{})
 				table.Lines = append(table.Lines, text.forms...)
 			}
@@ -763,6 +776,21 @@ func (a *archive) hasDRM(docs []*zip.File) bool {
 }
 
 var xmlEncoding = regexp.MustCompile(`^\s*<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)["']`)
+
+// saysStyle tells whether a document, as decode gives it, may say something
+// of its styles: a stylesheet linked, a <style> element and a style
+// attribute each write the word style, in some letter case. Without it the
+// form of the document is the base alone, the looks of its tags. A link
+// whose rel spells the word with character references is not found, and
+// its stylesheet is not read: the document keeps the looks of its tags.
+func saysStyle(data []byte) bool {
+	for i := 0; i+len("style") <= len(data); i++ {
+		if data[i]|0x20 == 's' && bytes.EqualFold(data[i:i+len("style")], []byte("style")) {
+			return true
+		}
+	}
+	return false
+}
 
 // decode returns the text of an XML or HTML file as UTF-8 without a byte
 // order mark. The encoding is the one of the byte order mark, or of the XML

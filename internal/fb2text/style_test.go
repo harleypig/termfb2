@@ -16,6 +16,44 @@ func TestLineSizeWithoutForm(t *testing.T) {
 	}
 }
 
+// A mark and a row's mark carry the number of a look of the form (step 2)
+// in the padding after their kind, so neither grows, nor does a row.
+// Falsifier: Look put after Name, or made an int, makes each 48 bytes.
+func TestMarkSizesWithLook(t *testing.T) {
+	if got := unsafe.Sizeof(Mark{}); got != 40 {
+		t.Errorf("Mark is %d bytes, want 40", got)
+	}
+	if got := unsafe.Sizeof(RowMark{}); got != 40 {
+		t.Errorf("RowMark is %d bytes, want 40", got)
+	}
+	if got := unsafe.Sizeof(Row{}); got != 72 {
+		t.Errorf("Row is %d bytes, want 72", got)
+	}
+}
+
+// markRows carries a mark's Look to the rows it is on. Falsifier: the
+// RowMark built without Look.
+func TestMarkRowsCarryLook(t *testing.T) {
+	lines := []Line{{Kind: Paragraph, Text: "one two three four five six seven eight nine",
+		Marks: []Mark{{Span: Span{Start: 4, End: 34}, Look: 7}}}}
+	rows, err := FormatRows(lines, 20, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, r := range rows {
+		for _, m := range r.Marks {
+			if m.Look != 7 || m.Kind != 0 {
+				t.Errorf("row %q: mark %+v, want look 7 and no kind", r.Text, m)
+			}
+			seen++
+		}
+	}
+	if seen < 2 {
+		t.Errorf("the mark is on %d rows, want it cut over 2 or more", seen)
+	}
+}
+
 // Lines add up along nesting as CSS text decorations do: "none" inside
 // removes nothing drawn from outside. Falsifier: the inner value replacing
 // the outer one.
