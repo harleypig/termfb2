@@ -116,7 +116,7 @@ func TestShowPassedOverInTheHelp(t *testing.T) {
 	if at < 0 || at < strings.Index(stderr, "\n  -paths\n") || at > strings.Index(stderr, "\n  -styles BOOK\n") {
 		t.Errorf("-h has no entry -show-passed-over between -paths and -styles:\n%s", stderr)
 	}
-	if !strings.Contains(stderr, "[-show-passed-over]") {
+	if !strings.Contains(stderr, "\n       termreader [-config-dir DIR] [-o NAME=VALUE]... -show-passed-over [BOOK]\n") {
 		t.Errorf("the usage lines do not show -show-passed-over:\n%s", stderr)
 	}
 }

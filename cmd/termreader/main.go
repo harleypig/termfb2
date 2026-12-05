@@ -20,8 +20,8 @@ const (
 	exitUsage = 2
 )
 
-const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [-show-passed-over]
-                  [BOOK]
+const usageText = `Usage: termreader [-config-dir DIR] [-o NAME=VALUE]... [BOOK]
+       termreader [-config-dir DIR] [-o NAME=VALUE]... -show-passed-over [BOOK]
        termreader [-config-dir DIR] [-o NAME=VALUE]... -add FILE|DIR...
        termreader [-config-dir DIR] [-o NAME=VALUE]... -write-config | -paths
        termreader -styles BOOK
