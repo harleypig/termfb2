@@ -220,10 +220,11 @@ func readSettingsScreenConf(t *testing.T, path string) string {
 
 // The settings Down reaches from the first, in the order of the groups of
 // the screen (#231), which Down passes over: Library, useDb; Colours and
-// styles, five settings; Page, justify the seventh, then readerPages,
-// readerMaxWidth, readerParagraphSpace and readerMargin.
+// styles, six settings (readerBookStyles among them, #190); Page, justify
+// the eighth, then readerPages, readerMaxWidth, readerParagraphSpace and
+// readerMargin.
 const (
-	settingsRowJustify  = 6
+	settingsRowJustify  = 7
 	settingsRowMaxWidth = settingsRowJustify + 2
 	settingsRowMargin   = settingsRowMaxWidth + 2
 )
