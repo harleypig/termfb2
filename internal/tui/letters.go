@@ -33,7 +33,9 @@ func drawnLetters(text string, stretches []app.Styled, cells ansi.Method) string
 			case app.LettersLower:
 				to = unicode.ToLower(r)
 			case app.LettersTitle:
-				if k == 0 || !inWord(runes[k-1]) {
+				// the first character of a row starts a word unless the
+				// row goes on with a word broken at the end of the one above
+				if (k == 0 && !s.MidWord) || (k > 0 && !app.InWord(runes[k-1])) {
 					to = unicode.ToTitle(r)
 				}
 			}
@@ -43,11 +45,4 @@ func drawnLetters(text string, stretches []app.Styled, cells ansi.Method) string
 		}
 	}
 	return string(runes)
-}
-
-// inWord tells whether a character before a letter keeps the letter in the
-// same word, for capitalize: a letter, a digit, a mark, or an apostrophe
-// ("don't" is one word).
-func inWord(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '\'' || r == '’'
 }

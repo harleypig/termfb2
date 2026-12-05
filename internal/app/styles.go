@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"slices"
+	"unicode"
 
 	cf "github.com/harleypig/termreader/internal/config"
 	fbutils "github.com/harleypig/termreader/internal/fb2text"
@@ -57,6 +58,34 @@ type Styled struct {
 	Start, End int
 	Look       cf.Look
 	Letters    Letters
+	// MidWord tells, of a stretch of LettersTitle at the start of a row,
+	// that the row goes on with a word broken at the end of the row above,
+	// so that its first letter does not start a word.
+	MidWord bool
+}
+
+// InWord tells whether a character before a letter keeps the letter in
+// the same word, for LettersTitle: a letter, a digit, a mark, or an
+// apostrophe ("don't" is one word). After a hyphen a word starts.
+func InWord(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '\'' || r == '’'
+}
+
+// midWord tells whether row begins inside a word of its line: a character
+// that keeps a word going (InWord) stands in the line right before the
+// row's first character.
+func (s *Session) midWord(row fbutils.Row) bool {
+	if row.Offset <= 0 || row.Line < 0 || row.Line >= len(s.book.parsed) {
+		return false
+	}
+	k := 0
+	for _, r := range s.book.parsed[row.Line].Text {
+		if k == row.Offset-1 {
+			return InWord(r)
+		}
+		k++
+	}
+	return false
 }
 
 // TextStyles returns the stretches of rows rows of the book, from top on,
@@ -85,7 +114,11 @@ func (s *Session) TextStyles(top, rows int) [][]Styled {
 	for row := top; row < end; row++ {
 		marks := s.lines[row].Marks
 		if len(marks) > 0 && marks[0].Look != 0 {
-			styles[row-top] = rowFormStyles(marks, s.conf.Styles, s.book.shownAs)
+			shown := rowFormStyles(marks, s.conf.Styles, s.book.shownAs)
+			if len(shown) > 0 && shown[0].Start == 0 && shown[0].Letters == LettersTitle {
+				shown[0].MidWord = s.midWord(s.lines[row])
+			}
+			styles[row-top] = shown
 			continue
 		}
 		styles[row-top] = rowStyles(marks, s.conf.Styles)
